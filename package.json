@@ -46,6 +46,8 @@
       "import": "./dist/index.js"
     },
     "./styles.css": "./dist/styles.css",
+    "./core.css": "./dist/core.css",
+    "./data-grid.css": "./dist/data-grid.css",
     "./package.json": "./package.json"
   },
   "browserslist": [
@@ -71,7 +73,7 @@
     "check:use-client": "tsx scripts/check-use-client.ts",
     "check:rsc": "node --conditions=react-server scripts/rsc-probe.mjs",
     "check:publint": "publint --strict",
-    "check:types": "attw --pack . --profile esm-only --exclude-entrypoints ./styles.css",
+    "check:types": "attw --pack . --profile esm-only --exclude-entrypoints ./styles.css ./core.css ./data-grid.css",
     "size": "size-limit",
     "size:record": "tsx scripts/record-size-limits.ts",
     "check:package": "pnpm check:dist-css && pnpm check:use-client && pnpm check:rsc && pnpm check:publint && pnpm check:types && pnpm size",

@@ -16,5 +16,23 @@
     "path": "dist/styles.css",
     "rolldown": false,
     "limit": "23079 B"
+  },
+  {
+    "name": "JS (Button)",
+    "path": "dist/index.js",
+    "import": "{ Button }",
+    "limit": "1495 B"
+  },
+  {
+    "name": "CSS (core.css)",
+    "path": "dist/core.css",
+    "rolldown": false,
+    "limit": "18898 B"
+  },
+  {
+    "name": "CSS (data-grid.css)",
+    "path": "dist/data-grid.css",
+    "rolldown": false,
+    "limit": "5679 B"
   }
 ]

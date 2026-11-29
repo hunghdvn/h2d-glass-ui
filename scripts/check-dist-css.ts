@@ -1,19 +1,33 @@
 import { readFileSync } from 'node:fs';
 import { APP_SHELL_BREAKPOINTS } from './lib/app-shell-css';
+import { LAYER_ORDER, SEPARATE, splitCss } from './lib/css-split';
 
-const css = readFileSync('dist/styles.css', 'utf8');
+// Checks the three stylesheets of dist: styles.css, the whole; core.css, everything but the separate
+// components; and one file per separate component (scripts/lib/css-split.ts).
 
 // Lightning CSS may rewrite `@layer a, b, c;` into blocks emitted in that order, so check the order in
 // which each layer name first appears, whether in a statement list or as a block.
-const LAYERS = ['tokens', 'theme', 'base', 'components', 'preferences'];
-const positions = LAYERS.map((name) =>
-  css.search(new RegExp(`(?:@layer\\s*|,\\s*)flg\\.${name}\\b`)),
-);
-const inOrder = positions.every(
-  (pos, i) => pos >= 0 && (i === 0 || pos > (positions[i - 1] ?? -1)),
-);
+function layersInOrder(css: string): boolean {
+  const positions = LAYER_ORDER.map((name) =>
+    css.search(new RegExp(`(?:@layer\\s*|,\\s*)${name.replace('.', '\\.')}\\b`)),
+  );
+  return positions.every((pos, i) => pos >= 0 && (i === 0 || pos > (positions[i - 1] ?? -1)));
+}
 
-/** Every component class whose CSS must reach dist/styles.css. Add one entry per component. */
+/** The statement a separate file opens with. */
+const LAYER_STATEMENT = `@layer ${LAYER_ORDER.join(',')};`;
+
+/** The separate component a class belongs to, if any. */
+const separateOf = (name: string) =>
+  SEPARATE.find((entry) => name === entry.prefix || name.startsWith(`${entry.prefix}-`));
+
+/** Whether the stylesheet has a rule for the class. */
+const ships = (css: string, name: string) => new RegExp(`\\.${name}(?![\\w-])`).test(css);
+
+/**
+ * Every component class whose CSS must reach dist/styles.css. Add one entry per component. The classes
+ * of a separate component must also reach its own file, and the others core.css.
+ */
 const SHIPPED_CLASSES = [
   'flg-surface',
   'flg-spinner',
@@ -342,8 +356,8 @@ const SHIPPED_CLASSES = [
 // must hold the rules of its own `data-breakpoint`: the grid with a sidebar for a wide screen, and a
 // fixed scrim for an open sheet.
 const minWidth = (width: number) => `\\((?:min-width:\\s*${width}px|width\\s*>=\\s*${width}px)\\)`;
-const APP_SHELL_BLOCKS: Array<[string, boolean]> = Object.entries(APP_SHELL_BREAKPOINTS).flatMap(
-  ([name, width]): Array<[string, boolean]> => [
+const appShellBlocks = (css: string): Array<[string, boolean]> =>
+  Object.entries(APP_SHELL_BREAKPOINTS).flatMap(([name, width]): Array<[string, boolean]> => [
     [
       `ships the AppShell rules of a wide screen for breakpoint ${name} (${width}px)`,
       new RegExp(
@@ -368,21 +382,18 @@ const APP_SHELL_BLOCKS: Array<[string, boolean]> = Object.entries(APP_SHELL_BREA
         `@media\\s*not all and\\s*${minWidth(width)}\\s*\\{[\\s\\S]*?\\.flg-app-shell\\[data-breakpoint=["']?${name}["']?\\]\\[data-open\\][^{]*\\.flg-app-shell-scrim\\s*\\{[^}]*position:\\s*fixed`,
       ).test(css),
     ],
-  ],
-);
+  ]);
 
-const requirements: Array<[string, boolean]> = [
+/** What a stylesheet that stands on its own (styles.css, core.css) holds, with these classes. */
+const wholeRequirements = (css: string, classes: readonly string[]): Array<[string, boolean]> => [
   ['no unresolved @import', !css.includes('@import')],
-  ['declares the flg layers in order', inOrder],
+  ['declares the flg layers in order', layersInOrder(css)],
   ['prefixes backdrop-filter for Safari', css.includes('-webkit-backdrop-filter')],
   ['ships the automatic dark theme', /prefers-color-scheme:\s*dark/.test(css)],
   ['ships the contrast-more mode', /prefers-contrast:\s*more/.test(css)],
-  ...SHIPPED_CLASSES.map((name): [string, boolean] => [
-    `ships .${name}`,
-    new RegExp(`\\.${name}(?![\\w-])`).test(css),
-  ]),
+  ...classes.map((name): [string, boolean] => [`ships .${name}`, ships(css, name)]),
   ['does not ship the Storybook simulation', !css.includes('data-flg-simulate')],
-  ...APP_SHELL_BLOCKS,
+  ...appShellBlocks(css),
   [
     'ships the document rules of the AppShell (scroll padding under the header, no body margin)',
     /scroll-padding-top:\s*var\(--flg-app-shell-header-offset/.test(css) &&
@@ -395,6 +406,37 @@ const requirements: Array<[string, boolean]> = [
     ),
   ],
 ];
-const failed = requirements.filter(([, ok]) => !ok);
-for (const [label, ok] of requirements) console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}`);
+
+const read = (file: string) => readFileSync(`dist/${file}`, 'utf8');
+const core = read('core.css');
+
+const requirements: Array<[string, string, boolean]> = [
+  ...wholeRequirements(read('styles.css'), SHIPPED_CLASSES).map(
+    ([label, ok]): [string, string, boolean] => ['styles.css', label, ok],
+  ),
+  ...wholeRequirements(
+    core,
+    SHIPPED_CLASSES.filter((name) => !separateOf(name)),
+  ).map(([label, ok]): [string, string, boolean] => ['core.css', label, ok]),
+  [
+    'core.css',
+    'has no rule that a separate component takes',
+    Object.values(splitCss(core).separate).every((css) => css === LAYER_STATEMENT),
+  ],
+  ...SEPARATE.flatMap((entry): Array<[string, string, boolean]> => {
+    const css = read(entry.file);
+    return [
+      [entry.file, 'starts with the order of the flg layers', css.startsWith(LAYER_STATEMENT)],
+      [entry.file, 'no unresolved @import', !css.includes('@import')],
+      [entry.file, 'no tokens on :root (they are in core.css)', !css.includes(':root')],
+      [entry.file, 'no @keyframes (they are in core.css)', !css.includes('@keyframes')],
+      ...SHIPPED_CLASSES.filter((name) => separateOf(name) === entry).map(
+        (name): [string, string, boolean] => [entry.file, `ships .${name}`, ships(css, name)],
+      ),
+    ];
+  }),
+];
+const failed = requirements.filter(([, , ok]) => !ok);
+for (const [file, label, ok] of requirements)
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${file}: ${label}`);
 if (failed.length > 0) process.exit(1);

@@ -24,6 +24,26 @@ import 'h2d-glass-ui/styles.css';
 All library CSS lives in the `flg` cascade layer, so any CSS you write outside a layer overrides it
 without `!important`.
 
+`styles.css` holds the CSS of every component. Two smaller files hold the same CSS in two parts:
+
+- `core.css`: every component but the DataGrid. An app without the DataGrid loads it alone.
+- `data-grid.css`: the DataGrid. Load it after `core.css`, never before or alone.
+
+```tsx
+// Everything (about 26 KB gzipped):
+import 'h2d-glass-ui/styles.css';
+
+// Or every component but the DataGrid (about 21 KB):
+import 'h2d-glass-ui/core.css';
+
+// And the DataGrid, after the core (about 6 KB more):
+import 'h2d-glass-ui/core.css';
+import 'h2d-glass-ui/data-grid.css';
+```
+
+The two together give exactly what `styles.css` gives. Load one way or the other, not both. The
+JavaScript needs no such choice: a bundler keeps only the components you import.
+
 ## Use a component
 
 ```tsx

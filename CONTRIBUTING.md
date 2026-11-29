@@ -26,6 +26,21 @@ Values that reproduce the approved mockups (`docs/superpowers/specs/mockups/`) a
 them only with the project owner's approval. Tokens marked "(outside mockup)" may be tuned to pass
 the contrast check.
 
+## Specialised components and CSS entry points
+
+The package stays one package. Its JavaScript is unbundled and free of side effects, so an app's
+bundler keeps only the components it imports (the `JS (Button)` entry of `.size-limit.json` fails if
+that breaks). Its CSS is `styles.css`, with `core.css` and one file per separate component derived
+from it (`scripts/lib/css-split.ts`). For a new specialised component:
+
+- If it needs a large third-party library, make it a package of its own, so apps that do not use it
+  do not install the library.
+- Otherwise it goes in this package. To give its CSS a file of its own, add a line to `SEPARATE` in
+  `scripts/lib/css-split.ts` (the rules whose every selector names its class prefix move there), an
+  entry in `exports` and in `check:types` of `package.json`, an entry in `.size-limit.json`, and its
+  classes in `SHIPPED_CLASSES` of `scripts/check-dist-css.ts`. `tests/visual/css-split.visual.ts`
+  then needs its pages, so the split files are proven to compute like `styles.css`.
+
 ## Visual baselines
 
 Screenshots are compared in a pinned Linux container, because glass renders differently on each

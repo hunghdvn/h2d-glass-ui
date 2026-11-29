@@ -627,6 +627,23 @@ async function checkGrid(browser, url) {
     const grid = page.getByRole('treegrid', { name: 'Orders' });
     await grid.waitFor({ timeout: 15_000 });
 
+    // The page has its CSS, from styles.css (Next) or from core.css and data-grid.css (Vite): the
+    // pager is laid out by a rule of the DataGrid, its page buttons by rules of the core (an
+    // `inline-flex` button in the flex list of the Pagination computes to `flex`; without the core it
+    // would be an `inline-block` button in a block list).
+    const shown = await page.evaluate(() =>
+      ['.flg-data-grid-pager', '.flg-pagination-page'].map((selector) => {
+        const element = document.querySelector(selector);
+        return element ? getComputedStyle(element).display : 'missing';
+      }),
+    );
+    for (const [selector, wanted, seen] of [
+      ['.flg-data-grid-pager', 'flex', shown[0]],
+      ['.flg-pagination-page', 'flex', shown[1]],
+    ]) {
+      if (seen !== wanted) problems.push(`${selector} is display: ${seen}, not ${wanted}`);
+    }
+
     // A press on a heading sorts the column.
     const date = grid.getByRole('columnheader', { name: /^Order date/ });
     if ((await date.getAttribute('aria-sort')) !== null) problems.push('Order date starts sorted');

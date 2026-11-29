@@ -22,7 +22,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build-storybook
-      - run: pnpm test:visual:ci --update-snapshots
+      # The @css-split tests compare stylesheets and have no baselines to write.
+      - run: pnpm test:visual:ci --update-snapshots --grep-invert @css-split
       - name: Commit updated baselines
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"

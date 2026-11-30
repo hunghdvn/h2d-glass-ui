@@ -233,6 +233,12 @@ describe('orderRisks', () => {
     ]);
   });
 
+  it('keeps the types and ids of a selector', () => {
+    expect(risks('tr.flg-data-grid-row > #a{color:red}tr.flg-table-row > #b{color:blue}')).toEqual([
+      { property: 'color', moved: 'tr.flg-data-grid-row > #a', core: 'tr.flg-table-row > #b' },
+    ]);
+  });
+
   it('gives selectors a page can match, without states, attributes or pseudo-elements', () => {
     expect(
       risks(

@@ -272,7 +272,7 @@ function matchable(selector: Selector): string {
       text += `${compound || '*'}${combinator}`;
       compound = '';
     } else if (component.type === 'class') compound += `.${component.name}`;
-    else if (component.type === 'id') compound += `#${component.id}`;
+    else if (component.type === 'id') compound += `#${component.name}`;
     else if (component.type === 'type') compound = `${component.name}${compound}`;
     else if (
       component.type === 'pseudo-class' &&

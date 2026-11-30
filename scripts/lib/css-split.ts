@@ -152,6 +152,59 @@ export function splitCss(
   );
 }
 
+/** Whether the stylesheet has a rule for the class. */
+export const shipsClass = (css: string, name: string) =>
+  new RegExp(`\\.${name}(?![\\w-])`).test(css);
+
+/**
+ * Whether a style rule of the stylesheet selects the root element itself (`:root`, `:root[…]`), as the
+ * tokens and the themes do; `:root[data-flg-theme=dark] .flg-data-grid-row` selects a row.
+ */
+function hasRuleOnRoot(css: string): boolean {
+  let found = false;
+  transform({
+    filename: 'root.css',
+    code: Buffer.from(css),
+    visitor: {
+      Rule: {
+        style(rule) {
+          found ||= rule.value.selectors.some(
+            (selector) =>
+              selector.every((component) => component.type !== 'combinator') &&
+              selector.some(
+                (component) => component.type === 'pseudo-class' && component.kind === 'root',
+              ),
+          );
+          return undefined;
+        },
+      },
+    },
+  });
+  return found;
+}
+
+/**
+ * What a built separate file must be, as labelled checks: `css` is the file, `core` is core.css and
+ * `classes` are the component's classes. A class may have its rules in core.css alone, in a list that
+ * mixes it with the core's classes.
+ */
+export function separateFileChecks(
+  css: string,
+  core: string,
+  classes: readonly string[],
+): Array<[string, boolean]> {
+  return [
+    ['starts with the order of the flg layers', css.startsWith(LAYER_STATEMENT)],
+    ['no unresolved @import', !css.includes('@import')],
+    ['no rule on the root element (tokens and themes are in core.css)', !hasRuleOnRoot(css)],
+    ['no @keyframes (they are in core.css)', !css.includes('@keyframes')],
+    ...classes.map((name): [string, boolean] => [
+      `ships .${name}`,
+      shipsClass(css, name) || shipsClass(core, name),
+    ]),
+  ];
+}
+
 /** The number of style rules in a stylesheet. */
 export function countStyleRules(css: string): number {
   let count = 0;

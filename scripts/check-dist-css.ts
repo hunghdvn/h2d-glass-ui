@@ -1,6 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { APP_SHELL_BREAKPOINTS } from './lib/app-shell-css';
-import { LAYER_ORDER, SEPARATE, splitCss } from './lib/css-split';
+import {
+  LAYER_ORDER,
+  LAYER_STATEMENT,
+  SEPARATE,
+  separateFileChecks,
+  shipsClass as ships,
+  splitCss,
+} from './lib/css-split';
 
 // Checks the three stylesheets of dist: styles.css, the whole; core.css, everything but the separate
 // components; and one file per separate component (scripts/lib/css-split.ts).
@@ -14,15 +21,9 @@ function layersInOrder(css: string): boolean {
   return positions.every((pos, i) => pos >= 0 && (i === 0 || pos > (positions[i - 1] ?? -1)));
 }
 
-/** The statement a separate file opens with. */
-const LAYER_STATEMENT = `@layer ${LAYER_ORDER.join(',')};`;
-
 /** The separate component a class belongs to, if any. */
 const separateOf = (name: string) =>
   SEPARATE.find((entry) => name === entry.prefix || name.startsWith(`${entry.prefix}-`));
-
-/** Whether the stylesheet has a rule for the class. */
-const ships = (css: string, name: string) => new RegExp(`\\.${name}(?![\\w-])`).test(css);
 
 /**
  * Every component class whose CSS must reach dist/styles.css. Add one entry per component. The classes
@@ -423,18 +424,13 @@ const requirements: Array<[string, string, boolean]> = [
     'has no rule that a separate component takes',
     Object.values(splitCss(core).separate).every((css) => css === LAYER_STATEMENT),
   ],
-  ...SEPARATE.flatMap((entry): Array<[string, string, boolean]> => {
-    const css = read(entry.file);
-    return [
-      [entry.file, 'starts with the order of the flg layers', css.startsWith(LAYER_STATEMENT)],
-      [entry.file, 'no unresolved @import', !css.includes('@import')],
-      [entry.file, 'no tokens on :root (they are in core.css)', !css.includes(':root')],
-      [entry.file, 'no @keyframes (they are in core.css)', !css.includes('@keyframes')],
-      ...SHIPPED_CLASSES.filter((name) => separateOf(name) === entry).map(
-        (name): [string, string, boolean] => [entry.file, `ships .${name}`, ships(css, name)],
-      ),
-    ];
-  }),
+  ...SEPARATE.flatMap((entry) =>
+    separateFileChecks(
+      read(entry.file),
+      core,
+      SHIPPED_CLASSES.filter((name) => separateOf(name) === entry),
+    ).map(([label, ok]): [string, string, boolean] => [entry.file, label, ok]),
+  ),
 ];
 const failed = requirements.filter(([, , ok]) => !ok);
 for (const [file, label, ok] of requirements)

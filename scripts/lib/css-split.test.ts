@@ -1,7 +1,7 @@
 import { transform } from 'lightningcss';
 import type { Rule } from 'lightningcss';
 import { describe, expect, it } from 'vitest';
-import { buildCss, countStyleRules, splitCss } from './css-split';
+import { buildCss, countStyleRules, separateFileChecks, splitCss } from './css-split';
 
 const LAYERS = '@layer flg.tokens,flg.theme,flg.base,flg.components,flg.preferences;';
 
@@ -141,5 +141,42 @@ describe('buildCss', () => {
     expect(countStyleRules(dg)).toBeGreaterThan(300);
     expect(splitCss(core).separate['data-grid.css']).toBe(LAYERS);
     expect(core).not.toContain('{}');
+  });
+});
+
+describe('separateFileChecks', () => {
+  /** The labels of the checks a separate file fails. */
+  const failing = (css: string, core = '', classes = ['flg-data-grid-row']) =>
+    separateFileChecks(css, core, classes)
+      .filter(([, ok]) => !ok)
+      .map(([label]) => label);
+
+  it('passes a file with a theme-scoped rule of the component', () => {
+    const css = `${LAYERS}@layer flg.components{:root[data-flg-theme=dark] .flg-data-grid-row{color:red}}`;
+    expect(failing(css)).toEqual([]);
+  });
+
+  it('fails a file with a rule on the root element', () => {
+    const css = `${LAYERS}@layer flg.tokens{:root{--flg-data-grid-pin-bg:#fff}}.flg-data-grid-row{color:red}`;
+    expect(failing(css)).toEqual([
+      'no rule on the root element (tokens and themes are in core.css)',
+    ]);
+  });
+
+  it('finds a class whose only rule is in core.css', () => {
+    const css = `${LAYERS}.flg-data-grid-row{color:red}`;
+    const core = '.flg-table-sort,.flg-data-grid-head-button{color:ButtonText}';
+    expect(failing(css, core, ['flg-data-grid-row', 'flg-data-grid-head-button'])).toEqual([]);
+  });
+
+  it('fails a class that neither file has a rule for', () => {
+    const css = `${LAYERS}.flg-data-grid-row{color:red}`;
+    expect(failing(css, '', ['flg-data-grid-pager'])).toEqual(['ships .flg-data-grid-pager']);
+  });
+
+  it('fails a file that does not start with the layer order', () => {
+    expect(failing('.flg-data-grid-row{color:red}')).toEqual([
+      'starts with the order of the flg layers',
+    ]);
   });
 });

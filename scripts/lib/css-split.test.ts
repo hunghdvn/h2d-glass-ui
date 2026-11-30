@@ -1,3 +1,5 @@
+import { transform } from 'lightningcss';
+import type { Rule } from 'lightningcss';
 import { describe, expect, it } from 'vitest';
 import { buildCss, countStyleRules, splitCss } from './css-split';
 
@@ -67,17 +69,75 @@ describe('splitCss', () => {
     expect(dg).not.toContain('{}');
   });
 
+  it('moves a rule that names the prefix in every argument of :is() or :where()', () => {
+    const { core, dg } = split(
+      ':is(.flg-data-grid-detail,.flg-data-grid-form) .flg-field{color:red}:where(.flg-data-grid-row){color:blue}',
+    );
+    expect(dg).toContain('.flg-data-grid-detail');
+    expect(dg).toContain(':where(.flg-data-grid-row)');
+    expect(core).not.toContain('flg-data-grid');
+  });
+
+  it('keeps an :is() with an argument that does not name the prefix in core', () => {
+    const { core, dg } = split(':is(.flg-data-grid-row,.flg-table-row) .flg-cell{color:red}');
+    expect(core).toContain('.flg-table-row');
+    expect(afterLayers(dg)).toBe('');
+  });
+
   it('starts a separate file with the layer order', () => {
     const { dg } = split('.flg-data-grid-row{color:red}');
     expect(dg.startsWith(LAYERS)).toBe(true);
   });
 });
 
+/**
+ * Every selector of a stylesheet with its declarations and the wrappers around it, one entry each: a
+ * rule the minifier merged with another, or split from one, gives the same entries.
+ */
+function styleEntries(css: string): string[] {
+  const entries: string[] = [];
+  const wrappers: string[] = [];
+  const held = (rule: Rule) =>
+    ['media', 'supports', 'layer-block', 'container', 'starting-style'].includes(rule.type);
+  transform({
+    filename: 'entries.css',
+    code: Buffer.from(css),
+    visitor: {
+      Rule(rule) {
+        if (rule.type === 'style') {
+          const declarations = JSON.stringify(rule.value.declarations);
+          for (const selector of rule.value.selectors) {
+            entries.push(`${wrappers.join(' > ')} | ${JSON.stringify(selector)} | ${declarations}`);
+          }
+        } else if (held(rule)) {
+          const { value } = rule as { value: { rules: unknown; loc: unknown } };
+          wrappers.push(
+            `${rule.type} ${JSON.stringify({ ...value, rules: undefined, loc: undefined })}`,
+          );
+        }
+        return undefined;
+      },
+      RuleExit(rule) {
+        if (held(rule)) wrappers.pop();
+        return undefined;
+      },
+    },
+  });
+  return entries.sort();
+}
+
 describe('buildCss', () => {
-  it('derives core and data-grid from the real stylesheet without losing a rule', () => {
+  it('gives every selector of styles.css the same declarations in core or data-grid', () => {
     const { full, core, separate } = buildCss();
     const dg = separate['data-grid.css']!;
-    expect(countStyleRules(full)).toBe(countStyleRules(core) + countStyleRules(dg));
+    expect([...styleEntries(core), ...styleEntries(dg)].sort()).toEqual(styleEntries(full));
+  });
+
+  it('derives core and data-grid from the real stylesheet', () => {
+    const { core, separate } = buildCss();
+    const dg = separate['data-grid.css']!;
+    // The tokens of the grid (`--flg-data-grid-pin-bg`) stay in core; no selector of the grid does.
+    expect(core.match(/\.flg-data-grid\b[\w-]*/g) ?? []).toEqual([]);
     expect(countStyleRules(dg)).toBeGreaterThan(300);
     expect(splitCss(core).separate['data-grid.css']).toBe(LAYERS);
     expect(core).not.toContain('{}');

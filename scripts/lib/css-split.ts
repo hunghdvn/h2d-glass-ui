@@ -1,12 +1,17 @@
 import browserslist from 'browserslist';
 import { browserslistToTargets, bundle, transform } from 'lightningcss';
-import type { Rule, Selector, SelectorList, Targets } from 'lightningcss';
+import type { Rule, Selector, SelectorList, Targets, Visitor } from 'lightningcss';
 
 /**
  * The library's stylesheet, `styles.css`, and two smaller ones derived from it (spec "CSS entry
  * points"): `core.css`, everything but the separate components, and one file per separate component,
  * loaded after the core. The sources are not split: the rules of a separate component sit in its own
  * file and, for the preferences, among the rules of the others, and `styles.css` keeps its order.
+ *
+ * Each file comes out of one pass of Lightning CSS over the sources, as `styles.css` does: the rules
+ * are sorted out as they are read, before the minifier merges neighbouring rules (it would put a rule
+ * of the grid into a list of the core) and before the declarations are lowered for the browsers
+ * (lowering them a second time adds fallbacks and moves them).
  */
 
 /** The cascade layers of the library, in the order every stylesheet declares them. */
@@ -38,7 +43,8 @@ export interface SplitCss {
   separate: Record<string, string>;
 }
 
-const LAYER_STATEMENT = `@layer ${LAYER_ORDER.join(',')};`;
+/** The statement a separate file opens with. */
+export const LAYER_STATEMENT = `@layer ${LAYER_ORDER.join(',')};`;
 
 /**
  * The rules a wrapper holds (`@media`, `@supports`, a block of `@layer`, `@container`,
@@ -59,15 +65,22 @@ function heldRules(rule: Rule): readonly unknown[] | undefined {
 }
 
 /**
- * Whether the selector names the prefix in one of its own compounds. A class inside the argument of a
- * pseudo-class does not count: `:not(.flg-data-grid-row)` selects what is not the grid.
+ * Whether the selector names the prefix in one of its own compounds: as a class, or as an `:is()` or
+ * `:where()` each argument of which names it, since they match the element itself. A class inside
+ * another pseudo-class does not count: `:not(.flg-data-grid-row)` selects what is not the grid, and
+ * `:has(.flg-data-grid)` what holds one.
  */
 function namesPrefix(selector: Selector, prefix: string): boolean {
-  return selector.some(
-    (component) =>
-      component.type === 'class' &&
-      (component.name === prefix || component.name.startsWith(`${prefix}-`)),
-  );
+  return selector.some((component) => {
+    if (component.type === 'class') {
+      return component.name === prefix || component.name.startsWith(`${prefix}-`);
+    }
+    return (
+      component.type === 'pseudo-class' &&
+      (component.kind === 'is' || component.kind === 'where') &&
+      component.selectors.every((argument) => namesPrefix(argument, prefix))
+    );
+  });
 }
 
 /** The separate component that takes a rule: the first whose prefix every selector of it names. */
@@ -80,61 +93,63 @@ function ownerOf(
   );
 }
 
-/** Drops the wrappers left with no rules, again and again, since a wrapper may hold only empty ones. */
-function dropEmptyWrappers(css: string, targets: Targets | undefined): string {
-  for (let text = css; ;) {
-    const next = transform({
-      filename: 'split.css',
-      code: Buffer.from(text),
-      minify: true,
-      targets,
-      visitor: {
-        Rule(rule) {
-          return heldRules(rule)?.length === 0 ? [] : undefined;
-        },
-      },
-    }).code.toString();
-    if (next === text) return next;
-    text = next;
-  }
+/**
+ * Keeps the rules of one file as Lightning CSS reads them. A style rule goes to the first component whose
+ * prefix each of its selectors names (`owner`), or to the core (`undefined`); every other rule (a mixed
+ * list, `@keyframes`, the tokens on `:root`) stays in the core. A wrapper is kept where a rule it holds
+ * goes, and dropped on the way out when it holds none (a rule taken out leaves an `ignored` behind).
+ */
+function keepRules(
+  owner: SeparateCss | undefined,
+  separate: readonly SeparateCss[],
+): Visitor<never> {
+  return {
+    Rule(rule) {
+      if (rule.type === 'style') {
+        return ownerOf(rule.value.selectors, separate) === owner ? undefined : [];
+      }
+      if (owner === undefined || heldRules(rule) !== undefined) return undefined;
+      return [];
+    },
+    RuleExit(rule) {
+      const held = heldRules(rule);
+      return held?.every((child) => (child as Rule).type === 'ignored') ? [] : undefined;
+    },
+  };
+}
+
+/** The files of a split, each made by `run` with the visitor that keeps its rules. */
+function splitWith(
+  separate: readonly SeparateCss[],
+  run: (visitor: Visitor<never>) => string,
+): SplitCss {
+  return {
+    core: run(keepRules(undefined, separate)),
+    separate: Object.fromEntries(
+      separate.map((entry) => [entry.file, `${LAYER_STATEMENT}${run(keepRules(entry, separate))}`]),
+    ),
+  };
 }
 
 /**
- * Splits a stylesheet into the core and a file per separate component. A style rule goes to the first
- * component whose prefix each of its selectors names; every other rule (a mixed list, `@keyframes`,
- * the tokens on `:root`) stays in the core. Each separate file starts with the order of the layers, so
- * it keeps them in order even when it is loaded alone or first.
+ * Splits a stylesheet into the core and a file per separate component, each minified (and lowered for
+ * `targets`) once. Each separate file starts with the order of the layers, so it keeps them in order
+ * even when it is loaded alone or first.
  */
 export function splitCss(
   css: string,
   options: { separate?: readonly SeparateCss[]; targets?: Targets } = {},
 ): SplitCss {
   const { separate = SEPARATE, targets } = options;
-  const keep = (owner: SeparateCss | undefined) =>
-    dropEmptyWrappers(
-      transform({
-        filename: 'split.css',
-        code: Buffer.from(css),
-        minify: true,
-        targets,
-        visitor: {
-          Rule(rule) {
-            if (rule.type === 'style') {
-              return ownerOf(rule.value.selectors, separate) === owner ? undefined : [];
-            }
-            if (owner === undefined || heldRules(rule) !== undefined) return undefined;
-            return [];
-          },
-        },
-      }).code.toString(),
+  return splitWith(separate, (visitor) =>
+    transform({
+      filename: 'split.css',
+      code: Buffer.from(css),
+      minify: true,
       targets,
-    );
-  return {
-    core: keep(undefined),
-    separate: Object.fromEntries(
-      separate.map((entry) => [entry.file, `${LAYER_STATEMENT}${keep(entry)}`]),
-    ),
-  };
+      visitor,
+    }).code.toString(),
+  );
 }
 
 /** The number of style rules in a stylesheet. */
@@ -156,18 +171,20 @@ export function countStyleRules(css: string): number {
 }
 
 /**
- * Bundles the library's stylesheet as `dist/styles.css` has always been, and splits it. `warnings`
- * are those of the bundle.
+ * Bundles the library's stylesheet as `dist/styles.css` has always been, then once more for each file
+ * of the split, with the same options and the rules sorted out as they are read. `warnings` are those
+ * of the bundle.
  */
 export function buildCss(
   entry = 'src/styles/index.css',
 ): SplitCss & { full: string; warnings: string[] } {
   const targets = browserslistToTargets(browserslist());
   const { code, warnings } = bundle({ filename: entry, minify: true, targets });
-  const full = code.toString();
   return {
-    full,
-    ...splitCss(full, { targets }),
+    full: code.toString(),
+    ...splitWith(SEPARATE, (visitor) =>
+      bundle({ filename: entry, minify: true, targets, visitor }).code.toString(),
+    ),
     warnings: warnings.map((warning) => warning.message),
   };
 }

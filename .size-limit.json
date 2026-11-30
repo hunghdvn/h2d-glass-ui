@@ -27,12 +27,12 @@
     "name": "CSS (core.css)",
     "path": "dist/core.css",
     "rolldown": false,
-    "limit": "18898 B"
+    "limit": "18578 B"
   },
   {
     "name": "CSS (data-grid.css)",
     "path": "dist/data-grid.css",
     "rolldown": false,
-    "limit": "5679 B"
+    "limit": "5869 B"
   }
 ]

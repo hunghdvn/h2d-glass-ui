@@ -32,12 +32,14 @@ without `!important`.
 ```tsx
 // Everything (about 26 KB gzipped):
 import 'h2d-glass-ui/styles.css';
+```
 
-// Or every component but the DataGrid (about 21 KB):
-import 'h2d-glass-ui/core.css';
+Or the parts:
 
-// And the DataGrid, after the core (about 6 KB more):
+```tsx
+// Every component but the DataGrid (about 21 KB):
 import 'h2d-glass-ui/core.css';
+// The DataGrid, after the core (about 6 KB more); leave this line out without a DataGrid:
 import 'h2d-glass-ui/data-grid.css';
 ```
 

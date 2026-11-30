@@ -81,7 +81,7 @@
     "build-storybook": "pnpm gen:theme && storybook build",
     "test:stories": "pnpm gen:theme && vitest run --project storybook-light --project storybook-dark",
     "test:visual": "sh scripts/visual.sh",
-    "test:visual:update": "sh scripts/visual.sh --update-snapshots",
+    "test:visual:update": "sh scripts/visual.sh --update-snapshots --grep-invert @css-split",
     "test:visual:ci": "playwright test -c playwright.visual.config.ts",
     "test:fixtures": "node scripts/test-fixtures.mjs",
     "changeset": "changeset",

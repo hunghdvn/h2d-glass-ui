@@ -1,6 +1,6 @@
 import browserslist from 'browserslist';
 import { browserslistToTargets, bundle, transform } from 'lightningcss';
-import type { Rule, Selector, SelectorList, Targets, Visitor } from 'lightningcss';
+import type { Declaration, Rule, Selector, SelectorList, Targets, Visitor } from 'lightningcss';
 
 /**
  * The library's stylesheet, `styles.css`, and two smaller ones derived from it (spec "CSS entry
@@ -203,6 +203,169 @@ export function separateFileChecks(
       shipsClass(css, name) || shipsClass(core, name),
     ]),
   ];
+}
+
+/**
+ * A selector of a separate component that a later selector of the core could override in styles.css:
+ * same layer, same specificity, a property both set with the same importance. Loaded from the split
+ * files, the component's rule comes after every rule of the core and wins instead, wherever both
+ * match one element. The selectors are given as a page can match them, with classes, types and
+ * combinators only (no state, attribute or pseudo-element), so that a test of the rendered pages can
+ * look for an element both match, whatever state it is in.
+ */
+export interface OrderRisk {
+  /** The property, as the separate component's rule names it. */
+  property: string;
+  moved: string;
+  core: string;
+}
+
+type Specificity = [number, number, number];
+
+const compareSpecificity = (a: Specificity, b: Specificity) =>
+  a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+
+function specificity(selector: Selector): Specificity {
+  const total: Specificity = [0, 0, 0];
+  const add = ([a, b, c]: Specificity) => {
+    total[0] += a;
+    total[1] += b;
+    total[2] += c;
+  };
+  for (const component of selector) {
+    if (component.type === 'id') add([1, 0, 0]);
+    else if (component.type === 'class' || component.type === 'attribute') add([0, 1, 0]);
+    else if (component.type === 'type' || component.type === 'pseudo-element') add([0, 0, 1]);
+    else if (component.type === 'pseudo-class') {
+      if (component.kind === 'where') continue;
+      if (component.kind === 'is' || component.kind === 'not' || component.kind === 'has') {
+        // The most specific argument counts.
+        add(
+          component.selectors
+            .map(specificity)
+            .reduce((most, next) => (compareSpecificity(next, most) > 0 ? next : most), [0, 0, 0]),
+        );
+      } else add([0, 1, 0]);
+    }
+  }
+  return total;
+}
+
+const COMBINATORS: Partial<Record<string, string>> = {
+  descendant: ' ',
+  child: ' > ',
+  'next-sibling': ' + ',
+  'later-sibling': ' ~ ',
+};
+
+/**
+ * The selector with only its classes, types, ids, combinators and the `:is()` and `:where()` of these:
+ * what an element is, not its state. It matches every element the selector matches, and maybe more.
+ */
+function matchable(selector: Selector): string {
+  let text = '';
+  let compound = '';
+  for (const component of selector) {
+    if (component.type === 'combinator') {
+      const combinator = COMBINATORS[component.value];
+      if (combinator === undefined) continue;
+      text += `${compound || '*'}${combinator}`;
+      compound = '';
+    } else if (component.type === 'class') compound += `.${component.name}`;
+    else if (component.type === 'id') compound += `#${component.id}`;
+    else if (component.type === 'type') compound = `${component.name}${compound}`;
+    else if (
+      component.type === 'pseudo-class' &&
+      (component.kind === 'is' || component.kind === 'where')
+    ) {
+      compound += `:is(${component.selectors.map(matchable).join(', ')})`;
+    }
+  }
+  return `${text}${compound || '*'}`;
+}
+
+function propertyName(declaration: Declaration): string {
+  if (declaration.property === 'custom') return declaration.value.name;
+  if (declaration.property === 'unparsed') return declaration.value.propertyId.property;
+  return declaration.property;
+}
+
+/** Whether two properties set the same thing: the same name, or a shorthand and one of its parts. */
+const sameProperty = (a: string, b: string) =>
+  a === b || (!a.startsWith('--') && (a.startsWith(`${b}-`) || b.startsWith(`${a}-`)));
+
+/** The order risks of a stylesheet in source order (not minified: the minifier merges rules). */
+export function orderRisks(css: string, separate: readonly SeparateCss[] = SEPARATE): OrderRisk[] {
+  interface Entry {
+    /** The rule's place in the stylesheet; the selectors of one rule share it. */
+    at: number;
+    layer: string;
+    moved: boolean;
+    specificity: string;
+    matchable: string;
+    normal: string[];
+    important: string[];
+  }
+  const entries: Entry[] = [];
+  const layers: string[] = [];
+  let at = 0;
+  transform({
+    filename: 'order.css',
+    code: Buffer.from(css),
+    visitor: {
+      Rule(rule) {
+        if (rule.type === 'layer-block') layers.push(JSON.stringify(rule.value.name));
+        if (rule.type === 'style') {
+          at += 1;
+          const { declarations, importantDeclarations } = rule.value.declarations;
+          const moved = ownerOf(rule.value.selectors, separate) !== undefined;
+          for (const selector of rule.value.selectors) {
+            entries.push({
+              at,
+              layer: layers.join(' > '),
+              moved,
+              specificity: specificity(selector).join(),
+              matchable: matchable(selector),
+              normal: (declarations ?? []).map(propertyName),
+              important: (importantDeclarations ?? []).map(propertyName),
+            });
+          }
+        }
+        return undefined;
+      },
+      RuleExit(rule) {
+        if (rule.type === 'layer-block') layers.pop();
+        return undefined;
+      },
+    },
+  });
+  const risks = new Map<string, OrderRisk>();
+  for (const moved of entries.filter((entry) => entry.moved)) {
+    for (const core of entries) {
+      if (core.moved || core.at <= moved.at || core.layer !== moved.layer) continue;
+      if (core.specificity !== moved.specificity) continue;
+      for (const [mine, theirs] of [
+        [moved.normal, core.normal],
+        [moved.important, core.important],
+      ] as const) {
+        for (const property of mine) {
+          if (!theirs.some((other) => sameProperty(property, other))) continue;
+          const risk = { property, moved: moved.matchable, core: core.matchable };
+          risks.set(JSON.stringify(risk), risk);
+        }
+      }
+    }
+  }
+  return [...risks.values()];
+}
+
+/**
+ * The order risks of the library's stylesheet, bundled with the options of styles.css but not
+ * minified, so that each rule is where its source puts it.
+ */
+export function stylesheetOrderRisks(entry = 'src/styles/index.css'): OrderRisk[] {
+  const targets = browserslistToTargets(browserslist());
+  return orderRisks(bundle({ filename: entry, targets }).code.toString());
 }
 
 /** The number of style rules in a stylesheet. */

@@ -1,7 +1,7 @@
 import { transform } from 'lightningcss';
 import type { Rule } from 'lightningcss';
 import { describe, expect, it } from 'vitest';
-import { buildCss, countStyleRules, separateFileChecks, splitCss } from './css-split';
+import { buildCss, countStyleRules, orderRisks, separateFileChecks, splitCss } from './css-split';
 
 const LAYERS = '@layer flg.tokens,flg.theme,flg.base,flg.components,flg.preferences;';
 
@@ -177,6 +177,73 @@ describe('separateFileChecks', () => {
   it('fails a file that does not start with the layer order', () => {
     expect(failing('.flg-data-grid-row{color:red}')).toEqual([
       'starts with the order of the flg layers',
+    ]);
+  });
+});
+
+describe('orderRisks', () => {
+  /** The risks of CSS written inside the components layer. */
+  const risks = (body: string) => orderRisks(`@layer flg.components{${body}}`);
+
+  it('finds a later core selector of the same layer and specificity setting the same property', () => {
+    expect(
+      risks(
+        '.flg-data-grid-row:hover{background:red}.flg-table-row:focus-visible{background:blue}',
+      ),
+    ).toEqual([{ property: 'background', moved: '.flg-data-grid-row', core: '.flg-table-row' }]);
+  });
+
+  it('ignores a core selector that comes first', () => {
+    expect(risks('.flg-table-row:hover{color:blue}.flg-data-grid-row:hover{color:red}')).toEqual(
+      [],
+    );
+  });
+
+  it('ignores a core selector of another layer', () => {
+    expect(
+      orderRisks(
+        '@layer flg.components{.flg-data-grid-row{color:red}}@layer flg.preferences{.flg-table-row{color:blue}}',
+      ),
+    ).toEqual([]);
+  });
+
+  it('ignores a core selector of another specificity', () => {
+    expect(risks('.flg-data-grid-row{color:red}.flg-table .flg-table-row{color:blue}')).toEqual([]);
+  });
+
+  it('ignores an important declaration against a normal one', () => {
+    expect(risks('.flg-data-grid-row{color:red!important}.flg-table-row{color:blue}')).toEqual([]);
+  });
+
+  it('takes a shorthand and its longhand for the same property', () => {
+    expect(
+      risks('.flg-data-grid-row{background-color:red}.flg-table-row{background:blue}'),
+    ).toEqual([
+      { property: 'background-color', moved: '.flg-data-grid-row', core: '.flg-table-row' },
+    ]);
+  });
+
+  it('keeps an :is() of a selector, with arguments a page can match', () => {
+    expect(
+      risks(
+        '.flg-data-grid-row[data-drag][data-over]{opacity:.5}:is(.flg-popover,.flg-tooltip[data-side])[data-state=closed]{opacity:0}',
+      ),
+    ).toEqual([
+      { property: 'opacity', moved: '.flg-data-grid-row', core: ':is(.flg-popover, .flg-tooltip)' },
+    ]);
+  });
+
+  it('gives selectors a page can match, without states, attributes or pseudo-elements', () => {
+    expect(
+      risks(
+        '.flg-data-grid [data-pinned] > .flg-data-grid-cell::before{color:red}.flg-table [aria-sort] > .flg-table-cell::before{color:blue}',
+      ),
+    ).toEqual([
+      {
+        property: 'color',
+        moved: '.flg-data-grid * > .flg-data-grid-cell',
+        core: '.flg-table * > .flg-table-cell',
+      },
     ]);
   });
 });

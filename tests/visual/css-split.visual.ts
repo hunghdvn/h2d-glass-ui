@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { existsSync, readFileSync } from 'node:fs';
-import { buildCss } from '../../scripts/lib/css-split';
+import { buildCss, stylesheetOrderRisks } from '../../scripts/lib/css-split';
+import type { OrderRisk } from '../../scripts/lib/css-split';
 import { viewportFromTags } from '../../scripts/lib/viewport-tag';
 
 /**
@@ -13,6 +14,11 @@ import { viewportFromTags } from '../../scripts/lib/viewport-tag';
  * loading the CSS, then for the other, and the two computed styles of every element (and of its
  * ::before and ::after) are compared. The CSS is split here, as the build splits it, so this job needs
  * no build of the package.
+ *
+ * A reading sees each element in one state: no pointer, no focus, no drag. So the rules of the grid
+ * that a later rule of the core could override in styles.css, and no longer can once they are loaded
+ * after it (`orderRisks`, found in the CSS whatever the state), are looked for in the page: no element
+ * of a grid page may be matched by both.
  */
 
 interface IndexEntry {
@@ -29,6 +35,7 @@ const entries = Object.values(
 
 const { full, core, separate } = buildCss();
 const dataGrid = separate['data-grid.css']!;
+const RISKS = stylesheetOrderRisks();
 
 /**
  * The preview's own stylesheets, after the library's as .storybook/preview.tsx imports them. Storybook
@@ -84,11 +91,14 @@ const PAIRS: Array<{
   split: string[];
   label: string;
   runs: (entry: IndexEntry) => Run[];
+  /** The order risks looked for in each page, in its light and normal run. */
+  risks: OrderRisk[];
 }> = [
   {
     pages: GRID,
     split: [core, dataGrid],
     label: 'core.css + data-grid.css',
+    risks: RISKS,
     runs: (entry) =>
       showsLook(entry)
         ? [
@@ -103,6 +113,7 @@ const PAIRS: Array<{
     pages: SAMPLE,
     split: [core],
     label: 'core.css',
+    risks: [],
     runs: (entry) =>
       showsLook(entry)
         ? [
@@ -207,6 +218,18 @@ function readStyles({ props, store }: { props: string[]; store: boolean }) {
   return differences;
 }
 
+/** The order risks of which one element of the page matches both selectors. Runs in the page. */
+function sharedElements(risks: OrderRisk[]) {
+  return risks.flatMap((risk) => {
+    const element = Array.from(document.querySelectorAll(risk.core)).find((candidate) =>
+      candidate.matches(risk.moved),
+    );
+    if (!element) return [];
+    const tag = `<${element.tagName.toLowerCase()} class="${element.getAttribute('class') ?? ''}">`;
+    return [`${risk.property}: ${risk.moved} and ${risk.core}, both on ${tag}`];
+  });
+}
+
 /** Waits until the number of elements in the page has not changed for `ms`. */
 async function heldFor(page: Page, ms: number) {
   await page.evaluate(() => {
@@ -258,6 +281,10 @@ for (const pair of PAIRS) {
         const media = MEDIA[mode];
         if (media) await page.emulateMedia(media);
         await open(page, entry, theme);
+        if (theme === 'light' && mode === 'normal') {
+          const shared = await page.evaluate(sharedElements, pair.risks);
+          expect(shared, 'rules whose order the split changes, on one element').toEqual([]);
+        }
         // Each way of loading is followed by the preview's own sheets, and read once the grids have
         // re-rendered to its layout, if they do (a measured width, a virtual window).
         await page.evaluate(useSheets, [full, ...PREVIEW]);

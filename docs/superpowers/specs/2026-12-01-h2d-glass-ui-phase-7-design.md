@@ -3,7 +3,7 @@
 > Liên kết tới các spec trước giữ tên file cũ (`fl-glass-ui`), để các plan đã thực thi vẫn trỏ đúng.
 
 - **Ngày:** 2026-12-01
-- **Trạng thái:** Chờ duyệt
+- **Trạng thái:** Đã duyệt (2026-12-01)
 - **Phạm vi spec này:** Giai đoạn 7: bốn component mới `TimePicker`, `DateTimePicker`, `DateRangePicker`, `MonthPicker`; prop `numberOfMonths` của `Calendar`; hàm `dateRangePresets`; trong `DataGrid`: kiểu cột `time`, trình sửa mặc định của cột `datetime`, lọc `between` mới của ngày, giờ và ngày giờ; bản phát hành `0.6.0`.
 - **Spec trước:** [`2026-10-01-fl-glass-ui-phase-0-1-design.md`](2026-10-01-fl-glass-ui-phase-0-1-design.md) ("spec 0+1"), [`2026-10-05-fl-glass-ui-phase-2-design.md`](2026-10-05-fl-glass-ui-phase-2-design.md) ("spec giai đoạn 2"), [`2026-11-02-fl-glass-ui-phase-3-design.md`](2026-11-02-fl-glass-ui-phase-3-design.md) ("spec giai đoạn 3"), [`2026-11-06-h2d-glass-ui-phase-4-design.md`](2026-11-06-h2d-glass-ui-phase-4-design.md) ("spec giai đoạn 4"), [`2026-11-10-h2d-glass-ui-phase-5-design.md`](2026-11-10-h2d-glass-ui-phase-5-design.md) ("spec giai đoạn 5"), [`2026-11-13-h2d-glass-ui-phase-6-design.md`](2026-11-13-h2d-glass-ui-phase-6-design.md) ("spec giai đoạn 6") và [`2026-11-28-h2d-glass-ui-css-entry-points-design.md`](2026-11-28-h2d-glass-ui-css-entry-points-design.md) ("spec CSS lõi"). Mọi quy ước ở bảy spec đó vẫn áp dụng, trừ chỗ spec này ghi rõ là thay thế.
 

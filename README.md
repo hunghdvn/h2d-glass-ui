@@ -83,6 +83,11 @@ export function SignIn() {
 }
 ```
 
+`styles.css` holds the CSS of every component (about 26 KB gzipped). An app without the DataGrid can
+load `h2d-glass-ui/core.css` instead (about 21 KB); one with it adds `h2d-glass-ui/data-grid.css`
+(about 6 KB) after `core.css`. The JavaScript needs no choice: a bundler keeps only the components
+you import.
+
 Pick the theme with an attribute on `<html>`, or on any element for a part of the page:
 
 ```html

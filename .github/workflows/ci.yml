@@ -68,10 +68,22 @@ jobs:
     steps:
       - run: test "${{ needs.stories-engine.result }}" = success
 
-  visual:
+  # The tests of tests/visual on two runners: the looks (the screenshots and the width of the docs), and
+  # the check that core.css with data-grid.css computes like styles.css, tagged @css-split, which reads
+  # every element of 358 pages and alone took about as long as the looks on two workers.
+  visual-part:
+    name: visual (${{ matrix.part }})
     runs-on: ubuntu-latest
-    # About 6 minutes; the same guard as stories, since it drives browsers too.
-    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: looks
+            filter: --grep-invert @css-split
+          - part: css-split
+            filter: --grep @css-split
+    # The looks take 10 to 12 minutes; the same guard as stories, since they drive browsers too.
+    timeout-minutes: 25
     container:
       image: mcr.microsoft.com/playwright:v1.63.0-noble
       options: --ipc=host
@@ -84,13 +96,22 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build-storybook
-      - run: pnpm check:docs-tables
-      - run: pnpm test:visual:ci
+      - if: matrix.part == 'looks'
+        run: pnpm check:docs-tables
+      - run: pnpm test:visual:ci ${{ matrix.filter }}
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: visual-report
+          name: visual-report-${{ matrix.part }}
           path: playwright-report
+
+  # The check the protection of main asks for by this name: green only when both parts are.
+  visual:
+    needs: visual-part
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.visual-part.result }}" = success
 
   fixtures:
     runs-on: ubuntu-latest

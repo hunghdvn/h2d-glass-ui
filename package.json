@@ -46,6 +46,8 @@
       "import": "./dist/index.js"
     },
     "./styles.css": "./dist/styles.css",
+    "./core.css": "./dist/core.css",
+    "./data-grid.css": "./dist/data-grid.css",
     "./package.json": "./package.json"
   },
   "browserslist": [
@@ -71,7 +73,7 @@
     "check:use-client": "tsx scripts/check-use-client.ts",
     "check:rsc": "node --conditions=react-server scripts/rsc-probe.mjs",
     "check:publint": "publint --strict",
-    "check:types": "attw --pack . --profile esm-only --exclude-entrypoints ./styles.css",
+    "check:types": "attw --pack . --profile esm-only --exclude-entrypoints ./styles.css ./core.css ./data-grid.css",
     "size": "size-limit",
     "size:record": "tsx scripts/record-size-limits.ts",
     "check:package": "pnpm check:dist-css && pnpm check:use-client && pnpm check:rsc && pnpm check:publint && pnpm check:types && pnpm size",
@@ -79,7 +81,7 @@
     "build-storybook": "pnpm gen:theme && storybook build",
     "test:stories": "pnpm gen:theme && vitest run --project storybook-light --project storybook-dark",
     "test:visual": "sh scripts/visual.sh",
-    "test:visual:update": "sh scripts/visual.sh --update-snapshots",
+    "test:visual:update": "sh scripts/visual.sh --update-snapshots --grep-invert @css-split",
     "test:visual:ci": "playwright test -c playwright.visual.config.ts",
     "test:fixtures": "node scripts/test-fixtures.mjs",
     "changeset": "changeset",

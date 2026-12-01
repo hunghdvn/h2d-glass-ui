@@ -1,5 +1,13 @@
 # h2d-glass-ui
 
+## 0.5.1
+
+### Patch Changes
+
+- 8c7036d: Two smaller CSS entry points beside `styles.css`: `h2d-glass-ui/core.css` holds everything but the
+  DataGrid, and `h2d-glass-ui/data-grid.css`, loaded after it, adds the DataGrid. `styles.css` is
+  unchanged.
+
 ## 0.5.0
 
 ### Minor Changes

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { checkedLimits, checkedTime, checkedTimeOptions } from './date-props';
+import { checkedInstant, checkedLimits, checkedTime, checkedTimeOptions } from './date-props';
 import { WARN_PREFIX, resetDevWarnings } from './warn';
 
 describe('date-props', () => {
@@ -9,6 +9,46 @@ describe('date-props', () => {
     warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   });
   afterEach(() => vi.restoreAllMocks());
+
+  it('checkedInstant ignores a date-time without an offset, with one warning', () => {
+    expect(checkedInstant('DateTimePicker', 'value', '2026-11-14T14:30')).toBeUndefined();
+    expect(warn).toHaveBeenCalledWith(
+      `${WARN_PREFIX} <DateTimePicker> value is not an ISO 8601 date-time with an offset (Z or +hh:mm); it is ignored.`,
+    );
+  });
+
+  it('checkedInstant keeps an instant it can read and write, and says nothing about no value', () => {
+    expect(checkedInstant('DateTimePicker', 'value', '2026-11-14T07:30:00.000Z')).toBe(
+      '2026-11-14T07:30:00.000Z',
+    );
+    expect(checkedInstant('DateTimePicker', 'value', '2026-11-14T14:30+07:00')).toBe(
+      '2026-11-14T14:30+07:00',
+    );
+    expect(checkedInstant('DateTimePicker', 'value', null)).toBeUndefined();
+    expect(checkedInstant('DateTimePicker', 'value', undefined)).toBeUndefined();
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('checkedInstant ignores an instant that is year 0 in UTC', () => {
+    expect(checkedInstant('DateTimePicker', 'value', '0001-01-01T00:00+01:00')).toBeUndefined();
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('checkedLimits drops both instant limits when min is after max', () => {
+    expect(
+      checkedLimits('DateTimePicker', '2026-11-15T00:00Z', '2026-11-14T00:00Z', 'instant'),
+    ).toEqual({ min: undefined, max: undefined });
+    expect(warn).toHaveBeenCalledWith(
+      `${WARN_PREFIX} <DateTimePicker> min is after max; both are ignored.`,
+    );
+  });
+
+  it('checkedLimits keeps instant limits that are the same moment in two offsets', () => {
+    expect(
+      checkedLimits('DateTimePicker', '2026-11-14T08:00+07:00', '2026-11-14T01:00Z', 'instant'),
+    ).toEqual({ min: '2026-11-14T08:00+07:00', max: '2026-11-14T01:00Z' });
+    expect(warn).not.toHaveBeenCalled();
+  });
 
   it('checkedTime ignores a time that is not HH:mm or HH:mm:ss, with one warning', () => {
     expect(checkedTime('TimePicker', 'value', '8:30')).toBeUndefined();

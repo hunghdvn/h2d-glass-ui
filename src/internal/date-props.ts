@@ -1,9 +1,10 @@
-/** The date props of Calendar and DatePicker, read the same way, with warnings that name them. */
+/** The props of the date, time and date-time controls (a day, a time of day, an instant), read the same way, with warnings that name them. */
 
 import { compareIso, isIsoDate, isIsoMonth } from './date';
 import { compareTime, isIsoTime } from './time';
 import type { HourCycle, TimePrecision } from './time';
 import { devWarn } from './warn';
+import { parseInstant, toIsoInstant } from './zone';
 
 /**
  * `value` as it is, or undefined with a warning that names the component and the prop when it is not
@@ -34,6 +35,24 @@ export function checkedTime(
   if (value === undefined || value === null) return undefined;
   if (isIsoTime(value)) return value;
   devWarn(`<${component}> ${name} is not a time written HH:mm or HH:mm:ss; it is ignored.`);
+  return undefined;
+}
+
+/**
+ * `value` as it is, or undefined with a warning when it is not an instant: an ISO 8601 date-time with an
+ * offset (Z or +hh:mm) that a Date holds, in UTC years 1 to 9999.
+ */
+export function checkedInstant(
+  component: string,
+  name: string,
+  value: string | null | undefined,
+): string | undefined {
+  if (value === undefined || value === null) return undefined;
+  const instant = typeof value === 'string' ? parseInstant(value) : null;
+  if (instant !== null && toIsoInstant(instant) !== null) return value;
+  devWarn(
+    `<${component}> ${name} is not an ISO 8601 date-time with an offset (Z or +hh:mm); it is ignored.`,
+  );
   return undefined;
 }
 
@@ -69,7 +88,7 @@ export function checkedLimits(
   component: string,
   minProp: string | undefined,
   maxProp: string | undefined,
-  kind: 'date' | 'time' = 'date',
+  kind: 'date' | 'time' | 'instant' = 'date',
 ): { min: string | undefined; max: string | undefined } {
   if (kind === 'time') {
     const min = checkedTime(component, 'min', minProp);
@@ -78,6 +97,15 @@ export function checkedLimits(
       devWarn(
         `<${component}> min is after max; both are ignored. A range that passes midnight is not supported.`,
       );
+      return { min: undefined, max: undefined };
+    }
+    return { min, max };
+  }
+  if (kind === 'instant') {
+    const min = checkedInstant(component, 'min', minProp);
+    const max = checkedInstant(component, 'max', maxProp);
+    if (min !== undefined && max !== undefined && parseInstant(min)! > parseInstant(max)!) {
+      devWarn(`<${component}> min is after max; both are ignored.`);
       return { min: undefined, max: undefined };
     }
     return { min, max };

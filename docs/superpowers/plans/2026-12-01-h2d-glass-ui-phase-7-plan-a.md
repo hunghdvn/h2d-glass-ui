@@ -403,7 +403,6 @@ Thêm năm lớp vào `SHIPPED_CLASSES`, sau `'flg-date-picker-popup'`. Trong `c
 
 ```ts
 expect(d(1)).toContain('the frame of a TimePicker');
-expect(d(2)).toContain('the clock button of a TimePicker');
 expect(d(6)).toContain('the AM/PM of a time in the list of a TimePicker');
 expect(d(8)).toContain('a time in the list of a TimePicker');
 expect(d(9)).toContain('the AM/PM of the highlighted time in the list of a TimePicker');

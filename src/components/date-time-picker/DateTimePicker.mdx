@@ -1,0 +1,377 @@
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './DateTimePicker.stories';
+
+<Meta of={Stories} />
+
+# DateTimePicker
+
+```tsx
+import { DateTimePicker, Field } from 'h2d-glass-ui';
+
+<Field label="Meeting" description="Write it as mm/dd/yyyy hh:mm AM or PM, Hanoi time.">
+  <DateTimePicker
+    name="at"
+    timeZone="Asia/Ho_Chi_Minh"
+    defaultValue="2026-11-14T07:30:00.000Z"
+    onValueChange={(instant) => save(instant)}
+  />
+</Field>;
+```
+
+<Canvas of={Stories.DateTimeFields} />
+<Controls />
+
+A DateTimePicker is a text input that reads a date and a time typed in the way of its locale, with a
+calendar button that opens a calendar and a column of times beside it. The user can type the date and
+the time, or pick a day and then a time; either way the value is one instant, an ISO string in UTC, and
+the text is written back in the format of the locale, on the clocks of a time zone.
+
+## Instants are strings
+
+Every instant in the API is a string, an ISO 8601 date and time **with an offset**: `value`,
+`defaultValue`, `min`, `max`, and what `onValueChange` receives. There is no `Date`. The offset may be
+`Z` or `±hh:mm`, and the seconds and their fraction are optional, so what a backend sends is read as it
+is: `'2026-11-14T07:30:00.000Z'`, `'2026-11-14T14:30+07:00'` and `'2026-11-14T14:30:00+07:00'` are the
+same instant.
+
+What the DateTimePicker writes is always the form of `Date.prototype.toISOString`, in UTC:
+`'2026-11-14T07:30:00.000Z'`, with the seconds and milliseconds `0` at the default `precision`.
+
+A string without an offset (`'2026-11-14T14:30'`) is no instant: JavaScript reads it on the clock of the
+machine, so a server in UTC and a browser in Hanoi would write two different times. It is ignored, with a
+warning in development that names the prop, as is any string that is not an instant.
+
+## The value
+
+`value` is the chosen instant, or `null` for none. With `onValueChange` it is controlled; with
+`defaultValue` the DateTimePicker keeps it. `onValueChange` is called with the instant the user chooses,
+typed or picked, in UTC, or with `null` when they empty the text, and not when you change `value`
+yourself. When you refuse an instant by keeping `value` as it was, the text goes back to the text of
+that value a moment later, so the text always matches what the form submits.
+
+```tsx
+const [at, setAt] = useState<string | null>(null);
+
+<DateTimePicker timeZone="Asia/Ho_Chi_Minh" value={at} onValueChange={setAt} />;
+```
+
+`open`, `defaultOpen` and `onOpenChange` do the same for the popup.
+
+The value is kept as you wrote it. A value of `'2026-11-14T14:30:15+07:00'` while `precision` is
+`'minute'` is shown as `14/11/2026 14:30` and stays as it is: focusing the input, leaving it or pressing
+Enter does not change it and calls nothing, and no row of the column has the check mark. A day pressed in
+the calendar sets the seconds to `0`.
+
+## Time zones
+
+`timeZone` is the IANA zone (`"Asia/Ho_Chi_Minh"`, `"America/New_York"`) that the text, the calendar,
+today and the column of times are in, and the day that `isDateUnavailable` is asked about. The value
+stays an instant: the same `'2026-11-14T07:30:00.000Z'` is `14/11/2026 14:30` in Hanoi and
+`11/14/2026 2:30 AM` in New York.
+
+**Pass `timeZone` when the page is rendered on a server.** Without it the DateTimePicker uses the zone of
+the device, which is only known once the page is in the browser. Until then, on the server and in the
+render that hydrates, the input is empty (its placeholder shows) and the calendar button opens nothing;
+the text appears right after. The hidden input that a form submits has the value from the first HTML on,
+so nothing is lost, but the user sees an empty field for a moment. With `timeZone` the server writes the
+text itself.
+
+A `timeZone` that `Intl` does not know is ignored, with a warning in development, and the zone of the
+device is used.
+
+<Canvas of={Stories.NoTimeZone} />
+
+The input does not show the zone. When the users of a page are in several zones, say which one the times
+are in: in the `description` of the Field, or with `startContent` (see
+[Content before the text](#content-before-the-text)).
+
+## Daylight saving time
+
+On the day the clocks go forward, an hour does not exist. In New York, on 8 March 2026, the clocks go
+from 02:00 straight to 03:00: `08/03/2026 02:30` is read as 03:30, the time moved on by the hour that was
+skipped, and the text is written back as `08/03/2026 03:30`. The column of that day has no rows from
+02:00 to 02:59.
+
+On the day the clocks go back, an hour comes twice. On 1 November 2026, 01:30 is first in daylight time
+(UTC−4) and an hour later in standard time (UTC−5): the DateTimePicker reads the first,
+`'2026-11-01T05:30:00.000Z'`, and the column has one row for it. These are the rules of Temporal's
+`disambiguation: 'compatible'`.
+
+<Canvas of={Stories.DaylightSaving} />
+
+## Typing a date and a time
+
+The text is read when the user leaves the DateTimePicker (the input, the calendar button or the popup)
+and when they press Enter. The date comes first, in the order of the locale and with any separator, as a
+DatePicker reads it; what follows its third group of digits is the time, in the forms a TimePicker reads.
+
+| `locale`          | Placeholder           | The text of `'2026-11-14T07:30:00.000Z'` in Hanoi |
+| ----------------- | --------------------- | ------------------------------------------------- |
+| `en-US` (default) | `mm/dd/yyyy hh:mm AM` | `11/14/2026 2:30 PM`                              |
+| `vi-VN`           | `dd/mm/yyyy hh:mm`    | `14/11/2026 14:30`                                |
+| `de-DE`           | `dd.mm.yyyy hh:mm`    | `14.11.2026 14:30`                                |
+
+- `14/11/2026 1430`, `14.11.26 14h30` and `14/11/2026 2:30 pm` are all 14:30 on the 14th at `vi-VN`;
+  `9` after the date is 09:00.
+- **A date without a time is 00:00**, midnight at the start of that day in `timeZone`.
+- **Text without a day period is always read on 24 hours.** At `en-US`, `11/14/2026 2:30` is 02:30: write
+  `2:30 PM` for the afternoon.
+- A date and time that can be read and chosen become the value, and the text is written back in the
+  format of the locale.
+- Empty text is `null`.
+- Text that cannot be read (`31/11/2026 14:30`: November has 30 days), or an instant outside `min` and
+  `max` or on a day that `isDateUnavailable` refuses, stays as typed, and the value stays what it was.
+  The DateTimePicker says why ([Errors](#errors)).
+- Enter reads the text. When it stays, Enter does not submit the form, so the form cannot go out with an
+  old instant beside text that says another. Otherwise Enter is left to the browser: in a form it submits
+  the instant that was just read.
+
+A time that is not on a step of the column (`14:31`) is a time like any other: `step` shapes the column,
+it does not limit what can be typed.
+
+**Write the format in the `description` of the Field.** The placeholder is the pattern of the locale, but
+it disappears as soon as the user starts typing.
+
+## The popup
+
+The calendar button follows the input in the Tab order. It, or **Alt+↓** in the input, opens the popup:
+the calendar on the left, a line, and the column of times on the right, under its title (`labels.time`,
+"Time"). Text that waits is read first, so the calendar opens on the month of that date; text that cannot
+be read is not judged, and the calendar opens on the month of the value, else today's. The focus goes to
+the day with the tab stop in the grid: the chosen day, else today.
+
+<Canvas of={Stories.DateTimeOpen} />
+
+- **A day pressed** (or Enter, Space on it) becomes the value with the time the value has, or 00:00
+  without one, in `timeZone`. The popup stays open and the focus goes to the column, on the row of that
+  time, so the user can go on and pick the time. When the day and the time fall outside `min` and `max`
+  (the day of `min`, a time before it), the time moves to the nearest one inside.
+- **A time pressed** (or Enter, Space on the keyboard row) becomes the value on the chosen day, else on
+  today in `timeZone`. The popup closes and the focus goes back to the input.
+- The rows are the times every `step` minutes (`30` by default, a whole number from `1` to `1440`) from
+  00:00 of the chosen day, else of today. A time outside `min` and `max` is left out, and so are the times
+  that do not exist that day ([Daylight saving time](#daylight-saving-time)). The check mark is on the
+  time of the value; a value off the step has none, and the keyboard starts on the nearest row.
+- The column opens scrolled so that the time of the value is near its middle, on a whole row; without a
+  value, at its top.
+- **Esc** closes the popup, and the focus goes back to the input. Tab out of the popup to anything but
+  the input or the button closes it too, and the focus stays where Tab sent it.
+- A press outside closes it; so does a press on the open input or on the button.
+- While it is open the frame has the accent edge and the ring, as an open Select does.
+
+| Key                     | Where      | What it does                                                                                 |
+| ----------------------- | ---------- | -------------------------------------------------------------------------------------------- |
+| **Alt+↓**               | The input  | Opens the popup                                                                              |
+| **Tab** / **Shift+Tab** | The popup  | From the grid of days to the column of times and back; out, closes it                        |
+| The keys of a Calendar  | The grid   | Move between the days and the months; Enter and Space choose the day and go on to the column |
+| **↓** / **↑**           | The column | Moves the keyboard row by one, and stops at both ends                                        |
+| **Home** / **End**      | The column | The first / the last row                                                                     |
+| **Enter** / **Space**   | The column | Chooses the keyboard row and closes                                                          |
+| **Esc**                 | The popup  | Closes it; the text stays                                                                    |
+
+The column is a single Tab stop after the grid. When it gets the focus its keyboard row is on the time
+of the value (the nearest row, if that time is not one), else on the first row. The pointer only shades
+the row it is over: it does not move the keyboard row.
+
+<Canvas of={Stories.TabInPopup} />
+<Canvas of={Stories.Keys} />
+<Canvas of={Stories.Pointer} />
+
+The column is as wide as the longest time of the locale, at least 84px: `en-US` needs room for "12:30
+PM". On a screen narrower than 640px it goes under the calendar, and the popup is as wide as the popup of
+a DatePicker.
+
+<Canvas of={Stories.DateTimeOpenEnUS} />
+<Canvas of={Stories.DateTimeOpenPhone} />
+
+## Twelve or twenty-four hours
+
+`hourCycle` is `'h12'` (a day period: AM, PM) or `'h23'` (none). Without it, the locale decides: `en-US`
+writes `2:30 PM`, `vi-VN` writes on 24 hours.
+
+`precision="second"` reads and writes seconds (`14/11/2026 14:30:15`). The column still has a row for
+each step of minutes: seconds can only be typed, and a row picked gives seconds `00`. With `'minute'`
+precision, typed seconds are dropped.
+
+## Limits and unavailable days
+
+`min` and `max` are **instants**, the first and the last that can be chosen, written as `value` is. The
+days before the day of `min` and after the day of `max` (in `timeZone`) are struck through in the
+calendar, the times outside them are left out of the column, and a typed instant outside them stays as
+typed. `min` after `max` is a mistake: both are ignored, with a warning.
+
+`isDateUnavailable(date)` returns `true` for a day that cannot be chosen, such as a holiday. **It is asked
+about the day in `timeZone`**, `'YYYY-MM-DD'`, not about the day of the machine or of UTC. Such a day is
+struck through in the calendar, its column has no rows, and an instant typed on it stays as typed.
+
+The limits judge what the user types or picks, not the `value` you give: an instant set before `min`
+moved past it is shown and submitted as it is.
+
+`isDateUnavailable` is a function, so it cannot be passed from a Server Component. Wrap the
+DateTimePicker in a client component of yours, as for `getHref` of Pagination.
+
+```tsx
+'use client';
+
+import { DateTimePicker } from 'h2d-glass-ui';
+
+const holidays = new Set(['2026-12-25', '2027-01-01']);
+
+export function Appointment() {
+  return (
+    <DateTimePicker
+      name="at"
+      timeZone="Asia/Ho_Chi_Minh"
+      min="2026-11-14T01:00:00Z"
+      max="2027-02-28T10:00:00Z"
+      step={15}
+      isDateUnavailable={(date) => holidays.has(date)}
+    />
+  );
+}
+```
+
+## The week and the language
+
+`locale` (BCP 47, default `"en-US"`) sets the format of the text, the placeholder, the language of the
+calendar and the words of the column. The default is fixed, not the browser's language, so the server and
+the browser write the same text. The digits are Latin whatever the locale, and the words the locale
+writes around them are read back with them, so the DateTimePicker can always read its own text back.
+`weekStartsOn` is from `0` (Sunday, the default for every locale) to `6`: set `weekStartsOn={1}` for a
+locale whose week starts on Monday. Translate the words with `labels`.
+
+```tsx
+<DateTimePicker
+  locale="vi-VN"
+  weekStartsOn={1}
+  labels={{
+    openPicker: 'Chọn ngày giờ',
+    dialog: 'Chọn ngày giờ',
+    time: 'Giờ',
+    invalidDate: 'Ngày không hợp lệ',
+    unavailableDate: 'Ngày này không chọn được',
+    previousMonth: 'Tháng trước',
+    nextMonth: 'Tháng sau',
+  }}
+/>
+```
+
+`today` (an ISO date, in `timeZone`) replaces the clock. Pass it in tests and demos, so a screenshot or
+an assertion does not change with the day it runs. Every story of this page does.
+
+## Errors
+
+Text that stays as typed is a mistake the DateTimePicker reports itself, so the user is never left with
+a red frame and no reason:
+
+| The text is                                                                      | The message                  | The label         |
+| -------------------------------------------------------------------------------- | ---------------------------- | ----------------- |
+| Not a date and a time in the forms of the locale (`abc`, `31/11/2026 14:30`)     | `Invalid date`               | `invalidDate`     |
+| An instant outside `min` and `max`, or on a day that `isDateUnavailable` refuses | `This date is not available` | `unavailableDate` |
+
+While there is a message, the value and the text stay, the input has `aria-invalid="true"` and
+`setCustomValidity(message)` (so a form does not submit, and the browser's own bubble says why), and the
+frame has the danger border.
+
+- **Inside a Field** the message is shown as the Field's error, unless you pass one: an `error` of the
+  Field wins on screen.
+- **Outside a Field** it is drawn under the frame and joined to `aria-describedby`.
+- **Screen readers** hear it through a live region of the DateTimePicker when the text is left or Enter
+  is pressed.
+- **A change of limits judges it again.** When `min`, `max` or `isDateUnavailable` change while a
+  message is shown, the text that was judged is read again: an instant that is now available is chosen
+  (and `onValueChange` is called, as for any typed instant) and the message goes.
+- **It goes away** when the text is fixed to an instant it can read, when the text is emptied, when a
+  day or a time is picked in the popup, when a parent changes `value`, and when the form resets.
+
+## In a form
+
+The DateTimePicker works in a plain `<form>`, with no code to join it up:
+
+- **`name`** goes to a hidden `<input type="hidden">` that holds the instant **in UTC**,
+  `2026-11-14T07:30:00.000Z`, or the empty string for none. It is UTC even when `value` is written with
+  an offset (`'2026-11-14T14:30+07:00'`), so a form always sends the same text for the same instant. The
+  text input has no `name`: what the user sees is not what is sent.
+- **`form`** goes to the text input and to the hidden one, so a DateTimePicker outside its `<form>`
+  submits the instant there and follows that form's reset.
+- **`required`** is on the text input, so the browser's own message appears on it.
+- **Enter** reads the date and the time, and the form submits that instant. Text that stays stops the
+  submit, on the text input, with its message.
+- **Reset**: an uncontrolled DateTimePicker goes back to `defaultValue` and its text, and the popup
+  closes, unless the reset is cancelled with `preventDefault()`. A controlled one keeps its value and
+  puts its text back.
+- **`disabled`** disables the text input, the button and the hidden input, so nothing is submitted.
+
+<Canvas of={Stories.InAForm} />
+
+## In a Field
+
+Inside a `Field` the label points at the text input and the description and error are read with it
+(`aria-describedby`); `required`, `disabled` and the invalid state come from the Field. `invalid` marks
+the frame with the danger border on its own. The message of a typed text that stays (see
+[Errors](#errors)) is passed up to the Field, which shows it as its error.
+
+## Content before the text
+
+`startContent` sits inside the frame before the text, drawn as an Input's is (see
+[Input](?path=/docs/components-input--docs)). Nothing is drawn without it. It is one way to show the zone
+the times are in, when the users of a page are in several:
+
+```tsx
+<Field label="Meeting" description="New York time.">
+  <DateTimePicker timeZone="America/New_York" startContent={<span aria-hidden="true">NY</span>} />
+</Field>
+```
+
+The short word in the frame is for the eye; the description of the Field is what a screen reader reads
+with the input, so say the zone there too.
+
+## Read only
+
+With `readOnly` the text cannot be changed, the calendar button is `aria-disabled` and opens nothing, and
+Alt+↓ opens nothing. A day or a time pressed in a popup that `open` or `defaultOpen` shows changes
+nothing.
+
+## In a Dialog
+
+Esc closes only the popup, the layer on top, and the focus goes back to the input; the next Esc closes
+the Dialog.
+
+<Canvas of={Stories.InADialog} />
+
+## Accessibility
+
+- The text input is a plain `type="text"` input with the `aria-label` or the Field's label, and the
+  pattern of the locale as its placeholder (which is not a name). A screen reader reads the date and the
+  time as one string, as they are written.
+- The calendar button is named `labels.openPicker` ("Choose date and time"), with
+  `aria-haspopup="dialog"`, `aria-expanded` and `aria-controls` that point at the popup.
+- The popup is a non-modal `role="dialog"` named `labels.dialog`, on the native `popover="auto"`. It
+  holds the grid of the Calendar, with its keys and names (full dates, "Saturday, November 14, 2026"),
+  and a `role="listbox"` of times named by its title, `labels.time` ("Time").
+- The listbox is one Tab stop after the grid, and keeps the focus: it points at its keyboard row with
+  `aria-activedescendant`, read by the text of the row ("2:30 PM"), with "selected" on the one with the
+  check mark. The rows take no focus. While the column has the focus from the keyboard, the ring is
+  drawn on the keyboard row.
+- Opening puts the focus on the day with the tab stop and closing puts it back on the input, as in the
+  ARIA "date picker dialog" pattern.
+- A date that cannot be read or chosen is said by the DateTimePicker itself, through a live region in its
+  root.
+- In forced-colors mode the popup has the edge of `CanvasText` like every panel that floats, and the
+  calendar icon takes the colour of a button.
+- `isDateUnavailable` and the other function props cannot be passed from a Server Component. Wrap the
+  DateTimePicker in a client component of yours.
+
+## Do and don't
+
+- Do pass `timeZone` when the page is rendered on a server, so the server writes the text and the field
+  is never empty.
+- Do keep `step` at 5 or more: a row for each minute is 1,440 rows to scroll. The user can still type any
+  minute.
+- Do use a TimePicker for a time without a date (opening hours, a shift), and a DatePicker for a date
+  without a time (a birthday, a due day): a DateTimePicker is for one instant.
+- Don't hide the zone when the users of a page are in several zones: say it in the `description` of the
+  Field, or with `startContent` and a description.
+- Do pass `today` in tests and demos, and keep the value as the ISO string.
+- Don't build the value with `new Date()`: pass the string on, and pass the string you get to your
+  backend.

@@ -146,6 +146,60 @@ const CASES = [
       if (tree.props.locale !== 'vi-VN') throw new Error('locale did not pass through');
     },
   },
+  // The DateTimePicker is a client component from the package entry, written with strings alone. With
+  // a timeZone the server writes its text; without one the text waits for the zone of the device, and
+  // the props reach the client all the same.
+  {
+    label:
+      'DateTimePicker is a client component: a Server Component that renders it with a timeZone hands it to the client',
+    file: '../dist/index.js',
+    exportName: 'DateTimePicker',
+    clients: [
+      {
+        file: '../dist/components/date-time-picker/DateTimePicker.js',
+        exportName: 'DateTimePicker',
+      },
+    ],
+    element: (C) =>
+      createElement(C, {
+        name: 'at',
+        defaultValue: '2026-11-14T07:30:00.000Z',
+        timeZone: 'Asia/Ho_Chi_Minh',
+        locale: 'vi-VN',
+      }),
+    expect: { type: { client: 'DateTimePicker' } },
+    check: (tree) => {
+      if (tree.props.name !== 'at') throw new Error('name did not pass through');
+      if (tree.props.defaultValue !== '2026-11-14T07:30:00.000Z') {
+        throw new Error('defaultValue did not pass through');
+      }
+      if (tree.props.timeZone !== 'Asia/Ho_Chi_Minh') {
+        throw new Error('timeZone did not pass through');
+      }
+      if (tree.props.locale !== 'vi-VN') throw new Error('locale did not pass through');
+    },
+  },
+  {
+    label: 'DateTimePicker without a timeZone is a client component too',
+    file: '../dist/index.js',
+    exportName: 'DateTimePicker',
+    clients: [
+      {
+        file: '../dist/components/date-time-picker/DateTimePicker.js',
+        exportName: 'DateTimePicker',
+      },
+    ],
+    element: (C) =>
+      createElement(C, { name: 'at', defaultValue: '2026-11-14T07:30:00.000Z', locale: 'vi-VN' }),
+    expect: { type: { client: 'DateTimePicker' } },
+    check: (tree) => {
+      if (tree.props.name !== 'at') throw new Error('name did not pass through');
+      if (tree.props.defaultValue !== '2026-11-14T07:30:00.000Z') {
+        throw new Error('defaultValue did not pass through');
+      }
+      if ('timeZone' in tree.props) throw new Error('a timeZone that was not given came through');
+    },
+  },
   {
     label: 'Divider',
     file: '../dist/components/divider/Divider.js',

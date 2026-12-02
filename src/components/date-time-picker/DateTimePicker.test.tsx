@@ -759,6 +759,21 @@ describe('DateTimePicker', () => {
       expect(error).not.toHaveBeenCalled();
     });
 
+    it('shows its text in UTC when the machine reports a zone Intl does not know', async () => {
+      // ICU reports 'Etc/Unknown' when it cannot tell the zone of the machine (TZ=XYZ, for one).
+      const resolved = Intl.DateTimeFormat.prototype.resolvedOptions;
+      vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockImplementation(function (
+        this: Intl.DateTimeFormat,
+      ) {
+        return { ...resolved.call(this), timeZone: 'Etc/Unknown' };
+      });
+      const error = vi.spyOn(console, 'error');
+      render(<DateTimePicker defaultValue="2026-11-14T07:30:00.000Z" locale="vi-VN" />);
+      await aTaskLater();
+      expect(input()).toHaveValue('14/11/2026 07:30');
+      expect(error).not.toHaveBeenCalled();
+    });
+
     it('keeps a value with an offset and seconds under minute precision', () => {
       const onValueChange = vi.fn();
       render(<DTP name="at" value="2026-11-14T14:30:15+07:00" onValueChange={onValueChange} />);

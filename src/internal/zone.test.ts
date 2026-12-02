@@ -124,6 +124,22 @@ describe('zone', () => {
     expect(machineTimeZone()).toBe(new Intl.DateTimeFormat().resolvedOptions().timeZone);
   });
 
+  it('machineTimeZone is UTC when the machine reports a zone Intl does not know', () => {
+    // ICU reports 'Etc/Unknown' when it cannot tell the zone of the machine (TZ=XYZ, for one).
+    const resolved = Intl.DateTimeFormat.prototype.resolvedOptions;
+    const stub = vi
+      .spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions')
+      .mockImplementation(function (this: Intl.DateTimeFormat) {
+        return { ...resolved.call(this), timeZone: 'Etc/Unknown' };
+      });
+    try {
+      expect(new Intl.DateTimeFormat().resolvedOptions().timeZone).toBe('Etc/Unknown');
+      expect(machineTimeZone()).toBe('UTC');
+    } finally {
+      stub.mockRestore();
+    }
+  });
+
   it('dayInZone is the calendar day of an instant, null outside years 1 to 9999', () => {
     expect([
       dayInZone(at('2026-11-14T17:30:00Z'), 'Asia/Ho_Chi_Minh'),

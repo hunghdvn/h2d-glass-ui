@@ -35,9 +35,13 @@ export function isTimeZone(zone: unknown): zone is string {
   return result;
 }
 
-/** The time zone of the machine. It reads the browser, so call it on the client only. */
+/**
+ * The time zone of the machine. It reads the browser, so call it on the client only. 'UTC' when the
+ * machine reports none `Intl` knows: ICU says 'Etc/Unknown' when it cannot tell the zone (TZ=XYZ).
+ */
 export function machineTimeZone(): string {
-  return new Intl.DateTimeFormat().resolvedOptions().timeZone ?? 'UTC';
+  const zone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return isTimeZone(zone) ? zone : 'UTC';
 }
 
 // `Date.UTC` would read years 0 to 99 as 1900 to 1999; `setUTCFullYear` takes the year as written.
@@ -115,6 +119,7 @@ function wallAsUtc(instant: number, zone: string): number | null {
 /**
  * The day and the time on the clocks of `zone` at `instant`, or `null` when the instant is not one a
  * `Date` holds or the day falls outside years 1 to 9999 in that zone.
+ * Throws a `RangeError` for a zone `Intl` does not know: pass one `isTimeZone` accepts.
  */
 export function wallClockOf(instant: number, zone: string): WallClock | null {
   const wall = wallOf(instant, zone);
@@ -130,6 +135,7 @@ export function wallClockOf(instant: number, zone: string): WallClock | null {
  * How far the clocks of `zone` are ahead of UTC at `instant`, in milliseconds: positive to the east.
  * `formatToParts` has no milliseconds, so the instant is cut to the second first. `NaN` when the
  * instant is not one a `Date` holds.
+ * Throws a `RangeError` for a zone `Intl` does not know: pass one `isTimeZone` accepts.
  */
 export function offsetAt(instant: number, zone: string): number {
   const wall = wallAsUtc(instant, zone);
@@ -140,6 +146,7 @@ export function offsetAt(instant: number, zone: string): number {
  * The instant a clock of `zone` shows `date` ('YYYY-MM-DD') and `time` ('HH:mm' or 'HH:mm:ss') at.
  * An hour that is shown twice is the first one; an hour that is skipped is moved on by the length of
  * the skip, as `disambiguation: 'compatible'` of Temporal does (spec phase 7 §3.4).
+ * Throws a `RangeError` for a zone `Intl` does not know: pass one `isTimeZone` accepts.
  */
 export function instantOf(date: string, time: string, zone: string): number {
   const [year = 0, month = 1, day = 1] = date.split('-').map(Number);
@@ -155,7 +162,10 @@ export function instantOf(date: string, time: string, zone: string): number {
   return fits.length === 0 ? wall - before : Math.min(...fits);
 }
 
-/** The day it is now on the clocks of `zone`. It reads the clock, so call it after mounting. */
+/**
+ * The day it is now on the clocks of `zone`. It reads the clock, so call it after mounting.
+ * Throws a `RangeError` for a zone `Intl` does not know: pass one `isTimeZone` accepts.
+ */
 export function todayIn(zone: string): string {
   return wallClockOf(Date.now(), zone)?.date ?? '';
 }
@@ -185,7 +195,10 @@ export function parseInstant(text: string): number | null {
   return Number.isNaN(utcTime) ? null : utcTime - offset;
 }
 
-/** The calendar day of an instant on the clocks of `zone`; `null` outside years 1 to 9999. */
+/**
+ * The calendar day of an instant on the clocks of `zone`; `null` outside years 1 to 9999.
+ * Throws a `RangeError` for a zone `Intl` does not know: pass one `isTimeZone` accepts.
+ */
 export function dayInZone(instant: number, zone: string): string | null {
   return wallClockOf(instant, zone)?.date ?? null;
 }

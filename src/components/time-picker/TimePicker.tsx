@@ -1,7 +1,7 @@
 'use client';
 
 import { clsx } from 'clsx';
-import { forwardRef, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { forwardRef, useId, useMemo, useState } from 'react';
 import type {
   ChangeEvent,
   CSSProperties,
@@ -10,14 +10,10 @@ import type {
   ReactNode,
 } from 'react';
 import { composeEventHandlers } from '../../internal/compose-event-handlers';
-import { dataAttr } from '../../internal/data-attr';
-import { checkedLimits, checkedTime } from '../../internal/date-props';
-import { markAsFieldControl, useControlError, useFieldProps } from '../../internal/field-context';
-import { focusInput } from '../../internal/focus-input';
-import { hasContent } from '../../internal/has-content';
+import { checkedLimits, checkedTime, checkedTimeOptions } from '../../internal/date-props';
+import { markAsFieldControl } from '../../internal/field-context';
 import { ClockIcon } from '../../internal/icons';
-import { joinIds } from '../../internal/join-ids';
-import { mergeRefs } from '../../internal/merge-refs';
+import { PickerFrame } from '../../internal/picker-frame';
 import { hasModifier, isComposing } from '../../internal/roving';
 import {
   compareTime,
@@ -30,14 +26,11 @@ import {
   timeSlots,
 } from '../../internal/time';
 import type { HourCycle, TimePrecision } from '../../internal/time';
-import { useAnnounce } from '../../internal/use-announce';
-import { useControllableState } from '../../internal/use-controllable-state';
 import { useFloating } from '../../internal/use-floating';
 import { useIsoLayoutEffect } from '../../internal/use-iso-layout-effect';
+import { usePickerField } from '../../internal/use-picker-field';
 import { usePopover } from '../../internal/use-popover';
-import { usePopoverState, useTriggerPress } from '../../internal/use-popover-trigger';
-import { useTypedEntry } from '../../internal/use-typed-entry';
-import { devWarn } from '../../internal/warn';
+import { useTriggerPress } from '../../internal/use-popover-trigger';
 import { TimeList, centerRow, revealRow, timeOptionId } from './time-list';
 
 /** The words the TimePicker says itself; translate them with the page. */
@@ -105,11 +98,8 @@ const NO_SLOTS: readonly string[] = [];
 const checked = (name: string, value: string | null | undefined) =>
   checkedTime('TimePicker', name, value);
 
-const stepOf = (step: number): number => {
-  if (Number.isInteger(step) && step >= 1 && step <= 1440) return step;
-  devWarn('<TimePicker> step is a whole number of minutes from 1 to 1440; 30 is used.');
-  return 30;
-};
+/** What the hidden input holds: the time as it is, or nothing. */
+const hiddenText = (time: string | null) => time ?? '';
 
 /**
  * A text input that reads a time typed in the way of its locale, with a clock button that opens a
@@ -153,19 +143,17 @@ export const TimePicker = markAsFieldControl(
       onKeyDown,
       ...rest
     } = props;
-    const { announce, region } = useAnnounce();
 
     // A prop that makes no sense is replaced by its default, with a warning that says which.
-    const step = stepOf(stepProp);
-    let precision: TimePrecision = 'minute';
-    if (precisionProp === 'second' || precisionProp === 'minute') precision = precisionProp;
-    else devWarn("<TimePicker> precision is 'minute' or 'second'; 'minute' is used.");
-    let hourCycleGiven: HourCycle | undefined;
-    if (hourCycleProp === undefined || hourCycleProp === 'h12' || hourCycleProp === 'h23') {
-      hourCycleGiven = hourCycleProp;
-    } else {
-      devWarn("<TimePicker> hourCycle is 'h12' or 'h23'; the one of the locale is used.");
-    }
+    const {
+      step,
+      precision,
+      hourCycle: hourCycleGiven,
+    } = checkedTimeOptions('TimePicker', {
+      step: stepProp,
+      hourCycle: hourCycleProp,
+      precision: precisionProp,
+    });
     const hourCycle = hourCycleOf(locale, hourCycleGiven);
     const options = { hourCycle, precision };
 
@@ -173,102 +161,68 @@ export const TimePicker = markAsFieldControl(
     const { min, max } = checkedLimits('TimePicker', minProp, maxProp, 'time');
     const defaultTime = checked('defaultValue', defaultValue) ?? null;
 
-    // --- The value, and the text that stands for it.
-    const [value, setValue, resetValue] = useControllableState<string | null>({
+    const listId = useId();
+    const unavailable = (time: string) =>
+      isTimeUnavailableIn(time, { min, max, isTimeUnavailable });
+    const {
+      value,
+      open,
+      request,
+      report,
+      contentRef,
+      pendingToggle,
+      frameRef,
+      inputRef,
+      mergedRef,
+      buttonRef,
+      hiddenRef,
+      entry,
+      ownError,
+      fieldProps,
+      invalid,
+      disabled,
+      region,
+    } = usePickerField<string>({
+      name: 'TimePicker',
+      ref,
       // `null` is a controlled picker without a time; `undefined` leaves the value to the picker.
       value: valueProp === undefined ? undefined : (checked('value', valueProp) ?? null),
       defaultValue: defaultTime,
-      onChange: onValueChange,
-      name: 'TimePicker value',
-    });
-
-    const frameRef = useRef<HTMLDivElement>(null);
-    const inputRef = useRef<HTMLInputElement | null>(null);
-    const mergedRef = useMemo(() => mergeRefs(ref, inputRef), [ref]);
-    const buttonRef = useRef<HTMLButtonElement>(null);
-    const hiddenRef = useRef<HTMLInputElement>(null);
-    const listId = useId();
-
-    // --- Open state.
-    const { open, request, report, contentRef, pendingToggle } = usePopoverState<HTMLDivElement>({
+      onValueChange,
       open: openProp,
       defaultOpen,
       onOpenChange,
-      name: 'TimePicker open',
-    });
-
-    // A list still open when the focus leaves the TimePicker closes, and the focus stays where the
-    // user sent it. It closes a task later, when the focus has arrived: while the `focusout` is
-    // dispatched the document has no focused element, and a list that closes then would send the
-    // focus back to the input.
-    const leaveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-    useEffect(() => () => clearTimeout(leaveTimer.current), []);
-    const closeLater = () => {
-      clearTimeout(leaveTimer.current);
-      leaveTimer.current = setTimeout(() => request(false), 0);
-    };
-
-    const unavailable = (time: string) =>
-      isTimeUnavailableIn(time, { min, max, isTimeUnavailable });
-    const entry = useTypedEntry<string>({
-      value,
-      onCommit: setValue,
-      equals: (a, b) => compareTime(a, b) === 0,
-      textOf: (time) => (time === null ? '' : formatTime(time, locale, options)),
-      // The text of the value it holds is the entry's to read; this is any other text.
-      read: (text) => {
-        const time = parseTime(text, locale, { precision });
-        if (time === null) return { fault: 'invalid' };
-        return unavailable(time) ? { fault: 'unavailable' } : { value: time };
+      entry: {
+        equals: (a, b) => compareTime(a, b) === 0,
+        textOf: (time) => (time === null ? '' : formatTime(time, locale, options)),
+        // The text of the value it holds is the entry's to read; this is any other text.
+        read: (text) => {
+          const time = parseTime(text, locale, { precision });
+          if (time === null) return { fault: 'invalid' };
+          return unavailable(time) ? { fault: 'unavailable' } : { value: time };
+        },
+        // A value that changes brings its text with it, and so does anything that writes it.
+        syncKey: `${locale}|${hourCycle}|${precision}`,
+        limits: [min, max, isTimeUnavailable],
+        messages: {
+          invalid: labels?.invalidTime ?? 'Invalid time',
+          unavailable: labels?.unavailableTime ?? 'This time is not available',
+        },
       },
-      // A value that changes brings its text with it, and so does anything that writes it.
-      syncKey: `${value ?? ''}|${locale}|${hourCycle}|${precision}`,
-      limits: [min, max, isTimeUnavailable],
-      messages: {
-        invalid: labels?.invalidTime ?? 'Invalid time',
-        unavailable: labels?.unavailableTime ?? 'This time is not available',
-      },
+      hiddenText,
       readOnly,
-      inputRef,
-      writeHidden: (time) => {
-        if (hiddenRef.current) hiddenRef.current.value = time ?? '';
-      },
-      announce,
-      // Focus that stays among the input, the button and the list has not left the control.
-      isInside: (to) =>
-        !!(
-          inputRef.current?.contains(to) ||
-          buttonRef.current?.contains(to) ||
-          contentRef.current?.contains(to)
-        ),
-      onLeave: (to) => {
-        if (open && to) closeLater();
-      },
-      defaultValue: defaultTime,
-      controlled: valueProp !== undefined,
-      onReset: () => {
-        resetValue(defaultTime);
-        request(false);
-      },
       form,
+      field: {
+        id,
+        invalid: invalidProp,
+        required,
+        disabled: disabledProp,
+        'aria-describedby': describedBy,
+        'aria-invalid': ariaInvalid,
+      },
+      // A form reset closes the list.
+      closesOnReset: true,
     });
-    // The message goes to the Field, which shows it unless it has an `error` of its own, or comes back
-    // here to be shown under the frame.
-    const ownError = useControlError(entry.message);
-    const fieldProps = useFieldProps({
-      id,
-      invalid: invalidProp ?? (entry.message === null ? undefined : true),
-      required,
-      disabled: disabledProp,
-      'aria-describedby': joinIds(describedBy, ownError?.id),
-      'aria-invalid': ariaInvalid,
-    });
-    const { invalid, disabled = false } = fieldProps;
-
-    // A TimePicker that becomes disabled while open closes, as a native control does.
-    useIsoLayoutEffect(() => {
-      if (disabled && open) request(false);
-    }, [disabled, open, request]);
 
     // --- The rows, and the one the keyboard is on (by its time, so it survives a change of rows).
     const slots = useMemo(() => timeSlots({ step, min, max }), [step, min, max]);
@@ -408,80 +362,57 @@ export const TimePicker = markAsFieldControl(
     const keepFocus = (event: { preventDefault: () => void }) => event.preventDefault();
 
     return (
-      <div
-        className={clsx('flg-date-picker flg-time-picker', className)}
+      <PickerFrame
+        className={clsx('flg-time-picker', className)}
         style={style}
-        data-size={size}
-        data-invalid={dataAttr(invalid)}
-        data-disabled={dataAttr(disabled)}
+        size={size}
+        invalid={invalid}
+        disabled={disabled}
+        frameRef={frameRef}
+        startContent={startContent}
+        input={{
+          ...rest,
+          ref: mergedRef,
+          role: 'combobox',
+          id: fieldProps.id,
+          'aria-autocomplete': 'none',
+          'aria-expanded': open,
+          'aria-controls': listId,
+          'aria-activedescendant': current === null ? undefined : timeOptionId(listId, current),
+          placeholder: placeholder ?? timePattern(locale, options),
+          value: entry.inputProps.value,
+          required: fieldProps.required,
+          readOnly,
+          'aria-describedby': fieldProps['aria-describedby'],
+          'aria-invalid': fieldProps['aria-invalid'],
+          onChange: composeEventHandlers(onChange, handleChange),
+          onKeyDown: composeEventHandlers(onKeyDown, handleKeyDown),
+          onBlur: composeEventHandlers(onBlur, entry.inputProps.onBlur),
+        }}
+        button={{
+          ref: buttonRef,
+          tabIndex: -1,
+          'aria-label': labels?.openList ?? 'Choose time',
+          'aria-haspopup': 'listbox',
+          'aria-expanded': open,
+          'aria-controls': listId,
+          'aria-disabled': readOnly || undefined,
+          // Leaving from the button is leaving the TimePicker too: a user who types and tabs past
+          // the button has left it.
+          onBlur: entry.inputProps.onBlur,
+          onMouseDown: keepFocus,
+          onPointerDown: press.onPointerDown,
+          onPointerCancel: press.onPointerCancel,
+          onClick: press.onClick,
+          children: CLOCK,
+        }}
+        hiddenRef={hiddenRef}
+        name={name}
+        form={form}
+        hiddenValue={hiddenText(value)}
+        error={ownError}
+        region={region}
       >
-        {/* The frame only forwards presses to the input; keyboard users reach the input directly. */}
-        {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
-        <div
-          ref={frameRef}
-          className="flg-input"
-          data-size={size}
-          data-invalid={dataAttr(invalid)}
-          data-disabled={dataAttr(disabled)}
-          onMouseDown={focusInput}
-        >
-          {hasContent(startContent) ? (
-            <span className="flg-input-adornment">{startContent}</span>
-          ) : null}
-          <input
-            {...rest}
-            ref={mergedRef}
-            type="text"
-            role="combobox"
-            form={form}
-            id={fieldProps.id}
-            autoComplete="off"
-            aria-autocomplete="none"
-            aria-expanded={open}
-            aria-controls={listId}
-            aria-activedescendant={current === null ? undefined : timeOptionId(listId, current)}
-            placeholder={placeholder ?? timePattern(locale, options)}
-            value={entry.inputProps.value}
-            required={fieldProps.required}
-            disabled={disabled}
-            readOnly={readOnly}
-            aria-describedby={fieldProps['aria-describedby']}
-            aria-invalid={fieldProps['aria-invalid']}
-            onChange={composeEventHandlers(onChange, handleChange)}
-            onKeyDown={composeEventHandlers(onKeyDown, handleKeyDown)}
-            onBlur={composeEventHandlers(onBlur, entry.inputProps.onBlur)}
-          />
-          <button
-            ref={buttonRef}
-            type="button"
-            className="flg-date-picker-button"
-            tabIndex={-1}
-            aria-label={labels?.openList ?? 'Choose time'}
-            aria-haspopup="listbox"
-            aria-expanded={open}
-            aria-controls={listId}
-            aria-disabled={readOnly || undefined}
-            disabled={disabled}
-            // Leaving from the button is leaving the TimePicker too: a user who types and tabs past
-            // the button has left it.
-            onBlur={entry.inputProps.onBlur}
-            onMouseDown={keepFocus}
-            onPointerDown={press.onPointerDown}
-            onPointerCancel={press.onPointerCancel}
-            onClick={press.onClick}
-          >
-            {CLOCK}
-          </button>
-        </div>
-        {/* `form` goes here too: a picker outside its form submits the time there, beside the text. */}
-        <input
-          ref={hiddenRef}
-          type="hidden"
-          name={name}
-          form={form}
-          value={value ?? ''}
-          disabled={disabled}
-        />
         <TimeList
           ref={contentRef}
           id={listId}
@@ -499,13 +430,7 @@ export const TimePicker = markAsFieldControl(
           onChoose={choose}
           onMouseDown={keepFocus}
         />
-        {ownError ? (
-          <p id={ownError.id} className="flg-field-error">
-            {ownError.message}
-          </p>
-        ) : null}
-        {region}
-      </div>
+      </PickerFrame>
     );
   }),
 );

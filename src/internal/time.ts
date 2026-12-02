@@ -140,6 +140,19 @@ function periodWords(locale: string): Array<{ word: string; pm: boolean }> {
       .find((p) => p.type === 'dayPeriod');
     if (part) words.push({ word: lower(part.value, locale), pm });
   }
+  // Some engines write the period of a full time in other words than the period on its own
+  // ('PM' against '오후' in ko-KR); people type the second. It changes with the hour ('새벽', '오전').
+  const alone = dateTimeFormat(locale, {
+    dayPeriod: 'short',
+    timeZone: 'UTC',
+    numberingSystem: 'latn',
+  });
+  for (let hour = 0; hour < 24; hour += 1) {
+    const part = alone
+      .formatToParts(instantOf(`${String(hour).padStart(2, '0')}:00`))
+      .find((p) => p.type === 'dayPeriod');
+    if (part) words.push({ word: lower(part.value, locale), pm: hour >= 12 });
+  }
   for (const word of ['a.m.', 'am', 'a']) words.push({ word, pm: false });
   for (const word of ['p.m.', 'pm', 'p']) words.push({ word, pm: true });
   return words.filter((w) => w.word !== '').sort((a, b) => b.word.length - a.word.length);

@@ -86,6 +86,15 @@ describe('time', () => {
     ]).toEqual(['14:30:15', '2:30:15 PM', '14:30']);
   });
 
+  it('reads the Korean day-period word people type, whichever word the engine writes in a full time', () => {
+    expect([
+      P('오후 2:30', 'ko-KR'),
+      P('오전 9:05', 'ko-KR'),
+      P('오전 12:10', 'ko-KR'),
+      P(`${koPeriod} 2:30`, 'ko-KR'),
+    ]).toEqual(['14:30', '09:05', '00:10', '14:30']);
+  });
+
   it('splits a time into clock and day period', () => {
     expect(timeParts('08:30', 'en-US', 'h12')).toEqual({
       clock: '8:30',

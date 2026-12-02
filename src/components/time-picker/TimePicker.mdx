@@ -175,7 +175,8 @@ range here.
 
 `locale` (BCP 47, default `"en-US"`) sets the format of the text, the placeholder and the words of the
 list. The default is fixed, not the browser's language, so the server and the browser write the same
-text. The digits of the text are Latin whatever the locale, so the TimePicker can always read its own text
+text. The digits of the text are Latin whatever the locale, and the words the locale writes around them
+(`14 h 30 min 15 s` in `fr-CA`) are read back with them, so the TimePicker can always read its own text
 back. Translate the words with `labels`.
 
 ```tsx

@@ -168,6 +168,39 @@ describe('time', () => {
         }
   });
 
+  // These locales write words between the numbers or around them ('14 h 30 min 15 s', 'ŋdi ga
+  // 2:30', '2:30 ч. pm', 'Kl. 2.30 PM'); the text is engine data, so it is written here by Intl.
+  it('reads back the words a locale writes around the numbers, with seconds too', () => {
+    const locales = [
+      'fr-CA',
+      'dz',
+      'ee',
+      'bg',
+      'brx',
+      'hsb',
+      'nds',
+      'tok',
+      'zh-TW',
+      'ar-EG',
+      'hi-IN',
+    ];
+    for (const l of locales)
+      for (const hc of ['h12', 'h23'] as const)
+        for (const precision of ['minute', 'second'] as const)
+          for (let s = 0; s < 86400; s += precision === 'second' ? 97 : 60) {
+            const t = secondsToTime(s, precision);
+            expect(P(F(t, l, hc, precision), l, precision)).toBe(t);
+          }
+  });
+
+  it('reads a time edited inside the words of the locale', () => {
+    const edited = F('14:30:15', 'fr-CA', 'h23', 'second').replace('15', '20');
+    expect(P(edited, 'fr-CA', 'second')).toBe('14:30:20');
+    // Words that are not the locale's own say no day period.
+    expect(P('2:30 xyz')).toBeNull();
+    expect(P('2:30:15 xyz', 'en-US', 'second')).toBeNull();
+  });
+
   it('lists the slots of a day and finds the nearest', () => {
     const day = timeSlots({ step: 30, min: '06:00', max: '22:00' });
     expect([

@@ -116,13 +116,16 @@ export function timePattern(locale: string, options: TimeOptions): string {
   return formatTime('00:00:00', locale, options).replace(/\d+/gu, () => names[i++] ?? 'ss');
 }
 
-function lower(text: string, locale: string): string {
-  const spaced = text.replace(/\s+/gu, ' ').trim();
+function lowerCase(text: string, locale: string): string {
   try {
-    return spaced.toLocaleLowerCase(locale);
+    return text.toLocaleLowerCase(locale);
   } catch {
-    return spaced.toLowerCase();
+    return text.toLowerCase();
   }
+}
+
+function lower(text: string, locale: string): string {
+  return lowerCase(text.replace(/\s+/gu, ' ').trim(), locale);
 }
 
 /** The words that mark a day period: the locale's own, then the ones every locale accepts. */
@@ -180,9 +183,99 @@ function onDay(clock: Clock | null, pm: boolean | null): Clock | null {
   return { ...clock, h: (clock.h % 12) + (pm ? 12 : 0) };
 }
 
+/** A literal part of a formatted time as a pattern: its spaces optional, its other characters as written. */
+function literalPattern(text: string, locale: string): string {
+  return lowerCase(text.replace(/\s+/gu, ' '), locale)
+    .split(' ')
+    .map((word) => word.replace(/[\\^$.*+?()[\]{}|/]/gu, '\\$&'))
+    .join('\\s*');
+}
+
+type ShapeGroup = 'hour' | 'minute' | 'second' | 'dayPeriod';
+
+interface Shape {
+  pattern: RegExp;
+  groups: ShapeGroup[];
+  hourCycle: HourCycle;
+}
+
+const shapeCache = new Map<string, Shape[]>();
+
 /**
- * The time a text means, or null when it cannot be read. Reads the forms `formatTime` writes at
- * any locale and the short ones people type: '1430', '14h30', '2:30p', '9'.
+ * The shapes of the text `formatTime` writes at a locale, one per hour cycle and precision: the
+ * numbers and the day period as groups, and the words between them as the locale writes them
+ * ('14 h 30 min 15 s', 'ŋdi ga 2:30', '2:30 ч. pm').
+ */
+function shapesOf(locale: string): Shape[] {
+  const known = shapeCache.get(locale);
+  if (known) return known;
+  const made: Shape[] = [];
+  for (const hourCycle of ['h23', 'h12'] as const) {
+    for (const precision of ['second', 'minute'] as const) {
+      let source = '';
+      const groups: ShapeGroup[] = [];
+      for (const part of formatter(locale, hourCycle, precision).formatToParts(DAY_START)) {
+        if (part.type === 'dayPeriod') {
+          source += '(\\D+?)';
+          groups.push(part.type);
+        } else if (part.type === 'hour' || part.type === 'minute' || part.type === 'second') {
+          source += part.type === 'hour' ? '(\\d{1,2})' : '(\\d{2})';
+          groups.push(part.type);
+        } else {
+          source += literalPattern(part.value, locale);
+        }
+      }
+      made.push({ pattern: new RegExp(`^${source}$`, 'u'), groups, hourCycle });
+    }
+  }
+  shapeCache.set(locale, made);
+  return made;
+}
+
+/**
+ * The hour on 24 hours of a 12-hour clock and its day-period word: the one the locale writes with
+ * that word (a word can change with the time of day, as 'in the evening' does), else the one an AM
+ * or PM word says.
+ */
+function hourOfPeriod(clock: Clock, word: string, locale: string): number | null {
+  if (clock.h < 1 || clock.h > 12) return null;
+  for (const h of [clock.h % 12, (clock.h % 12) + 12]) {
+    const period = formatter(locale, 'h12', 'second')
+      .formatToParts(DAY_START + (h * 3600 + clock.m * 60 + clock.s) * 1000)
+      .find((p) => p.type === 'dayPeriod');
+    if (period && lower(period.value, locale) === word) return h;
+  }
+  const known = periodWords(locale).find((w) => w.word === word);
+  return known ? (clock.h % 12) + (known.pm ? 12 : 0) : null;
+}
+
+/** The clock of a text written in one of the locale's own shapes, or null when it has none of them. */
+function readShape(plain: string, locale: string): Clock | null {
+  for (const { pattern, groups, hourCycle } of shapesOf(locale)) {
+    const match = pattern.exec(plain);
+    if (!match) continue;
+    const clock: Clock = { h: 0, m: 0, s: 0 };
+    let word: string | null = null;
+    for (const [i, group] of groups.entries()) {
+      const value = match[i + 1] ?? '';
+      if (group === 'dayPeriod') word = value.trim();
+      else clock[group === 'hour' ? 'h' : group === 'minute' ? 'm' : 's'] = Number(value);
+    }
+    if (clock.m > 59 || clock.s > 59) continue;
+    // A 24-hour text says the hour by itself, whatever word it carries.
+    if (hourCycle === 'h23' || word === null) {
+      if (clock.h <= 23) return clock;
+      continue;
+    }
+    const h = hourOfPeriod(clock, word, locale);
+    if (h !== null) return { ...clock, h };
+  }
+  return null;
+}
+
+/**
+ * The time a text means, or null when it cannot be read. Reads the text `formatTime` writes at any
+ * locale, its words included, and the short forms people type: '1430', '14h30', '2:30p', '9'.
  */
 export function parseTime(
   text: string,
@@ -202,6 +295,8 @@ export function parseTime(
       if (found) break;
     }
   }
+  // The locale's own words around the numbers ('min', 'ч.', 'ga') are read by its own shapes.
+  if (!found) found = readShape(plain, locale);
   if (!found) return null;
   const seconds = found.h * 3600 + found.m * 60 + (options.precision === 'second' ? found.s : 0);
   return secondsToTime(seconds, options.precision);

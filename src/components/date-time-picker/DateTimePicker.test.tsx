@@ -880,6 +880,36 @@ describe('DateTimePicker', () => {
       expect(onValueChange).toHaveBeenLastCalledWith('2026-11-01T05:30:00.000Z');
     });
 
+    it('keeps the instant held when its checked row is chosen, the second of a repeated hour too', () => {
+      const onValueChange = vi.fn();
+      const newYork = { name: 'at', timeZone: 'America/New_York', onValueChange };
+      // 06:30 in UTC is 01:30 in New York for the second time on 1 November, in EST.
+      render(<DTP {...newYork} defaultValue="2026-11-01T06:30:00.000Z" />);
+      expect(input()).toHaveValue('01/11/2026 01:30');
+      fireEvent.click(button());
+      expect(checkedTimes()).toEqual(['01:30']);
+      fireEvent.click(row('01:30')!);
+      expect(isOpen()).toBe(false);
+      expect(onValueChange).not.toHaveBeenCalled();
+      expect(hidden()).toHaveValue('2026-11-01T06:30:00.000Z');
+      fireEvent.click(button());
+      focusList();
+      expect(active()).toBe(row('01:30'));
+      expect(listKey('Enter')).toBe(false);
+      expect(isOpen()).toBe(false);
+      expect(onValueChange).not.toHaveBeenCalled();
+      expect(hidden()).toHaveValue('2026-11-01T06:30:00.000Z');
+      expect(document.activeElement).toBe(input());
+      cleanup();
+      // The first 01:30, in EDT, is kept as well.
+      render(<DTP {...newYork} defaultValue="2026-11-01T05:30:00.000Z" />);
+      fireEvent.click(button());
+      fireEvent.click(row('01:30')!);
+      expect(isOpen()).toBe(false);
+      expect(onValueChange).not.toHaveBeenCalled();
+      expect(hidden()).toHaveValue('2026-11-01T05:30:00.000Z');
+    });
+
     it("takes today in its zone, not on the machine's calendar", () => {
       vi.useFakeTimers({ toFake: ['Date'] });
       // 20:00 in UTC on the 14th is 03:00 on the 15th in Hanoi.

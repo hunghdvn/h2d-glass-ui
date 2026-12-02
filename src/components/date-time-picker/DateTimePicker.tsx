@@ -482,9 +482,13 @@ export const DateTimePicker = markAsFieldControl(
       // A popup opened by `open` or `defaultOpen` can show while read-only; a time chosen in it
       // changes nothing, as typing does not.
       if (readOnly || zone === undefined || day === null) return;
-      const instant = toIsoInstant(
-        instantOf(day, precision === 'second' ? `${slot}:00` : slot, zone),
-      );
+      // The checked row keeps the instant held: in an hour the clocks show twice, `instantOf` gives
+      // the first, and the value may be the second.
+      const held =
+        wall !== null && day === wall.date && timeToSeconds(slot) === timeToSeconds(wall.time);
+      const instant = held
+        ? value
+        : toIsoInstant(instantOf(day, precision === 'second' ? `${slot}:00` : slot, zone));
       if (instant === null) return;
       entry.commit(instant);
       inputRef.current?.focus({ preventScroll: true });

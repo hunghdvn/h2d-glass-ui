@@ -298,7 +298,11 @@ export const TimePicker = markAsFieldControl(
     // A press on the button light-dismisses an open list before the click arrives: it closes it.
     const press = useTriggerPress(open, (wasOpen) => {
       if (wasOpen) request(false);
-      else openList('plain');
+      else {
+        // The focus goes to the input first: its keys drive the list, and it names the row.
+        inputRef.current?.focus({ preventScroll: true });
+        openList('plain');
+      }
     });
 
     usePopover(contentRef, {
@@ -366,7 +370,7 @@ export const TimePicker = markAsFieldControl(
         } else {
           event.preventDefault();
           const at = current === null ? -1 : slots.indexOf(current);
-          if (at < 0) moveTo(rowFor(how, value));
+          if (at < 0) moveTo(rowFor(how, entry.readPending()));
           else
             moveTo(
               slots[Math.min(Math.max(at + (how === 'down' ? 1 : -1), 0), slots.length - 1)] ??
@@ -453,6 +457,9 @@ export const TimePicker = markAsFieldControl(
             aria-controls={listId}
             aria-disabled={readOnly || undefined}
             disabled={disabled}
+            // Leaving from the button is leaving the TimePicker too: a user who types and tabs past
+            // the button has left it.
+            onBlur={entry.inputProps.onBlur}
             onMouseDown={keepFocus}
             onPointerDown={press.onPointerDown}
             onPointerCancel={press.onPointerCancel}

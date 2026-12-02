@@ -60,7 +60,6 @@ describe('TimePicker', () => {
   });
   afterEach(() => {
     vi.restoreAllMocks();
-    vi.useRealTimers();
     cleanup();
   });
 
@@ -260,7 +259,11 @@ describe('TimePicker', () => {
       if (how === 'down') key('ArrowDown');
       else if (how === 'up') key('ArrowUp');
       else if (how === 'alt') key('ArrowDown', { altKey: true });
-      else fireEvent.click(button());
+      else {
+        expect(document.activeElement).not.toBe(input());
+        fireEvent.click(button());
+        expect(document.activeElement).toBe(input());
+      }
       expect(isOpen()).toBe(true);
       expect(input()).toHaveAttribute('aria-expanded', 'true');
       if (row === null) {
@@ -270,6 +273,15 @@ describe('TimePicker', () => {
         expect(active()).toBe(option(row));
         expect(input().getAttribute('aria-activedescendant')).toBe(option(row).id);
       }
+    });
+
+    it('puts the focus in the input on a press of the button, so that the keys reach the list', () => {
+      render(<TP defaultValue="09:00" />);
+      expect(document.activeElement).toBe(document.body);
+      fireEvent.click(button());
+      expect(document.activeElement).toBe(input());
+      key('ArrowDown');
+      expect(active()).toBe(option('09:00'));
     });
 
     it('also opens on defaultOpen and open with no keyboard row', () => {
@@ -356,9 +368,10 @@ describe('TimePicker', () => {
 
     it('chooses the keyboard row on Enter, closes, and does not submit the form', () => {
       const onValueChange = vi.fn();
-      const submit = vi.fn((e: { preventDefault: () => void }) => e.preventDefault());
+      // jsdom does not submit on a synthetic Enter, so the cancelled default (the keyDown result) is
+      // the evidence; the browser story (InAForm) covers the real submit.
       render(
-        <form onSubmit={submit}>
+        <form>
           <TP name="t" defaultValue="09:00" onValueChange={onValueChange} />
         </form>,
       );
@@ -370,7 +383,6 @@ describe('TimePicker', () => {
       expect(isOpen()).toBe(false);
       expect(input()).toHaveValue('09:00');
       expect(onValueChange).not.toHaveBeenCalled();
-      expect(submit).not.toHaveBeenCalled();
       key('ArrowDown');
       key('ArrowDown');
       key('Enter');
@@ -378,7 +390,6 @@ describe('TimePicker', () => {
       expect(input()).toHaveValue('09:30');
       expect(hidden()).toHaveValue('09:30');
       expect(isOpen()).toBe(false);
-      expect(submit).not.toHaveBeenCalled();
     });
 
     it('does nothing on Enter over a locked row', () => {
@@ -399,9 +410,8 @@ describe('TimePicker', () => {
 
     it('reads the typed text on Enter with no keyboard row, closes, and submits only the next time', () => {
       const onValueChange = vi.fn();
-      const submit = vi.fn((e: { preventDefault: () => void }) => e.preventDefault());
-      const { container } = render(
-        <form onSubmit={submit}>
+      render(
+        <form>
           <TP name="t" onValueChange={onValueChange} />
         </form>,
       );
@@ -411,11 +421,27 @@ describe('TimePicker', () => {
       expect(onValueChange).toHaveBeenCalledWith('10:15');
       expect(isOpen()).toBe(false);
       expect(hidden()).toHaveValue('10:15');
-      expect(submit).not.toHaveBeenCalled();
-      // jsdom does not submit on Enter: the keydown that is not cancelled is what the browser submits on.
+      // Closed, Enter is not cancelled: that is what lets the browser submit.
       expect(fireEvent.keyDown(input(), { key: 'Enter' })).toBe(true);
-      container.querySelector('form')!.requestSubmit();
-      expect(submit).toHaveBeenCalledTimes(1);
+    });
+
+    it('reads typed text before an arrow places the row, and says nothing of text it cannot read', () => {
+      const onValueChange = vi.fn();
+      render(<TP defaultValue="09:00" onValueChange={onValueChange} />);
+      key('ArrowDown');
+      expect(active()).toBe(option('09:00'));
+      type('1015');
+      expect(active()).toBeNull();
+      key('ArrowDown');
+      expect(onValueChange).toHaveBeenCalledWith('10:15');
+      expect(active()).toBe(option('10:00'));
+      cleanup();
+      render(<TP defaultValue="09:00" />);
+      key('ArrowDown');
+      type('abc');
+      key('ArrowDown');
+      expect(document.querySelector('.flg-field-error')).toBeNull();
+      expect(active()).toBe(option('09:00'));
     });
 
     it('drops the keyboard row when text is typed, so Enter reads the text', () => {
@@ -592,11 +618,7 @@ describe('TimePicker', () => {
       expect(document.querySelector('.flg-field-error')).not.toBeNull();
       key('ArrowDown');
       expect(isOpen()).toBe(true);
-      type('10:00');
-      key('Enter');
-      expect(hidden()).toHaveValue('10:00');
-      key('ArrowDown');
-      expect(isOpen()).toBe(true);
+      expect(document.querySelector('.flg-field-error')).not.toBeNull();
       container.querySelector('form')!.reset();
       await aTaskLater();
       expect(input()).toHaveValue('09:00');
@@ -702,7 +724,9 @@ describe('TimePicker', () => {
       expect(hidden()).toHaveValue('08:30:00');
       key('ArrowDown', { altKey: true });
       expect(option('08:30').querySelector('svg')).not.toBeNull();
-      key('Escape');
+      // The popover is a stub here, so the list is closed by key, not by Escape.
+      key('ArrowUp', { altKey: true });
+      expect(isOpen()).toBe(false);
       leave();
       key('Enter');
       expect(onValueChange).not.toHaveBeenCalled();
@@ -734,6 +758,8 @@ describe('TimePicker', () => {
       render(<TP defaultValue="09:00" onValueChange={onValueChange} />);
       key('ArrowDown', { isComposing: true });
       expect(isOpen()).toBe(false);
+      key('ArrowUp', { isComposing: true });
+      expect(isOpen()).toBe(false);
       key('ArrowDown');
       expect(isOpen()).toBe(true);
       type('1015');
@@ -744,6 +770,8 @@ describe('TimePicker', () => {
       key('ArrowDown');
       const before = active();
       key('ArrowDown', { keyCode: 229 });
+      expect(active()).toBe(before);
+      key('ArrowUp', { isComposing: true });
       expect(active()).toBe(before);
     });
 

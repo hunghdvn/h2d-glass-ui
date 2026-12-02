@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { createRef } from 'react';
+import { createRef, useState } from 'react';
 import type { ComponentProps } from 'react';
 import { renderToString } from 'react-dom/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -361,6 +361,27 @@ describe('TimePicker', () => {
       expect(isOpen()).toBe(false);
     });
 
+    it('keeps no keyboard row from an arrow a controlling parent refused', () => {
+      const { rerender } = render(<TP open={false} onOpenChange={() => {}} defaultValue="09:00" />);
+      key('ArrowDown');
+      expect(isOpen()).toBe(false);
+      // The parent opens the list later, from its own button: opening through `open` places no row.
+      rerender(<TP open onOpenChange={() => {}} defaultValue="09:00" />);
+      expect(isOpen()).toBe(true);
+      expect(active()).toBeNull();
+      expect(input()).not.toHaveAttribute('aria-activedescendant');
+      cleanup();
+      // A parent that agrees opens on the row the arrow placed.
+      function Agreeing() {
+        const [open, setOpen] = useState(false);
+        return <TP open={open} onOpenChange={setOpen} defaultValue="09:00" />;
+      }
+      render(<Agreeing />);
+      key('ArrowDown');
+      expect(isOpen()).toBe(true);
+      expect(active()).toBe(option('09:00'));
+    });
+
     it('opens nothing while read-only or disabled, and closes when it becomes disabled', () => {
       const { rerender } = render(<TP readOnly />);
       expect(button()).toHaveAttribute('aria-disabled', 'true');
@@ -455,6 +476,43 @@ describe('TimePicker', () => {
       expect(hidden()).toHaveValue('10:15');
       // Closed, Enter is not cancelled: that is what lets the browser submit.
       expect(fireEvent.keyDown(input(), { key: 'Enter' })).toBe(true);
+    });
+
+    // Firefox submits a form on Enter with Ctrl, Alt or Meta held; Chromium and WebKit do not.
+    it('takes Enter with Ctrl, Alt or Meta held as Enter, so the open list never submits', () => {
+      const onValueChange = vi.fn();
+      render(
+        <form>
+          <TP name="t" defaultValue="09:00" onValueChange={onValueChange} />
+        </form>,
+      );
+      key('ArrowDown', { altKey: true });
+      type('1015');
+      expect(fireEvent.keyDown(input(), { key: 'Enter', altKey: true })).toBe(false);
+      expect(onValueChange).toHaveBeenLastCalledWith('10:15');
+      expect(isOpen()).toBe(false);
+      key('ArrowDown');
+      key('ArrowDown');
+      expect(fireEvent.keyDown(input(), { key: 'Enter', metaKey: true })).toBe(false);
+      expect(onValueChange).toHaveBeenLastCalledWith('10:30');
+      expect(isOpen()).toBe(false);
+      // Closed, the text is read into the hidden input before the browser submits it.
+      type('1130');
+      expect(fireEvent.keyDown(input(), { key: 'Enter', ctrlKey: true })).toBe(true);
+      expect(hidden()).toHaveValue('11:30');
+    });
+
+    it('reads no typed text on an arrow once read-only', () => {
+      const onValueChange = vi.fn();
+      const props = { open: true, onOpenChange: () => {}, defaultValue: '09:00', onValueChange };
+      const { rerender } = render(<TP {...props} />);
+      type('1015');
+      // The app makes the field read-only while the list is open, before the text is left.
+      rerender(<TP {...props} readOnly />);
+      key('ArrowDown');
+      expect(onValueChange).not.toHaveBeenCalled();
+      expect(hidden()).toHaveValue('09:00');
+      expect(active()).toBe(option('09:00'));
     });
 
     it('reads typed text before an arrow places the row, and says nothing of text it cannot read', () => {

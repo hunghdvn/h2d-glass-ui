@@ -166,6 +166,25 @@ describe('useTypedEntry', () => {
     expect(notPrevented).toBe(false);
   });
 
+  // Firefox submits a form on Enter with Ctrl, Alt or Meta held, so the hidden input must carry the
+  // text read on those too.
+  it('reads the text on Enter with Ctrl, Alt or Meta held, as on Enter', () => {
+    const onValueChange = vi.fn();
+    render(<Harness defaultValue="7" onValueChange={onValueChange} />);
+    for (const [text, held] of [
+      ['5', { ctrlKey: true }],
+      ['6', { altKey: true }],
+      ['8', { metaKey: true }],
+    ] as const) {
+      type(text);
+      expect(fireEvent.keyDown(input(), { key: 'Enter', ...held })).toBe(true);
+      expect(onValueChange).toHaveBeenLastCalledWith(text);
+      expect(hidden().value).toBe(text);
+    }
+    type('x');
+    expect(fireEvent.keyDown(input(), { key: 'Enter', ctrlKey: true })).toBe(false);
+  });
+
   it('judges a stored fault again when a limit changes, and settles with an inline limit', () => {
     const onValueChange = vi.fn();
     const announce = vi.fn();

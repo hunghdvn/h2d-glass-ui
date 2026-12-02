@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, FocusEvent, KeyboardEvent, RefObject } from 'react';
-import { hasModifier, isComposing } from './roving';
+import { isComposing } from './roving';
 import { useFormReset } from './use-form-reset';
 import { useIsoLayoutEffect } from './use-iso-layout-effect';
 import { useWriteOnCommit } from './use-write-on-commit';
@@ -187,7 +187,8 @@ export function useTypedEntry<T>(options: UseTypedEntryOptions<T>): TypedEntry<T
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     // Keys that pick or move through a composition belong to the input method.
     if (isComposing(event)) return;
-    if (event.key === 'Enter' && !hasModifier(event) && !readOnly) {
+    // Enter with Ctrl, Alt or Meta held is Enter too: Firefox submits the form on any of them.
+    if (event.key === 'Enter' && !readOnly) {
       const reading = read();
       if ('fault' in reading) {
         // Text that stays must not submit the form with the old value beside it.

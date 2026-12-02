@@ -277,9 +277,11 @@ export const TimePicker = markAsFieldControl(
     useIsoLayoutEffect(() => {
       if (active !== null && !slots.includes(active)) setActive(null);
     }, [slotsKey, active]);
+    // A closed list has no row, and neither has an arrow's opening that a controlling parent refused:
+    // opening through `open` later places none.
     useIsoLayoutEffect(() => {
-      if (!open) setActive(null);
-    }, [open]);
+      if (!open && active !== null) setActive(null);
+    }, [open, active]);
     const current = open && active !== null && slots.includes(active) ? active : null;
 
     /** The row for the first ↓ or ↑: that of the value (the nearest one), else the first or last. */
@@ -371,7 +373,8 @@ export const TimePicker = markAsFieldControl(
         } else {
           event.preventDefault();
           const at = current === null ? -1 : slots.indexOf(current);
-          if (at < 0) moveTo(rowFor(how, entry.readPending()));
+          // Read-only (made so while the list is open), the typed text is left unread, as opening does.
+          if (at < 0) moveTo(rowFor(how, readOnly ? value : entry.readPending()));
           else
             moveTo(
               slots[Math.min(Math.max(at + (how === 'down' ? 1 : -1), 0), slots.length - 1)] ??
@@ -381,9 +384,10 @@ export const TimePicker = markAsFieldControl(
       } else if ((key === 'Home' || key === 'End') && open && !hasModifier(event)) {
         event.preventDefault();
         moveTo((key === 'Home' ? slots[0] : slots[slots.length - 1]) ?? null);
-      } else if (key === 'Enter' && open && !hasModifier(event)) {
+      } else if (key === 'Enter' && open) {
         // The form is not submitted while the list is open, as with a Combobox: Enter picks or reads,
-        // and closes. Enter once it is closed submits.
+        // and closes. Enter once it is closed submits. Ctrl, Alt or Meta held change nothing, since
+        // Firefox submits on those too.
         event.preventDefault();
         if (current !== null) {
           if (!unavailable(timeOf(current))) choose(current);

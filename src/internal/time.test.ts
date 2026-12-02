@@ -125,6 +125,37 @@ describe('time', () => {
     }
   });
 
+  it('never reads a flexible word as an hour of the other half-day it was not written for', () => {
+    const word = (locale: string, hour: number) =>
+      new Intl.DateTimeFormat(locale, { dayPeriod: 'short', timeZone: 'UTC' })
+        .formatToParts(Date.UTC(2026, 0, 1, hour, 30))
+        .find((p) => p.type === 'dayPeriod')?.value ?? '';
+    const clockOf = (hour: number) => `${hour % 12 === 0 ? 12 : hour % 12}:30`;
+    // The text of a word ahead of or behind the clock reads the same, so try both.
+    const read = (locale: string, w: string, hour: number) =>
+      P(`${w} ${clockOf(hour)}`, locale) ?? P(`${clockOf(hour)} ${w}`, locale);
+    for (const locale of ['en-US', 'ko-KR']) {
+      const seen = new Map<string, number[]>();
+      for (let hour = 0; hour < 24; hour += 1)
+        seen.set(word(locale, hour), [...(seen.get(word(locale, hour)) ?? []), hour]);
+      for (const [w, hours] of seen) {
+        const reachesNoon = hours.includes(11) || hours.includes(12) || hours.includes(13);
+        for (let hour = 0; hour < 24; hour += 1) {
+          const got = read(locale, w, hour);
+          if (hours.includes(hour))
+            expect(got, `${locale} ${w} ${hour}`).toBe(`${String(hour).padStart(2, '0')}:30`);
+          else if (!reachesNoon && got !== null)
+            expect(hours, `${locale} ${w} ${hour}`).toContain(Number(got.slice(0, 2)));
+        }
+      }
+    }
+    expect(['01:30', null]).toContain(P('1:30 at night'));
+    expect(['00:30', null]).toContain(P('12:30 at night'));
+    const evening = word('ko-KR', 19);
+    expect(P(`${evening} 7:30`, 'ko-KR')).toBe('19:30');
+    expect(P(`${evening} 1:30`, 'ko-KR')).not.toBe('13:30');
+  });
+
   it('reads the Korean half-days for every hour', () => {
     expect([
       P('오후 7:30', 'ko-KR'),

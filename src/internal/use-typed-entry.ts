@@ -18,7 +18,9 @@ export interface UseTypedEntryOptions<T> {
   messages: { invalid: string; unavailable: string; incomplete?: string };
   readOnly: boolean;
   inputRef: RefObject<HTMLInputElement | null>;
-  writeHidden: (value: T | null) => void; // on Enter, before React renders
+  // On Enter, before React renders, and again a task later with the value held (the timer is not
+  // cleared, so it can run after unmount): the caller must allow a hidden input that is gone.
+  writeHidden: (value: T | null) => void;
   announce: (text: string) => void;
   isInside: (to: Node | null) => boolean; // focus that went there has not left the control
   onLeave?: ((to: Node | null) => void) | undefined; // after a real leave was judged
@@ -38,9 +40,10 @@ export interface TypedEntry<T> {
   };
   fault: EntryFault | null;
   message: string | null;
+  // `judge` and Enter leave a read-only input alone; `commit` and `readPending` leave that check to the caller.
   commit: (value: T | null) => void; // a value chosen in the popup
   judge: () => void;
-  readPending: () => T | null; // commits readable text, leaves other text unjudged; the value held after
+  readPending: () => T | null; // commits readable text, leaves other text unjudged; the value read and committed, else the value held
   clearFault: () => void;
 }
 

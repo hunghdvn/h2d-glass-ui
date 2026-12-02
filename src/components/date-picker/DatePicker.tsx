@@ -161,7 +161,6 @@ export const DatePicker = markAsFieldControl(
     const mergedRef = useMemo(() => mergeRefs(ref, inputRef), [ref]);
     const buttonRef = useRef<HTMLButtonElement>(null);
     const hiddenRef = useRef<HTMLInputElement>(null);
-    const popupId = useId();
 
     // Set by a press on the calendar button for the blur it brings: that blur is the mousedown's
     // default action, in the same task. Not at pointerdown: on a touch screen (iOS) the mouse events
@@ -247,6 +246,7 @@ export const DatePicker = markAsFieldControl(
       'aria-invalid': ariaInvalid,
     });
     const { invalid, disabled = false } = fieldProps;
+    const popupId = useId();
 
     // A DatePicker that becomes disabled while open closes, as a native control does.
     useIsoLayoutEffect(() => {
@@ -406,6 +406,8 @@ export const DatePicker = markAsFieldControl(
             aria-controls={popupId}
             aria-disabled={readOnly || undefined}
             disabled={disabled}
+            // Leaving from the button is leaving the DatePicker too: a user who types and tabs past the
+            // button has left it.
             onBlur={entry.inputProps.onBlur}
             onPointerDown={press.onPointerDown}
             onMouseDown={handleButtonMouseDown}

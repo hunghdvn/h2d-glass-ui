@@ -1,0 +1,292 @@
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './TimePicker.stories';
+
+<Meta of={Stories} />
+
+# TimePicker
+
+```tsx
+import { Field, TimePicker } from 'h2d-glass-ui';
+
+<Field label="Opens at" description="Write it as hh:mm AM or PM.">
+  <TimePicker name="opens" defaultValue="08:30" onValueChange={(time) => save(time)} />
+</Field>;
+```
+
+<Canvas of={Stories.TimeFields} />
+<Controls />
+
+A TimePicker is a text input that reads a time typed in the way of its locale, with a clock button that
+opens a list of times under it. The user can type the time or pick a row; either way the value is a
+`'HH:mm'` string and the text is written back in the format of the locale. It is a wall-clock time: no
+time zone, no date.
+
+## Times are strings
+
+Every time in the API is a string, `'14:30'`, on 24 hours with the hour from `00` to `23`: `value`,
+`defaultValue`, `min`, `max`, and what `onValueChange` and `isTimeUnavailable` receive. There is no
+`Date`, so no time zone can move an hour, and the string is what a native `<input type="time">` would
+submit. `'HH:mm:ss'` is read as well, which is what a `time` column of a database returns. A string that
+is not a time (`'25:00'`, `'8:30'`) is ignored, with a warning in development that names the prop.
+
+## The value
+
+`value` is the chosen time, or `null` for none. With `onValueChange` it is controlled; with
+`defaultValue` the TimePicker keeps it. `onValueChange` is called with the time the user chooses, or with
+`null` when they empty the text, and not when you change `value` yourself. When you refuse a time by
+keeping `value` as it was, the text goes back to the text of that value a moment later (empty for
+`null`), so the text always matches what the form submits, and `required` follows the value.
+
+```tsx
+const [time, setTime] = useState<string | null>(null);
+
+<TimePicker value={time} onValueChange={setTime} />;
+```
+
+`open`, `defaultOpen` and `onOpenChange` do the same for the list.
+
+A value that has seconds (`'08:30:15'`) while `precision` is `'minute'` is shown as `08:30` and is left
+as it is: focusing the input, leaving it or pressing Enter does not change it and calls nothing.
+
+## Typing a time
+
+The text is read when the user leaves the TimePicker (the input, the clock button or the list) and when
+they press Enter. The forms of the locale are read, and so are the short ones people type.
+
+| `locale`          | Placeholder | `2:30 PM` is | `1430` is |
+| ----------------- | ----------- | ------------ | --------- |
+| `en-US` (default) | `hh:mm AM`  | 14:30        | 14:30     |
+| `vi-VN`           | `hh:mm`     | 14:30        | 14:30     |
+
+- The hour and the minute may be joined by `:`, `.`, `h` or a space, or not at all: `14:30`, `14.30`,
+  `14h30` and `1430` are the same time, and `9` is 09:00.
+- A day period (AM, PM, the words of the locale, `a`, `p`) puts the hour on 12 hours: `2:30p` is 14:30.
+- **Text without a day period is always read on 24 hours.** At `en-US`, `2:30` is 02:30, not 14:30:
+  write `2:30 PM` for the afternoon.
+- A time that is read and can be chosen becomes the value, and the text is written back in the format of
+  the locale, `2:30 PM` for `14:30`.
+- Empty text is `null`.
+- Text that cannot be read, or a time outside `min` and `max` or that `isTimeUnavailable` refuses, stays
+  as typed, and the value stays what it was. The TimePicker says why ([Errors](#errors)).
+- Enter reads the text. When it stays, Enter does not submit the form, so the form cannot go out with an
+  old time beside text that says another. Otherwise Enter is left to the browser: in a form it submits
+  the time that was just read.
+
+A time that is not on a step of the list (`08:31`) is a time like any other: `step` shapes the list, it
+does not limit what can be typed.
+
+<Canvas of={Stories.Typing} />
+
+**Write the format of the time in the `description` of the Field.** The placeholder is the pattern of the
+locale, but it disappears as soon as the user starts typing, and a user who looks away has no hint left.
+
+## The list
+
+The clock button, or **↓**, **↑** or **Alt+↓** in the input, opens the list. The input is the combobox,
+so its keys open the list and the button, which is for the pointer, is outside the Tab order. Text that
+waits is read first, so the list opens on its time; text that cannot be read is not judged. The focus
+stays in the input. The list opens scrolled so that its row is in the middle: the row of the value, else
+the one nearest to it.
+
+The rows are the times every `step` minutes (`30` by default, a whole number from `1` to `1440`) counted
+from `min`, up to `max`. A time that is not on a row (`08:31`) has no check mark; the keyboard starts at
+the nearest row.
+
+<Canvas of={Stories.TimeListOpen} />
+<Canvas of={Stories.TimeListOpenEnUS} />
+
+| Key                | When the list is open                                                              |
+| ------------------ | ---------------------------------------------------------------------------------- |
+| **↓** / **↑**      | Moves the keyboard row by one, and stops at both ends                              |
+| **Home** / **End** | The first / the last row                                                           |
+| **Enter**          | Picks the keyboard row and closes; with no keyboard row, reads the text and closes |
+| **Esc**            | Closes the list; the text stays                                                    |
+| **Alt+↑**          | Closes the list; the text stays                                                    |
+| **Tab**            | Closes the list, the focus goes on and the text is read as when the input is left  |
+| Typing             | Takes the keyboard row away, so Enter reads what was typed, not the row before     |
+
+With no value, the first **↓** puts the keyboard row on the first row and **↑** on the last; **Alt+↓**
+and the button open the list with no keyboard row. A row that is not available does nothing on Enter.
+The pointer only shades the row it is over: it does not move the keyboard row.
+
+- Picking a row sets the value, writes the text, closes the list and keeps the focus on the input. The
+  time that is already chosen closes it too.
+- A press outside closes it; so does a press on the open button.
+- While it is open the frame has the accent edge and the ring, as an open Select does.
+
+<Canvas of={Stories.Keys} />
+<Canvas of={Stories.Pointer} />
+
+## Twelve or twenty-four hours
+
+`hourCycle` is `'h12'` (a day period: AM, PM) or `'h23'` (none). Without it, the locale decides: `en-US`
+writes `2:30 PM`, `vi-VN` writes on 24 hours. A list on `h23` has no day period beside the hour.
+
+```tsx
+<TimePicker hourCycle="h23" />
+```
+
+`precision="second"` reads and writes seconds (`14:30:15`), and the value is `'HH:mm:ss'`. The list still
+has a row for each step of minutes: seconds can only be typed, and a row picked gives seconds `00`. With
+`'minute'` precision, typed seconds are dropped.
+
+## Limits and unavailable times
+
+`min` and `max` are the first and last time that can be chosen, and `isTimeUnavailable(time)` returns
+`true` for a time that cannot, such as the lunch hour. `min` and `max` leave out the rows outside them;
+`isTimeUnavailable` keeps its rows, shaded and with no effect when pressed (`aria-disabled`). Both limit
+typing too: a typed time like that stays as typed. `min` after `max` is a mistake: both are ignored, with
+a warning.
+
+The limits judge what the user types or picks, not the `value` you give: a time set before `min` moved
+past it is shown and submitted as it is, and passing through the field does not mark it.
+
+The function gets the time as the value is written, `'HH:mm'`, or `'HH:mm:ss'` with `precision="second"`.
+It is a function, so it cannot be passed from a Server Component. Wrap the TimePicker in a client
+component of yours, as for `getHref` of Pagination.
+
+```tsx
+'use client';
+
+import { TimePicker } from 'h2d-glass-ui';
+
+export function Appointment() {
+  return (
+    <TimePicker
+      name="at"
+      min="08:00"
+      max="17:30"
+      step={15}
+      isTimeUnavailable={(time) => time >= '12:00' && time < '13:00'}
+    />
+  );
+}
+```
+
+Two TimePickers can make a period: give the second a `min` that follows the first. **A period that
+passes midnight is not supported**: both times are of one day, so a shift from 22:00 to 06:00 is not a
+range here.
+
+<Canvas of={Stories.TimeListUnavailable} />
+
+## Language
+
+`locale` (BCP 47, default `"en-US"`) sets the format of the text, the placeholder and the words of the
+list. The default is fixed, not the browser's language, so the server and the browser write the same
+text. The digits of the text are Latin whatever the locale, so the TimePicker can always read its own text
+back. Translate the words with `labels`.
+
+```tsx
+<TimePicker
+  locale="vi-VN"
+  labels={{
+    openList: 'Chọn giờ',
+    list: 'Chọn giờ',
+    invalidTime: 'Giờ không hợp lệ',
+    unavailableTime: 'Giờ này không chọn được',
+  }}
+/>
+```
+
+## Errors
+
+Text that stays as typed is a mistake the TimePicker reports itself, so the user is never left with a red
+frame and no reason:
+
+| The text is                                                        | The message                  | The label         |
+| ------------------------------------------------------------------ | ---------------------------- | ----------------- |
+| Not a time in the forms of the locale (`abc`, `25:00`, `9:75`)     | `Invalid time`               | `invalidTime`     |
+| A time outside `min` and `max`, or one `isTimeUnavailable` refuses | `This time is not available` | `unavailableTime` |
+
+While there is a message, the value and the text stay, the input has `aria-invalid="true"` and
+`setCustomValidity(message)` (so a form does not submit, and the browser's own bubble says why), and the
+frame has the danger border.
+
+- **Inside a Field** the message is shown as the Field's error, unless you pass one: an `error` of the
+  Field wins on screen.
+- **Outside a Field** it is drawn under the frame and joined to `aria-describedby`.
+- **Screen readers** hear it through a live region of the TimePicker when the text is left or Enter is
+  pressed.
+- **A change of limits judges it again.** When `min`, `max` or `isTimeUnavailable` change while a message
+  is shown, the text that was judged is read again: a time that is now available is chosen (and
+  `onValueChange` is called, as for any typed time) and the message goes.
+- **It goes away** when the text is fixed to a time it can read, when the text is emptied, when a time is
+  picked in the list, when a parent changes `value`, and when the form resets.
+
+## In a form
+
+The TimePicker works in a plain `<form>`, with no code to join it up:
+
+- **`name`** goes to a hidden `<input type="hidden">` that holds the time, `14:30` (`14:30:15` with
+  seconds), or the empty string for no time. The text input has no `name`: what the user sees is not what
+  is sent.
+- **`form`** goes to the text input and to the hidden one, so a TimePicker outside its `<form>` submits
+  the time there and follows that form's reset.
+- **`required`** is on the text input, so the browser's own message appears on it, and it is empty
+  exactly when the value is `null`.
+- **Enter** reads the time and the form submits that time; with the list open, Enter picks or reads and
+  closes, and the next Enter submits. Text that stays stops the submit, on the text input, with its
+  message.
+- **Reset**: an uncontrolled TimePicker goes back to `defaultValue` and its text, unless the reset is
+  cancelled with `preventDefault()`. A controlled one keeps its value and puts its text back.
+- **`disabled`** disables the text input, the button and the hidden input, so nothing is submitted.
+
+<Canvas of={Stories.InAForm} />
+
+## In a Field
+
+Inside a `Field` the label points at the text input and the description and error are read with it
+(`aria-describedby`); `required`, `disabled` and the invalid state come from the Field. `invalid` marks
+the frame with the danger border on its own. The message of a typed time that stays (see
+[Errors](#errors)) is passed up to the Field, which shows it as its error.
+
+<Canvas of={Stories.InAField} />
+
+## Content before the text
+
+`startContent` sits inside the frame before the text, drawn as an Input's is (see
+[Input](?path=/docs/components-input--docs)). Nothing is drawn without it.
+
+## Read only
+
+With `readOnly` the text cannot be changed, the clock button is `aria-disabled` and opens nothing, and the
+arrow keys open nothing. A row pressed in a list that `open` or `defaultOpen` shows changes nothing.
+
+<Canvas of={Stories.ReadOnly} />
+
+## In a Dialog
+
+Esc closes only the list, the layer on top, and the focus stays in the input; the next Esc closes the
+Dialog.
+
+<Canvas of={Stories.InADialog} />
+
+## Accessibility
+
+- The input is a `role="combobox"` with `aria-autocomplete="none"`, `aria-expanded` and `aria-controls`
+  that point at the list. It has the `aria-label` or the Field's label, and the pattern of the locale as
+  its placeholder (which is not a name).
+- The row that the keyboard is on is read through `aria-activedescendant`, by the text of the row ("8:30
+  AM"), with "selected" when it has the check mark and as unavailable when it is shaded. The focus never
+  leaves the input.
+- The clock button is named `labels.openList` ("Choose time"), with `aria-haspopup="listbox"`,
+  `aria-expanded` and `aria-controls`. It is outside the Tab order: the keys of the input open the list,
+  and a screen reader says "combo box, collapsed".
+- The list is a `role="listbox"` named `labels.list`, on the native `popover="auto"`.
+- A time that cannot be chosen is said by the TimePicker itself, through a live region in its root.
+- In forced-colors mode the list has the edge of `CanvasText` like every panel that floats, and the clock
+  icon takes the colour of a button.
+- `isTimeUnavailable` and the other function props cannot be passed from a Server Component. Wrap the
+  TimePicker in a client component of yours.
+
+## Do and don't
+
+- Do write the format of the time in the `description` of the Field, and keep the value as the string.
+- Do use `min`, `max` and `isTimeUnavailable` for the times that cannot be chosen, and tell the user why
+  near the field: the TimePicker says only that the time is not available, not why.
+- Do keep `step` at 5 or more: a row for each minute is 1,440 rows to scroll. The user can still type any
+  minute.
+- Do use two TimePickers for a period (a start and an end), and give the end a `min`.
+- Don't use a TimePicker for a duration ("1 h 30 min"): it is a time of the day, not a length.
+- Don't build the value with `new Date()`: pass the string on.
+- Don't rely on the placeholder to say the format: it goes when the user types.

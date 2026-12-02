@@ -140,6 +140,8 @@ export const TimeFields: Story = {
 
 /** T1 (c): 08:30 chosen, the keyboard on 09:00, the pointer on 10:00; opened by the arrow keys. */
 export const TimeListOpen: Story = {
+  // The row that gets the pointer exists only once the play has opened the list.
+  tags: ['visual-after-play'],
   render: (args) => (
     <div style={room}>
       <Field label="Giờ vào ca" style={{ width: 200 }}>

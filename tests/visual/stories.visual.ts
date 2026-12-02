@@ -78,6 +78,13 @@ for (const story of stories) {
         // the shot must show where it ends. Only the first such element is hovered, and each test has
         // a page of its own, so the mouse does not carry over to the next story. A story without the
         // attribute is shot exactly as before.
+        // A story tagged `visual-after-play` creates the thing it marks in its play function, as an
+        // open list creates its rows, so it can only mark them at the end of the play. Such a story
+        // makes the harness wait for the render to finish before it looks for either attribute below.
+        // The tag is opt-in, so no older baseline is shot any later than before.
+        if (story.tags?.includes('visual-after-play')) {
+          await page.waitForFunction(renderFinished);
+        }
         const hover = stage.locator('[data-visual-hover]').first();
         const hovered = (await hover.count()) > 0;
         // A story that must be shot while something is being dragged marks the thing to press with

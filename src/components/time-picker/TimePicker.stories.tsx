@@ -294,6 +294,14 @@ export const Keys: Story = {
         defaultValue="08:30"
       />
       <button type="button">Next</button>
+      <TimePicker
+        aria-label="Locked start"
+        locale="vi-VN"
+        min="06:00"
+        max="22:00"
+        defaultValue="08:30"
+        isTimeUnavailable={(time) => time === '07:00' || time === '07:30'}
+      />
     </div>
   ),
   play: async ({ canvas, canvasElement, args }) => {
@@ -387,6 +395,34 @@ export const Keys: Story = {
     await waitFor(() => expect(canvas.getByRole('button', { name: 'Next' })).toHaveFocus());
     await expect(args.onValueChange).toHaveBeenLastCalledWith('14:00');
     await expect(n(input.value)).toBe('2:00 PM');
+
+    // A locked time can hold the keyboard row: the wash shows in full, the text stays muted and struck.
+    const lockedInput = canvas.getByRole<HTMLInputElement>('combobox', { name: 'Locked start' });
+    const lockedList = canvasElement.querySelector<HTMLElement>(
+      `#${CSS.escape(lockedInput.getAttribute('aria-controls')!)}`,
+    )!;
+    lockedInput.focus();
+    await waitFor(() => expect(lockedInput).toHaveFocus());
+    await real.keyboard('{ArrowDown}');
+    await waitFor(() => expect(lockedList.matches(':popover-open')).toBe(true));
+    await settled(lockedList);
+    await expect(lockedInput).toHaveAttribute(
+      'aria-activedescendant',
+      rowIn(lockedList, '08:30').id,
+    );
+    await real.keyboard('{ArrowUp}{ArrowUp}');
+    const lockedRow = rowIn(lockedList, '07:30');
+    await waitFor(() => expect(lockedRow).toHaveAttribute('data-highlighted'));
+    await expect(lockedRow).toHaveAttribute('aria-disabled', 'true');
+    const lockedStyle = getComputedStyle(lockedRow);
+    await expect(lockedStyle.opacity).toBe('1');
+    // The wash is a gradient in the light theme and a flat colour in the dark one.
+    await expect(
+      lockedStyle.backgroundImage !== 'none' || lockedStyle.backgroundColor !== 'rgba(0, 0, 0, 0)',
+    ).toBe(true);
+    await expect(lockedStyle.textDecorationLine).toContain('line-through');
+    await real.keyboard('{Escape}');
+    await waitFor(() => expect(lockedList.matches(':popover-open')).toBe(false));
   },
 };
 

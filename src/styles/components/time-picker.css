@@ -42,6 +42,10 @@
     text-decoration: line-through;
     cursor: not-allowed;
   }
+  /* The keyboard row stays visible on a locked time: only its text is muted and struck through. */
+  .flg-time-option[data-highlighted][aria-disabled='true'] {
+    opacity: 1;
+  }
   /* The pointer only tints the row, and never the keyboard row or a locked one (T1 `.mk-hov`). */
   @media (hover: hover) {
     .flg-time-option:not([data-highlighted], [aria-disabled='true']):hover {

@@ -90,9 +90,29 @@ describe('time', () => {
     expect([
       P('오후 2:30', 'ko-KR'),
       P('오전 9:05', 'ko-KR'),
-      P('오전 12:10', 'ko-KR'),
       P(`${koPeriod} 2:30`, 'ko-KR'),
-    ]).toEqual(['14:30', '09:05', '00:10', '14:30']);
+    ]).toEqual(['14:30', '09:05', '14:30']);
+  });
+
+  it('reads a flexible day-period word as the hour it was written for, on either side of midnight', () => {
+    const words = (locale: string) =>
+      new Intl.DateTimeFormat(locale, { dayPeriod: 'short', timeZone: 'UTC' });
+    const word = (locale: string, hour: number) =>
+      words(locale)
+        .formatToParts(Date.UTC(2026, 0, 1, hour))
+        .find((p) => p.type === 'dayPeriod')?.value ?? '';
+    for (const [locale, before] of [
+      ['en-US', false],
+      ['ko-KR', true],
+    ] as const)
+      for (let hour = 0; hour < 24; hour += 1) {
+        const clock = `${hour % 12 === 0 ? 12 : hour % 12}:30`;
+        const text = before ? `${word(locale, hour)} ${clock}` : `${clock} ${word(locale, hour)}`;
+        expect(P(text, locale), `${locale} ${text}`).toBe(`${String(hour).padStart(2, '0')}:30`);
+      }
+    // 'at night' is written for 1 and for 11 at night alike; the word names the hour.
+    if (word('en-US', 1) === 'at night' && word('en-US', 23) === 'at night')
+      expect([P('1:30 at night'), P('11:30 at night')]).toEqual(['01:30', '23:30']);
   });
 
   it('splits a time into clock and day period', () => {

@@ -46,6 +46,7 @@ describe('public API', () => {
       'ContextMenuTrigger',
       'DataGrid',
       'DatePicker',
+      'DateTimePicker',
       'Dialog',
       'DialogClose',
       'DialogContent',

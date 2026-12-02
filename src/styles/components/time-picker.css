@@ -12,6 +12,8 @@
   .flg-time-list {
     max-height: 312px;
     scrollbar-width: thin;
+    /* The 4px of padding stay in view at both ends: Home scrolls to the very top, not to the first row. */
+    scroll-padding-block: 4px;
     scrollbar-color: color-mix(in srgb, var(--flg-text-muted) 45%, transparent) transparent;
   }
   /* The hour and minutes in one block that ends at the same place in every row (T1 `.mk-hm`). */

@@ -16,10 +16,22 @@
     scroll-padding-block: 4px;
     scrollbar-color: color-mix(in srgb, var(--flg-text-muted) 45%, transparent) transparent;
   }
-  /* The hour and minutes in one block that ends at the same place in every row (T1 `.mk-hm`). */
+  /* The hour and minutes in one block that ends at the same place in every row (T1 `.mk-hm`). The
+     block is as wide as "00:00" in the font in use, and at least the 31px of T1: the sizer below is
+     an invisible "00:00" with no height, and with tabular digits it is as wide as the widest time
+     ("10:00", "12:30"), so a font wider than the mockup's does not push the 10:00 row out. */
   .flg-time-option-clock {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: flex-end;
     min-width: 31px;
     text-align: end;
+  }
+  .flg-time-option-clock::before {
+    content: '00:00' / '';
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
   }
   .flg-time-option-period {
     color: var(--flg-text-muted);

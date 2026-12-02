@@ -296,7 +296,7 @@ Không có. Mọi phần mới dùng token có sẵn (`--flg-selected-bg`, `--fl
   - Dòng bàn phím (`data-highlighted`): nền `--flg-highlight-bg`, chữ `--flg-highlight-text` (của menu).
   - Rê chuột: chỉ nền `--flg-control-track` (T1 `.mk-hov`), không dời dòng bàn phím; chỉ trong `@media (hover: hover)`, không trên dòng bàn phím hay dòng bị khoá.
   - Dòng bị khoá (`isTimeUnavailable`, `aria-disabled`): chữ `--flg-text-muted`, `opacity: .45`, gạch ngang, `cursor: not-allowed` (T1 `.mk-off`, như ngày không chọn được của Calendar), thay cho `opacity: .5` của mục menu bị tắt.
-- **`en-US` (T1 (d)):** phần giờ:phút trong một khối `min-width: 31px`, căn phải (T1 `.mk-hm`), buổi cách 5px, chữ `--flg-text-muted` (T1 `.mk-ap`); trên dòng bàn phím buổi lấy `--flg-highlight-icon` (như `.flg-menu-shortcut`; bằng `--flg-text-muted` ở theme mặc định, nên không đổi pixel nào; §4.4). Locale viết buổi trước (`ko-KR`) thì khoảng 5px nằm sau buổi.
+- **`en-US` (T1 (d)):** phần giờ:phút trong một khối `min-width: 31px`, căn phải (T1 `.mk-hm`), khối rộng bằng "00:00" trong font đang dùng và tối thiểu 31px, nên các đồng hồ thẳng hàng ở mọi font (phát hiện khi chạy CI Plan A), buổi cách 5px, chữ `--flg-text-muted` (T1 `.mk-ap`); trên dòng bàn phím buổi lấy `--flg-highlight-icon` (như `.flg-menu-shortcut`; bằng `--flg-text-muted` ở theme mặc định, nên không đổi pixel nào; §4.4). Locale viết buổi trước (`ko-KR`) thì khoảng 5px nằm sau buổi.
 - **Lỗi** (T1 (e)): như DatePicker (`data-invalid`, viền `--flg-danger`, lời báo dưới khung).
 
 #### DateTimePicker (D1)

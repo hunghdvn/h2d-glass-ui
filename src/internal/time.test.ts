@@ -139,12 +139,16 @@ describe('time', () => {
       for (let hour = 0; hour < 24; hour += 1)
         seen.set(word(locale, hour), [...(seen.get(word(locale, hour)) ?? []), hour]);
       for (const [w, hours] of seen) {
-        const reachesNoon = hours.includes(11) || hours.includes(12) || hours.includes(13);
+        // Only an AM word that reaches 11 and a PM word that reaches 13 read for their whole half-day;
+        // every other word, a word written only at noon too, reads at the hours it was written for.
+        const widened =
+          (hours.every((h) => h < 12) && hours.includes(11)) ||
+          (hours.every((h) => h >= 12) && hours.includes(13));
         for (let hour = 0; hour < 24; hour += 1) {
           const got = read(locale, w, hour);
           if (hours.includes(hour))
             expect(got, `${locale} ${w} ${hour}`).toBe(`${String(hour).padStart(2, '0')}:30`);
-          else if (!reachesNoon && got !== null)
+          else if (!widened && got !== null)
             expect(hours, `${locale} ${w} ${hour}`).toContain(Number(got.slice(0, 2)));
         }
       }
@@ -163,6 +167,26 @@ describe('time', () => {
       P('오전 12:10', 'ko-KR'),
       P('오전 1:30', 'ko-KR'),
     ]).toEqual(['19:30', '12:30', '00:10', '01:30']);
+  });
+
+  it('reads a word written only at noon as noon, never as the hour before it in the other half-day', () => {
+    // The word of a flexible day period at 12:30 ('noon', '中午', '正午', '정오', 'midi'): engine
+    // data, so it is read from Intl.
+    const word = (locale: string, hour: number) =>
+      new Intl.DateTimeFormat(locale, { dayPeriod: 'short', timeZone: 'UTC' })
+        .formatToParts(Date.UTC(2026, 0, 1, hour, 30))
+        .find((p) => p.type === 'dayPeriod')?.value;
+    expect(P('11:30 noon')).toBeNull();
+    for (const locale of ['en-US', 'zh-CN', 'ja-JP', 'ko-KR', 'fr-FR']) {
+      const noon = word(locale, 12);
+      // An engine without a word of its own for noon has nothing to check here.
+      if (noon === undefined || noon === word(locale, 11) || noon === word(locale, 13)) continue;
+      for (const text of [`${noon}11:30`, `${noon} 11:30`, `11:30 ${noon}`])
+        expect(P(text, locale), `${locale} ${text}`).toBeNull();
+      expect(P(`${noon} 12:30`, locale) ?? P(`12:30 ${noon}`, locale), `${locale} ${noon}`).toBe(
+        '12:30',
+      );
+    }
   });
 
   it('splits a time into clock and day period', () => {

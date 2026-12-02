@@ -182,12 +182,12 @@ function periodWords(locale: string): PeriodWord[] {
   for (const [word, hours] of sampled) {
     // A word that is an AM or PM word in all but name means its whole half-day: one seen only before
     // noon that reaches 11 ('오전' is written for 6 to 11, read for 12:10 and 1:30 too), one seen only
-    // from noon on that reaches 12 or 13. The others keep the hours they were seen at, so a typed
-    // '1:30 at night' is never 13:30: 'at night', 'in the evening', and any word that crosses noon
-    // or midnight ('밤').
+    // from noon on that reaches 13. The others keep the hours they were seen at, so a typed
+    // '1:30 at night' is never 13:30 and '11:30 noon' is no time: 'at night', 'in the evening', a
+    // word written only at noon ('noon', '中午', '정오'), and any word that crosses noon or midnight
+    // ('밤').
     if (hours.every((h) => h < 12) && hours.includes(11)) add(word, AM_HOURS);
-    else if (hours.every((h) => h >= 12) && (hours.includes(12) || hours.includes(13)))
-      add(word, PM_HOURS);
+    else if (hours.every((h) => h >= 12) && hours.includes(13)) add(word, PM_HOURS);
     else add(word, hours);
   }
   for (const word of ['a.m.', 'am', 'a']) add(word, AM_HOURS);

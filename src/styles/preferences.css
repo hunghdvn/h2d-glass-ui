@@ -506,6 +506,19 @@
       background: HighlightText;
       color: Highlight;
     }
+    /* The list of a TimePicker: the AM/PM is the colour of its row (`CanvasText`, `HighlightText` on the
+       keyboard row), a locked time is `GrayText` and stays struck through, and the pointer tint goes,
+       except on the keyboard row, which keeps `Highlight` (spec phase 7 §4.5). */
+    .flg-time-option-period {
+      color: inherit;
+    }
+    .flg-time-option[aria-disabled='true'] {
+      color: GrayText;
+      opacity: 1;
+    }
+    .flg-time-option:not([data-highlighted]):hover {
+      background: none;
+    }
     /* A Combobox: the match stays bold, which the mode leaves alone, and the chosen option, which has
        no icon column, gets a check at the end of its row: the state needs a mark that is not a
        colour (spec §4.5). The check takes the row's colour, so it follows a highlighted one. */

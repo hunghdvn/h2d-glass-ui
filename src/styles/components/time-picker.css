@@ -1,0 +1,67 @@
+/* TimePicker (spec phase 7 §4.3, mockup T1): the frame, the button, the open border and the error
+   are the DatePicker's (date-picker.css); the list is the Select's listbox (select.css, menu.css)
+   with the rows of a time. Only what differs is here. */
+@layer flg.components {
+  /* Digits of one width, so the times line up (T1 `.mk-tn`). */
+  .flg-time-picker > .flg-input > input,
+  .flg-time-list {
+    font-variant-numeric: tabular-nums;
+  }
+  /* 312px, not the 320px of `.flg-select-listbox` (T1 `.mk-lb`): this file loads after select.css.
+     The thin scrollbar is the one of the tabs (tabs.css; T1 `.mk-thumb`). */
+  .flg-time-list {
+    max-height: 312px;
+    scrollbar-width: thin;
+    /* The 4px of padding stay in view at both ends: Home scrolls to the very top, not to the first row. */
+    scroll-padding-block: 4px;
+    scrollbar-color: color-mix(in srgb, var(--flg-text-muted) 45%, transparent) transparent;
+  }
+  /* The hour and minutes in one block that ends at the same place in every row (T1 `.mk-hm`). The
+     block is as wide as "00:00" in the font in use, and at least the 31px of T1: the sizer below is
+     an invisible "00:00" with no height, and with tabular digits it is as wide as the widest time
+     ("10:00", "12:30"), so a font wider than the mockup's does not push the 10:00 row out. */
+  .flg-time-option-clock {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: flex-end;
+    min-width: 31px;
+    text-align: end;
+  }
+  .flg-time-option-clock::before {
+    content: '00:00' / '';
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+  }
+  .flg-time-option-period {
+    color: var(--flg-text-muted);
+  }
+  /* 5px of the AM/PM (T1 `.mk-ap`) and the 8px gap of the row make the 13px of the T1 shot; the
+     period comes first in a locale like ko-KR, and then the 5px is after it. */
+  .flg-time-option-clock + .flg-time-option-period,
+  .flg-time-option-period + .flg-time-option-clock {
+    margin-left: 5px;
+  }
+  /* The AM/PM on the keyboard row: `--flg-text-muted` in the default theme, `--flg-highlight-text`
+     under `prefers-contrast: more`, so that mode needs no block of its own (spec §4.4). */
+  .flg-time-option[data-highlighted] .flg-time-option-period {
+    color: var(--flg-highlight-icon);
+  }
+  /* A time that cannot be chosen (T1 `.mk-off`): struck through, not only dimmed. */
+  .flg-time-option[aria-disabled='true'] {
+    color: var(--flg-text-muted);
+    opacity: 0.45;
+    text-decoration: line-through;
+    cursor: not-allowed;
+  }
+  /* The keyboard row stays visible on a locked time: only its text is muted and struck through. */
+  .flg-time-option[data-highlighted][aria-disabled='true'] {
+    opacity: 1;
+  }
+  /* The pointer only tints the row, and never the keyboard row or a locked one (T1 `.mk-hov`). */
+  @media (hover: hover) {
+    .flg-time-option:not([data-highlighted], [aria-disabled='true']):hover {
+      background: var(--flg-control-track);
+    }
+  }
+}

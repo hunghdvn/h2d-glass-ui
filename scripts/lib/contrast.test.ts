@@ -1127,3 +1127,15 @@ describe('the marks of the batch mode of a DataGrid (spec phase 6 §4.4)', () =>
     expect(measure(patched, 'light', 'default')['grid-savebar']).toBeLessThan(1.5);
   });
 });
+
+describe('the TimePicker in the shared rows (spec phase 7 §4.4)', () => {
+  const d = (row: number) => KNOWN_EXCEPTIONS.find((e) => e.row === row)!.description;
+
+  it('names the TimePicker in the rows it shares (spec phase 7 §4.4)', () => {
+    expect(d(1)).toContain('the frame of a TimePicker');
+    expect(d(6)).toContain('the AM/PM of a time in the list of a TimePicker');
+    expect(d(8)).toContain('a time in the list of a TimePicker');
+    expect(d(9)).toContain('the AM/PM of the highlighted time in the list of a TimePicker');
+    expect(d(12)).toContain('the AM/PM of a time in the list of a TimePicker under the pointer');
+  });
+});

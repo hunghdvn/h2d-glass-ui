@@ -35,6 +35,7 @@
 @import './components/pagination.css';
 @import './components/calendar.css';
 @import './components/date-picker.css';
+@import './components/time-picker.css';
 @import './components/file-upload.css';
 @import './components/toast.css';
 @import './components/alert.css';

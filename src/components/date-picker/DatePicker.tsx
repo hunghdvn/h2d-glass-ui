@@ -3,7 +3,6 @@
 import { clsx } from 'clsx';
 import { forwardRef, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type {
-  ChangeEvent,
   CSSProperties,
   FocusEvent,
   InputHTMLAttributes,
@@ -21,15 +20,14 @@ import { hasContent } from '../../internal/has-content';
 import { CalendarIcon } from '../../internal/icons';
 import { joinIds } from '../../internal/join-ids';
 import { mergeRefs } from '../../internal/merge-refs';
-import { hasModifier, isComposing } from '../../internal/roving';
+import { isComposing } from '../../internal/roving';
 import { useAnnounce } from '../../internal/use-announce';
 import { useControllableState } from '../../internal/use-controllable-state';
 import { useFloating } from '../../internal/use-floating';
-import { useFormReset } from '../../internal/use-form-reset';
 import { useIsoLayoutEffect } from '../../internal/use-iso-layout-effect';
 import { usePopover } from '../../internal/use-popover';
 import { usePopoverState, useTriggerPress } from '../../internal/use-popover-trigger';
-import { useWriteOnCommit } from '../../internal/use-write-on-commit';
+import { useTypedEntry } from '../../internal/use-typed-entry';
 import { Calendar } from '../calendar/Calendar';
 import type { CalendarLabels } from '../calendar/Calendar';
 
@@ -142,27 +140,7 @@ export const DatePicker = markAsFieldControl(
       onKeyDown,
       ...rest
     } = props;
-    // What is wrong with the text that stays in the input, if anything. The message is made from the
-    // labels when it is shown, so a translation that arrives later is used.
-    const [fault, setFault] = useState<'invalid' | 'unavailable' | null>(null);
-    const messageOf = (why: 'invalid' | 'unavailable') =>
-      why === 'invalid'
-        ? (labels?.invalidDate ?? 'Invalid date')
-        : (labels?.unavailableDate ?? 'This date is not available');
-    const message = fault === null ? null : messageOf(fault);
-    // The message goes to the Field, which shows it unless it has an `error` of its own, or comes back
-    // here to be shown under the frame.
-    const ownError = useControlError(message);
     const { announce, region } = useAnnounce();
-    const fieldProps = useFieldProps({
-      id,
-      invalid: invalidProp ?? (message === null ? undefined : true),
-      required,
-      disabled: disabledProp,
-      'aria-describedby': joinIds(describedBy, ownError?.id),
-      'aria-invalid': ariaInvalid,
-    });
-    const { invalid, disabled = false } = fieldProps;
 
     // A date that cannot be read is left out, so a typo shows a picker without it, not none.
     const { min, max } = checkedLimits('DatePicker', minProp, maxProp);
@@ -177,106 +155,17 @@ export const DatePicker = markAsFieldControl(
       onChange: onValueChange,
       name: 'DatePicker value',
     });
-    const textOf = (date: string | null) => (date === null ? '' : formatDate(date, locale));
-    const [text, setText] = useState(() => textOf(value));
-    // A value that changes brings its text with it, and so does a locale. What the user types does
-    // not: the text only follows the value when the value is what moved.
-    const syncKey = `${value ?? ''}|${locale}`;
-    const syncedKey = useRef(syncKey);
-    useIsoLayoutEffect(() => {
-      if (syncedKey.current === syncKey) return;
-      syncedKey.current = syncKey;
-      setText(textOf(value));
-      // The text is the value's again, so whatever was wrong with the typed text is gone.
-      lastFaulty.current = null;
-      setFault(null);
-      // `value` and `locale` are the key; only a change of the key matters.
-    }, [syncKey]);
-    const latestValue = useRef(value);
-    useWriteOnCommit(() => {
-      latestValue.current = value;
-    });
 
-    const unavailable = (date: string) => isUnavailable(date, { min, max, isDateUnavailable });
-    type Reading = { date: string | null } | { fault: 'invalid' | 'unavailable' };
-    /**
-     * What the text says: a date that can be chosen, or `null` for no date (empty text); else why it
-     * stays as typed: it cannot be read, or it is a date that cannot be chosen.
-     */
-    const read = (): Reading => {
-      // The text of the value it holds says that value, judged or not: a value the parent set before
-      // `min` moved past it is submitted as it is, and passing through the field (focus, then leave,
-      // or Enter on it) must not turn it into a message that blocks the same form.
-      if (value !== null && text === textOf(value)) return { date: value };
-      if (text.trim() === '') return { date: null };
-      const date = parseDate(text, locale);
-      if (date === null) return { fault: 'invalid' };
-      return unavailable(date) ? { fault: 'unavailable' } : { date };
-    };
-    // The text as it stood when its fault was last said. Leaving with that very text is not a new
-    // request: judging it again would say the same message again. Any edit forgets it; Enter, being
-    // the user's explicit act, says it again.
-    const lastFaulty = useRef<string | null>(null);
-    const clearFault = () => {
-      lastFaulty.current = null;
-      setFault(null);
-      // The browser's check is what stops a submit, and a submit can follow before React renders.
-      inputRef.current?.setCustomValidity('');
-    };
-    /** Says why the text stays, once for each text unless `again`. */
-    const refuse = (reading: { fault: 'invalid' | 'unavailable' }, again: boolean) => {
-      setFault(reading.fault);
-      if (!again && lastFaulty.current === text) return;
-      lastFaulty.current = text;
-      announce(messageOf(reading.fault));
-    };
-    // A parent that refuses a date never renders it, so the text would stay as typed beside the value
-    // the form submits (and `required` would count it as met). A task later, when the parent has had
-    // its say, the text goes back to the value's, as Combobox resyncs its hidden select after Enter.
-    // Not when the user has typed since: that text is theirs.
-    const edits = useRef(0);
-    const resyncTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-    useEffect(() => () => clearTimeout(resyncTimer.current), []);
-    const resyncText = () => {
-      const seen = edits.current;
-      clearTimeout(resyncTimer.current);
-      resyncTimer.current = setTimeout(() => {
-        if (edits.current === seen) setText(textOf(latestValue.current));
-      }, 0);
-    };
-    /** Makes what the text says the value, and writes the text in the format of the locale. */
-    const commit = (reading: { date: string | null }) => {
-      clearFault();
-      // A value that changes brings its text (see `syncKey`); the one already chosen only has its
-      // text put back in the format, as typed another way ("11/14/26").
-      if (reading.date === value) setText(textOf(value));
-      else {
-        setValue(reading.date);
-        resyncText();
-      }
-    };
+    const frameRef = useRef<HTMLDivElement>(null);
+    const inputRef = useRef<HTMLInputElement | null>(null);
+    const mergedRef = useMemo(() => mergeRefs(ref, inputRef), [ref]);
+    const buttonRef = useRef<HTMLButtonElement>(null);
+    const hiddenRef = useRef<HTMLInputElement>(null);
 
-    // A fault is a verdict on the text under the limits of that moment. When `min`, `max` or
-    // `isDateUnavailable` change, the text that was judged (not one the user has edited since) is
-    // judged again: a date that has become available is the user's own typed date becoming valid, so it
-    // is committed (and reported, as a typed date is); one that is still not is kept, with the message
-    // it now earns. It acts only when the verdict differs from the stored one, so an inline
-    // `isDateUnavailable`, new on every render, settles at once and cannot loop.
-    const rejudge = useRef(() => {});
-    useWriteOnCommit(() => {
-      rejudge.current = () => {
-        if (fault === null || lastFaulty.current !== text || readOnly) return;
-        const reading = read();
-        if ('date' in reading) commit(reading);
-        else if (reading.fault !== fault) setFault(reading.fault);
-      };
-    });
-    useEffect(() => {
-      rejudge.current();
-      // The limits are what this follows; a function passed inline is new on every render, which only
-      // runs the check again, and a check that finds the stored verdict does nothing.
-    }, [fault, text, min, max, isDateUnavailable, readOnly]);
-
+    // Set by a press on the calendar button for the blur it brings: that blur is the mousedown's
+    // default action, in the same task. Not at pointerdown: on a touch screen (iOS) the mouse events
+    // come only after the finger lifts and the wait for a second tap, some 350 ms later.
+    const pressingButton = useRef(false);
     // --- Open state.
     const { open, request, report, contentRef, pendingToggle } = usePopoverState<HTMLDivElement>({
       open: openProp,
@@ -284,18 +173,85 @@ export const DatePicker = markAsFieldControl(
       onOpenChange,
       name: 'DatePicker open',
     });
+
+    // A popup still open when the focus leaves the DatePicker closes, and the focus stays where the
+    // user sent it. It closes a task later, when the focus has arrived: while the `focusout` is
+    // dispatched the document has no focused element, and a popup that closes then would send the
+    // focus back to the input.
+    const leaveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    useEffect(() => () => clearTimeout(leaveTimer.current), []);
+    const closeLater = (before?: () => void) => {
+      clearTimeout(leaveTimer.current);
+      leaveTimer.current = setTimeout(() => {
+        before?.();
+        request(false);
+      }, 0);
+    };
+
+    const unavailable = (date: string) => isUnavailable(date, { min, max, isDateUnavailable });
+    const entry = useTypedEntry<string>({
+      value,
+      onCommit: setValue,
+      textOf: (date) => (date === null ? '' : formatDate(date, locale)),
+      // The text of the value it holds is the entry's to read; this is any other text.
+      read: (text) => {
+        const date = parseDate(text, locale);
+        if (date === null) return { fault: 'invalid' };
+        return unavailable(date) ? { fault: 'unavailable' } : { value: date };
+      },
+      // A value that changes brings its text with it, and so does a locale.
+      syncKey: `${value ?? ''}|${locale}`,
+      limits: [min, max, isDateUnavailable],
+      messages: {
+        invalid: labels?.invalidDate ?? 'Invalid date',
+        unavailable: labels?.unavailableDate ?? 'This date is not available',
+      },
+      readOnly,
+      inputRef,
+      writeHidden: (date) => {
+        if (hiddenRef.current) hiddenRef.current.value = date ?? '';
+      },
+      announce,
+      // Focus that stays among the input, the button and the popup is no leaving. Safari does not
+      // focus a pressed button: a press on the calendar button leaves the input for nowhere, the page
+      // still focused. That press opens the calendar, and opening does not judge text the user has
+      // not left.
+      isInside: (to) =>
+        !!(
+          inputRef.current?.contains(to) ||
+          buttonRef.current?.contains(to) ||
+          contentRef.current?.contains(to) ||
+          (!to && pressingButton.current)
+        ),
+      // Shift+Tab from the grid goes past the month buttons, the calendar button and the input, and
+      // out: the popup closes as when the focus leaves it forward. A press that leaves the focus
+      // nowhere is the light dismiss's.
+      onLeave: (to) => {
+        if (open && to) closeLater();
+      },
+      defaultValue: defaultDate,
+      controlled: valueProp !== undefined,
+      onReset: () => resetValue(defaultDate),
+      form,
+    });
+    // The message goes to the Field, which shows it unless it has an `error` of its own, or comes back
+    // here to be shown under the frame.
+    const ownError = useControlError(entry.message);
+    const fieldProps = useFieldProps({
+      id,
+      invalid: invalidProp ?? (entry.message === null ? undefined : true),
+      required,
+      disabled: disabledProp,
+      'aria-describedby': joinIds(describedBy, ownError?.id),
+      'aria-invalid': ariaInvalid,
+    });
+    const { invalid, disabled = false } = fieldProps;
+    const popupId = useId();
+
     // A DatePicker that becomes disabled while open closes, as a native control does.
     useIsoLayoutEffect(() => {
       if (disabled && open) request(false);
     }, [disabled, open, request]);
-
-    const frameRef = useRef<HTMLDivElement>(null);
-    const inputRef = useRef<HTMLInputElement | null>(null);
-    const mergedRef = useMemo(() => mergeRefs(ref, inputRef), [ref]);
-    const buttonRef = useRef<HTMLButtonElement>(null);
-    const hiddenRef = useRef<HTMLInputElement>(null);
-    const popupId = useId();
-
     // The calendar reads the clock for today only after it mounts, which is after the focus should
     // have gone into its grid. An open DatePicker reads the clock first and hands the day down, so
     // that the grid has today on it when the focus goes in.
@@ -326,8 +282,7 @@ export const DatePicker = markAsFieldControl(
       if (disabled || readOnly) return;
       // Text that cannot be read is not judged here: the user has not left it, and the calendar
       // opens on the month of the value.
-      const reading = read();
-      if ('date' in reading) commit(reading);
+      entry.readPending();
       request(true);
     };
     // A press on the button light-dismisses an open popup before the click arrives: it closes it.
@@ -356,66 +311,15 @@ export const DatePicker = markAsFieldControl(
       offset: 6,
     });
 
-    // --- The text.
-    const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
-      lastFaulty.current = null;
-      edits.current += 1;
-      setText(event.target.value);
-    };
+    // --- The text. Alt+ArrowDown opens the calendar; the other keys are the entry's.
     const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
       // Keys that pick or move through a composition belong to the input method.
       if (isComposing(event)) return;
       if (event.key === 'ArrowDown' && event.altKey && !event.ctrlKey && !event.metaKey) {
         event.preventDefault();
         if (!open) openCalendar();
-      } else if (event.key === 'Enter' && !hasModifier(event) && !readOnly) {
-        const reading = read();
-        if ('fault' in reading) {
-          // Text that stays must not submit the form with the old date beside it.
-          event.preventDefault();
-          refuse(reading, true);
-          return;
-        }
-        // Spaces are no date, and the browser's `required` check counts them as a value. The commit
-        // below clears them, but only when React renders, which can be after the browser has checked,
-        // so they go from the input now (as leaving them does, a render before the check).
-        if (reading.date === null && event.currentTarget.value !== '') {
-          event.currentTarget.value = '';
-        }
-        commit(reading);
-        // The form submits right after this keydown, perhaps before React has rendered the new date
-        // into the hidden input, so it goes there now (as NumberInput does for its hidden input). It
-        // is put back in step a task later, when the submit has read it: a parent that refuses the
-        // date never renders a new one, and the hidden input must not keep what was written here.
-        const hiddenInput = hiddenRef.current;
-        if (hiddenInput) {
-          hiddenInput.value = reading.date ?? '';
-          setTimeout(() => {
-            if (hiddenRef.current) hiddenRef.current.value = latestValue.current ?? '';
-          }, 0);
-        }
-      }
+      } else entry.inputProps.onKeyDown(event);
     };
-    // Leaving the DatePicker reads the text: from the input, or from the button after it (a user who
-    // types and tabs past the button has left it too). Focus that stays among the input, the button
-    // and the popup is no leaving; opening reads the text itself. Another window taking the focus is
-    // no leaving of the text either: the user comes back to what they were typing.
-    const judge = () => {
-      if (readOnly) return;
-      const reading = read();
-      if ('date' in reading) commit(reading);
-      else refuse(reading, false);
-    };
-    // A popup still open when the focus leaves the DatePicker closes, and the focus stays where the
-    // user sent it. It closes a task later, when the focus has arrived: while the `focusout` is
-    // dispatched the document has no focused element, and a popup that closes then would send the
-    // focus back to the input.
-    const leaveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-    useEffect(() => () => clearTimeout(leaveTimer.current), []);
-    // Set by a press on the calendar button for the blur it brings: that blur is the mousedown's
-    // default action, in the same task. Not at pointerdown: on a touch screen (iOS) the mouse events
-    // come only after the finger lifts and the wait for a second tap, some 350 ms later.
-    const pressingButton = useRef(false);
     const pressTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     useEffect(() => () => clearTimeout(pressTimer.current), []);
     const handleButtonMouseDown = () => {
@@ -424,33 +328,6 @@ export const DatePicker = markAsFieldControl(
       pressTimer.current = setTimeout(() => {
         pressingButton.current = false;
       }, 0);
-    };
-    const closeLater = (before?: () => void) => {
-      clearTimeout(leaveTimer.current);
-      leaveTimer.current = setTimeout(() => {
-        before?.();
-        request(false);
-      }, 0);
-    };
-    const handleLeave = (event: FocusEvent<HTMLElement>) => {
-      const to = event.relatedTarget as Node | null;
-      if (
-        inputRef.current?.contains(to) ||
-        buttonRef.current?.contains(to) ||
-        contentRef.current?.contains(to)
-      ) {
-        return;
-      }
-      if (!to && !document.hasFocus()) return;
-      // Safari does not focus a pressed button: a press on the calendar button leaves the input for
-      // nowhere, the page still focused. That press opens the calendar, and opening does not judge
-      // text the user has not left.
-      if (!to && pressingButton.current) return;
-      judge();
-      // Shift+Tab from the grid goes past the month buttons, the calendar button and the input, and
-      // out: the popup closes as when the focus leaves it forward. A press that leaves the focus
-      // nowhere is the light dismiss's.
-      if (open && to) closeLater();
     };
 
     // --- The popup.
@@ -464,7 +341,7 @@ export const DatePicker = markAsFieldControl(
       // A popup opened by `open` or `defaultOpen` can show while read-only; a day pressed in it
       // changes nothing, as typing does not.
       if (readOnly) return;
-      commit({ date });
+      entry.commit(date);
       inputRef.current?.focus({ preventScroll: true });
       request(false);
     };
@@ -477,26 +354,8 @@ export const DatePicker = markAsFieldControl(
       if (to === inputRef.current || buttonRef.current?.contains(to)) return;
       // Leaving from the popup is leaving the DatePicker too: text that waited (opening does not judge
       // it) must not close the popup unseen and leave the form with a date beside "11/2".
-      closeLater(judge);
+      closeLater(entry.judge);
     };
-
-    // --- Form. The hidden input is what is submitted, and the browser does not reset it: a hidden
-    // input has no value of its own to go back to. An uncontrolled picker goes back to its default, a
-    // controlled one keeps its value, and either way the text is put back to the value's.
-    useFormReset(
-      inputRef,
-      () => {
-        clearFault();
-        resetValue(defaultDate);
-        setText(textOf(valueProp === undefined ? defaultDate : latestValue.current));
-      },
-      form,
-    );
-
-    // The input says it is not valid, which is what stops a submit and what its bubble reads.
-    useIsoLayoutEffect(() => {
-      inputRef.current?.setCustomValidity(message ?? '');
-    }, [message]);
 
     return (
       <div
@@ -527,15 +386,15 @@ export const DatePicker = markAsFieldControl(
             id={fieldProps.id}
             autoComplete="off"
             placeholder={placeholder ?? datePattern(locale)}
-            value={text}
+            value={entry.inputProps.value}
             required={fieldProps.required}
             disabled={disabled}
             readOnly={readOnly}
             aria-describedby={fieldProps['aria-describedby']}
             aria-invalid={fieldProps['aria-invalid']}
-            onChange={composeEventHandlers(onChange, handleChange)}
+            onChange={composeEventHandlers(onChange, entry.inputProps.onChange)}
             onKeyDown={composeEventHandlers(onKeyDown, handleKeyDown)}
-            onBlur={composeEventHandlers(onBlur, handleLeave)}
+            onBlur={composeEventHandlers(onBlur, entry.inputProps.onBlur)}
           />
           <button
             ref={buttonRef}
@@ -547,7 +406,9 @@ export const DatePicker = markAsFieldControl(
             aria-controls={popupId}
             aria-disabled={readOnly || undefined}
             disabled={disabled}
-            onBlur={handleLeave}
+            // Leaving from the button is leaving the DatePicker too: a user who types and tabs past the
+            // button has left it.
+            onBlur={entry.inputProps.onBlur}
             onPointerDown={press.onPointerDown}
             onMouseDown={handleButtonMouseDown}
             onPointerCancel={press.onPointerCancel}

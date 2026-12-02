@@ -6,6 +6,7 @@ import {
   BoxCheckIcon,
   CalendarIcon,
   CheckIcon,
+  ClockIcon,
   ChevronIcon,
   ChevronsUpDownIcon,
   CloseIcon,
@@ -195,6 +196,19 @@ describe('shared icons', () => {
     expect(container.querySelector('rect')?.getAttribute('x')).toBe('3');
     const paths = Array.from(container.querySelectorAll('path')).map((p) => p.getAttribute('d'));
     expect(paths).toEqual(['M16 2v4M8 2v4M3 10h18']);
+  });
+
+  it('ClockIcon pins its shapes', () => {
+    const { container } = render(<ClockIcon />);
+    const svg = container.querySelector('svg')!;
+    expect(svg.getAttribute('viewBox')).toBe('0 0 24 24');
+    expect(svg.getAttribute('aria-hidden')).toBe('true');
+    const circle = container.querySelector('circle')!;
+    expect(circle.getAttribute('cx')).toBe('12');
+    expect(circle.getAttribute('cy')).toBe('12');
+    expect(circle.getAttribute('r')).toBe('10');
+    const paths = Array.from(container.querySelectorAll('path')).map((p) => p.getAttribute('d'));
+    expect(paths).toEqual(['M12 6v6l4 2']);
   });
 
   it('UploadIcon pins its paths', () => {

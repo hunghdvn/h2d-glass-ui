@@ -130,6 +130,7 @@ describe('public API', () => {
       'ThemeMenuGroup',
       'ThemeScript',
       'ThemeSwitch',
+      'TimePicker',
       'Toaster',
       'Tooltip',
       'TooltipContent',

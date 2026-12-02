@@ -129,6 +129,23 @@ const CASES = [
       if (tree.props.caption !== 'People') throw new Error('caption did not pass through');
     },
   },
+  // The TimePicker is a client component from the package entry. Its props are strings, so a Server
+  // Component writes it with a name, a default value and a locale; a function prop
+  // (isTimeUnavailable) could not cross.
+  {
+    label:
+      'TimePicker is a client component: a Server Component that renders it hands it to the client',
+    file: '../dist/index.js',
+    exportName: 'TimePicker',
+    clients: [{ file: '../dist/components/time-picker/TimePicker.js', exportName: 'TimePicker' }],
+    element: (C) => createElement(C, { name: 'start', defaultValue: '08:30', locale: 'vi-VN' }),
+    expect: { type: { client: 'TimePicker' } },
+    check: (tree) => {
+      if (tree.props.name !== 'start') throw new Error('name did not pass through');
+      if (tree.props.defaultValue !== '08:30') throw new Error('defaultValue did not pass through');
+      if (tree.props.locale !== 'vi-VN') throw new Error('locale did not pass through');
+    },
+  },
   {
     label: 'Divider',
     file: '../dist/components/divider/Divider.js',

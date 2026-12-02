@@ -196,6 +196,16 @@ export function CalendarIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
+/** A clock face, for time pickers. */
+export function ClockIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg {...strokeIcon} {...props}>
+      <circle cx="12" cy="12" r="10" />
+      <path d="M12 6v6l4 2" />
+    </svg>
+  );
+}
+
 /** An arrow pointing up into a tray, for file uploads. */
 export function UploadIcon(props: SVGProps<SVGSVGElement>) {
   return (

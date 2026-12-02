@@ -308,6 +308,35 @@ describe('DateTimePicker', () => {
       expect(input()).toHaveValue('25/11/2026 16:59');
     });
 
+    it('ignores a pressed day when min moves its time past midnight, onto a day not pressed', () => {
+      const onValueChange = vi.fn();
+      const late = {
+        name: 'at',
+        today: '2026-11-20',
+        isDateUnavailable: (date: string) => date === '2026-11-21',
+        onValueChange,
+      };
+      // `min` is 23:59:30 on the 20th in Hanoi. Without a value a pressed day starts at 00:00, which
+      // `min` moves to 23:59:30, rounded up to a whole minute: 00:00 on the 21st, a locked day.
+      render(<DTP {...late} min="2026-11-20T16:59:30.000Z" />);
+      fireEvent.click(button());
+      expect(document.activeElement).toBe(day('2026-11-20'));
+      fireEvent.click(day('2026-11-20'));
+      expect(onValueChange).not.toHaveBeenCalled();
+      expect(hidden()).toHaveValue('');
+      expect(input()).toHaveValue('');
+      expect(isOpen()).toBe(true);
+      expect(document.activeElement).toBe(day('2026-11-20'));
+      cleanup();
+      // A minute earlier, the whole minute after `min` is still on the 20th.
+      render(<DTP {...late} min="2026-11-20T16:58:30.000Z" />);
+      fireEvent.click(button());
+      fireEvent.click(day('2026-11-20'));
+      expect(onValueChange).toHaveBeenCalledWith('2026-11-20T16:59:00.000Z');
+      expect(input()).toHaveValue('20/11/2026 23:59');
+      expect(hidden()).toHaveValue('2026-11-20T16:59:00.000Z');
+    });
+
     it('chooses a time on a press, on the chosen day, and closes with the focus in the input', () => {
       const onValueChange = vi.fn();
       render(<DTP defaultValue="2026-11-17T07:30:00.000Z" onValueChange={onValueChange} />);

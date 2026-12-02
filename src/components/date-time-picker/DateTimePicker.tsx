@@ -465,13 +465,13 @@ export const DateTimePicker = markAsFieldControl(
       const ms = clampInstant(instantOf(date, time, zone), { min: minMs, max: maxMs, precision });
       const instant = ms === null ? null : toIsoInstant(ms);
       if (ms === null || instant === null) return;
+      // `min` in the last minute of the day, rounded up, is the next day: one not pressed, and one
+      // `isDateUnavailable` has not been asked about. The press does nothing.
+      const landed = wallClockOf(ms, zone);
+      if (landed === null || landed.date !== date) return;
       entry.commit(instant);
       // The keyboard row goes to the new time, the nearest among the times of its day.
-      const landed = wallClockOf(ms, zone);
-      const slot =
-        landed === null
-          ? null
-          : rowFor(landed.date === day ? slots : slotsOn(landed.date, zone), landed.time);
+      const slot = rowFor(landed.date === day ? slots : slotsOn(landed.date, zone), landed.time);
       setActive(slot);
       revealWanted.current = slot;
       listRef.current?.focus({ preventScroll: true });

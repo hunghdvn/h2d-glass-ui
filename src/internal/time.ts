@@ -170,11 +170,22 @@ function periodWords(locale: string): PeriodWord[] {
     timeZone: 'UTC',
     numberingSystem: 'latn',
   });
+  const sampled = new Map<string, number[]>();
   for (let hour = 0; hour < 24; hour += 1) {
     const part = alone
-      .formatToParts(instantOf(`${String(hour).padStart(2, '0')}:00`))
+      .formatToParts(instantOf(`${String(hour).padStart(2, '0')}:30`))
       .find((p) => p.type === 'dayPeriod');
-    if (part) add(part.value, [hour]);
+    if (!part) continue;
+    const word = lower(part.value, locale);
+    sampled.set(word, [...(sampled.get(word) ?? []), hour]);
+  }
+  for (const [word, hours] of sampled) {
+    // A word seen only in the morning means the whole morning, one seen only after noon the whole
+    // afternoon ('오전' is written for 6 to 11 but read for 12:10 too); one that crosses noon or
+    // midnight ('밤') keeps the hours it was seen at.
+    if (hours.every((h) => h < 12)) add(word, AM_HOURS);
+    else if (hours.every((h) => h >= 12)) add(word, PM_HOURS);
+    else add(word, hours);
   }
   for (const word of ['a.m.', 'am', 'a']) add(word, AM_HOURS);
   for (const word of ['p.m.', 'pm', 'p']) add(word, PM_HOURS);

@@ -1,0 +1,240 @@
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { useRef } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useControllableState } from './use-controllable-state';
+import { useTypedEntry } from './use-typed-entry';
+
+const textOf = (v: string | null) => (v === null ? '' : v.padStart(3, '0'));
+
+interface HarnessProps {
+  value?: string | null;
+  defaultValue?: string;
+  blocked?: string[];
+  syncKey?: string;
+  onValueChange?: (value: string | null) => void;
+  announce?: (text: string) => void;
+  onLeave?: (to: Node | null) => void;
+  onReset?: () => void;
+  onRead?: (value: string | null) => void;
+  readOnly?: boolean;
+}
+
+function Harness({
+  value: valueProp,
+  defaultValue,
+  blocked = [],
+  syncKey = 'a',
+  onValueChange,
+  announce = () => {},
+  onLeave,
+  onReset,
+  onRead,
+  readOnly = false,
+}: HarnessProps) {
+  const [value, setValue, resetValue] = useControllableState<string | null>({
+    value: valueProp,
+    defaultValue: defaultValue ?? null,
+    onChange: onValueChange,
+    name: 'Harness',
+  });
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const hiddenRef = useRef<HTMLInputElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const entry = useTypedEntry<string>({
+    value,
+    onCommit: setValue,
+    textOf,
+    read: (text) => {
+      if (!/^\d{1,3}$/.test(text)) return { fault: 'invalid' };
+      const next = String(Number(text));
+      return blocked.includes(next) ? { fault: 'unavailable' } : { value: next };
+    },
+    syncKey: `${value ?? ''}|${syncKey}`,
+    limits: [blocked],
+    messages: { invalid: 'Bad', unavailable: 'Taken' },
+    readOnly,
+    inputRef,
+    writeHidden: (next) => {
+      if (hiddenRef.current) hiddenRef.current.value = next ?? '';
+    },
+    announce,
+    isInside: (to) => !!(inputRef.current?.contains(to) || buttonRef.current?.contains(to)),
+    onLeave,
+    defaultValue: defaultValue ?? null,
+    controlled: valueProp !== undefined,
+    onReset: () => {
+      resetValue(defaultValue ?? null);
+      onReset?.();
+    },
+  });
+  return (
+    <form>
+      <input ref={inputRef} type="text" aria-label="entry" {...entry.inputProps} />
+      <button ref={buttonRef} type="button" onBlur={entry.inputProps.onBlur}>
+        b
+      </button>
+      <button type="button" data-testid="read" onClick={() => onRead?.(entry.readPending())}>
+        r
+      </button>
+      <input ref={hiddenRef} type="hidden" name="n" value={value ?? ''} readOnly />
+      <output>{entry.message}</output>
+    </form>
+  );
+}
+
+const input = () => screen.getByLabelText<HTMLInputElement>('entry');
+const hidden = () => document.querySelector<HTMLInputElement>('input[type="hidden"]')!;
+const out = () => document.querySelector('output')!.textContent;
+const type = (text: string) => fireEvent.change(input(), { target: { value: text } });
+const leave = () =>
+  act(() => {
+    input().focus();
+    input().blur();
+  });
+const aTaskLater = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+describe('useTypedEntry', () => {
+  beforeEach(() => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    cleanup();
+  });
+
+  it('shows the text of the value and follows a new syncKey, dropping the fault', () => {
+    const { rerender } = render(<Harness defaultValue="7" />);
+    expect(input().value).toBe('007');
+    type('x');
+    leave();
+    expect(out()).toBe('Bad');
+    rerender(<Harness defaultValue="7" syncKey="b" />);
+    expect(input().value).toBe('007');
+    expect(out()).toBe('');
+  });
+
+  it('commits readable text on leave and writes it back; keeps other text with its message', () => {
+    const onValueChange = vi.fn();
+    render(<Harness defaultValue="7" onValueChange={onValueChange} />);
+    type('42');
+    leave();
+    expect(onValueChange).toHaveBeenCalledWith('42');
+    expect(input().value).toBe('042');
+    type('x');
+    leave();
+    expect(out()).toBe('Bad');
+    expect(input().value).toBe('x');
+    expect(input().validationMessage).toBe('Bad');
+  });
+
+  it('announces a message once for the same text, and again after an edit', () => {
+    const announce = vi.fn();
+    render(<Harness announce={announce} />);
+    type('x');
+    leave();
+    leave();
+    expect(announce).toHaveBeenCalledTimes(1);
+    expect(announce).toHaveBeenCalledWith('Bad');
+    type('xy');
+    leave();
+    expect(announce).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not judge the text of the value it holds', () => {
+    const onValueChange = vi.fn();
+    render(<Harness value="7" blocked={['7']} onValueChange={onValueChange} />);
+    leave();
+    expect(out()).toBe('');
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
+
+  it('commits on Enter, writing the hidden input before a render, and puts it back a task after a refusing parent', async () => {
+    const onValueChange = vi.fn();
+    render(<Harness value="7" onValueChange={onValueChange} />);
+    type('5');
+    fireEvent.keyDown(input(), { key: 'Enter' });
+    expect(onValueChange).toHaveBeenCalledWith('5');
+    expect(hidden().value).toBe('5');
+    await aTaskLater();
+    expect(hidden().value).toBe('7');
+    expect(input().value).toBe('007');
+    type('x');
+    const notPrevented = fireEvent.keyDown(input(), { key: 'Enter' });
+    expect(notPrevented).toBe(false);
+  });
+
+  it('judges a stored fault again when a limit changes, and settles with an inline limit', () => {
+    const onValueChange = vi.fn();
+    const announce = vi.fn();
+    const { rerender } = render(
+      <Harness blocked={['9']} onValueChange={onValueChange} announce={announce} />,
+    );
+    type('9');
+    leave();
+    expect(out()).toBe('Taken');
+    expect(announce).toHaveBeenCalledTimes(1);
+    for (let i = 0; i < 3; i += 1) {
+      rerender(<Harness blocked={['9']} onValueChange={onValueChange} announce={announce} />);
+    }
+    expect(announce).toHaveBeenCalledTimes(1);
+    expect(onValueChange).not.toHaveBeenCalled();
+    expect(out()).toBe('Taken');
+    rerender(<Harness blocked={[]} onValueChange={onValueChange} announce={announce} />);
+    expect(onValueChange).toHaveBeenCalledTimes(1);
+    expect(onValueChange).toHaveBeenCalledWith('9');
+    expect(out()).toBe('');
+  });
+
+  it('ignores a leave into isInside and one to another window', () => {
+    const onLeave = vi.fn();
+    render(<Harness onLeave={onLeave} />);
+    type('x');
+    const button = screen.getByRole('button', { name: 'b' });
+    act(() => {
+      input().focus();
+      button.focus();
+    });
+    expect(out()).toBe('');
+    expect(onLeave).not.toHaveBeenCalled();
+    // Another window: the document has no focus and the blur has no related target.
+    vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    act(() => {
+      fireEvent.blur(input(), { relatedTarget: null });
+    });
+    expect(out()).toBe('');
+    expect(onLeave).not.toHaveBeenCalled();
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    act(() => {
+      fireEvent.blur(input(), { relatedTarget: null });
+    });
+    expect(out()).toBe('Bad');
+    expect(onLeave).toHaveBeenCalledTimes(1);
+  });
+
+  it('resets to the default on a form reset and clears the fault', async () => {
+    const onReset = vi.fn();
+    render(<Harness defaultValue="7" onReset={onReset} />);
+    type('x');
+    leave();
+    expect(out()).toBe('Bad');
+    act(() => {
+      document.querySelector('form')!.reset();
+    });
+    await aTaskLater();
+    expect(input().value).toBe('007');
+    expect(out()).toBe('');
+    expect(onReset).toHaveBeenCalledTimes(1);
+  });
+
+  it('readPending commits readable text, leaves other text unjudged and returns the value held', () => {
+    const onRead = vi.fn();
+    render(<Harness onRead={onRead} />);
+    type('3');
+    fireEvent.click(screen.getByTestId('read'));
+    expect(onRead).toHaveBeenLastCalledWith('3');
+    type('x');
+    fireEvent.click(screen.getByTestId('read'));
+    expect(onRead).toHaveBeenLastCalledWith('3');
+    expect(out()).toBe('');
+  });
+});

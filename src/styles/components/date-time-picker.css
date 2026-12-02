@@ -1,0 +1,75 @@
+/* DateTimePicker (spec phase 7 §4.3, mockup D1): the frame, the button, the open border and the error
+   are the DatePicker's (date-picker.css); the popup is the one of a DatePicker, with the time column
+   of a TimePicker (time-picker.css) beside the calendar. Only what differs is here. */
+@layer flg.components {
+  /* Digits of one width (D1 `.mk-tn`). */
+  .flg-date-time-picker > .flg-input > input {
+    font-variant-numeric: tabular-nums;
+  }
+  /* The calendar and the time column side by side (D1 `.mk-p1`). */
+  .flg-date-time-picker-popup {
+    display: flex;
+    gap: 12px;
+    width: auto;
+    max-width: none;
+  }
+  .flg-time-column {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    min-width: 84px;
+    width: max-content;
+  }
+  /* The title lines up with the header of the calendar (D1 `.mk-tlh`). */
+  .flg-time-column-title {
+    display: flex;
+    align-items: center;
+    height: 34px;
+    margin-bottom: 4px;
+    padding-left: 12px;
+    font: var(--flg-weight-semibold) var(--flg-text-sm) var(--flg-font-sans);
+  }
+  /* The column is a list of its own, not capped like the one under a TimePicker (D1 `.mk-tlb`). The
+     thin scrollbar and `scroll-padding-block` come from `.flg-time-list` (time-picker.css). It is
+     positioned so the offset of a row is the list's, which is what centres the checked row. */
+  .flg-time-column > .flg-time-list {
+    position: relative;
+    box-sizing: border-box;
+    height: 242px;
+    max-height: none;
+    padding: 4px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    font-size: var(--flg-text-sm);
+    outline: none;
+  }
+  /* The list takes the focus and the rows do not, so the ring is on the keyboard row (D1 `.mk-fv`). */
+  .flg-time-column > .flg-time-list:focus-visible .flg-time-option[data-highlighted] {
+    position: relative;
+    z-index: 1;
+    outline: 2px solid var(--flg-focus-outline-color);
+    outline-offset: 2px;
+    box-shadow: var(--flg-focus-ring);
+  }
+  /* A narrow screen: the time column goes under the calendar (§4.3, same breakpoint as dialog.css). */
+  @media (max-width: 639.98px) {
+    .flg-date-time-picker-popup {
+      flex-direction: column;
+      width: 278px;
+      max-width: calc(100vw - 32px);
+    }
+    .flg-date-time-picker-popup > .flg-divider {
+      width: 100%;
+      height: 1px;
+      min-height: 0;
+      align-self: auto;
+    }
+    .flg-time-column {
+      width: 100%;
+      min-width: 0;
+    }
+    .flg-time-column > .flg-time-list {
+      height: 158px;
+    }
+  }
+}

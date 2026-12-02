@@ -91,7 +91,8 @@ export const TimeList = forwardRef<HTMLDivElement, TimeListProps>(function TimeL
         const periodSpan =
           period === null ? null : <span className="flg-time-option-period">{period}</span>;
         return (
-          // The rows take no focus; the input points at one, and its keys move through them.
+          // The rows take no focus; the input (or the list itself, as a column) points at one, and its
+          // keys move through them.
           // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus
           <div
             key={slot}

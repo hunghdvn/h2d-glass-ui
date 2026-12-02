@@ -519,6 +519,11 @@
     .flg-time-option:not([data-highlighted]):hover {
       background: none;
     }
+    /* The focus ring of the time column of a DateTimePicker: this block gives its rows
+       `forced-color-adjust: none`, so the ring takes a system colour (spec phase 7 §4.5). */
+    .flg-time-column > .flg-time-list:focus-visible .flg-time-option[data-highlighted] {
+      outline-color: CanvasText;
+    }
     /* A Combobox: the match stays bold, which the mode leaves alone, and the chosen option, which has
        no icon column, gets a check at the end of its row: the state needs a mark that is not a
        colour (spec §4.5). The check takes the row's colour, so it follows a highlighted one. */

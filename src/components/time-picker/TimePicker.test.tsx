@@ -321,6 +321,38 @@ describe('TimePicker', () => {
       expect(input()).not.toHaveAttribute('aria-invalid');
     });
 
+    it('keeps the held time when the same time is typed or chosen another way', () => {
+      const onValueChange = vi.fn();
+      render(<TP defaultValue="08:30:00" onValueChange={onValueChange} />);
+      const kept = () => {
+        expect(onValueChange).not.toHaveBeenCalled();
+        expect(hidden().value).toBe('08:30:00');
+        expect(input().value).toBe('08:30');
+      };
+      type('0830');
+      leave();
+      kept();
+      type('0830');
+      key('Enter');
+      kept();
+      fireEvent.click(button());
+      fireEvent.click(option('08:30'));
+      kept();
+      type('0845');
+      leave();
+      expect(onValueChange).toHaveBeenCalledWith('08:45');
+      expect(hidden().value).toBe('08:45');
+    });
+
+    it('keeps a held time that has no seconds at second precision', () => {
+      const onValueChange = vi.fn();
+      render(<TP precision="second" defaultValue="08:30" onValueChange={onValueChange} />);
+      type('0830');
+      leave();
+      expect(onValueChange).not.toHaveBeenCalled();
+      expect(hidden().value).toBe('08:30');
+    });
+
     it('asks a controlling parent instead of opening', () => {
       const onOpenChange = vi.fn();
       render(<TP open={false} onOpenChange={onOpenChange} />);

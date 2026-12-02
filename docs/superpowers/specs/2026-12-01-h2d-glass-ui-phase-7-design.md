@@ -170,6 +170,7 @@ Phần ô gõ của DatePicker (spec giai đoạn 3 §6.3 "Gõ ngày") được 
 
 - **Chữ của ô:** viết lại từ giá trị (`textOf(value)`) trong layout effect khi một khoá đổi (`syncKey`: giá trị, locale, và với DateTimePicker múi giờ, chu kỳ giờ, độ chính xác).
 - **Đọc chữ** (`read(text)` → `{ value } | { fault }`) khi rời ô và khi Enter; chữ trùng chữ của giá trị đang giữ thì không xét; chữ rỗng là `null`.
+- **So bằng** (`equals?(a, b)`, mặc định `Object.is`): hai giá trị là một với người dùng (`08:30` và `08:30:00`). Giá trị gõ hay chọn bằng giá trị đang giữ thì giữ nguyên giá trị đang giữ: không gọi `onValueChange`, input ẩn giữ chuỗi cũ, chữ viết lại theo `textOf(value)`.
 - **Lỗi** `'invalid' | 'unavailable'` (DateRangePicker thêm `'incomplete'`) với lời lấy từ `messages`; `aria-invalid`, `setCustomValidity`; lời báo qua `useControlError` trong Field, hay `p.flg-field-error` của chính component ngoài Field; đọc qua vùng live riêng (`useAnnounce`). Lời báo mất khi chữ được chốt thành giá trị hợp lệ hay rỗng, khi chọn trong popup, khi component cha đổi `value`, khi reset; không mất khi gõ từng phím.
 - **Xét lại khi giới hạn đổi** (`limitsKey`: `min`, `max`, hàm khoá…) trong lúc đang có lỗi; chỉ khi kết quả khác lời đang giữ mới có việc xảy ra.
 - **Enter:** chốt, ghi input ẩn ngay trong keydown (Firefox gửi form trước khi React render) qua `writeHidden(value)`, rồi một task sau trả input ẩn về giá trị thật; chữ không đọc được thì `preventDefault` (không gửi form).

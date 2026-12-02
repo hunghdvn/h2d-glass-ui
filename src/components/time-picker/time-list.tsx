@@ -54,13 +54,11 @@ export const TimeList = forwardRef<HTMLDivElement, TimeListProps>(function TimeL
   const checked = value === null ? null : timeToSeconds(value);
   return (
     <div
+      tabIndex={-1}
       {...rest}
       ref={ref}
       id={id}
       role="listbox"
-      // A scroller is a Tab stop in Firefox: Tab from the input would land here and the list would
-      // send the focus back. The input keeps the focus, so the list is never one.
-      tabIndex={-1}
       className={clsx('flg-surface flg-menu flg-select-listbox flg-time-list', className)}
     >
       {slots.map((slot) => {

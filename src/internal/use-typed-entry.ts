@@ -28,6 +28,8 @@ export interface UseTypedEntryOptions<T> {
   controlled: boolean;
   onReset: () => void; // puts the value back on a form reset
   form?: string | undefined;
+  /** Two values that are the same to the user, so a typed or chosen value equal to the held one keeps the held one. */
+  equals?: ((a: T, b: T) => boolean) | undefined;
 }
 
 export interface TypedEntry<T> {
@@ -70,6 +72,7 @@ export function useTypedEntry<T>(options: UseTypedEntryOptions<T>): TypedEntry<T
     controlled,
     onReset,
     form,
+    equals = Object.is,
   } = options;
 
   // What is wrong with the text that stays in the input, if anything. The message is made from the
@@ -141,11 +144,13 @@ export function useTypedEntry<T>(options: UseTypedEntryOptions<T>): TypedEntry<T
     }, 0);
   };
   /** Makes what the text says the value, and writes the text in its own format. */
+  const sameAsHeld = (next: T | null) =>
+    next === null || value === null ? next === value : equals(next, value);
   const commit = (next: T | null) => {
     clearFault();
     // A value that changes brings its text (see `syncKey`); the one already chosen only has its
     // text put back in the format, as typed another way ("11/14/26").
-    if (next === value) setText(textOf(value));
+    if (sameAsHeld(next)) setText(textOf(value));
     else {
       onCommit(next);
       resyncText();
@@ -201,7 +206,7 @@ export function useTypedEntry<T>(options: UseTypedEntryOptions<T>): TypedEntry<T
       // into the hidden input, so it goes there now (as NumberInput does for its hidden input). It
       // is put back in step a task later, when the submit has read it: a parent that refuses the
       // value never renders a new one, and the hidden input must not keep what was written here.
-      writeHidden(reading.value);
+      writeHidden(sameAsHeld(reading.value) ? value : reading.value);
       setTimeout(() => writeHidden(latestValue.current), 0);
     }
   };
@@ -227,7 +232,7 @@ export function useTypedEntry<T>(options: UseTypedEntryOptions<T>): TypedEntry<T
     const reading = read();
     if ('value' in reading) {
       commit(reading.value);
-      return reading.value;
+      return sameAsHeld(reading.value) ? value : reading.value;
     }
     return value;
   };

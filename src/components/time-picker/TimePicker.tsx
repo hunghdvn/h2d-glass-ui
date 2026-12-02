@@ -213,6 +213,7 @@ export const TimePicker = markAsFieldControl(
     const entry = useTypedEntry<string>({
       value,
       onCommit: setValue,
+      equals: (a, b) => compareTime(a, b) === 0,
       textOf: (time) => (time === null ? '' : formatTime(time, locale, options)),
       // The text of the value it holds is the entry's to read; this is any other text.
       read: (text) => {
@@ -338,8 +339,8 @@ export const TimePicker = markAsFieldControl(
       // changes nothing, as typing does not.
       if (readOnly) return;
       const time = timeOf(slot);
-      // The time it already has, written another way ('08:30:00'), is kept as it is.
-      entry.commit(value !== null && compareTime(value, time) === 0 ? value : time);
+      // The time it already has, written another way ('08:30:00'), is kept as it is: `equals` says so.
+      entry.commit(time);
       inputRef.current?.focus({ preventScroll: true });
       request(false);
     };
@@ -487,6 +488,9 @@ export const TimePicker = markAsFieldControl(
           active={current}
           locale={locale}
           hourCycle={hourCycle}
+          // A scroller is a Tab stop in Firefox: Tab from the input would land here and the list would
+          // send the focus back. The input keeps the focus, so the list is never one.
+          tabIndex={-1}
           isUnavailable={(slot) => unavailable(timeOf(slot))}
           onChoose={choose}
           onMouseDown={keepFocus}

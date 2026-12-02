@@ -17,6 +17,7 @@ interface HarnessProps {
   onReset?: () => void;
   onRead?: (value: string | null) => void;
   readOnly?: boolean;
+  equals?: (a: string, b: string) => boolean;
 }
 
 function Harness({
@@ -30,6 +31,7 @@ function Harness({
   onReset,
   onRead,
   readOnly = false,
+  equals,
 }: HarnessProps) {
   const [value, setValue, resetValue] = useControllableState<string | null>({
     value: valueProp,
@@ -62,6 +64,7 @@ function Harness({
     onLeave,
     defaultValue: defaultValue ?? null,
     controlled: valueProp !== undefined,
+    equals,
     onReset: () => {
       resetValue(defaultValue ?? null);
       onReset?.();
@@ -236,5 +239,27 @@ describe('useTypedEntry', () => {
     fireEvent.click(screen.getByTestId('read'));
     expect(onRead).toHaveBeenLastCalledWith('3');
     expect(out()).toBe('');
+  });
+
+  it('keeps the held value when a committed one is equal to it by `equals`', () => {
+    const onValueChange = vi.fn();
+    const onRead = vi.fn();
+    // "13" and "3" are the same to this user.
+    const equals = (a: string, b: string) => Number(a) % 10 === Number(b) % 10;
+    render(
+      <Harness defaultValue="3" equals={equals} onValueChange={onValueChange} onRead={onRead} />,
+    );
+    type('13');
+    leave();
+    expect(onValueChange).not.toHaveBeenCalled();
+    expect(input().value).toBe('003');
+    expect(hidden().value).toBe('3');
+    type('13');
+    fireEvent.click(screen.getByTestId('read'));
+    expect(onRead).toHaveBeenLastCalledWith('3');
+    expect(onValueChange).not.toHaveBeenCalled();
+    type('14');
+    leave();
+    expect(onValueChange).toHaveBeenCalledWith('14');
   });
 });

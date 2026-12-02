@@ -47,6 +47,8 @@ const [time, setTime] = useState<string | null>(null);
 
 A value that has seconds (`'08:30:15'`) while `precision` is `'minute'` is shown as `08:30` and is left
 as it is: focusing the input, leaving it or pressing Enter does not change it and calls nothing.
+Choosing or typing the same time (`0830` for `'08:30:00'`) keeps the value as it was written and calls
+nothing either.
 
 ## Typing a time
 
@@ -106,7 +108,7 @@ the nearest row.
 | Typing             | Takes the keyboard row away, so Enter reads what was typed, not the row before     |
 
 With no value, the first **↓** puts the keyboard row on the first row and **↑** on the last; **Alt+↓**
-and the button open the list with no keyboard row. A row that is not available does nothing on Enter.
+and the button never place a keyboard row (with a value or without); the first **↓** then goes to the row of the value. A row that is not available does nothing on Enter.
 The pointer only shades the row it is over: it does not move the keyboard row.
 
 - Picking a row sets the value, writes the text, closes the list and keeps the focus on the input. The

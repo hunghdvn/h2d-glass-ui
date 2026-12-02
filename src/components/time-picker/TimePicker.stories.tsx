@@ -570,6 +570,23 @@ export const InAForm: Story = {
     await expect(canvasElement.querySelector('.flg-field-error')).toBeNull();
     await expect(start).not.toHaveAttribute('aria-invalid');
     await expect(end).not.toHaveAttribute('aria-invalid');
+    // Enter with Ctrl held is Enter too: Firefox submits a form on it, Chromium and WebKit do not.
+    // With the list open nothing is sent; closed, a browser that submits sends the time just read.
+    delete form.dataset.sent;
+    await user.click(start);
+    await user.keyboard('{Alt>}{ArrowDown}{/Alt}');
+    await waitFor(() => expect(start).toHaveAttribute('aria-expanded', 'true'));
+    await user.clear(start);
+    await user.keyboard('0915{Control>}{Enter}{/Control}');
+    await waitFor(() => expect(start).toHaveAttribute('aria-expanded', 'false'));
+    await expect(form.dataset.sent).toBeUndefined();
+    await expect(data()).toEqual(['09:15', '17:00:00']);
+    await user.clear(start);
+    await user.keyboard('1000{Control>}{Enter}{/Control}');
+    await expect(data()).toEqual(['10:00', '17:00:00']);
+    if (form.dataset.sent !== undefined) {
+      await expect(JSON.parse(form.dataset.sent)).toEqual(['10:00', '17:00:00']);
+    }
   },
 };
 

@@ -200,6 +200,88 @@ const CASES = [
       if ('timeZone' in tree.props) throw new Error('a timeZone that was not given came through');
     },
   },
+  // The DateRangePicker is a client component; dateRangePresets is pure and runs in a server module,
+  // and the ranges it works out cross to the client as plain strings.
+  {
+    label:
+      'DateRangePicker is a client component; dateRangePresets runs in a server module, and its ranges cross as plain values',
+    file: '../dist/index.js',
+    exportName: 'DateRangePicker',
+    clients: [
+      {
+        file: '../dist/components/date-range-picker/DateRangePicker.js',
+        exportName: 'DateRangePicker',
+      },
+    ],
+    element: async (C) => {
+      const { dateRangePresets } = await import(new URL('../dist/index.js', import.meta.url));
+      const presets = dateRangePresets()
+        .slice(0, 2)
+        .map((p) => ({ label: p.label, value: p.value('2026-11-14', { weekStartsOn: 1 }) }));
+      return createElement(C, {
+        startName: 'from',
+        endName: 'to',
+        defaultValue: ['2026-11-01', '2026-11-30'],
+        locale: 'vi-VN',
+        presets,
+      });
+    },
+    expect: { type: { client: 'DateRangePicker' } },
+    check: (tree) => {
+      if (tree.props.startName !== 'from') throw new Error('startName did not pass through');
+      if (tree.props.endName !== 'to') throw new Error('endName did not pass through');
+      if (
+        JSON.stringify(tree.props.defaultValue) !== JSON.stringify(['2026-11-01', '2026-11-30'])
+      ) {
+        throw new Error('defaultValue did not pass through');
+      }
+      const expected = [
+        { label: 'Today', value: ['2026-11-14', '2026-11-14'] },
+        { label: 'Yesterday', value: ['2026-11-13', '2026-11-13'] },
+      ];
+      if (JSON.stringify(tree.props.presets) !== JSON.stringify(expected)) {
+        throw new Error('presets did not cross as plain values');
+      }
+    },
+  },
+  {
+    label:
+      'MonthPicker is a client component: a Server Component that renders it hands it to the client',
+    file: '../dist/index.js',
+    exportName: 'MonthPicker',
+    clients: [
+      {
+        file: '../dist/components/month-picker/MonthPicker.js',
+        exportName: 'MonthPicker',
+      },
+    ],
+    element: (C) => createElement(C, { name: 'period', defaultValue: '2026-10', locale: 'vi-VN' }),
+    expect: { type: { client: 'MonthPicker' } },
+    check: (tree) => {
+      if (tree.props.name !== 'period') throw new Error('name did not pass through');
+      if (tree.props.defaultValue !== '2026-10')
+        throw new Error('defaultValue did not pass through');
+      if (tree.props.locale !== 'vi-VN') throw new Error('locale did not pass through');
+    },
+  },
+  {
+    label: 'dateRangePresets is server-safe: a server module calls it from the package root',
+    file: '../dist/components/surface/Surface.js',
+    exportName: 'Surface',
+    element: async (C) => {
+      const { dateRangePresets } = await import(new URL('../dist/index.js', import.meta.url));
+      const labels = dateRangePresets({ thisMonth: 'Tháng này' })
+        .map((p) => p.label)
+        .join('|');
+      return createElement(C, null, labels);
+    },
+    expect: { type: 'div', className: 'flg-surface' },
+    check: (tree) => {
+      if (!String(tree.props.children).includes('Tháng này')) {
+        throw new Error('the label given to dateRangePresets did not reach the element');
+      }
+    },
+  },
   {
     label: 'Divider',
     file: '../dist/components/divider/Divider.js',

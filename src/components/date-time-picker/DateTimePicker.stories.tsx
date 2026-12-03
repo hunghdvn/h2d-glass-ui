@@ -40,12 +40,14 @@ const VI: DateTimePickerLabels = {
 };
 
 /**
- * What every DateTimePicker of the mockup has: Hanoi's language and zone, and a fixed today, so that
- * nothing changes with the day or the machine the stories run on.
+ * What every DateTimePicker of the mockup has: Hanoi's language and zone, weeks from Monday as D1
+ * draws them, and a fixed today, so that nothing changes with the day or the machine the stories run
+ * on.
  */
 const D1 = {
   locale: 'vi-VN',
   timeZone: 'Asia/Ho_Chi_Minh',
+  weekStartsOn: 1,
   today: '2026-11-14',
   labels: VI,
 } as const;
@@ -177,6 +179,11 @@ export const DateTimeFields: Story = {
         // The calendar icon, as D1 draws it, not the clock of a TimePicker.
         await expect(icon.querySelector('rect')).not.toBeNull();
       }
+      // A closed popup is not drawn: the browser hides a closed popover, and no rule may undo it
+      // (it would sit under the field, over the error of (c)).
+      const popups = canvasElement.querySelectorAll<HTMLElement>('.flg-date-time-picker-popup');
+      await expect(popups).toHaveLength(2);
+      for (const popup of popups) await expect(getComputedStyle(popup).display).toBe('none');
       await expect(inputs[0]).toHaveValue('14/11/2026 14:30');
       await expect(inputs[1]).toHaveValue('31/11/2026 14:30');
       await expect(inputs[0]).not.toHaveAttribute('aria-invalid');
@@ -282,13 +289,19 @@ export const DateTimeOpen: Story = {
     }),
 };
 
-/** Not in the mockup: the same in en-US, where the column grows for "12:30 PM". */
+/** Not in the mockup: the same in en-US, with its weeks from Sunday, where the column grows for "12:30 PM". */
 export const DateTimeOpenEnUS: Story = {
   tags: ['visual-after-play'],
   render: (args) => (
     <div style={room}>
       <Field label="Thời gian hẹn" style={{ width: 250 }}>
-        <DateTimePicker {...args} {...D1} locale="en-US" defaultValue="2026-11-17T07:30:00.000Z" />
+        <DateTimePicker
+          {...args}
+          {...D1}
+          locale="en-US"
+          weekStartsOn={0}
+          defaultValue="2026-11-17T07:30:00.000Z"
+        />
       </Field>
     </div>
   ),

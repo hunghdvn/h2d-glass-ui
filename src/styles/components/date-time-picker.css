@@ -8,10 +8,14 @@
   }
   /* The calendar and the time column side by side (D1 `.mk-p1`). */
   .flg-date-time-picker-popup {
-    display: flex;
     gap: 12px;
     width: auto;
     max-width: none;
+  }
+  /* Only while open: the browser hides a closed popover with `display: none`, which a `display`
+     on the popup itself would undo, drawing an empty box under the field. */
+  .flg-date-time-picker-popup:popover-open {
+    display: flex;
   }
   .flg-time-column {
     display: flex;

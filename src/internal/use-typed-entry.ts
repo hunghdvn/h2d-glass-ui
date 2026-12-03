@@ -30,6 +30,12 @@ export interface UseTypedEntryOptions<T> {
   form?: string | undefined;
   /** Two values that are the same to the user, so a typed or chosen value equal to the held one keeps the held one. */
   equals?: ((a: T, b: T) => boolean) | undefined;
+  /**
+   * What is wrong with empty text, asked when it is read and when the text of no value is written:
+   * a fault keeps it as typed (the empty end of a DateRangePicker's incomplete range); `null`, or no
+   * function, makes it no value.
+   */
+  emptyFault?: (() => EntryFault | null) | undefined;
 }
 
 export interface TypedEntry<T> {
@@ -73,6 +79,7 @@ export function useTypedEntry<T>(options: UseTypedEntryOptions<T>): TypedEntry<T
     onReset,
     form,
     equals = Object.is,
+    emptyFault,
   } = options;
 
   // What is wrong with the text that stays in the input, if anything. The message is made from the
@@ -93,10 +100,14 @@ export function useTypedEntry<T>(options: UseTypedEntryOptions<T>): TypedEntry<T
   useIsoLayoutEffect(() => {
     if (syncedKey.current === syncKey) return;
     syncedKey.current = syncKey;
-    setText(textOf(value));
-    // The text is the value's again, so whatever was wrong with the typed text is gone.
-    lastFaulty.current = null;
-    setFault(null);
+    const next = textOf(value);
+    setText(next);
+    // The text is the value's again, so whatever was wrong with the typed text is gone; only empty
+    // text can still be wrong (`emptyFault`), as it is when it is read. A DateRangePicker says its
+    // range is incomplete in the task that empties that end, and this render must not unsay it.
+    const kept = next.trim() === '' ? (emptyFault?.() ?? null) : null;
+    lastFaulty.current = kept === null ? null : next;
+    setFault(kept);
     // `syncKey` is the key; only a change of the key matters.
   }, [syncKey]);
   const latestValue = useRef(value);
@@ -113,7 +124,10 @@ export function useTypedEntry<T>(options: UseTypedEntryOptions<T>): TypedEntry<T
     // `min` moved past it is submitted as it is, and passing through the field (focus, then leave,
     // or Enter on it) must not turn it into a message that blocks the same form.
     if (value !== null && text === textOf(value)) return { value };
-    if (text.trim() === '') return { value: null };
+    if (text.trim() === '') {
+      const why = emptyFault?.() ?? null;
+      return why === null ? { value: null } : { fault: why };
+    }
     return readText(text);
   };
   const clearFault = () => {

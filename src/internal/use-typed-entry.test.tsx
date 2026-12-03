@@ -3,6 +3,7 @@ import { useRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useControllableState } from './use-controllable-state';
 import { useTypedEntry } from './use-typed-entry';
+import type { EntryFault } from './use-typed-entry';
 
 const textOf = (v: string | null) => (v === null ? '' : v.padStart(3, '0'));
 
@@ -18,6 +19,7 @@ interface HarnessProps {
   onRead?: (value: string | null) => void;
   readOnly?: boolean;
   equals?: (a: string, b: string) => boolean;
+  emptyFault?: () => EntryFault | null;
 }
 
 function Harness({
@@ -32,6 +34,7 @@ function Harness({
   onRead,
   readOnly = false,
   equals,
+  emptyFault,
 }: HarnessProps) {
   const [value, setValue, resetValue] = useControllableState<string | null>({
     value: valueProp,
@@ -53,7 +56,7 @@ function Harness({
     },
     syncKey: `${value ?? ''}|${syncKey}`,
     limits: [blocked],
-    messages: { invalid: 'Bad', unavailable: 'Taken' },
+    messages: { invalid: 'Bad', unavailable: 'Taken', incomplete: 'Both' },
     readOnly,
     inputRef,
     writeHidden: (next) => {
@@ -65,6 +68,7 @@ function Harness({
     defaultValue: defaultValue ?? null,
     controlled: valueProp !== undefined,
     equals,
+    emptyFault,
     onReset: () => {
       resetValue(defaultValue ?? null);
       onReset?.();
@@ -72,7 +76,13 @@ function Harness({
   });
   return (
     <form>
-      <input ref={inputRef} type="text" aria-label="entry" {...entry.inputProps} />
+      <input
+        ref={inputRef}
+        type="text"
+        aria-label="entry"
+        aria-invalid={entry.message !== null || undefined}
+        {...entry.inputProps}
+      />
       <button ref={buttonRef} type="button" onBlur={entry.inputProps.onBlur}>
         b
       </button>
@@ -280,5 +290,57 @@ describe('useTypedEntry', () => {
     type('14');
     leave();
     expect(onValueChange).toHaveBeenCalledWith('14');
+  });
+
+  it('reads empty text as the fault emptyFault gives, and keeps it when a limit changes', () => {
+    const onValueChange = vi.fn();
+    const emptyFault = () => 'incomplete' as const;
+    const { rerender } = render(
+      <Harness defaultValue="7" emptyFault={emptyFault} onValueChange={onValueChange} />,
+    );
+    type('');
+    leave();
+    expect(out()).toBe('Both');
+    expect(input()).toHaveAttribute('aria-invalid', 'true');
+    expect(input().validationMessage).toBe('Both');
+    expect(onValueChange).not.toHaveBeenCalled();
+    // A limit that changes judges the stored fault again: the empty text is still incomplete.
+    rerender(
+      <Harness
+        defaultValue="7"
+        blocked={['9']}
+        emptyFault={emptyFault}
+        onValueChange={onValueChange}
+      />,
+    );
+    expect(out()).toBe('Both');
+    expect(onValueChange).not.toHaveBeenCalled();
+    cleanup();
+    // Without it, empty text is no value, as before.
+    render(<Harness defaultValue="7" onValueChange={onValueChange} />);
+    type('');
+    leave();
+    expect(onValueChange).toHaveBeenCalledWith(null);
+    expect(out()).toBe('');
+    expect(input()).not.toHaveAttribute('aria-invalid');
+  });
+
+  // A DateRangePicker says an incomplete range on the end left empty in the same task as that end
+  // loses its date; the render that brings the empty text must not drop what was just said.
+  it('gives the empty text of a value that has become empty the fault emptyFault gives', () => {
+    const emptyFault = () => 'incomplete' as const;
+    const { rerender } = render(<Harness value="7" emptyFault={emptyFault} />);
+    expect(out()).toBe('');
+    rerender(<Harness value={null} emptyFault={emptyFault} />);
+    expect(input().value).toBe('');
+    expect(out()).toBe('Both');
+    expect(input().validationMessage).toBe('Both');
+    // A value with text drops it, as any value that changes does.
+    rerender(<Harness value="8" emptyFault={emptyFault} />);
+    expect(input().value).toBe('008');
+    expect(out()).toBe('');
+    // Without emptyFault the empty text of no value is no fault.
+    rerender(<Harness value={null} />);
+    expect(out()).toBe('');
   });
 });

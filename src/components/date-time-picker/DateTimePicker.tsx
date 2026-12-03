@@ -223,8 +223,9 @@ export const DateTimePicker = markAsFieldControl(
     const hourCycle = hourCycleOf(locale, hourCycleGiven);
     const options = { hourCycle, precision };
 
-    // The zone every text, day and time is in; `undefined` until it is known (spec phase 7 §3.8).
-    const machine = useMachineTimeZone();
+    // The zone every text, day and time is in; `undefined` until it is known (spec phase 7 §3.8). The
+    // machine's is read only when `timeZone` does not name one.
+    const machine = useMachineTimeZone(!isTimeZone(timeZone));
     const zone = zoneOf(timeZone, machine);
 
     // An instant that cannot be read is left out, so a typo shows a picker without it, not none.

@@ -74,7 +74,8 @@ the device, which is only known once the page is in the browser. Until then, on 
 render that hydrates, the input is empty (its placeholder shows) and the calendar button opens nothing;
 the text appears right after. The hidden input that a form submits has the value from the first HTML on,
 so nothing is lost, but the user sees an empty field for a moment. With `timeZone` the server writes the
-text itself.
+text itself, and the zone of the device is not read at all. The zone of the device is read once a page:
+one changed on the device while the page is open is used after a reload.
 
 A `timeZone` that `Intl` does not know is ignored, with a warning in development, and the zone of the
 device is used.

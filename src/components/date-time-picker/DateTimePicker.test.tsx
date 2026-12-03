@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { createRef } from 'react';
+import { Profiler, createRef } from 'react';
 import type { ComponentProps } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
@@ -14,6 +14,7 @@ import {
   onTestFinished,
   vi,
 } from 'vitest';
+import { forgetMachineTimeZone } from '../../internal/use-time-zone';
 import { WARN_PREFIX, resetDevWarnings } from '../../internal/warn';
 import { machineTimeZone } from '../../internal/zone';
 import { Field } from '../field/Field';
@@ -837,6 +838,31 @@ describe('DateTimePicker', () => {
       expect(error).not.toHaveBeenCalled();
     });
 
+    it('hydrates in one render when it has a zone of its own', async () => {
+      const onRender = vi.fn();
+      const element = (
+        <Profiler id="picker" onRender={onRender}>
+          <DTP name="at" defaultValue="2026-11-14T07:30:00.000Z" />
+        </Profiler>
+      );
+      const container = document.createElement('div');
+      container.innerHTML = renderToString(element);
+      document.body.append(container);
+      let hydrated: ReturnType<typeof hydrateRoot> | undefined;
+      onTestFinished(() => {
+        act(() => hydrated?.unmount());
+        container.remove();
+      });
+      await act(async () => {
+        hydrated = hydrateRoot(container, element);
+      });
+      // The zone of the machine is not asked for, so nothing changes once the page is there.
+      expect(onRender).toHaveBeenCalledTimes(1);
+      expect(container.querySelector<HTMLInputElement>('input[type="text"]')!.value).toBe(
+        '14/11/2026 14:30',
+      );
+    });
+
     it('shows its text in UTC when the machine reports a zone Intl does not know', async () => {
       // ICU reports 'Etc/Unknown' when it cannot tell the zone of the machine (TZ=XYZ, for one).
       const resolved = Intl.DateTimeFormat.prototype.resolvedOptions;
@@ -845,6 +871,9 @@ describe('DateTimePicker', () => {
       ) {
         return { ...resolved.call(this), timeZone: 'Etc/Unknown' };
       });
+      // The zone is read once a page; this test is a machine of its own, before and after.
+      forgetMachineTimeZone();
+      onTestFinished(forgetMachineTimeZone);
       const error = vi.spyOn(console, 'error');
       render(<DateTimePicker defaultValue="2026-11-14T07:30:00.000Z" locale="vi-VN" />);
       await aTaskLater();

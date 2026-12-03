@@ -2,8 +2,8 @@ import { act, render } from '@testing-library/react';
 import { createElement, type ReactElement } from 'react';
 import { hydrateRoot, type Root } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
-import { describe, expect, it, onTestFinished } from 'vitest';
-import { useMachineTimeZone } from './use-time-zone';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { forgetMachineTimeZone, useMachineTimeZone } from './use-time-zone';
 import { machineTimeZone } from './zone';
 
 /**
@@ -45,5 +45,33 @@ describe('useMachineTimeZone', () => {
     // The server render is not the hydrating one.
     await hydrate(createElement(Probe), () => (seen.length = 0));
     expect(seen).toEqual([undefined, machineTimeZone()]);
+  });
+  it('reads the zone of the machine once, not in each render', () => {
+    forgetMachineTimeZone();
+    const read = vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions');
+    onTestFinished(() => read.mockRestore());
+    function Probe({ n }: { n: number }) {
+      return createElement('output', null, `${n} ${String(useMachineTimeZone())}`);
+    }
+    const { rerender, container } = render(createElement(Probe, { n: 1 }));
+    rerender(createElement(Probe, { n: 2 }));
+    rerender(createElement(Probe, { n: 3 }));
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(container.textContent).toBe(`3 ${machineTimeZone()}`);
+  });
+
+  it('reads nothing when the zone is not needed, and the hydration renders once', async () => {
+    forgetMachineTimeZone();
+    const read = vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions');
+    onTestFinished(() => read.mockRestore());
+    const seen: Array<string | undefined> = [];
+    function Probe() {
+      const zone = useMachineTimeZone(false);
+      seen.push(zone);
+      return createElement('output', null, String(zone));
+    }
+    await hydrate(createElement(Probe), () => (seen.length = 0));
+    expect(seen).toEqual([undefined]);
+    expect(read).not.toHaveBeenCalled();
   });
 });

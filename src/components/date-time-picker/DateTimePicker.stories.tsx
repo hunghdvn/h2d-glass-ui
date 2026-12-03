@@ -484,12 +484,56 @@ export const TabInPopup: Story = {
     await waitFor(() => expect(list).toHaveFocus());
     await expect(rowIn(list, '14:30')).toHaveAttribute('data-highlighted');
     await expect(list).toHaveAttribute('aria-activedescendant', rowIn(list, '14:30').id);
+    // The ring is on the keyboard row, not on the list as well.
+    await expect(getComputedStyle(list).outlineStyle).toBe('none');
     await real.keyboard('{Shift>}{Tab}{/Shift}');
     await waitFor(() => expect(dayIn(popup, '2026-11-17')).toHaveFocus());
     // Leaving the column leaves the DateTimePicker: the popup closes behind the focus.
     await real.keyboard('{Tab}{Tab}');
     await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Ghi chú' })).toHaveFocus());
     await waitFor(() => expect(isShown(canvasElement)).toBe(false));
+  },
+};
+
+/** A day with no time left: the column is still a Tab stop, so the ring is drawn on the list itself. */
+export const EmptyColumn: Story = {
+  tags: ['no-visual'],
+  render: (args) => (
+    <div style={room}>
+      <DateTimePicker
+        {...args}
+        aria-label="Meeting"
+        locale="vi-VN"
+        timeZone="Asia/Ho_Chi_Minh"
+        today="2026-11-14"
+        // 09:00 on the 15th in Hanoi: today, where the popup opens, has no time left.
+        min="2026-11-15T02:00:00Z"
+      />
+    </div>
+  ),
+  play: async ({ canvas, canvasElement }) => {
+    const real = await realUserEvent();
+    if (!real) return;
+    await real.click(canvas.getByRole('textbox', { name: 'Meeting' }));
+    await real.keyboard('{Alt>}{ArrowDown}{/Alt}');
+    await waitFor(() => expect(isShown(canvasElement)).toBe(true));
+    const popup = popupIn(canvasElement);
+    await waitFor(() =>
+      expect(popup.querySelector('[role="grid"]')).toContainElement(
+        document.activeElement as HTMLElement,
+      ),
+    );
+    const list = listIn(canvasElement);
+    await expect(list.querySelectorAll('[data-time]')).toHaveLength(0);
+    await real.keyboard('{Tab}');
+    await waitFor(() => expect(list).toHaveFocus());
+    await expect(list).not.toHaveAttribute('aria-activedescendant');
+    // The theme's outline is transparent (forced colours and `prefers-contrast: more` give it a
+    // colour): the ring the theme shows is the inner shadow.
+    const style = getComputedStyle(list);
+    await expect(style.boxShadow, 'the list shows where the focus is').toMatch(/inset/);
+    await expect(style.outlineStyle).toBe('solid');
+    await expect(style.outlineWidth).toBe('2px');
   },
 };
 

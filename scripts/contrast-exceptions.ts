@@ -252,7 +252,8 @@ const D = {
   38: {
     description:
       'The 2px frame of the solid accent on the cell of a DataGrid that has the keyboard focus, ' +
-      'against the cell: on the glass, on the row under the pointer and on a chosen row',
+      'against the cell: on the glass, on the row under the pointer and on a chosen row; and the same ' +
+      'frame inside the time column of a DateTimePicker that has the keyboard focus on a day with no time left',
     criterion: '1.4.11',
   },
   39: {

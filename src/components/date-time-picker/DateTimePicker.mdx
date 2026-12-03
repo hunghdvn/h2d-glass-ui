@@ -354,7 +354,8 @@ the Dialog.
 - The listbox is one Tab stop after the grid, and keeps the focus: it points at its keyboard row with
   `aria-activedescendant`, read by the text of the row ("2:30 PM"), with "selected" on the one with the
   check mark. The rows take no focus. While the column has the focus from the keyboard, the ring is
-  drawn on the keyboard row.
+  drawn on the keyboard row. A day with no time left (after `min`, or a day `isDateUnavailable` locks)
+  has no row, and the ring is drawn inside the list.
 - Opening puts the focus on the day with the tab stop and closing puts it back on the input, as in the
   ARIA "date picker dialog" pattern.
 - A date that cannot be read or chosen is said by the DateTimePicker itself, through a live region in its

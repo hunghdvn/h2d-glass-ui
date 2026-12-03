@@ -11,3 +11,5 @@ tests/visual/__screenshots__
 CHANGELOG.md
 .next
 next-env.d.ts
+# Written by Vitest (toMatchFileSnapshot) and compared byte for byte.
+__snapshots__

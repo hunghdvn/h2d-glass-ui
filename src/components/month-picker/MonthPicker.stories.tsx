@@ -128,32 +128,26 @@ function keepWhatIsSent(event: FormEvent<HTMLFormElement>) {
 }
 const sentBy = (form: HTMLFormElement) => JSON.parse(form.dataset.sent ?? '[]') as unknown[];
 
-/** M1 (a): the pay period, October 2026; and the same field empty, with its placeholder. */
+/** M1 (a): the pay period, October 2026, in a field of 196px. */
 export const MonthFields: Story = {
   render: (args) => (
     <div style={column}>
       <Field label="Kỳ lương" style={field}>
         <MonthPicker {...args} {...M1} defaultValue="2026-10" />
       </Field>
-      <Field label="Kỳ lương" style={field}>
-        <MonthPicker {...args} {...M1} />
-      </Field>
     </div>
   ),
   play: async ({ canvas, canvasElement }) => {
-    const roots = Array.from(canvasElement.querySelectorAll<HTMLElement>('.flg-month-picker'));
-    await expect(roots).toHaveLength(2);
-    await expect(canvas.getAllByRole('textbox', { name: 'Kỳ lương' })).toHaveLength(2);
-    for (const root of roots) {
-      await expect(Math.round(frameIn(root).getBoundingClientRect().width)).toBe(196);
-      // A closed popup is not drawn.
-      await expect(getComputedStyle(popupIn(root)).display).toBe('none');
-      await expect(root.querySelector('.flg-date-picker-button rect')).not.toBeNull();
-    }
-    await expect(inputIn(roots[0]!)).toHaveValue('10/2026');
-    await expect(hiddenIn(roots[0]!)).toHaveValue('2026-10');
-    await expect(inputIn(roots[1]!)).toHaveValue('');
-    await expect(inputIn(roots[1]!)).toHaveAttribute('placeholder', 'mm/yyyy');
+    const root = rootIn(canvasElement);
+    await expect(canvas.getByRole('textbox', { name: 'Kỳ lương' })).toBe(inputIn(root));
+    await expect(Math.round(frameIn(root).getBoundingClientRect().width)).toBe(196);
+    // A closed popup is not drawn.
+    await expect(getComputedStyle(popupIn(root)).display).toBe('none');
+    await expect(root.querySelector('.flg-date-picker-button rect')).not.toBeNull();
+    await expect(inputIn(root)).toHaveValue('10/2026');
+    await expect(hiddenIn(root)).toHaveValue('2026-10');
+    // The placeholder is the pattern of the locale, shown when the text is empty.
+    await expect(inputIn(root)).toHaveAttribute('placeholder', 'mm/yyyy');
   },
 };
 

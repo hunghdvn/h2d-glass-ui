@@ -1,0 +1,172 @@
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './MonthPicker.stories';
+
+<Meta of={Stories} />
+
+# MonthPicker
+
+```tsx
+import { Field, MonthPicker } from 'h2d-glass-ui';
+
+<Field label="Pay period" description="Write it as mm/yyyy.">
+  <MonthPicker name="period" defaultValue="2026-10" onValueChange={(month) => save(month)} />
+</Field>;
+```
+
+<Canvas of={Stories.MonthFields} />
+<Controls />
+
+A MonthPicker is a text input that reads a month typed in the order of its locale, with a button that
+opens the twelve months of a year under it. The user can type the month or press it in the grid; either
+way the value is a string and the text is written back in the format of the locale. It is the control
+for a pay period, a billing month or a report month, where the day does not matter. Reach for a
+[DatePicker](?path=/docs/components-datepicker--docs) when it does.
+
+## The value is a string
+
+The value is a month as `'YYYY-MM'`, `'2026-10'`, and so are `value`, `defaultValue`, `min`, `max` and
+what `onValueChange` and `isMonthUnavailable` receive. There is no `Date`, so no time zone can move a
+month, and the string is what a native `<input type="month">` would submit. A string that is not a real
+month (`'2026-13'`) is ignored, with a warning in development that names the prop.
+
+`value` is the chosen month, or `null` for none. With `onValueChange` it is controlled; with
+`defaultValue` the MonthPicker keeps it. `onValueChange` is called with the month the user chooses, or
+with `null` when they empty the text, and not when you change `value` yourself. When you refuse a month
+by keeping `value` as it was, the text goes back to the text of that value a moment later.
+
+```tsx
+const [period, setPeriod] = useState<string | null>('2026-10');
+
+<MonthPicker value={period} onValueChange={setPeriod} />;
+```
+
+`open`, `defaultOpen` and `onOpenChange` do the same for the popup.
+
+## Typing a month
+
+The text is read when the user leaves the MonthPicker and when they press Enter. The order of month
+and year is the locale's, taken from the way it writes a date, any separator works, and a year of two
+digits is 20xx. The placeholder is the pattern of the locale.
+
+| `locale`          | Placeholder | The month is written |
+| ----------------- | ----------- | -------------------- |
+| `en-US` (default) | `mm/yyyy`   | `11/2026`            |
+| `vi-VN`           | `mm/yyyy`   | `11/2026`            |
+| `sv-SE`           | `yyyy-mm`   | `2026-11`            |
+| `de-DE`           | `mm.yyyy`   | `11.2026`            |
+
+<Canvas of={Stories.Locales} />
+
+Text that is not a month says "Invalid month", and a month that cannot be chosen says "This month is
+not available"; both leave the text and the value as they were. Change the words with `labels`.
+
+## The twelve months
+
+The popup holds one year: its title, two buttons to the years beside it, and four rows of three
+months. It opens on the year of the value, or of the month of today without one, with the keyboard on
+that month. The text on a month is the short name `Intl` gives for the locale, "Tháng 9" for `vi-VN`
+and "Sep" for `en-US`, and the name a screen reader reads is the full one, "tháng 9 năm 2026". The
+library does not write month names itself, so a locale that `Intl` knows has its names without more
+from you.
+
+The month of today has a ring inside it, the chosen month is filled, and a month that cannot be chosen
+is dimmed and struck through.
+
+<Canvas of={Stories.MonthOpen} />
+<Canvas of={Stories.MonthPrevYear} />
+
+## Limits and unavailable months
+
+`min` and `max` are months. A month before `min` or after `max` cannot be chosen, and the button to a
+year that has no month to choose does nothing. `isMonthUnavailable` marks the months the dates do not
+decide, such as a pay period that is already closed.
+
+```tsx
+<MonthPicker min="2025-01" max="2026-11" isMonthUnavailable={(month) => closed.has(month)} />
+```
+
+A value outside the limits, such as `'2026-12'` when `max` is `'2026-11'`, is kept as it is: its text
+shows, and its month is marked as chosen and as not available. The MonthPicker changes it only for a
+month that can be chosen.
+
+<Canvas of={Stories.YearButtons} />
+
+## In a form
+
+The text input is the one the user sees. A hidden input, named by `name`, sends the month as
+`'YYYY-MM'`, or an empty string without one, and `form` goes on both. Enter reads the text before the
+form submits, and so does Ctrl+Enter, so the form gets the month that is typed. A reset puts
+`defaultValue` back.
+
+<Canvas of={Stories.InAForm} />
+
+## In a Field
+
+A Field gives the MonthPicker its label, its description, `required`, `disabled` and its error message,
+as it does to an Input. Outside a Field, pass `aria-label`.
+
+## Read only
+
+A read-only MonthPicker shows the month and does not open or change; a disabled one does neither and
+is skipped by Tab.
+
+## Keys
+
+| Key                     | Where     | What it does                                                       |
+| ----------------------- | --------- | ------------------------------------------------------------------ |
+| **Tab** / **Shift+Tab** | The frame | The text input, the button, and out                                |
+| **Alt+↓**               | The input | Opens the popup, with the focus on a month                         |
+| **Enter**               | The input | Reads the text; in a form, submits the month                       |
+| **←** / **→**           | The grid  | The month before / after, into the year before or after            |
+| **↑** / **↓**           | The grid  | Three months back / forward, into the year before or after         |
+| **Home** / **End**      | The grid  | The first / the last month of the row of three                     |
+| **Page Up** / **Down**  | The grid  | The same month of the year before / after                          |
+| **Enter** / **Space**   | The grid  | Chooses the month with the focus, closes, and gives the focus back |
+| **Esc**                 | The popup | Closes it and gives the focus back to the input, choosing nothing  |
+
+A key that would go past `min` or `max` stops there. Every part the keyboard reaches shows the focus
+ring: the frame around the text, a month, a button to a year.
+
+<Canvas of={Stories.Keys} />
+<Canvas of={Stories.FocusRings} />
+
+## In a Dialog
+
+Esc closes only the popup, the layer on top; the next Esc closes the Dialog.
+
+<Canvas of={Stories.InADialog} />
+
+## Accessibility
+
+- The text input is a plain `type="text"` input with the `aria-label` or the Field's label, and the
+  pattern of the locale as its placeholder (which is not a name). `aria-invalid` and `aria-describedby`
+  come from `invalid`, a Field and your own props.
+- The button is named `labels.openPicker` ("Choose month"), with `aria-haspopup="dialog"`,
+  `aria-expanded` and `aria-controls` that point at the popup.
+- The popup is a non-modal `role="dialog"` named `labels.dialog`, on the native `popover="auto"`:
+  nothing around it becomes inert. It holds the months only while it is open.
+- The months are a `role="grid"` named by the year in its title, which is a live region, so a change of
+  year is announced. A month is read in full, "tháng 9 năm 2026"; the current month is
+  `aria-current="date"`, the chosen one `aria-selected`, and one that cannot be chosen
+  `aria-disabled`.
+- The buttons to the years are named `labels.previousYear` and `labels.nextYear`, and stay in the Tab
+  order with `aria-disabled` where there is no year to go to.
+- Opening puts the focus on the month with the tab stop and closing puts it back on the input.
+- Alt+↓ is the usual key to open it; the button is there for users who do not know it.
+- In forced-colors mode the months take the colours of the days of a Calendar: the chosen one
+  `Highlight`, the current one an edge of `CanvasText`, one that cannot be chosen `GrayText`.
+- `isMonthUnavailable` and the other function props cannot be passed from a Server Component. Wrap the
+  MonthPicker in a client component of yours.
+
+## Do and don't
+
+- Do write the format of the month in the `description` of the Field, and name the period the month
+  stands for ("Pay period").
+- Do pass `today` in tests and demos, so the month of today does not change with the day they run.
+- Do use `min`, `max` and `isMonthUnavailable` for the months that cannot be chosen, and tell the user
+  why near the field: the MonthPicker says only that the month is not available, not why.
+- Don't use a MonthPicker where the user means a range of days: use a
+  [DateRangePicker](?path=/docs/components-daterangepicker--docs), which sends both ends.
+- Don't build the value with `new Date()` or by slicing a date in the local time zone: pass the
+  `'YYYY-MM'` string on.
+- Don't rely on the placeholder to say the format: it goes when the user types.

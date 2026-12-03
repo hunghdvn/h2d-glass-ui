@@ -38,6 +38,7 @@
 @import './components/time-picker.css';
 @import './components/date-time-picker.css';
 @import './components/date-range-picker.css';
+@import './components/month-picker.css';
 @import './components/file-upload.css';
 @import './components/toast.css';
 @import './components/alert.css';

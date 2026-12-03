@@ -1,0 +1,17 @@
+/* MonthPicker (spec phase 7 §4.3, mockup M1): the frame, the button and the popup are the DatePicker's
+   (date-picker.css); the twelve months are the day cells of a Calendar (calendar.css), so hover, today,
+   chosen, unavailable and the focus ring are theirs, and forced colours and `prefers-contrast` add
+   nothing (§4.5). Only the size of a cell and of a month in it is here. `.flg-month-picker` has no rule:
+   it stays in the DOM as a hook for an application. */
+@layer flg.components {
+  /* Four rows of three cells 42px high that share the 252px (M1 `.mk-m1c .mk-mg`). */
+  .flg-month-calendar .flg-month-grid .flg-calendar-cell {
+    width: auto;
+    height: 42px;
+  }
+  .flg-month-calendar .flg-month-grid .flg-calendar-day {
+    width: 72px;
+    height: 34px;
+    margin: 0 auto;
+  }
+}

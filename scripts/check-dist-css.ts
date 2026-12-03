@@ -138,6 +138,8 @@ const SHIPPED_CLASSES = [
   'flg-date-range-preset',
   'flg-date-range-chips',
   'flg-date-range-chip',
+  'flg-month-calendar',
+  'flg-month-grid',
   'flg-file-upload',
   'flg-file-upload-zone',
   'flg-file-upload-icon',

@@ -22,7 +22,7 @@ export interface KnownException extends ExceptionRowInfo {
 const D = {
   1: {
     description:
-      'Control borders (input, the frame of a TimePicker, the frame of a DateTimePicker, the frame of a DateRangePicker, the border of a preset chip of a DateRangePicker, checkbox, radio, switch when off, and the input and the select of ' +
+      'Control borders (input, the frame of a TimePicker, the frame of a DateTimePicker, the frame of a DateRangePicker, the frame of a MonthPicker, the border of a preset chip of a DateRangePicker, checkbox, radio, switch when off, and the input and the select of ' +
       'the filter row of a DataGrid, and the search field in the popover of its header filter) against the surface',
     criterion: '1.4.11',
   },
@@ -36,7 +36,7 @@ const D = {
       '(Discard changes and Save changes, whose ring is also measured on the fill of the bar) ' +
       'and the boxes of the selection column of a DataGrid, on the link of ' +
       'an AppShellBrand and the skip link of an AppShell, on an item and the button of a group of ' +
-      'a Nav, on the clear button of a SearchField and the button of a UserMenu, on the highlighted time of the time column of a DateTimePicker while it has the keyboard focus, on the highlighted preset of the presets column of a DateRangePicker while it has the keyboard focus, on a preset chip of a DateRangePicker, and on an ' +
+      'a Nav, on the clear button of a SearchField and the button of a UserMenu, on the highlighted time of the time column of a DateTimePicker while it has the keyboard focus, on the highlighted preset of the presets column of a DateRangePicker while it has the keyboard focus, on a preset chip of a DateRangePicker, on a month of a MonthPicker, and on an ' +
       'invalid Input or Textarea, whose border stays red while focused',
     criterion: '1.4.11',
   },
@@ -48,14 +48,14 @@ const D = {
   },
   4: {
     description:
-      'White text and check marks on the accent gradient, and the key of a Kbd on a `primary` Button',
+      'White text and check marks on the accent gradient, the key of a Kbd on a `primary` Button, and the chosen month of a MonthPicker',
     criterion: '1.4.3, 1.4.11',
     minimum: '4.5:1 text, 3:1 check marks',
   },
   5: {
     description:
       'Accent fill of checked states (checkbox, radio dot, switch on), the bar under the ' +
-      'selected underline tab and the bar of a done step in a Stepper `bars`, against the surface',
+      'selected underline tab and the bar of a done step in a Stepper `bars`, and the chosen month of a MonthPicker, against the surface',
     criterion: '1.4.11',
   },
   6: {
@@ -124,7 +124,7 @@ const D = {
       'the current item of a Nav `bar` at the rail, and the dot of an unread notification in the ' +
       'recipe, and the 2px guide that a column being resized draws down a DataGrid and the 3px drop ' +
       'line of a column or a row being dragged, and the border of its group panel and the 3px bar that shows the ' +
-      'slot while a title or a chip is over it, and the border of the chosen preset chip of a DateRangePicker, against the surface',
+      'slot while a title or a chip is over it, and the border of the chosen preset chip of a DateRangePicker, and the 1px inner edge of the current month of a MonthPicker, against the surface',
     criterion: '1.4.11',
   },
   15: { description: 'Tick dots under a Slider track, against the surface', criterion: '1.4.11' },

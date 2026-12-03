@@ -1174,6 +1174,18 @@ describe('the TimePicker in the shared rows (spec phase 7 §4.4)', () => {
   });
 });
 
+describe('the MonthPicker in the shared rows (spec phase 7 §4.4)', () => {
+  const d = (row: number) => KNOWN_EXCEPTIONS.find((e) => e.row === row)!.description;
+
+  it('names the MonthPicker in the rows it shares (spec phase 7 §4.4)', () => {
+    expect(d(1)).toContain('the frame of a MonthPicker');
+    expect(d(2)).toContain('a month of a MonthPicker');
+    expect(d(4)).toContain('the chosen month of a MonthPicker');
+    expect(d(5)).toContain('the chosen month of a MonthPicker, against the surface');
+    expect(d(14)).toContain('the 1px inner edge of the current month of a MonthPicker');
+  });
+});
+
 describe('the preset chip of a DateRangePicker (spec phase 7 §4.4)', () => {
   const CHECK = 'date-preset-chip';
 

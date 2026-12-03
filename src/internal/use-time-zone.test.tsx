@@ -1,10 +1,30 @@
 import { act, render } from '@testing-library/react';
-import { createElement } from 'react';
-import { hydrateRoot } from 'react-dom/client';
+import { createElement, type ReactElement } from 'react';
+import { hydrateRoot, type Root } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { useMachineTimeZone } from './use-time-zone';
 import { machineTimeZone } from './zone';
+
+/**
+ * Hydrates the server HTML of `element` in the page. The root is unmounted and taken out when the
+ * test ends, whether it passed or not, so no tree is left for the tests after it.
+ */
+async function hydrate(element: ReactElement, beforeHydrating?: () => void) {
+  const container = document.createElement('div');
+  container.innerHTML = renderToString(element);
+  beforeHydrating?.();
+  document.body.appendChild(container);
+  let root: Root | undefined;
+  onTestFinished(() => {
+    act(() => root?.unmount());
+    container.remove();
+  });
+  await act(async () => {
+    root = hydrateRoot(container, element);
+  });
+  return container;
+}
 
 describe('useMachineTimeZone', () => {
   it("is not known on the server, and is the machine's zone once the page is there", () => {
@@ -22,14 +42,8 @@ describe('useMachineTimeZone', () => {
       seen.push(zone);
       return createElement('output', null, String(zone));
     }
-    const container = document.createElement('div');
-    container.innerHTML = renderToString(createElement(Probe));
-    seen.length = 0; // the server render above is not the hydrating one
-    document.body.appendChild(container);
-    await act(async () => {
-      hydrateRoot(container, createElement(Probe));
-    });
+    // The server render is not the hydrating one.
+    await hydrate(createElement(Probe), () => (seen.length = 0));
     expect(seen).toEqual([undefined, machineTimeZone()]);
-    container.remove();
   });
 });

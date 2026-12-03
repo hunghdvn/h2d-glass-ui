@@ -19,6 +19,11 @@ export interface TimeListProps extends HTMLAttributes<HTMLDivElement> {
   hourCycle: HourCycle;
   isUnavailable: (slot: string) => boolean;
   onChoose: (slot: string) => void;
+  /**
+   * `'popup'` (the default) is a popover of its own on the surface of a menu, the TimePicker's.
+   * `'column'` is a column inside another popup, the DateTimePicker's, with no surface of its own.
+   */
+  variant?: 'popup' | 'column';
 }
 
 const CHECK = <CheckIcon />;
@@ -44,11 +49,24 @@ export function revealRow(list: HTMLElement, slot: string): void {
 }
 
 /**
- * A listbox of times, one row each. The rows take no focus: the input that owns the list keeps it and
- * points at a row with `aria-activedescendant`.
+ * A listbox of times, one row each. The rows take no focus: what has it points at a row with
+ * `aria-activedescendant`, the input that owns the list (TimePicker) or the list itself (the column
+ * of a DateTimePicker).
  */
 export const TimeList = forwardRef<HTMLDivElement, TimeListProps>(function TimeList(
-  { id, slots, value, active, locale, hourCycle, isUnavailable, onChoose, className, ...rest },
+  {
+    id,
+    slots,
+    value,
+    active,
+    locale,
+    hourCycle,
+    isUnavailable,
+    onChoose,
+    variant = 'popup',
+    className,
+    ...rest
+  },
   ref,
 ) {
   const checked = value === null ? null : timeToSeconds(value);
@@ -59,7 +77,12 @@ export const TimeList = forwardRef<HTMLDivElement, TimeListProps>(function TimeL
       ref={ref}
       id={id}
       role="listbox"
-      className={clsx('flg-surface flg-menu flg-select-listbox flg-time-list', className)}
+      className={clsx(
+        variant === 'popup'
+          ? 'flg-surface flg-menu flg-select-listbox flg-time-list'
+          : 'flg-time-list',
+        className,
+      )}
     >
       {slots.map((slot) => {
         const { clock, period, periodFirst } = timeParts(slot, locale, hourCycle);
@@ -68,7 +91,8 @@ export const TimeList = forwardRef<HTMLDivElement, TimeListProps>(function TimeL
         const periodSpan =
           period === null ? null : <span className="flg-time-option-period">{period}</span>;
         return (
-          // The rows take no focus; the input points at one, and its keys move through them.
+          // The rows take no focus; the input (or the list itself, as a column) points at one, and its
+          // keys move through them.
           // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus
           <div
             key={slot}

@@ -3,6 +3,7 @@ import { dateTimeFormat, numberFormat } from '../../../internal/intl';
 import { isNumber } from '../../../internal/number';
 import { foldText } from '../../../internal/text-fold';
 import { devWarn } from '../../../internal/warn';
+import { dayInZone, parseInstant } from '../../../internal/zone';
 import type { DataGridDataType } from '../types';
 
 const DAY = 86_400_000;
@@ -46,31 +47,6 @@ const REFUSED: Record<DataGridDataType, string> = {
   boolean: '<DataGrid> a boolean column has a value that is not true or false; it is shown blank.',
 };
 
-// ISO 8601 with an offset, and nothing else. Without one, JavaScript would read the text in the zone
-// of the machine, and a server in UTC would write a different time from a browser in Hanoi (§3.9).
-const DATETIME =
-  /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?(?:(Z)|([+-])(\d{2}):(\d{2}))$/;
-
-/** The instant of an ISO 8601 date-time with an offset, or `null` when it is not a real moment. */
-function parseDateTime(text: string): number | null {
-  const match = DATETIME.exec(text);
-  if (!match) return null;
-  const [, day, hour, minute, second = '0', fraction = '0', zulu, sign, offsetHour, offsetMinute] =
-    match;
-  if (!isIsoDate(day)) return null;
-  if (Number(hour) > 23 || Number(minute) > 59 || Number(second) > 59) return null;
-  let offset = 0;
-  if (!zulu) {
-    if (Number(offsetHour) > 23 || Number(offsetMinute) > 59) return null;
-    offset = (Number(offsetHour) * 60 + Number(offsetMinute)) * 60_000 * (sign === '-' ? -1 : 1);
-  }
-  // The fraction is cut to milliseconds, so the text handed to `Date.parse` is the one form every
-  // engine reads the same way.
-  const millis = fraction.padEnd(3, '0').slice(0, 3);
-  const utc = Date.parse(`${day}T${hour}:${minute}:${second.padStart(2, '0')}.${millis}Z`);
-  return Number.isNaN(utc) ? null : utc - offset;
-}
-
 /** The UTC midnight of a `Date`'s calendar day, or `null` when that day is outside years 1 to 9999. */
 function dayOfDate(date: Date): number | null {
   const instant = date.getTime();
@@ -104,7 +80,7 @@ function read(value: unknown, dataType: DataGridDataType): string | number | boo
     case 'datetime':
       if (value instanceof Date) result = value.getTime();
       else if (isNumber(value)) result = value;
-      else if (typeof value === 'string') result = parseDateTime(value);
+      else if (typeof value === 'string') result = parseInstant(value);
       break;
   }
   if (result === null) devWarn(REFUSED[dataType]);
@@ -119,29 +95,6 @@ function read(value: unknown, dataType: DataGridDataType): string | number | boo
 export function toComparable(value: unknown, dataType: DataGridDataType): Comparable {
   const parsed = read(value, dataType);
   return typeof parsed === 'boolean' ? Number(parsed) : parsed;
-}
-
-// The calendar day of an instant in a time zone, as an ISO day; `null` outside years 1 to 9999.
-function dayInZone(instant: number, timeZone: string): string | null {
-  if (Math.abs(instant) > MAX_INSTANT) return null;
-  // Gregorian and Latin digits, whatever the locale: only the three numbers are read back.
-  const parts = dateTimeFormat('en-US', {
-    timeZone,
-    calendar: 'gregory',
-    numberingSystem: 'latn',
-    year: 'numeric',
-    month: 'numeric',
-    day: 'numeric',
-  }).formatToParts(instant);
-  let year = 0;
-  let month = 0;
-  let day = 0;
-  for (const part of parts) {
-    if (part.type === 'year') year = Number(part.value);
-    else if (part.type === 'month') month = Number(part.value);
-    else if (part.type === 'day') day = Number(part.value);
-  }
-  return year >= 1 && year <= 9999 ? toIso(year, month, day) : null;
 }
 
 // The ISO day of the UTC midnight that `read` gives for a `date`: the one rule for a day written back.

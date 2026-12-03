@@ -1138,4 +1138,17 @@ describe('the TimePicker in the shared rows (spec phase 7 §4.4)', () => {
     expect(d(9)).toContain('the AM/PM of the highlighted time in the list of a TimePicker');
     expect(d(12)).toContain('the AM/PM of a time in the list of a TimePicker under the pointer');
   });
+
+  it('names the DateTimePicker in the rows it shares (spec phase 7 §4.4)', () => {
+    expect(d(1)).toContain('the frame of a DateTimePicker');
+    expect(d(2)).toContain('the highlighted time of the time column of a DateTimePicker');
+    expect(d(6)).toContain('the AM/PM of a time in the time column of a DateTimePicker');
+    expect(d(8)).toContain('a time in the time column of a DateTimePicker');
+    expect(d(9)).toContain(
+      'the AM/PM of the highlighted time in the time column of a DateTimePicker',
+    );
+    expect(d(12)).toContain(
+      'the AM/PM of a time in the time column of a DateTimePicker under the pointer',
+    );
+  });
 });

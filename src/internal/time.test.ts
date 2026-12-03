@@ -86,6 +86,109 @@ describe('time', () => {
     ]).toEqual(['14:30:15', '2:30:15 PM', '14:30']);
   });
 
+  it('reads the Korean day-period word people type, whichever word the engine writes in a full time', () => {
+    expect([
+      P('오후 2:30', 'ko-KR'),
+      P('오전 9:05', 'ko-KR'),
+      P(`${koPeriod} 2:30`, 'ko-KR'),
+    ]).toEqual(['14:30', '09:05', '14:30']);
+  });
+
+  it('reads a flexible day-period word as the hour it was written for', () => {
+    const word = (locale: string, hour: number, minute = 30) =>
+      new Intl.DateTimeFormat(locale, { dayPeriod: 'short', timeZone: 'UTC' })
+        .formatToParts(Date.UTC(2026, 0, 1, hour, minute))
+        .find((p) => p.type === 'dayPeriod')?.value ?? '';
+    const clockOf = (hour: number) => `${hour % 12 === 0 ? 12 : hour % 12}:30`;
+    const hh = (hour: number) => `${String(hour).padStart(2, '0')}:30`;
+    for (const [locale, before] of [
+      ['en-US', false],
+      ['ko-KR', true],
+    ] as const)
+      for (let hour = 0; hour < 24; hour += 1) {
+        const text = before
+          ? `${word(locale, hour)} ${clockOf(hour)}`
+          : `${clockOf(hour)} ${word(locale, hour)}`;
+        expect(P(text, locale), `${locale} ${text}`).toBe(hh(hour));
+      }
+    // The word of 12:30 reads as 12:30, not as half past midnight.
+    expect(P(`12:30 ${word('en-US', 12)}`)).toBe('12:30');
+    // A word that is written on both sides of midnight reads as the hour it names. Read the word
+    // from Intl for the first and the last hours of the night, whatever the engine calls them.
+    for (const locale of ['ko-KR', 'en-US']) {
+      const night = word(locale, 23);
+      const same = [0, 1, 2, 3, 4, 5].filter((h) => word(locale, h) === night);
+      for (const hour of [23, ...same])
+        expect(P(`${night} ${clockOf(hour)}`, locale)).toBe(
+          word(locale, hour) === night && hour !== 23 ? hh(hour) : hh(23),
+        );
+    }
+  });
+
+  it('never reads a flexible word as an hour of the other half-day it was not written for', () => {
+    const word = (locale: string, hour: number) =>
+      new Intl.DateTimeFormat(locale, { dayPeriod: 'short', timeZone: 'UTC' })
+        .formatToParts(Date.UTC(2026, 0, 1, hour, 30))
+        .find((p) => p.type === 'dayPeriod')?.value ?? '';
+    const clockOf = (hour: number) => `${hour % 12 === 0 ? 12 : hour % 12}:30`;
+    // The text of a word ahead of or behind the clock reads the same, so try both.
+    const read = (locale: string, w: string, hour: number) =>
+      P(`${w} ${clockOf(hour)}`, locale) ?? P(`${clockOf(hour)} ${w}`, locale);
+    for (const locale of ['en-US', 'ko-KR']) {
+      const seen = new Map<string, number[]>();
+      for (let hour = 0; hour < 24; hour += 1)
+        seen.set(word(locale, hour), [...(seen.get(word(locale, hour)) ?? []), hour]);
+      for (const [w, hours] of seen) {
+        // Only an AM word that reaches 11 and a PM word that reaches 13 read for their whole half-day;
+        // every other word, a word written only at noon too, reads at the hours it was written for.
+        const widened =
+          (hours.every((h) => h < 12) && hours.includes(11)) ||
+          (hours.every((h) => h >= 12) && hours.includes(13));
+        for (let hour = 0; hour < 24; hour += 1) {
+          const got = read(locale, w, hour);
+          if (hours.includes(hour))
+            expect(got, `${locale} ${w} ${hour}`).toBe(`${String(hour).padStart(2, '0')}:30`);
+          else if (!widened && got !== null)
+            expect(hours, `${locale} ${w} ${hour}`).toContain(Number(got.slice(0, 2)));
+        }
+      }
+    }
+    expect(['01:30', null]).toContain(P('1:30 at night'));
+    expect(['00:30', null]).toContain(P('12:30 at night'));
+    const evening = word('ko-KR', 19);
+    expect(P(`${evening} 7:30`, 'ko-KR')).toBe('19:30');
+    expect(P(`${evening} 1:30`, 'ko-KR')).not.toBe('13:30');
+  });
+
+  it('reads the Korean half-days for every hour', () => {
+    expect([
+      P('오후 7:30', 'ko-KR'),
+      P('오후 12:30', 'ko-KR'),
+      P('오전 12:10', 'ko-KR'),
+      P('오전 1:30', 'ko-KR'),
+    ]).toEqual(['19:30', '12:30', '00:10', '01:30']);
+  });
+
+  it('reads a word written only at noon as noon, never as the hour before it in the other half-day', () => {
+    // The word of a flexible day period at 12:30 ('noon', '中午', '正午', '정오', 'midi'): engine
+    // data, so it is read from Intl.
+    const word = (locale: string, hour: number) =>
+      new Intl.DateTimeFormat(locale, { dayPeriod: 'short', timeZone: 'UTC' })
+        .formatToParts(Date.UTC(2026, 0, 1, hour, 30))
+        .find((p) => p.type === 'dayPeriod')?.value;
+    expect(P('11:30 noon')).toBeNull();
+    for (const locale of ['en-US', 'zh-CN', 'ja-JP', 'ko-KR', 'fr-FR']) {
+      const noon = word(locale, 12);
+      // An engine without a word of its own for noon has nothing to check here.
+      if (noon === undefined || noon === word(locale, 11) || noon === word(locale, 13)) continue;
+      for (const text of [`${noon}11:30`, `${noon} 11:30`, `11:30 ${noon}`])
+        expect(P(text, locale), `${locale} ${text}`).toBeNull();
+      expect(P(`${noon} 12:30`, locale) ?? P(`12:30 ${noon}`, locale), `${locale} ${noon}`).toBe(
+        '12:30',
+      );
+    }
+  });
+
   it('splits a time into clock and day period', () => {
     expect(timeParts('08:30', 'en-US', 'h12')).toEqual({
       clock: '8:30',

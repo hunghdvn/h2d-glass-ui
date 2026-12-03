@@ -22,7 +22,7 @@ export interface KnownException extends ExceptionRowInfo {
 const D = {
   1: {
     description:
-      'Control borders (input, the frame of a TimePicker, checkbox, radio, switch when off, and the input and the select of ' +
+      'Control borders (input, the frame of a TimePicker, the frame of a DateTimePicker, checkbox, radio, switch when off, and the input and the select of ' +
       'the filter row of a DataGrid, and the search field in the popover of its header filter) against the surface',
     criterion: '1.4.11',
   },
@@ -36,7 +36,7 @@ const D = {
       '(Discard changes and Save changes, whose ring is also measured on the fill of the bar) ' +
       'and the boxes of the selection column of a DataGrid, on the link of ' +
       'an AppShellBrand and the skip link of an AppShell, on an item and the button of a group of ' +
-      'a Nav, on the clear button of a SearchField and the button of a UserMenu, and on an ' +
+      'a Nav, on the clear button of a SearchField and the button of a UserMenu, on the highlighted time of the time column of a DateTimePicker while it has the keyboard focus, and on an ' +
       'invalid Input or Textarea, whose border stays red while focused',
     criterion: '1.4.11',
   },
@@ -61,7 +61,7 @@ const D = {
   6: {
     description:
       'Muted text on the brightest reference backdrop, the muted text of a Combobox option ' +
-      'while filtering and of its status row, the weekday row of a Calendar, the AM/PM of a time in the list of a TimePicker, the value of a ' +
+      'while filtering and of its status row, the weekday row of a Calendar, the AM/PM of a time in the list of a TimePicker, the AM/PM of a time in the time column of a DateTimePicker, the value of a ' +
       'Progress `thin`, in a Stepper the number, title and description of a step not reached, the ' +
       'description of every step and the "Step N" line of a step not reached, in a List the ' +
       'description and the end cell of a row, and in a Table `striped` and `minimal` the column ' +
@@ -80,7 +80,7 @@ const D = {
   },
   8: {
     description:
-      'The accent wash against the panel or surface: a highlighted menu item, Select option or a time in the list of a TimePicker, a ' +
+      'The accent wash against the panel or surface: a highlighted menu item, Select option or a time in the list of a TimePicker, a time in the time column of a DateTimePicker, a ' +
       'selected pill tab, the current page, the pill of the current step of a Stepper `compact`, ' +
       'the background of the current row of a List, the background of the current item of a Nav ' +
       '`pill`',
@@ -89,7 +89,7 @@ const D = {
   9: {
     description:
       'Muted icon, shortcut and submenu chevron on a highlighted menu item or option (the icon at ' +
-      'the end of an item of a ThemeMenuGroup too), the AM/PM of the highlighted time in the list of a TimePicker, the hint ' +
+      'the end of an item of a ThemeMenuGroup too), the AM/PM of the highlighted time in the list of a TimePicker, the AM/PM of the highlighted time in the time column of a DateTimePicker, the hint ' +
       'of a FileUpload zone while files are over it, the description of the current step of a ' +
       'Stepper `compact`, the description and end cell of the current row of a List, and the muted ' +
       'text on a chosen row of a Table or a DataGrid',
@@ -112,7 +112,7 @@ const D = {
     description:
       'Muted text of a segmented tab on its track, the description of a row of a List that can ' +
       'be pressed, the description of a pressable Stepper step, and the muted text on a row of a ' +
-      'Table or a DataGrid, under the pointer (`inset` and `plain`; `cards` in dark), the AM/PM of a time in the list of a TimePicker under the pointer, and the count of a Nav ' +
+      'Table or a DataGrid, under the pointer (`inset` and `plain`; `cards` in dark), the AM/PM of a time in the list of a TimePicker under the pointer, the AM/PM of a time in the time column of a DateTimePicker under the pointer, and the count of a Nav ' +
       '`bar` under the pointer',
     criterion: '1.4.3',
   },
@@ -252,7 +252,8 @@ const D = {
   38: {
     description:
       'The 2px frame of the solid accent on the cell of a DataGrid that has the keyboard focus, ' +
-      'against the cell: on the glass, on the row under the pointer and on a chosen row',
+      'against the cell: on the glass, on the row under the pointer and on a chosen row; and the same ' +
+      'frame inside the time column of a DateTimePicker that has the keyboard focus on a day with no time left',
     criterion: '1.4.11',
   },
   39: {

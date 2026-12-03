@@ -128,21 +128,74 @@ function lower(text: string, locale: string): string {
   return lowerCase(text.replace(/\s+/gu, ' ').trim(), locale);
 }
 
-/** The words that mark a day period: the locale's own, then the ones every locale accepts. */
-function periodWords(locale: string): Array<{ word: string; pm: boolean }> {
-  const words: Array<{ word: string; pm: boolean }> = [];
-  for (const [time, pm] of [
-    ['01:00', false],
-    ['13:00', true],
+interface PeriodWord {
+  word: string;
+  /** The hours of the day (0 to 23) the word can mark. */
+  hours: ReadonlySet<number>;
+}
+
+const AM_HOURS = Array.from({ length: 12 }, (_, h) => h);
+const PM_HOURS = AM_HOURS.map((h) => h + 12);
+const periodCache = new Map<string, PeriodWord[]>();
+
+/**
+ * The words that mark a day period, each with the hours it covers: the locale's own, those of its
+ * flexible periods ('at night' covers hours on both sides of midnight), then the ones every locale
+ * accepts. A word met twice covers the hours of both.
+ */
+function periodWords(locale: string): PeriodWord[] {
+  const known = periodCache.get(locale);
+  if (known) return known;
+  const byWord = new Map<string, Set<number>>();
+  const add = (raw: string, hours: readonly number[]) => {
+    const word = lower(raw, locale);
+    if (word === '') return;
+    const set = byWord.get(word) ?? new Set<number>();
+    for (const h of hours) set.add(h);
+    byWord.set(word, set);
+  };
+  for (const [time, hours] of [
+    ['01:00', AM_HOURS],
+    ['13:00', PM_HOURS],
   ] as const) {
     const part = formatter(locale, 'h12', 'minute')
       .formatToParts(instantOf(time))
       .find((p) => p.type === 'dayPeriod');
-    if (part) words.push({ word: lower(part.value, locale), pm });
+    if (part) add(part.value, hours);
   }
-  for (const word of ['a.m.', 'am', 'a']) words.push({ word, pm: false });
-  for (const word of ['p.m.', 'pm', 'p']) words.push({ word, pm: true });
-  return words.filter((w) => w.word !== '').sort((a, b) => b.word.length - a.word.length);
+  // Some engines write the period of a full time in other words than the period on its own
+  // ('PM' against '오후' in ko-KR); people type the second. It changes with the hour ('새벽', '오전').
+  const alone = dateTimeFormat(locale, {
+    dayPeriod: 'short',
+    timeZone: 'UTC',
+    numberingSystem: 'latn',
+  });
+  const sampled = new Map<string, number[]>();
+  for (let hour = 0; hour < 24; hour += 1) {
+    const part = alone
+      .formatToParts(instantOf(`${String(hour).padStart(2, '0')}:30`))
+      .find((p) => p.type === 'dayPeriod');
+    if (!part) continue;
+    const word = lower(part.value, locale);
+    sampled.set(word, [...(sampled.get(word) ?? []), hour]);
+  }
+  for (const [word, hours] of sampled) {
+    // A word that is an AM or PM word in all but name means its whole half-day: one seen only before
+    // noon that reaches 11 ('오전' is written for 6 to 11, read for 12:10 and 1:30 too), one seen only
+    // from noon on that reaches 13. The others keep the hours they were seen at, so a typed
+    // '1:30 at night' is never 13:30 and '11:30 noon' is no time: 'at night', 'in the evening', a
+    // word written only at noon ('noon', '中午', '정오'), and any word that crosses noon or midnight
+    // ('밤').
+    if (hours.every((h) => h < 12) && hours.includes(11)) add(word, AM_HOURS);
+    else if (hours.every((h) => h >= 12) && hours.includes(13)) add(word, PM_HOURS);
+    else add(word, hours);
+  }
+  for (const word of ['a.m.', 'am', 'a']) add(word, AM_HOURS);
+  for (const word of ['p.m.', 'pm', 'p']) add(word, PM_HOURS);
+  const words = [...byWord].map(([word, hours]) => ({ word, hours }));
+  words.sort((x, y) => y.word.length - x.word.length);
+  periodCache.set(locale, words);
+  return words;
 }
 
 interface Clock {
@@ -176,11 +229,21 @@ function clockNumbers(text: string): Clock | null {
 }
 
 /** The clock on 24 hours: 0 to 23 without a day period, 1 to 12 with one. */
-function onDay(clock: Clock | null, pm: boolean | null): Clock | null {
+function onDay(clock: Clock | null, hours: ReadonlySet<number> | null): Clock | null {
   if (!clock) return null;
-  if (pm === null) return clock.h <= 23 ? clock : null;
-  if (clock.h < 1 || clock.h > 12) return null;
-  return { ...clock, h: (clock.h % 12) + (pm ? 12 : 0) };
+  if (hours === null) return clock.h <= 23 ? clock : null;
+  const h = hourIn(clock.h, hours);
+  return h === null ? null : { ...clock, h };
+}
+
+/** The hour on 24 hours of a 12-hour clock's hour that the set holds; null unless exactly one is in it. */
+function hourIn(h12: number, hours: ReadonlySet<number>): number | null {
+  if (h12 < 1 || h12 > 12) return null;
+  const am = h12 % 12;
+  const inAm = hours.has(am);
+  const inPm = hours.has(am + 12);
+  if (inAm === inPm) return null;
+  return inAm ? am : am + 12;
 }
 
 /** A literal part of a formatted time as a pattern: its spaces optional, its other characters as written. */
@@ -246,7 +309,7 @@ function hourOfPeriod(clock: Clock, word: string, locale: string): number | null
     if (period && lower(period.value, locale) === word) return h;
   }
   const known = periodWords(locale).find((w) => w.word === word);
-  return known ? (clock.h % 12) + (known.pm ? 12 : 0) : null;
+  return known ? hourIn(clock.h, known.hours) : null;
 }
 
 /** The clock of a text written in one of the locale's own shapes, or null when it has none of them. */
@@ -286,12 +349,12 @@ export function parseTime(
   if (plain === '') return null;
   let found = onDay(clockNumbers(plain), null);
   if (!found) {
-    for (const { word, pm } of periodWords(locale)) {
+    for (const { word, hours } of periodWords(locale)) {
       let rest: string | null = null;
       if (plain.startsWith(word)) rest = plain.slice(word.length).trim();
       else if (plain.endsWith(word)) rest = plain.slice(0, plain.length - word.length).trim();
       if (rest === null) continue;
-      found = onDay(clockNumbers(rest), pm);
+      found = onDay(clockNumbers(rest), hours);
       if (found) break;
     }
   }

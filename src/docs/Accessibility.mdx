@@ -57,9 +57,13 @@ application's responsibility.
 - **TimePicker:** the input is a combobox. The time the keyboard is on is read through
   `aria-activedescendant` ("8:30 AM", "selected" on the checked one), and the focus never leaves the
   input. The clock button is outside the Tab order, because the keys of the input already open the list.
+- **DateTimePicker:** the input is a plain text input, read as one string, the date and the time as
+  they are written. The popup is a dialog that holds the grid of a Calendar and a listbox of times
+  named by its title ("Time"). The listbox is one Tab stop after the grid, keeps the focus and points
+  at its keyboard row with `aria-activedescendant`.
 - **Live regions:** Combobox (results), TagInput (tags added, removed or turned down, with the
   reason), FileUpload (files added or rejected), DatePicker (an invalid date, or a date that
-  cannot be chosen) and TimePicker (an invalid time, or a time that cannot be chosen) each carry their own visually hidden `aria-live="polite"` region in their root,
+  cannot be chosen), TimePicker (an invalid time, or a time that cannot be chosen) and DateTimePicker (an invalid date, or a date that cannot be chosen) each carry their own visually hidden `aria-live="polite"` region in their root,
   present from the first render. One shared region would go silent inside an open Dialog, whose
   surroundings are inert. Changes your code makes to `value` are not announced.
 
@@ -79,7 +83,7 @@ filter" button of an empty grid, of the button and the switch of the filter pane
 a group chip, of the detail toggle and of the handle of a row, in row 14, the line that shows where
 a column or a row is dropped, in rows 20 and 22, the "Clear filter" button and the "and" of that
 panel, and in row 6, the lock of the chooser and the "(Blanks)" line of a header filter), UserMenu
-(its part in rows 2 and 6), TimePicker (its part in rows 1, 6, 8, 9 and 12), ThemeMenuGroup (its part in row 9) and the notifications recipe (its
+(its part in rows 2 and 6), TimePicker (its part in rows 1, 6, 8, 9 and 12), DateTimePicker (its part in rows 1, 2, 6, 8, 9 and 12), ThemeMenuGroup (its part in row 9) and the notifications recipe (its
 part in rows 6, 14 and 29) are in the table above, which is built from the same data CI checks.
 
 A List row that can be pressed has one link or button, the title, stretched over the whole row. It

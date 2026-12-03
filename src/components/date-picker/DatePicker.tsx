@@ -1,33 +1,25 @@
 'use client';
 
-import { clsx } from 'clsx';
-import { forwardRef, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { forwardRef, useId, useRef, useState } from 'react';
 import type {
   CSSProperties,
-  FocusEvent,
   InputHTMLAttributes,
   KeyboardEvent,
   MouseEvent,
   ReactNode,
 } from 'react';
 import { composeEventHandlers } from '../../internal/compose-event-handlers';
-import { dataAttr } from '../../internal/data-attr';
 import { datePattern, formatDate, isUnavailable, parseDate, todayIso } from '../../internal/date';
 import { checkedIso, checkedLimits } from '../../internal/date-props';
-import { markAsFieldControl, useControlError, useFieldProps } from '../../internal/field-context';
-import { focusInput } from '../../internal/focus-input';
-import { hasContent } from '../../internal/has-content';
+import { markAsFieldControl } from '../../internal/field-context';
 import { CalendarIcon } from '../../internal/icons';
-import { joinIds } from '../../internal/join-ids';
-import { mergeRefs } from '../../internal/merge-refs';
+import { PickerFrame } from '../../internal/picker-frame';
 import { isComposing } from '../../internal/roving';
-import { useAnnounce } from '../../internal/use-announce';
-import { useControllableState } from '../../internal/use-controllable-state';
 import { useFloating } from '../../internal/use-floating';
 import { useIsoLayoutEffect } from '../../internal/use-iso-layout-effect';
+import { usePickerField } from '../../internal/use-picker-field';
 import { usePopover } from '../../internal/use-popover';
-import { usePopoverState, useTriggerPress } from '../../internal/use-popover-trigger';
-import { useTypedEntry } from '../../internal/use-typed-entry';
+import { useTriggerPress } from '../../internal/use-popover-trigger';
 import { Calendar } from '../calendar/Calendar';
 import type { CalendarLabels } from '../calendar/Calendar';
 
@@ -99,6 +91,9 @@ const CALENDAR = <CalendarIcon />;
 const checked = (name: string, value: string | null | undefined) =>
   checkedIso('DatePicker', name, value);
 
+/** What the hidden input holds: the date as it is, or nothing. */
+const hiddenText = (date: string | null) => date ?? '';
+
 /**
  * A text input that reads a date typed in the order of its locale, with a calendar button that opens a
  * calendar under it, and a hidden input that takes the ISO date to a form. Dates are ISO strings
@@ -140,118 +135,74 @@ export const DatePicker = markAsFieldControl(
       onKeyDown,
       ...rest
     } = props;
-    const { announce, region } = useAnnounce();
 
     // A date that cannot be read is left out, so a typo shows a picker without it, not none.
     const { min, max } = checkedLimits('DatePicker', minProp, maxProp);
     const todayGiven = checked('today', todayProp);
     const defaultDate = checked('defaultValue', defaultValue) ?? null;
 
-    // --- The value, and the text that stands for it.
-    const [value, setValue, resetValue] = useControllableState<string | null>({
+    const unavailable = (date: string) => isUnavailable(date, { min, max, isDateUnavailable });
+    const {
+      value,
+      open,
+      request,
+      report,
+      contentRef,
+      pendingToggle,
+      frameRef,
+      inputRef,
+      mergedRef,
+      buttonRef,
+      hiddenRef,
+      entry,
+      ownError,
+      fieldProps,
+      invalid,
+      disabled,
+      region,
+      markButtonPress,
+      popupBlur,
+    } = usePickerField<string>({
+      name: 'DatePicker',
+      ref,
       // `null` is a controlled picker without a date; `undefined` leaves the value to the picker.
       value: valueProp === undefined ? undefined : (checked('value', valueProp) ?? null),
       defaultValue: defaultDate,
-      onChange: onValueChange,
-      name: 'DatePicker value',
-    });
-
-    const frameRef = useRef<HTMLDivElement>(null);
-    const inputRef = useRef<HTMLInputElement | null>(null);
-    const mergedRef = useMemo(() => mergeRefs(ref, inputRef), [ref]);
-    const buttonRef = useRef<HTMLButtonElement>(null);
-    const hiddenRef = useRef<HTMLInputElement>(null);
-
-    // Set by a press on the calendar button for the blur it brings: that blur is the mousedown's
-    // default action, in the same task. Not at pointerdown: on a touch screen (iOS) the mouse events
-    // come only after the finger lifts and the wait for a second tap, some 350 ms later.
-    const pressingButton = useRef(false);
-    // --- Open state.
-    const { open, request, report, contentRef, pendingToggle } = usePopoverState<HTMLDivElement>({
+      onValueChange,
       open: openProp,
       defaultOpen,
       onOpenChange,
-      name: 'DatePicker open',
-    });
-
-    // A popup still open when the focus leaves the DatePicker closes, and the focus stays where the
-    // user sent it. It closes a task later, when the focus has arrived: while the `focusout` is
-    // dispatched the document has no focused element, and a popup that closes then would send the
-    // focus back to the input.
-    const leaveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-    useEffect(() => () => clearTimeout(leaveTimer.current), []);
-    const closeLater = (before?: () => void) => {
-      clearTimeout(leaveTimer.current);
-      leaveTimer.current = setTimeout(() => {
-        before?.();
-        request(false);
-      }, 0);
-    };
-
-    const unavailable = (date: string) => isUnavailable(date, { min, max, isDateUnavailable });
-    const entry = useTypedEntry<string>({
-      value,
-      onCommit: setValue,
-      textOf: (date) => (date === null ? '' : formatDate(date, locale)),
-      // The text of the value it holds is the entry's to read; this is any other text.
-      read: (text) => {
-        const date = parseDate(text, locale);
-        if (date === null) return { fault: 'invalid' };
-        return unavailable(date) ? { fault: 'unavailable' } : { value: date };
+      entry: {
+        textOf: (date) => (date === null ? '' : formatDate(date, locale)),
+        // The text of the value it holds is the entry's to read; this is any other text.
+        read: (text) => {
+          const date = parseDate(text, locale);
+          if (date === null) return { fault: 'invalid' };
+          return unavailable(date) ? { fault: 'unavailable' } : { value: date };
+        },
+        // A value that changes brings its text with it, and so does a locale.
+        syncKey: locale,
+        limits: [min, max, isDateUnavailable],
+        messages: {
+          invalid: labels?.invalidDate ?? 'Invalid date',
+          unavailable: labels?.unavailableDate ?? 'This date is not available',
+        },
       },
-      // A value that changes brings its text with it, and so does a locale.
-      syncKey: `${value ?? ''}|${locale}`,
-      limits: [min, max, isDateUnavailable],
-      messages: {
-        invalid: labels?.invalidDate ?? 'Invalid date',
-        unavailable: labels?.unavailableDate ?? 'This date is not available',
-      },
+      hiddenText,
       readOnly,
-      inputRef,
-      writeHidden: (date) => {
-        if (hiddenRef.current) hiddenRef.current.value = date ?? '';
-      },
-      announce,
-      // Focus that stays among the input, the button and the popup is no leaving. Safari does not
-      // focus a pressed button: a press on the calendar button leaves the input for nowhere, the page
-      // still focused. That press opens the calendar, and opening does not judge text the user has
-      // not left.
-      isInside: (to) =>
-        !!(
-          inputRef.current?.contains(to) ||
-          buttonRef.current?.contains(to) ||
-          contentRef.current?.contains(to) ||
-          (!to && pressingButton.current)
-        ),
-      // Shift+Tab from the grid goes past the month buttons, the calendar button and the input, and
-      // out: the popup closes as when the focus leaves it forward. A press that leaves the focus
-      // nowhere is the light dismiss's.
-      onLeave: (to) => {
-        if (open && to) closeLater();
-      },
-      defaultValue: defaultDate,
-      controlled: valueProp !== undefined,
-      onReset: () => resetValue(defaultDate),
       form,
+      field: {
+        id,
+        invalid: invalidProp,
+        required,
+        disabled: disabledProp,
+        'aria-describedby': describedBy,
+        'aria-invalid': ariaInvalid,
+      },
+      closesOnReset: false,
     });
-    // The message goes to the Field, which shows it unless it has an `error` of its own, or comes back
-    // here to be shown under the frame.
-    const ownError = useControlError(entry.message);
-    const fieldProps = useFieldProps({
-      id,
-      invalid: invalidProp ?? (entry.message === null ? undefined : true),
-      required,
-      disabled: disabledProp,
-      'aria-describedby': joinIds(describedBy, ownError?.id),
-      'aria-invalid': ariaInvalid,
-    });
-    const { invalid, disabled = false } = fieldProps;
     const popupId = useId();
 
-    // A DatePicker that becomes disabled while open closes, as a native control does.
-    useIsoLayoutEffect(() => {
-      if (disabled && open) request(false);
-    }, [disabled, open, request]);
     // The calendar reads the clock for today only after it mounts, which is after the focus should
     // have gone into its grid. An open DatePicker reads the clock first and hands the day down, so
     // that the grid has today on it when the focus goes in.
@@ -320,15 +271,6 @@ export const DatePicker = markAsFieldControl(
         if (!open) openCalendar();
       } else entry.inputProps.onKeyDown(event);
     };
-    const pressTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-    useEffect(() => () => clearTimeout(pressTimer.current), []);
-    const handleButtonMouseDown = () => {
-      pressingButton.current = true;
-      clearTimeout(pressTimer.current);
-      pressTimer.current = setTimeout(() => {
-        pressingButton.current = false;
-      }, 0);
-    };
 
     // --- The popup.
     // A day pressed is chosen, the one already chosen too: the Calendar reports only a change of
@@ -345,87 +287,53 @@ export const DatePicker = markAsFieldControl(
       inputRef.current?.focus({ preventScroll: true });
       request(false);
     };
-    // Focus that moves on from the popup to anything but the input or the button closes it (Tab out
-    // of the grid; see `closeLater`). A press that leaves focus nowhere (Safari does not focus a
-    // pressed button) is no leaving.
-    const handlePopupBlur = (event: FocusEvent<HTMLDivElement>) => {
-      const to = event.relatedTarget as Node | null;
-      if (!to || contentRef.current?.contains(to)) return;
-      if (to === inputRef.current || buttonRef.current?.contains(to)) return;
-      // Leaving from the popup is leaving the DatePicker too: text that waited (opening does not judge
-      // it) must not close the popup unseen and leave the form with a date beside "11/2".
-      closeLater(entry.judge);
-    };
 
     return (
-      <div
-        className={clsx('flg-date-picker', className)}
+      <PickerFrame
+        className={className}
         style={style}
-        data-size={size}
-        data-invalid={dataAttr(invalid)}
-        data-disabled={dataAttr(disabled)}
+        size={size}
+        invalid={invalid}
+        disabled={disabled}
+        frameRef={frameRef}
+        startContent={startContent}
+        input={{
+          ...rest,
+          ref: mergedRef,
+          id: fieldProps.id,
+          placeholder: placeholder ?? datePattern(locale),
+          value: entry.inputProps.value,
+          required: fieldProps.required,
+          readOnly,
+          'aria-describedby': fieldProps['aria-describedby'],
+          'aria-invalid': fieldProps['aria-invalid'],
+          onChange: composeEventHandlers(onChange, entry.inputProps.onChange),
+          onKeyDown: composeEventHandlers(onKeyDown, handleKeyDown),
+          onBlur: composeEventHandlers(onBlur, entry.inputProps.onBlur),
+        }}
+        button={{
+          ref: buttonRef,
+          'aria-label': labels?.openCalendar ?? 'Choose date',
+          'aria-haspopup': 'dialog',
+          'aria-expanded': open,
+          'aria-controls': popupId,
+          'aria-disabled': readOnly || undefined,
+          // Leaving from the button is leaving the DatePicker too: a user who types and tabs past the
+          // button has left it.
+          onBlur: entry.inputProps.onBlur,
+          onPointerDown: press.onPointerDown,
+          onMouseDown: markButtonPress,
+          onPointerCancel: press.onPointerCancel,
+          onClick: press.onClick,
+          children: CALENDAR,
+        }}
+        hiddenRef={hiddenRef}
+        name={name}
+        form={form}
+        hiddenValue={hiddenText(value)}
+        error={ownError}
+        region={region}
       >
-        {/* The frame only forwards presses to the input; keyboard users reach the input directly. */}
-        {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
-        <div
-          ref={frameRef}
-          className="flg-input"
-          data-size={size}
-          data-invalid={dataAttr(invalid)}
-          data-disabled={dataAttr(disabled)}
-          onMouseDown={focusInput}
-        >
-          {hasContent(startContent) ? (
-            <span className="flg-input-adornment">{startContent}</span>
-          ) : null}
-          <input
-            {...rest}
-            ref={mergedRef}
-            type="text"
-            form={form}
-            id={fieldProps.id}
-            autoComplete="off"
-            placeholder={placeholder ?? datePattern(locale)}
-            value={entry.inputProps.value}
-            required={fieldProps.required}
-            disabled={disabled}
-            readOnly={readOnly}
-            aria-describedby={fieldProps['aria-describedby']}
-            aria-invalid={fieldProps['aria-invalid']}
-            onChange={composeEventHandlers(onChange, entry.inputProps.onChange)}
-            onKeyDown={composeEventHandlers(onKeyDown, handleKeyDown)}
-            onBlur={composeEventHandlers(onBlur, entry.inputProps.onBlur)}
-          />
-          <button
-            ref={buttonRef}
-            type="button"
-            className="flg-date-picker-button"
-            aria-label={labels?.openCalendar ?? 'Choose date'}
-            aria-haspopup="dialog"
-            aria-expanded={open}
-            aria-controls={popupId}
-            aria-disabled={readOnly || undefined}
-            disabled={disabled}
-            // Leaving from the button is leaving the DatePicker too: a user who types and tabs past the
-            // button has left it.
-            onBlur={entry.inputProps.onBlur}
-            onPointerDown={press.onPointerDown}
-            onMouseDown={handleButtonMouseDown}
-            onPointerCancel={press.onPointerCancel}
-            onClick={press.onClick}
-          >
-            {CALENDAR}
-          </button>
-        </div>
-        {/* `form` goes here too: a picker outside its form submits the date there, beside the text. */}
-        <input
-          ref={hiddenRef}
-          type="hidden"
-          name={name}
-          form={form}
-          value={value ?? ''}
-          disabled={disabled}
-        />
         {/* The click is a day's, a button of the Calendar inside; its keys are the Calendar's. */}
         {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions */}
         <div
@@ -436,7 +344,7 @@ export const DatePicker = markAsFieldControl(
           aria-label={labels?.dialog ?? 'Choose date'}
           className="flg-surface flg-date-picker-popup"
           onClick={handlePopupClick}
-          onBlur={handlePopupBlur}
+          onBlur={popupBlur}
         >
           {open ? (
             <Calendar
@@ -451,13 +359,7 @@ export const DatePicker = markAsFieldControl(
             />
           ) : null}
         </div>
-        {ownError ? (
-          <p id={ownError.id} className="flg-field-error">
-            {ownError.message}
-          </p>
-        ) : null}
-        {region}
-      </div>
+      </PickerFrame>
     );
   }),
 );

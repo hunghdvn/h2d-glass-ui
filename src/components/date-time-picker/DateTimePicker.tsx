@@ -22,11 +22,9 @@ import { PickerFrame } from '../../internal/picker-frame';
 import { hasModifier, isComposing } from '../../internal/roving';
 import { hourCycleOf, nearestSlot, secondsToTime, timeToSeconds } from '../../internal/time';
 import type { HourCycle, TimePrecision } from '../../internal/time';
-import { useFloating } from '../../internal/use-floating';
 import { useIsoLayoutEffect } from '../../internal/use-iso-layout-effect';
+import { pressedCell, usePickerDialog } from '../../internal/use-picker-dialog';
 import { usePickerField } from '../../internal/use-picker-field';
-import { usePopover } from '../../internal/use-popover';
-import { useTriggerPress } from '../../internal/use-popover-trigger';
 import { useMachineTimeZone } from '../../internal/use-time-zone';
 import { devWarn } from '../../internal/warn';
 import {
@@ -310,7 +308,25 @@ export const DateTimePicker = markAsFieldControl(
       // A form reset closes the popup.
       closesOnReset: true,
     });
-    const popupId = useId();
+    // --- Opening: the button, or Alt+ArrowDown. The text that waits is read first, so the calendar
+    // opens on its month (text that cannot be read leaves the month of the value, or today's).
+    const dialog = usePickerDialog({
+      popover: { open, request, report, contentRef, pendingToggle },
+      frameRef,
+      restoreFocusTo: () => inputRef.current,
+      // Before the zone is known (before hydration) there is nothing to show.
+      canOpen: !disabled && !readOnly && zone !== undefined,
+      beforeOpen: entry.readPending,
+      // Today in the zone, read when the popup opens: the calendar would read the machine's own day,
+      // and only after it mounts, which is after the focus should have gone into its grid.
+      today: {
+        given: todayGiven,
+        read: zone === undefined ? undefined : () => todayIn(zone),
+        key: zone,
+      },
+      // The column is placed when the popup shows, or once it is drawn.
+      onShown: () => placeColumn(),
+    });
     const titleId = useId();
     const listId = useId();
     const listRef = useRef<HTMLDivElement>(null);
@@ -320,18 +336,10 @@ export const DateTimePicker = markAsFieldControl(
     const wall = value === null || zone === undefined ? null : wallClockOf(msOf(value), zone);
     const heldTime = wall?.time ?? null;
 
-    // Today in the zone, read when the popup opens: the calendar would read the machine's own day, and
-    // only after it mounts, which is after the focus should have gone into its grid.
-    const [clock, setClock] = useState<string | null>(null);
-    useIsoLayoutEffect(() => {
-      if (open && todayGiven === undefined && zone !== undefined) setClock(todayIn(zone));
-    }, [open, todayGiven, zone]);
-    const today = todayGiven ?? clock;
-
     // --- The column: the times of the chosen day (else today) in the zone. `Intl` is asked about each
     // day, and about each time on a day the clocks change, so they are counted again only when what
     // they depend on changes.
-    const day = wall?.date ?? today;
+    const day = wall?.date ?? dialog.today;
     const listed = useMemo(
       () =>
         open && zone !== undefined && day !== null
@@ -355,29 +363,6 @@ export const DateTimePicker = markAsFieldControl(
     }, [open, active]);
     const current = open && active !== null && slots.includes(active) ? active : null;
 
-    // --- Opening: the button, or Alt+ArrowDown. The text that waits is read first, so the calendar
-    // opens on its month (text that cannot be read leaves the month of the value, or today's).
-    const openPicker = () => {
-      // Before the zone is known (before hydration) there is nothing to show.
-      if (disabled || readOnly || zone === undefined) return;
-      // Text that cannot be read is not judged here: the user has not left it.
-      entry.readPending();
-      request(true);
-    };
-    // A press on the button light-dismisses an open popup before the click arrives: it closes it.
-    const press = useTriggerPress(open, (wasOpen) => {
-      if (wasOpen) request(false);
-      else openPicker();
-    });
-
-    // The day that has the tab stop, which is where the focus goes: the chosen day, else today.
-    const focusGrid = () => {
-      const target = contentRef.current?.querySelector<HTMLElement>(
-        'button[data-date][tabindex="0"]',
-      );
-      target?.focus({ preventScroll: true });
-      return target != null;
-    };
     // The column opens on the checked row (else the nearest to the value) in its middle, moved to the
     // nearest whole row at its top, as D1 draws it; without a value, at its top.
     const placeColumn = () => {
@@ -394,50 +379,13 @@ export const DateTimePicker = markAsFieldControl(
       if (height > 0) list.scrollTop = Math.round(list.scrollTop / height) * height;
       return true;
     };
-    // Set when the popup showed before what goes in it was drawn: before the zone was known, or (the
-    // grid) with no value and no `today` yet. The render that brings them finishes the job.
-    const focusWanted = useRef(false);
-    const columnWanted = useRef(false);
-    useIsoLayoutEffect(() => {
-      if (!open) {
-        focusWanted.current = false;
-        columnWanted.current = false;
-        return;
-      }
-      if (focusWanted.current && focusGrid()) focusWanted.current = false;
-      if (columnWanted.current && placeColumn()) columnWanted.current = false;
-      // The grid and the column appear with the clock and the zone; the open state resets the flags.
-    }, [open, clock, zone]);
-
-    // A press on the input while the popup is open light-dismisses it too, and focus goes back to
-    // the input, which is `restoreFocusTo`: nothing else to do for it here.
-    usePopover(contentRef, {
-      open,
-      onOpenChange: report,
-      pendingToggle,
-      restoreFocusTo: () => inputRef.current,
-      onShown: () => {
-        focusWanted.current = !focusGrid();
-        columnWanted.current = !placeColumn();
-      },
-    });
-    useFloating({
-      open,
-      reference: () => frameRef.current,
-      floating: contentRef,
-      side: 'bottom',
-      align: 'start',
-      offset: 6,
-    });
 
     // --- The text. Alt+ArrowDown opens the popup; the other keys are the entry's.
     const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
       // Keys that pick or move through a composition belong to the input method.
       if (isComposing(event)) return;
-      if (event.key === 'ArrowDown' && event.altKey && !event.ctrlKey && !event.metaKey) {
-        event.preventDefault();
-        if (!open) openPicker();
-      } else entry.inputProps.onKeyDown(event);
+      if (dialog.openKey(event)) return;
+      entry.inputProps.onKeyDown(event);
     };
 
     // --- A day pressed (or Enter, Space on it) takes the time the value has, and the popup stays
@@ -457,9 +405,8 @@ export const DateTimePicker = markAsFieldControl(
     // the column all the same. A day that cannot be chosen is `aria-disabled`, and a press on it does
     // nothing.
     const handlePopupClick = (event: MouseEvent<HTMLDivElement>) => {
-      const target = (event.target as Element).closest<HTMLElement>('button[data-date]');
-      const date = target?.dataset.date;
-      if (!date || target.getAttribute('aria-disabled') === 'true') return;
+      const date = pressedCell(event.target, 'date');
+      if (date === null) return;
       // A popup opened by `open` or `defaultOpen` can show while read-only; a day pressed in it
       // changes nothing, as typing does not.
       if (readOnly || zone === undefined) return;
@@ -560,17 +507,12 @@ export const DateTimePicker = markAsFieldControl(
         button={{
           ref: buttonRef,
           'aria-label': labels?.openPicker ?? 'Choose date and time',
-          'aria-haspopup': 'dialog',
-          'aria-expanded': open,
-          'aria-controls': popupId,
+          ...dialog.button,
           'aria-disabled': readOnly || undefined,
           // Leaving from the button is leaving the DateTimePicker too: a user who types and tabs past
           // the button has left it.
           onBlur: entry.inputProps.onBlur,
-          onPointerDown: press.onPointerDown,
           onMouseDown: markButtonPress,
-          onPointerCancel: press.onPointerCancel,
-          onClick: press.onClick,
           children: CALENDAR,
         }}
         hiddenRef={hiddenRef}
@@ -581,12 +523,10 @@ export const DateTimePicker = markAsFieldControl(
         region={region}
       >
         {/* The click is a day's, a button of the Calendar inside; its keys are the Calendar's. */}
-        {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions */}
+        {/* The rule does not see the role in `dialog.popup`, which is a dialog's. */}
+        {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
         <div
-          ref={contentRef}
-          popover="auto"
-          role="dialog"
-          id={popupId}
+          {...dialog.popup}
           aria-label={labels?.dialog ?? 'Choose date and time'}
           className="flg-surface flg-date-picker-popup flg-date-time-picker-popup"
           onClick={handlePopupClick}
@@ -601,7 +541,7 @@ export const DateTimePicker = markAsFieldControl(
                 isDateUnavailable={isDateUnavailable}
                 weekStartsOn={weekStartsOn}
                 locale={locale}
-                today={today ?? undefined}
+                today={dialog.today ?? undefined}
                 labels={labels}
               />
               <div className="flg-divider" data-orientation="vertical" aria-hidden="true" />

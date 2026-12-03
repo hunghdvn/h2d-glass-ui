@@ -308,6 +308,55 @@ describe('DateTimePicker', () => {
       expect(input()).toHaveValue('25/11/2026 16:59');
     });
 
+    it('keeps the value when its own day is pressed, and sends the focus to the column', () => {
+      const onValueChange = vi.fn();
+      // 06:30 in UTC is 01:30 in New York for the second time on 1 November, in EST: `instantOf`
+      // would give the first.
+      render(
+        <DTP
+          name="at"
+          timeZone="America/New_York"
+          defaultValue="2026-11-01T06:30:00.000Z"
+          onValueChange={onValueChange}
+        />,
+      );
+      fireEvent.click(button());
+      fireEvent.click(day('2026-11-01'));
+      expect(onValueChange).not.toHaveBeenCalled();
+      expect(hidden()).toHaveValue('2026-11-01T06:30:00.000Z');
+      expect(input()).toHaveValue('01/11/2026 01:30');
+      expect(isOpen()).toBe(true);
+      expect(document.activeElement).toBe(list());
+      expect(active()).toBe(row('01:30'));
+      cleanup();
+      // A value before `min` on the day of `min` is kept as it is given; its time, 08:00, is not
+      // listed, and the keyboard row is the nearest one, the first.
+      render(
+        <DTP
+          name="at"
+          min="2026-11-17T03:00:00Z"
+          value="2026-11-17T01:00:00.000Z"
+          onValueChange={onValueChange}
+        />,
+      );
+      fireEvent.click(button());
+      fireEvent.click(day('2026-11-17'));
+      expect(onValueChange).not.toHaveBeenCalled();
+      expect(hidden()).toHaveValue('2026-11-17T01:00:00.000Z');
+      expect(document.activeElement).toBe(list());
+      expect(active()).toBe(row('10:00'));
+      cleanup();
+      // Seconds the minute precision does not show stay too.
+      render(
+        <DTP name="at" defaultValue="2026-11-17T07:30:15.000Z" onValueChange={onValueChange} />,
+      );
+      fireEvent.click(button());
+      fireEvent.click(day('2026-11-17'));
+      expect(onValueChange).not.toHaveBeenCalled();
+      expect(hidden()).toHaveValue('2026-11-17T07:30:15.000Z');
+      expect(active()).toBe(row('14:30'));
+    });
+
     it('ignores a pressed day when min moves its time past midnight, onto a day not pressed', () => {
       const onValueChange = vi.fn();
       const late = {

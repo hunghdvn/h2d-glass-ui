@@ -145,7 +145,9 @@ the day with the tab stop in the grid: the chosen day, else today.
 - **A day pressed** (or Enter, Space on it) becomes the value with the time the value has, or 00:00
   without one, in `timeZone`. The popup stays open and the focus goes to the column, on the row of that
   time, so the user can go on and pick the time. When the day and the time fall outside `min` and `max`
-  (the day of `min`, a time before it), the time moves to the nearest one inside.
+  (the day of `min`, a time before it), the time moves to the nearest one inside. The day of the value
+  keeps the value as it is (the second of an hour the clocks show twice, its seconds, a time before
+  `min`); the focus still goes to the column.
 - **A time pressed** (or Enter, Space on the keyboard row) becomes the value on the chosen day, else on
   today in `timeZone`. The popup closes and the focus goes back to the input.
 - The rows are the times every `step` minutes (`30` by default, a whole number from `1` to `1440`) from

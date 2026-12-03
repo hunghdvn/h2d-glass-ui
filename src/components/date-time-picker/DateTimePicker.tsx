@@ -459,6 +459,14 @@ export const DateTimePicker = markAsFieldControl(
       // A popup opened by `open` or `defaultOpen` can show while read-only; a day pressed in it
       // changes nothing, as typing does not.
       if (readOnly || zone === undefined) return;
+      // The day of the value keeps the value as it is: built again from its clocks it could be another
+      // instant (the first of an hour the clocks show twice, seconds cut at minute precision, a time
+      // before `min` moved in). The focus goes on to the column all the same.
+      if (wall !== null && date === wall.date) {
+        moveTo(rowFor(slots, wall.time));
+        listRef.current?.focus({ preventScroll: true });
+        return;
+      }
       // No time is midnight; seconds go at minute precision. A time that falls out of `min` and `max`
       // (the day of `min`, a time before it) moves to the nearest one inside.
       const time = heldTime === null ? '00:00' : secondsToTime(timeToSeconds(heldTime), precision);

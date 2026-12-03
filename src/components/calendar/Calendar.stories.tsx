@@ -638,3 +638,107 @@ export const RangeInADialog: Story = {
     await waitFor(() => expect(dialog.open).toBe(false));
   },
 };
+
+/** The day button of a date: with two months a date can also be a hidden number of the other grid. */
+const buttonOf = (root: HTMLElement, iso: string) =>
+  root.querySelector(`button[data-date="${iso}"]`) as HTMLElement;
+
+/** The text of the month titles, left to right. */
+const titlesOf = (root: HTMLElement) =>
+  Array.from(root.querySelectorAll('.flg-calendar-title'), (element) => element.textContent);
+
+/**
+ * Two months side by side (R1, outside the mockup, which draws a range inside one month): a range
+ * from November 20 to December 5, the week from Monday. The days of the month beside are hidden, and
+ * the band is round where it reaches the end of a month in the middle of a row.
+ */
+export const CalendarTwoMonths: Story = {
+  render: (args) => (
+    <Card style={{ padding: 16, width: 'fit-content' }}>
+      <Calendar
+        {...ranged(args)}
+        numberOfMonths={2}
+        mode="range"
+        defaultValue={['2026-11-20', '2026-12-05']}
+        today="2026-11-14"
+        locale="vi-VN"
+        weekStartsOn={1}
+        labels={{ previousMonth: 'Tháng trước', nextMonth: 'Tháng sau' }}
+        aria-label="Khoảng ngày"
+      />
+    </Card>
+  ),
+  // Only checks: the image is the calendar as it renders.
+  play: async ({ canvasElement }) => {
+    const root = canvasElement.querySelector('.flg-calendar') as HTMLElement;
+    const box = (el: Element) => el.getBoundingClientRect();
+    // Two 252px months 20px apart.
+    await expect(box(root).width).toBe(524);
+    const [first, second] = Array.from(
+      root.querySelectorAll<HTMLElement>('.flg-calendar-month'),
+    ) as [HTMLElement, HTMLElement];
+    await expect(box(first).width).toBe(252);
+    await expect(box(second).width).toBe(252);
+    await expect(box(second).left - box(first).right).toBe(20);
+    await expect(getComputedStyle(title(root)).textAlign).toBe('center');
+    // The days of the month beside keep their place and are not seen.
+    await expect(
+      getComputedStyle(root.querySelector('[data-outside]') as HTMLElement).visibility,
+    ).toBe('hidden');
+    // The band reaches the end of November on a Monday, and starts December on a Tuesday: it is
+    // round on that side, and the 30th, which starts its row, on the other side too.
+    const november30 = bandOf(buttonOf(root, '2026-11-30').closest('td') as HTMLElement);
+    const december1 = bandOf(buttonOf(root, '2026-12-01').closest('td') as HTMLElement);
+    await expect(november30.borderTopRightRadius).not.toBe('0px');
+    await expect(november30.borderTopLeftRadius).not.toBe('0px');
+    await expect(december1.borderTopLeftRadius).not.toBe('0px');
+    await expect(december1.borderTopRightRadius).toBe('0px');
+  },
+};
+
+/**
+ * The keys on two months with a real keyboard: they cross the end of the year and move the window
+ * the least they can, the focus ring shows, and the Tab order is the order on screen.
+ */
+export const TwoMonthsKeys: Story = {
+  tags: ['no-visual'],
+  args: { 'aria-label': 'Dates' },
+  render: (args) => (
+    <Calendar {...ranged(args)} mode="range" numberOfMonths={2} defaultMonth="2026-11" />
+  ),
+  play: async ({ canvasElement, args }) => {
+    const real = await realUserEvent();
+    if (!real) return;
+    const root = canvasElement.querySelector('.flg-calendar') as HTMLElement;
+    const [previous, next] = Array.from(
+      root.querySelectorAll<HTMLElement>('.flg-calendar-header button'),
+    ) as [HTMLElement, HTMLElement];
+    await expect(titlesOf(root)).toEqual(['November 2026', 'December 2026']);
+    // The tab stop is today, in the left month: previous, the day, next.
+    previous.focus();
+    await real.tab();
+    await expect(buttonOf(root, '2026-11-04')).toHaveFocus();
+    await real.tab();
+    await expect(next).toHaveFocus();
+    // → from the last day of the right month: December and January, and the focus on the 1st.
+    buttonOf(root, '2026-12-31').focus();
+    await real.keyboard('{ArrowRight}');
+    await expect(titlesOf(root)).toEqual(['December 2026', 'January 2027']);
+    await expect(buttonOf(root, '2027-01-01')).toHaveFocus();
+    await expect(args.onMonthChange).toHaveBeenLastCalledWith('2026-12');
+    // The ring of the default theme is the box shadow (its outline colour is transparent).
+    await expect(getComputedStyle(buttonOf(root, '2027-01-01')).boxShadow).not.toBe('none');
+    // ← back into December, which is shown: the window stays.
+    await real.keyboard('{ArrowLeft}');
+    await expect(buttonOf(root, '2026-12-31')).toHaveFocus();
+    await expect(titlesOf(root)).toEqual(['December 2026', 'January 2027']);
+    await expect(args.onMonthChange).toHaveBeenCalledTimes(1);
+    // With the tab stop in the right month the order on screen is previous, next, the day.
+    await real.keyboard('{ArrowRight}');
+    previous.focus();
+    await real.tab();
+    await expect(next).toHaveFocus();
+    await real.tab();
+    await expect(buttonOf(root, '2027-01-01')).toHaveFocus();
+  },
+};

@@ -62,3 +62,12 @@ test('Calendar in single mode takes a string, with or without mode', () => {
   // @ts-expect-error the handler of a single calendar gets a string, not a tuple.
   Calendar({ mode: 'single', onValueChange: (value: [string, string]) => value });
 });
+
+test('Calendar numberOfMonths is 1 or 2, and the props of the view a range picker drives are not public', () => {
+  Calendar({ numberOfMonths: 2 });
+  Calendar({ mode: 'range', numberOfMonths: 1 });
+  // @ts-expect-error one month or two, no more.
+  Calendar({ numberOfMonths: 3 });
+  // @ts-expect-error the start that waits belongs to CalendarView, which the package does not export.
+  Calendar({ mode: 'range', pending: { date: '2026-11-17', restart: false } });
+});

@@ -116,6 +116,8 @@ const SHIPPED_CLASSES = [
   'flg-calendar-weekday',
   'flg-calendar-cell',
   'flg-calendar-day',
+  'flg-calendar-months',
+  'flg-calendar-month',
   'flg-date-picker',
   'flg-date-picker-button',
   'flg-date-picker-popup',

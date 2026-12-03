@@ -98,6 +98,38 @@ const hasBookedNight = ([start, end]: [string, string]) => nights(start, end).so
 <Canvas of={Stories.RangeKeys} />
 <Canvas of={Stories.RangeInADialog} />
 
+## Two months
+
+`numberOfMonths={2}` shows two months side by side, 524px wide. Use it for a range that often runs
+past the end of a month, such as a stay or a report period, so both ends can be picked without paging;
+the DateRangePicker shows two months on screens from 640px wide. Single mode takes it too.
+
+```tsx
+<Calendar mode="range" numberOfMonths={2} value={stay} onValueChange={setStay} />
+```
+
+- `month`, `defaultMonth` and `onMonthChange` are about the month on the **left**. It is found as the
+  month of a one-month calendar is, and then moved so that the right month is not after the month of
+  `max` and the left one not before the month of `min`. A `month` you control is shown as you give it.
+- The previous button sits before the first title and the next button after the second. A press
+  moves both months by one; the previous button stops at the month of `min`, the next one when the
+  right month is the month of `max`.
+- The two grids share one tab stop, and the keys cross from one month to the other as they cross the
+  edge of a single month. While the focused day stays in the two months they stay put; a key that
+  leaves them moves them the least it can: back, and the day's month becomes the left one; forward,
+  and it becomes the right one. → on December 31 in the right month shows December and January.
+- The Tab order is the order on screen: the previous button, the day with the tab stop if it is in
+  the left month, the next button, then the day if it is in the right month.
+- Each grid shows only its own days: the days of the month beside are hidden, and keep their place so
+  that the rows line up. A range across both months is drawn in both, and its band is round where it
+  reaches the end of a month in the middle of a row.
+- Each grid is named by its own title, and both titles are polite live regions: when the months
+  change, a screen reader reads both.
+- `numberOfMonths` is 1 or 2. Any other number shows one month, with a warning in development.
+
+<Canvas of={Stories.CalendarTwoMonths} />
+<Canvas of={Stories.TwoMonthsKeys} />
+
 ## The month shown
 
 The month shown is the first of these that you gave: `month`, `defaultMonth`, the month of `value`, the

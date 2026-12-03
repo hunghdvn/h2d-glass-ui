@@ -20,6 +20,9 @@ interface HarnessProps {
   readOnly?: boolean;
   equals?: (a: string, b: string) => boolean;
   emptyFault?: () => EntryFault | null;
+  rereads?: () => boolean;
+  onCommit?: (value: string | null) => void;
+  onLeaveFault?: (fault: EntryFault | null) => void;
 }
 
 function Harness({
@@ -35,6 +38,9 @@ function Harness({
   readOnly = false,
   equals,
   emptyFault,
+  rereads,
+  onCommit,
+  onLeaveFault,
 }: HarnessProps) {
   const [value, setValue, resetValue] = useControllableState<string | null>({
     value: valueProp,
@@ -47,7 +53,10 @@ function Harness({
   const buttonRef = useRef<HTMLButtonElement>(null);
   const entry = useTypedEntry<string>({
     value,
-    onCommit: setValue,
+    onCommit: (next) => {
+      onCommit?.(next);
+      setValue(next);
+    },
     textOf,
     read: (text) => {
       if (!/^\d{1,3}$/.test(text)) return { fault: 'invalid' };
@@ -64,11 +73,15 @@ function Harness({
     },
     announce,
     isInside: (to) => !!(inputRef.current?.contains(to) || buttonRef.current?.contains(to)),
-    onLeave,
+    onLeave: (to) => {
+      onLeave?.(to);
+      onLeaveFault?.(entry.currentFault());
+    },
     defaultValue: defaultValue ?? null,
     controlled: valueProp !== undefined,
     equals,
     emptyFault,
+    rereads,
     onReset: () => {
       resetValue(defaultValue ?? null);
       onReset?.();
@@ -342,5 +355,37 @@ describe('useTypedEntry', () => {
     // Without emptyFault the empty text of no value is no fault.
     rerender(<Harness value={null} />);
     expect(out()).toBe('');
+  });
+
+  it('tells the fault as the task left it, and reads the text of the held value while rereads', () => {
+    const faults: (EntryFault | null)[] = [];
+    const onCommit = vi.fn();
+    let rereads = false;
+    const props = {
+      defaultValue: '8',
+      onCommit,
+      onLeaveFault: (why: EntryFault | null) => faults.push(why),
+      rereads: () => rereads,
+    };
+    const { rerender } = render(<Harness {...props} />);
+    type('x');
+    leave();
+    type('7');
+    leave();
+    // Asked in the task that judged, before React renders: the fault just said, then none.
+    expect(faults).toEqual(['invalid', null]);
+    expect(onCommit.mock.calls).toEqual([['7']]);
+    // The text of the held value is not read, and a reading equal to it commits nothing...
+    leave();
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    // ...unless the held value is in question: its text is read, and committed again.
+    rereads = true;
+    leave();
+    expect(onCommit.mock.calls).toEqual([['7'], ['7']]);
+    expect(input()).toHaveValue('007');
+    rerender(<Harness {...props} blocked={['7']} />);
+    leave();
+    expect(out()).toBe('Taken');
+    expect(onCommit).toHaveBeenCalledTimes(2);
   });
 });

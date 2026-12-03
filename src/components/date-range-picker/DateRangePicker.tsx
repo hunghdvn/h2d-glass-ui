@@ -140,6 +140,7 @@ export interface DateRangePickerProps extends Omit<
 
 /** The two inputs, by index: the start, the end. */
 type End = 0 | 1;
+const otherEnd = (i: End): End => (i === 0 ? 1 : 0);
 /** What the two inputs stand for: a range, half of one, or none. */
 type Ends = readonly [string | null, string | null];
 /** Where the popup was opened from, and the day the focus goes to in it. */
@@ -261,6 +262,9 @@ export const DateRangePicker = markAsFieldControl(
     });
     // The empty end of a range with one date, once the user has left it so (or pressed Enter on it).
     const flagged = useRef<End | null>(null);
+    // The input whose date was read beside one that keeps text it could not read: the date waits in
+    // the draft, unpaired, until that text is read.
+    const waiting = useRef<End | null>(null);
 
     const frameRef = useRef<HTMLDivElement>(null);
     const startRef = useRef<HTMLInputElement | null>(null);
@@ -312,9 +316,23 @@ export const DateRangePicker = markAsFieldControl(
     const commitEnd = (i: End, date: string | null) => {
       const held = endsRef.current;
       const next: Ends = i === 0 ? [date, held[1]] : [held[0], date];
+      const unchanged = next[0] === held[0] && next[1] === held[1];
+      if (keepsText(otherEnd(i))) {
+        // Beside text that stays, the date waits as typed: its pair would be an end the user no longer
+        // sees. Not swapped, not the value, and the other end stays, so that input keeps its text.
+        if (!unchanged) {
+          waiting.current = i;
+          endsRef.current = next;
+          setDraft(next);
+        }
+        return;
+      }
+      // That text read, the date that waited is paired with what it says, even the end it held.
+      const waited = waiting.current !== null;
+      waiting.current = null;
       // Only a commit earlier in this task can have put these ends there already: nothing to do again
       // (a second `onValueChange` for one range, to a parent that refuses it).
-      if (next[0] === held[0] && next[1] === held[1]) return;
+      if (unchanged && !waited) return;
       if (next[0] === null && next[1] === null) {
         endsRef.current = NO_ENDS;
         setDraft(null);
@@ -354,9 +372,13 @@ export const DateRangePicker = markAsFieldControl(
         if (date === null) return { fault: 'invalid' };
         if (isUnavailable(date, rules)) return { fault: 'unavailable' };
         // With the other end it must make a range the rules take, as the calendar locks the days that
-        // would not.
-        const other = endsRef.current[i === 0 ? 1 : 0];
-        if (other !== null && !rangeAllowed(ordered(date, other), rules)) {
+        // would not; not with the end of an input that shows text it could not read instead.
+        const other = endsRef.current[otherEnd(i)];
+        if (
+          other !== null &&
+          !keepsText(otherEnd(i)) &&
+          !rangeAllowed(ordered(date, other), rules)
+        ) {
           return { fault: 'unavailable' };
         }
         return { value: date };
@@ -371,6 +393,7 @@ export const DateRangePicker = markAsFieldControl(
       setDraft(null);
       setPending(null);
       flagged.current = null;
+      waiting.current = null;
       request(false);
     };
     const entryOptions = (i: End): UseTypedEntryOptions<string> => ({
@@ -403,11 +426,18 @@ export const DateRangePicker = markAsFieldControl(
       onReset: reset,
       form,
       emptyFault: () =>
-        flagged.current === i && endsRef.current[i === 0 ? 1 : 0] !== null ? 'incomplete' : null,
+        flagged.current === i && endsRef.current[otherEnd(i)] !== null ? 'incomplete' : null,
+      // A date waits beside this input's text: what it says, even its held end, makes the pair.
+      rereads: () => waiting.current === otherEnd(i),
     });
     const startEntry = useTypedEntry<string>(entryOptions(0));
     const endEntry = useTypedEntry<string>(entryOptions(1));
     const entries = [startEntry, endEntry] as const;
+    /** The input keeps text it could not read or take: the end it holds is not what it shows. */
+    function keepsText(i: End) {
+      const why = entries[i].currentFault();
+      return why === 'invalid' || why === 'unavailable';
+    }
 
     /** Says the range is incomplete on the empty end `i`, as a date that cannot be read is said. */
     const flag = (i: End) => {
@@ -459,6 +489,7 @@ export const DateRangePicker = markAsFieldControl(
       seenValue.current = valueKey;
       setDraft(null);
       flagged.current = null;
+      waiting.current = null;
     }, [valueKey]);
 
     // --- Opening: the button, or Alt+ArrowDown in either input. The text that waits in both is read
@@ -543,15 +574,13 @@ export const DateRangePicker = markAsFieldControl(
       if (readOnly) return;
       setPending(null);
       flagged.current = null;
-      if (sameRange(range, value)) {
-        startEntry.commit(range[0]);
-        endEntry.commit(range[1]);
-      } else {
-        setDraft(null);
-        setValue(range);
-        startEntry.clearFault();
-        endEntry.clearFault();
-      }
+      waiting.current = null;
+      // Each input shows its end again, with no message: what the form submits. Its own end now, which
+      // the chosen range replaces as it becomes the value; the parent's, if it refuses that range.
+      startEntry.commit(ends[0]);
+      endEntry.commit(ends[1]);
+      setDraft(null);
+      if (!sameRange(range, value)) setValue(range);
       inputOf(opening?.input ?? 0)?.focus({ preventScroll: true });
       request(false);
     };
@@ -573,6 +602,18 @@ export const DateRangePicker = markAsFieldControl(
       entries[i].inputProps.onKeyDown(event);
       // Enter with Ctrl, Alt or Meta held is Enter too: Firefox submits the form on any of them.
       if (event.key !== 'Enter' || readOnly || event.defaultPrevented) return;
+      // Beside text that stays, that text is read now, against this date; text that still stays is not
+      // submitted, and Enter being the user's own act, its message is said again.
+      const other = otherEnd(i);
+      if (keepsText(other)) {
+        entries[other].judge();
+        const why = entries[other].currentFault();
+        if (why === 'invalid' || why === 'unavailable') {
+          event.preventDefault();
+          announce(messages[why]);
+          return;
+        }
+      }
       const [first, last] = endsRef.current;
       if ((first === null) !== (last === null)) {
         // A range with one date is not submitted; Enter is the user's own act, so it is said at once.

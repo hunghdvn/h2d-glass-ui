@@ -340,6 +340,82 @@ describe('DateRangePicker', () => {
       expect(hidden('to')).toHaveValue('2026-11-21');
     });
 
+    it('does not pair a date with the end of an input that keeps text, and pairs them as typed once that text is read', () => {
+      const onValueChange = vi.fn();
+      render(
+        <DRP
+          startName="from"
+          endName="to"
+          defaultValue={['2026-11-17', '2026-11-21']}
+          onValueChange={onValueChange}
+        />,
+      );
+      type(end(), '31/11/2026');
+      leave(end());
+      expect(message()).toBe('Invalid date');
+      type(start(), '25/11/2026');
+      leave(start());
+      // 25 is not paired with 21, an end the input no longer shows: no swap, no value, no text lost.
+      expect(onValueChange).not.toHaveBeenCalled();
+      expect(start()).toHaveValue('25/11/2026');
+      expect(end()).toHaveValue('31/11/2026');
+      expect(message()).toBe('Invalid date');
+      expect(end()).toHaveAttribute('aria-invalid', 'true');
+      expect(hidden('from')).toHaveValue('2026-11-17');
+      expect(hidden('to')).toHaveValue('2026-11-21');
+      // Enter beside that text submits nothing.
+      act(() => start().focus());
+      expect(fireEvent.keyDown(start(), { key: 'Enter' })).toBe(false);
+      expect(onValueChange).not.toHaveBeenCalled();
+      expect(hidden('from')).toHaveValue('2026-11-17');
+      // The end typed again as the date it held: the pair is the one typed, swapped.
+      type(end(), '21/11/2026');
+      leave(end());
+      expect(onValueChange.mock.calls).toEqual([[['2026-11-21', '2026-11-25']]]);
+      expect(start()).toHaveValue('21/11/2026');
+      expect(end()).toHaveValue('25/11/2026');
+      expect(message()).toBeNull();
+      expect(hidden('from')).toHaveValue('2026-11-21');
+      expect(hidden('to')).toHaveValue('2026-11-25');
+    });
+
+    it('reads text that stays against the date typed beside it when the control is left', () => {
+      const onValueChange = vi.fn();
+      const renderIt = () =>
+        render(
+          <DRP
+            maxDays={7}
+            defaultValue={['2026-11-17', '2026-11-21']}
+            onValueChange={onValueChange}
+          />,
+        );
+      renderIt();
+      type(end(), '30/11/2026');
+      leave(end());
+      expect(message()).toBe('This date is not available');
+      type(start(), '25/11/2026');
+      leave(start());
+      // 25 to 30 is within 7 days: the end read against 25 is taken, and 21 is never paired with 25.
+      expect(onValueChange.mock.calls).toEqual([[['2026-11-25', '2026-11-30']]]);
+      expect(start()).toHaveValue('25/11/2026');
+      expect(end()).toHaveValue('30/11/2026');
+      expect(message()).toBeNull();
+      cleanup();
+      onValueChange.mockClear();
+      // The same when the start said a fault of its own first: in the leave that reads it, the end is
+      // read against the start as it now is.
+      renderIt();
+      type(end(), '30/11/2026');
+      leave(end());
+      type(start(), '40/11/2026');
+      fireEvent.keyDown(start(), { key: 'Enter' });
+      expect(message()).toBe('Invalid date');
+      type(start(), '25/11/2026');
+      leave(start());
+      expect(onValueChange.mock.calls).toEqual([[['2026-11-25', '2026-11-30']]]);
+      expect(message()).toBeNull();
+    });
+
     it("says one message at a time, the start's first, each input invalid on its own", () => {
       render(<DRP />);
       type(start(), '31/11/2026');
@@ -657,6 +733,87 @@ describe('DateRangePicker', () => {
       expect(start()).toHaveValue('17/11/2026');
       expect(end()).toHaveValue('21/11/2026');
       expect(start()).toHaveFocus();
+    });
+
+    it('writes each end again, with no message, when a range is chosen beside text that stays', () => {
+      const onValueChange = vi.fn();
+      render(
+        <DRP
+          startName="from"
+          endName="to"
+          defaultValue={['2026-11-17', '2026-11-21']}
+          presets={[{ label: 'From the 10th', value: ['2026-11-10', '2026-11-25'] }]}
+          onValueChange={onValueChange}
+        />,
+      );
+      type(end(), '40/11/2026');
+      leave(end());
+      expect(message()).toBe('Invalid date');
+      fireEvent.click(button());
+      press('2026-11-10');
+      press('2026-11-21');
+      expect(onValueChange.mock.calls).toEqual([[['2026-11-10', '2026-11-21']]]);
+      // The end is 21 as before: its text is written again, with no message.
+      expect(start()).toHaveValue('10/11/2026');
+      expect(end()).toHaveValue('21/11/2026');
+      expect(message()).toBeNull();
+      expect(end()).not.toHaveAttribute('aria-invalid');
+      expect(end().validationMessage).toBe('');
+      expect(hidden('to')).toHaveValue('2026-11-21');
+      // Leaving says nothing about the range just chosen.
+      leave(end());
+      expect(message()).toBeNull();
+      expect(onValueChange).toHaveBeenCalledTimes(1);
+      // A preset that keeps the start.
+      type(start(), '40/11/2026');
+      leave(start());
+      expect(message()).toBe('Invalid date');
+      fireEvent.click(button());
+      fireEvent.click(option('From the 10th'));
+      expect(onValueChange).toHaveBeenLastCalledWith(['2026-11-10', '2026-11-25']);
+      expect(start()).toHaveValue('10/11/2026');
+      expect(end()).toHaveValue('25/11/2026');
+      expect(message()).toBeNull();
+      expect(start()).not.toHaveAttribute('aria-invalid');
+      expect(start().validationMessage).toBe('');
+    });
+
+    it("writes the parent's range again, with no message, when it refuses a range chosen beside text that stays", async () => {
+      const onValueChange = vi.fn();
+      render(
+        <DRP
+          startName="from"
+          endName="to"
+          value={['2026-11-17', '2026-11-21']}
+          presets={[{ label: 'To the 21st', value: ['2026-11-10', '2026-11-21'] }]}
+          onValueChange={onValueChange}
+        />,
+      );
+      const showsTheParentsRange = async () => {
+        await aTaskLater();
+        expect(start()).toHaveValue('17/11/2026');
+        expect(end()).toHaveValue('21/11/2026');
+        expect(hidden('from')).toHaveValue('2026-11-17');
+        expect(hidden('to')).toHaveValue('2026-11-21');
+        expect(message()).toBeNull();
+        expect(start()).not.toHaveAttribute('aria-invalid');
+        expect(end()).not.toHaveAttribute('aria-invalid');
+        leave(end());
+        expect(message()).toBeNull();
+      };
+      type(end(), '40/11/2026');
+      leave(end());
+      fireEvent.click(button());
+      press('2026-11-10');
+      press('2026-11-21');
+      expect(onValueChange).toHaveBeenLastCalledWith(['2026-11-10', '2026-11-21']);
+      await showsTheParentsRange();
+      type(start(), '40/11/2026');
+      leave(start());
+      fireEvent.click(button());
+      fireEvent.click(option('To the 21st'));
+      expect(onValueChange).toHaveBeenCalledTimes(2);
+      await showsTheParentsRange();
     });
 
     it('locks by length after a start from the value only, cut at the first holiday', () => {

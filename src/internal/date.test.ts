@@ -2,11 +2,18 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   addDays,
   addMonths,
+  addMonthsToMonth,
   addYears,
   clampIso,
   compareIso,
+  compareMonth,
   datePattern,
+  daysBetween,
+  endOfMonth,
+  endOfQuarter,
+  endOfYear,
   formatDate,
+  formatMonth,
   formatMonthYear,
   isIsoDate,
   isIsoMonth,
@@ -14,9 +21,15 @@ import {
   isUnavailable,
   isoMonthOf,
   monthGrid,
+  monthPattern,
+  monthShortName,
   parseDate,
   parseIso,
+  parseMonth,
+  startOfMonth,
+  startOfQuarter,
   startOfWeek,
+  startOfYear,
   endOfWeek,
   toIso,
   todayIso,
@@ -428,5 +441,151 @@ describe('todayIso', () => {
     expect(todayIso()).toBe('2026-11-14');
     vi.setSystemTime(new Date(2026, 0, 1, 0, 0));
     expect(todayIso()).toBe('2026-01-01');
+  });
+});
+
+describe('months and periods', () => {
+  it('writes a month as the typed date without its day, and reads it back', () => {
+    const L = ['vi-VN', 'en-US', 'sv-SE', 'de-DE', 'ja-JP', 'ko-KR', 'bg-BG'];
+    // Intl's own spaces are kept (bg-BG writes U+202F before "г."); the words compare them as spaces.
+    const n = (s: string) => s.replace(/\s/gu, ' ');
+    expect(L.map((l) => n(formatMonth('2026-11', l)))).toEqual([
+      '11/2026',
+      '11/2026',
+      '2026-11',
+      '11.2026',
+      '2026/11',
+      '2026. 11.',
+      '11.2026 г.',
+    ]);
+    expect(L.slice(0, 5).map(monthPattern)).toEqual([
+      'mm/yyyy',
+      'mm/yyyy',
+      'yyyy-mm',
+      'mm.yyyy',
+      'yyyy/mm',
+    ]);
+    expect(
+      ['11/2026', '11-2026', '11 2026', '1/2026', '11/26', 'tháng 11, 2026'].map((t) =>
+        parseMonth(t, 'vi-VN'),
+      ),
+    ).toEqual(['2026-11', '2026-11', '2026-11', '2026-01', '2026-11', '2026-11']);
+    expect([
+      parseMonth('2026-11', 'sv-SE'),
+      parseMonth('26-11', 'sv-SE'),
+      parseMonth('11.2026', 'de-DE'),
+    ]).toEqual(['2026-11', '2026-11', '2026-11']);
+    for (const t of [
+      '13/2026',
+      '0/2026',
+      '11/226',
+      '11/2026/1',
+      '2026',
+      '',
+      'abc',
+      '11/0000',
+      '2026-11',
+    ])
+      expect(parseMonth(t, 'vi-VN'), t).toBeNull();
+  });
+
+  it('reads back what it writes, the month and the day, in every locale Intl has of a broad list', () => {
+    // The two inputs of a DateRangePicker are read with parseDate, so the day text is checked too.
+    const BROAD = Intl.DateTimeFormat.supportedLocalesOf([
+      'vi-VN',
+      'en-US',
+      'en-GB',
+      'de-DE',
+      'fr-FR',
+      'fr-CA',
+      'sv-SE',
+      'ja-JP',
+      'ko-KR',
+      'zh-CN',
+      'zh-TW',
+      'hu-HU',
+      'bg-BG',
+      'hr-HR',
+      'lv-LV',
+      'pl-PL',
+      'ru-RU',
+      'uk-UA',
+      'cs-CZ',
+      'fi-FI',
+      'nl-NL',
+      'pt-BR',
+      'es-MX',
+      'it-IT',
+      'tr-TR',
+      'id-ID',
+      'th-TH',
+      'ar-EG',
+      'fa-IR',
+      'hi-IN',
+      'he-IL',
+      'ka-GE',
+      'kk-KZ',
+      'mn-MN',
+      'sk-SK',
+      'sl-SI',
+      'sr-RS',
+      'lt-LT',
+      'et-EE',
+      'ee',
+    ]);
+    expect(BROAD.length).toBeGreaterThan(30);
+    for (const locale of BROAD) {
+      for (const m of ['2026-11', '2026-01', '0050-12', '9999-12', '2000-02'])
+        expect(parseMonth(formatMonth(m, locale), locale), `${locale} ${m}`).toBe(m);
+      for (const d of ['2026-11-01', '2026-11-30', '2024-02-29', '0050-12-31'])
+        expect(parseDate(formatDate(d, locale), locale), `${locale} ${d}`).toBe(d);
+    }
+  });
+
+  it('names a month on its own, in the locale', () => {
+    expect([
+      monthShortName('2026-09', 'vi-VN'),
+      monthShortName('2026-09', 'en-US'),
+      monthShortName('2026-09', 'ja-JP'),
+    ]).toEqual(['Tháng 9', 'Sep', '9月']);
+  });
+
+  it('adds and compares months', () => {
+    expect([
+      addMonthsToMonth('2026-11', 2),
+      addMonthsToMonth('2026-11', -11),
+      compareMonth('2026-09', '2026-10'),
+    ]).toEqual(['2027-01', '2025-12', -1]);
+  });
+
+  it('finds the first and last day of a month, a quarter and a year', () => {
+    expect([
+      startOfMonth('2024-02-29'),
+      endOfMonth('2024-02-10'),
+      startOfQuarter('2026-11-14'),
+      endOfQuarter('2026-11-14'),
+      startOfQuarter('2026-03-31'),
+      endOfQuarter('2026-01-01'),
+      startOfYear('2026-11-14'),
+      endOfYear('2026-11-14'),
+    ]).toEqual([
+      '2024-02-01',
+      '2024-02-29',
+      '2026-10-01',
+      '2026-12-31',
+      '2026-01-01',
+      '2026-03-31',
+      '2026-01-01',
+      '2026-12-31',
+    ]);
+  });
+
+  it('counts the days of a range, both ends included, in either order', () => {
+    expect([
+      daysBetween('2026-11-17', '2026-11-30'),
+      daysBetween('2026-11-30', '2026-11-17'),
+      daysBetween('2026-11-17', '2026-11-17'),
+      daysBetween('2024-02-28', '2024-03-01'),
+    ]).toEqual([14, 14, 1, 3]);
   });
 });

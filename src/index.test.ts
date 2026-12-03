@@ -138,6 +138,7 @@ describe('public API', () => {
       'TooltipTrigger',
       'UserMenu',
       'dataGridColumn',
+      'dateRangePresets',
       'toast',
     ]);
   });

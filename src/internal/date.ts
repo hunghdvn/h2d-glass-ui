@@ -103,6 +103,80 @@ export function compareIso(a: string, b: string): -1 | 0 | 1 {
   return 0;
 }
 
+/** The year and month of a valid 'YYYY-MM', or null when `isIsoMonth` is false. */
+function parseIsoMonth(month: string): { year: number; month: number } | null {
+  if (!isIsoMonth(month)) return null;
+  return { year: Number(month.slice(0, 4)), month: Number(month.slice(5, 7)) };
+}
+
+/** Writes the parts as 'YYYY-MM', zero-padded (year to 4 digits). No validation. */
+function toIsoMonth(year: number, month: number): string {
+  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}`;
+}
+
+/**
+ * Adds months to a month written 'YYYY-MM'. The result may fall outside years 0001–9999, where it is no
+ * month `isIsoMonth` accepts: the caller checks. A month that cannot be read comes back as it is.
+ */
+export function addMonthsToMonth(month: string, months: number): string {
+  const parts = parseIsoMonth(month);
+  if (!parts) return month;
+  const total = parts.year * 12 + (parts.month - 1) + months;
+  return toIsoMonth(Math.floor(total / 12), (((total % 12) + 12) % 12) + 1);
+}
+
+/** -1, 0 or 1, for two months written 'YYYY-MM'. */
+export function compareMonth(a: string, b: string): -1 | 0 | 1 {
+  return compareIso(a, b);
+}
+
+/** The first day of the date's month. A date that cannot be read comes back as it is, here and below. */
+export function startOfMonth(date: string): string {
+  const parts = parseIso(date);
+  return parts ? toIso(parts.year, parts.month, 1) : date;
+}
+
+/** The last day of the date's month. */
+export function endOfMonth(date: string): string {
+  const parts = parseIso(date);
+  return parts ? toIso(parts.year, parts.month, daysInMonth(parts.year, parts.month)) : date;
+}
+
+/** The first day of the date's quarter (1 January, 1 April, 1 July, 1 October). */
+export function startOfQuarter(date: string): string {
+  const parts = parseIso(date);
+  return parts ? toIso(parts.year, parts.month - ((parts.month - 1) % 3), 1) : date;
+}
+
+/** The last day of the date's quarter. */
+export function endOfQuarter(date: string): string {
+  const parts = parseIso(date);
+  if (!parts) return date;
+  const month = parts.month - ((parts.month - 1) % 3) + 2;
+  return toIso(parts.year, month, daysInMonth(parts.year, month));
+}
+
+/** 1 January of the date's year. */
+export function startOfYear(date: string): string {
+  const parts = parseIso(date);
+  return parts ? toIso(parts.year, 1, 1) : date;
+}
+
+/** 31 December of the date's year. */
+export function endOfYear(date: string): string {
+  const parts = parseIso(date);
+  return parts ? toIso(parts.year, 12, 31) : date;
+}
+
+/** The days of the range between two dates, both ends counted, in either order; NaN when one is no date. */
+export function daysBetween(a: string, b: string): number {
+  const start = parseIso(a);
+  const end = parseIso(b);
+  if (!start || !end) return Number.NaN;
+  const span = utc(end.year, end.month, end.day) - utc(start.year, start.month, start.day);
+  return Math.abs(span) / 86400000 + 1;
+}
+
 /** `min` when iso is before it, else `max` when iso is after it, else iso. `min` is checked first. */
 export function clampIso(iso: string, min?: string, max?: string): string {
   if (min !== undefined && compareIso(iso, min) < 0) return min;
@@ -291,6 +365,97 @@ export function parseDate(text: string, locale: string): string | null {
   const iso = toIso(year, month, day);
   if (!isIsoDate(iso)) return null;
   return iso;
+}
+
+/** A part of the typed form of a month: its month, its year, or the text around them. */
+type MonthPart = { type: 'month' } | { type: 'year' } | { type: 'literal'; value: string };
+
+const monthForms = new Map<string, readonly MonthPart[]>();
+
+/**
+ * The typed form of a month in the locale: formatDate's default form of the 1st of the month without
+ * its day and one literal next to it, the one after the day, or the one before it when the day is the
+ * last of the three numbers ('01/11/2026' → '11/2026', '2026-11-01' → '2026-11', '2026. 11. 01.' →
+ * '2026. 11.'). The literals of that numeric form are the same for every date, so the parts are read
+ * once per locale and kept; the numbers are written in.
+ */
+function monthForm(locale: string): readonly MonthPart[] {
+  const known = monthForms.get(locale);
+  if (known) return known;
+  const parts = getFormatter(locale, { ...DEFAULT_DATE_OPTIONS, timeZone: 'UTC' }).formatToParts(
+    utc(2026, 11, 1),
+  );
+  const day = parts.findIndex((part) => part.type === 'day');
+  const numbers = parts.filter(
+    (part) => part.type === 'day' || part.type === 'month' || part.type === 'year',
+  );
+  const beside = numbers[numbers.length - 1]?.type === 'day' ? day - 1 : day + 1;
+  const form = parts.flatMap((part, index): MonthPart[] => {
+    if (part.type === 'month' || part.type === 'year') return [{ type: part.type }];
+    if (index === day || (index === beside && part.type === 'literal')) return [];
+    return [{ type: 'literal', value: part.value }];
+  });
+  monthForms.set(locale, form);
+  return form;
+}
+
+/**
+ * A month written 'YYYY-MM' in the locale's typed form ('11/2026', '2026-11', '11.2026'), with a
+ * four-digit year as formatDate writes it. A month that cannot be read comes back as it is.
+ */
+export function formatMonth(month: string, locale: string): string {
+  if (!isIsoMonth(month)) return month;
+  return monthForm(locale)
+    .map((part) => {
+      if (part.type === 'year') return month.slice(0, 4);
+      if (part.type === 'month') return month.slice(5, 7);
+      return part.value;
+    })
+    .join('');
+}
+
+/** The placeholder for typing a month: formatMonth's form with mm and yyyy ('mm/yyyy'). */
+export function monthPattern(locale: string): string {
+  return monthForm(locale)
+    .map((part) => {
+      if (part.type === 'year') return 'yyyy';
+      if (part.type === 'month') return 'mm';
+      return part.value;
+    })
+    .join('');
+}
+
+/**
+ * Reads typed text as a month: exactly two runs of digits, in the order of the locale's typed form,
+ * whatever is between them; a month of 1 or 2 digits, a year of 4 digits or of 2 (2000 + n). Null
+ * when it is not a month 0001-01 to 9999-12.
+ */
+export function parseMonth(text: string, locale: string): string | null {
+  const groups = text.match(/\d+/g);
+  if (!groups || groups.length !== 2) return null;
+  const form = monthForm(locale);
+  const yearFirst =
+    form.findIndex((part) => part.type === 'year') <
+    form.findIndex((part) => part.type === 'month');
+  const monthStr = yearFirst ? groups[1]! : groups[0]!;
+  const yearStr = yearFirst ? groups[0]! : groups[1]!;
+  if (monthStr.length > 2) return null;
+  if (yearStr.length !== 2 && yearStr.length !== 4) return null;
+  const year = yearStr.length === 2 ? 2000 + Number(yearStr) : Number(yearStr);
+  const iso = toIsoMonth(year, Number(monthStr));
+  return isIsoMonth(iso) ? iso : null;
+}
+
+/** The month's name on its own in the locale ('Tháng 9', 'Sep', '9月'). */
+export function monthShortName(month: string, locale: string): string {
+  const parts = parseIsoMonth(month);
+  if (!parts) return month;
+  const options: Intl.DateTimeFormatOptions = {
+    month: 'short',
+    calendar: 'gregory',
+    timeZone: 'UTC',
+  };
+  return getFormatter(locale, options).format(utc(parts.year, parts.month, 1));
 }
 
 /** Today on the user's machine (local time, not UTC), as 'YYYY-MM-DD'. */

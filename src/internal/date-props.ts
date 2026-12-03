@@ -1,5 +1,6 @@
 /** The props of the date, time and date-time controls (a day, a time of day, an instant), read the same way, with warnings that name them. */
 
+import type { CalendarRange } from '../components/calendar/Calendar';
 import { compareIso, isIsoDate, isIsoMonth } from './date';
 import { compareTime, isIsoTime } from './time';
 import type { HourCycle, TimePrecision } from './time';
@@ -22,6 +23,34 @@ export function checkedIso(
     `${component}: ${name} "${String(value)}" is not ${
       kind === 'date' ? 'a date written YYYY-MM-DD' : 'a month written YYYY-MM'
     }; it is ignored.`,
+  );
+  return undefined;
+}
+
+/** Two dates written 'YYYY-MM-DD', the first not after the second. */
+export function isRange(value: unknown): value is CalendarRange {
+  return (
+    Array.isArray(value) &&
+    value.length === 2 &&
+    isIsoDate(value[0]) &&
+    isIsoDate(value[1]) &&
+    compareIso(value[0], value[1]) <= 0
+  );
+}
+
+/**
+ * `value` as it is, or undefined with a warning when it is not two dates written 'YYYY-MM-DD', the first
+ * not after the second. Calendar keeps its own check, which puts the two ends in order.
+ */
+export function checkedRange(
+  component: string,
+  name: string,
+  value: unknown,
+): CalendarRange | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (isRange(value)) return value;
+  devWarn(
+    `<${component}> ${name} is not two dates written YYYY-MM-DD, the first not after the second; it is ignored.`,
   );
   return undefined;
 }
@@ -82,13 +111,14 @@ export function checkedTimeOptions(
 
 /**
  * `min` and `max` as they can be used. A value that cannot be read is left out, so a typo shows a
- * control without that limit, not none; `min` after `max` is a mistake, and both are left out.
+ * control without that limit, not none; `min` after `max` is a mistake, and both are left out. Months
+ * are read and warned about with the words of dates.
  */
 export function checkedLimits(
   component: string,
   minProp: string | undefined,
   maxProp: string | undefined,
-  kind: 'date' | 'time' | 'instant' = 'date',
+  kind: 'date' | 'month' | 'time' | 'instant' = 'date',
 ): { min: string | undefined; max: string | undefined } {
   if (kind === 'time') {
     const min = checkedTime(component, 'min', minProp);
@@ -110,8 +140,8 @@ export function checkedLimits(
     }
     return { min, max };
   }
-  const min = checkedIso(component, 'min', minProp);
-  const max = checkedIso(component, 'max', maxProp);
+  const min = checkedIso(component, 'min', minProp, kind);
+  const max = checkedIso(component, 'max', maxProp, kind);
   if (min !== undefined && max !== undefined && compareIso(min, max) > 0) {
     devWarn(`${component}: min (${min}) is after max (${max}); both are ignored.`);
     return { min: undefined, max: undefined };

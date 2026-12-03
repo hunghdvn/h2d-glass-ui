@@ -416,6 +416,63 @@ describe('DateRangePicker', () => {
       expect(message()).toBeNull();
     });
 
+    describe('Enter after a date waited beside text that stays', () => {
+      // What the form would submit: the hidden inputs as the keydown ends (see the RF1 test).
+      let submitted: string[][];
+      beforeEach(() => {
+        submitted = [];
+        const atTheKeydown = () => submitted.push([hidden('from').value, hidden('to').value]);
+        document.addEventListener('keydown', atTheKeydown);
+        onTestFinished(() => document.removeEventListener('keydown', atTheKeydown));
+      });
+      const picker = (props: Partial<ComponentProps<typeof DateRangePicker>>) => (
+        <form>
+          <DRP
+            startName="from"
+            endName="to"
+            defaultValue={['2026-11-25', '2026-11-30']}
+            {...props}
+          />
+        </form>
+      );
+
+      it('pairs the date that waited, in order, once a new locale has written the text beside it away', () => {
+        const onValueChange = vi.fn();
+        const { rerender } = render(picker({ onValueChange }));
+        type(start(), '31/11/2026');
+        leave(start());
+        type(end(), '21/11/2026');
+        leave(end());
+        expect(onValueChange).not.toHaveBeenCalled();
+        // The start's text follows the locale: '25/11/2026' again, with no fault, while 21 still waits.
+        rerender(picker({ onValueChange, locale: 'en-GB' }));
+        expect(start()).toHaveValue('25/11/2026');
+        act(() => end().focus());
+        expect(fireEvent.keyDown(end(), { key: 'Enter' })).toBe(true);
+        expect(submitted.pop()).toEqual(['2026-11-21', '2026-11-25']);
+        expect(onValueChange.mock.calls).toEqual([[['2026-11-21', '2026-11-25']]]);
+      });
+
+      it('pairs the date that waited, in order, after a run of typos on both inputs', () => {
+        const onValueChange = vi.fn();
+        render(picker({ onValueChange }));
+        type(start(), '31/11/2026');
+        leave(start());
+        type(end(), '21/11/2026');
+        leave(end());
+        type(end(), 'abc');
+        leave(end());
+        // The start read as the date it holds, beside the end's typo: nothing changes, 21 still waits.
+        type(start(), '25/11/2026');
+        leave(start());
+        type(end(), '21/11/2026');
+        act(() => end().focus());
+        expect(fireEvent.keyDown(end(), { key: 'Enter' })).toBe(true);
+        expect(submitted.pop()).toEqual(['2026-11-21', '2026-11-25']);
+        expect(onValueChange.mock.calls).toEqual([[['2026-11-21', '2026-11-25']]]);
+      });
+    });
+
     it("says one message at a time, the start's first, each input invalid on its own", () => {
       render(<DRP />);
       type(start(), '31/11/2026');
@@ -517,6 +574,22 @@ describe('DateRangePicker', () => {
       type(start(), '');
       tab(start(), end());
       expect(onValueChange).toHaveBeenCalledWith(null);
+      expect(message()).toBeNull();
+      expect(end()).not.toHaveAttribute('aria-invalid');
+      expect(end().validationMessage).toBe('');
+    });
+
+    it('drops the incomplete range said on an end when the parent clears the value', () => {
+      const picker = (value: CalendarRange | null) => (
+        <DRP value={value} onValueChange={() => {}} />
+      );
+      const { rerender } = render(picker(['2026-11-17', '2026-11-21']));
+      type(end(), '');
+      leave(end());
+      expect(message()).toBe('Enter both dates');
+      rerender(picker(null));
+      expect(start()).toHaveValue('');
+      expect(end()).toHaveValue('');
       expect(message()).toBeNull();
       expect(end()).not.toHaveAttribute('aria-invalid');
       expect(end().validationMessage).toBe('');

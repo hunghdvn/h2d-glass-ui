@@ -264,6 +264,8 @@ export const DateRangePicker = markAsFieldControl(
     const flagged = useRef<End | null>(null);
     // The input whose date was read beside one that keeps text it could not read: the date waits in
     // the draft, unpaired, until that text is read.
+    // Invariant: `waiting !== null` means the draft is unpaired (perhaps reversed, its rules unchecked)
+    // and must be read again before anything is submitted.
     const waiting = useRef<End | null>(null);
 
     const frameRef = useRef<HTMLDivElement>(null);
@@ -488,6 +490,9 @@ export const DateRangePicker = markAsFieldControl(
       if (seenValue.current === valueKey) return;
       seenValue.current = valueKey;
       setDraft(null);
+      // An empty end said to be missing may keep its text (empty) and so its `syncKey`, as when the
+      // parent clears the value: what it said goes with the draft.
+      for (const entry of entries) if (entry.fault === 'incomplete') entry.clearFault();
       flagged.current = null;
       waiting.current = null;
     }, [valueKey]);
@@ -602,10 +607,12 @@ export const DateRangePicker = markAsFieldControl(
       entries[i].inputProps.onKeyDown(event);
       // Enter with Ctrl, Alt or Meta held is Enter too: Firefox submits the form on any of them.
       if (event.key !== 'Enter' || readOnly || event.defaultPrevented) return;
-      // Beside text that stays, that text is read now, against this date; text that still stays is not
-      // submitted, and Enter being the user's own act, its message is said again.
+      // Beside text that stays, or with a date still waiting (the text beside it may have gone since,
+      // with a new locale or a later edit), that text is read now, against this date: a waiting draft
+      // is never submitted. Text that still stays is not submitted either, and Enter being the user's
+      // own act, its message is said again.
       const other = otherEnd(i);
-      if (keepsText(other)) {
+      if (keepsText(other) || waiting.current !== null) {
         entries[other].judge();
         const why = entries[other].currentFault();
         if (why === 'invalid' || why === 'unavailable') {

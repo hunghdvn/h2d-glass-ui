@@ -38,7 +38,9 @@ export function rangeAllowed(range: CalendarRange, rules: RangeRules): boolean {
   const days = daysBetween(start, end);
   // NaN: an end that is no date, from which the days inside could not be walked.
   if (Number.isNaN(days) || badLength(days, rules)) return false;
-  if (rules.allowsUnavailableInRange) return true;
+  // With no `isDateUnavailable`, a day between two ends inside `[min, max]` is available: nothing to
+  // walk (an end of 9999-12-31 would be millions of days).
+  if (rules.allowsUnavailableInRange || !rules.isDateUnavailable) return true;
   for (let day = addDays(start, 1); compareIso(day, end) < 0; day = addDays(day, 1)) {
     if (isUnavailable(day, rules)) return false;
   }

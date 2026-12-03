@@ -61,6 +61,21 @@ describe('rangeAllowed', () => {
     expect(rangeAllowed(range, { ...base, min: '2026-11-18' })).toBe(false);
   });
 
+  it('looks at no day inside when no day can be unavailable, so a range to 9999-12-31 is judged at once', () => {
+    let asked = 0;
+    const rules: RangeRules = {
+      ...base,
+      min: '2026-01-01',
+      get isDateUnavailable() {
+        asked += 1;
+        return undefined;
+      },
+    };
+    expect(rangeAllowed(['2026-01-02', '9999-12-31'], rules)).toBe(true);
+    // The two ends and whether there is a predicate at all; not each of the 2.9 million days between.
+    expect(asked).toBeLessThan(10);
+  });
+
   it('refuses a range shorter than minDays or longer than maxDays, both ends counted', () => {
     expect(rangeAllowed(range, { ...base, maxDays: 4 })).toBe(false);
     expect(rangeAllowed(range, { ...base, maxDays: 5 })).toBe(true);

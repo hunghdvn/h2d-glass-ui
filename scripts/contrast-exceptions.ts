@@ -22,7 +22,7 @@ export interface KnownException extends ExceptionRowInfo {
 const D = {
   1: {
     description:
-      'Control borders (input, the frame of a TimePicker, the frame of a DateTimePicker, checkbox, radio, switch when off, and the input and the select of ' +
+      'Control borders (input, the frame of a TimePicker, the frame of a DateTimePicker, the frame of a DateRangePicker, the border of a preset chip of a DateRangePicker, checkbox, radio, switch when off, and the input and the select of ' +
       'the filter row of a DataGrid, and the search field in the popover of its header filter) against the surface',
     criterion: '1.4.11',
   },
@@ -36,14 +36,14 @@ const D = {
       '(Discard changes and Save changes, whose ring is also measured on the fill of the bar) ' +
       'and the boxes of the selection column of a DataGrid, on the link of ' +
       'an AppShellBrand and the skip link of an AppShell, on an item and the button of a group of ' +
-      'a Nav, on the clear button of a SearchField and the button of a UserMenu, on the highlighted time of the time column of a DateTimePicker while it has the keyboard focus, and on an ' +
+      'a Nav, on the clear button of a SearchField and the button of a UserMenu, on the highlighted time of the time column of a DateTimePicker while it has the keyboard focus, on the highlighted preset of the presets column of a DateRangePicker while it has the keyboard focus, on a preset chip of a DateRangePicker, and on an ' +
       'invalid Input or Textarea, whose border stays red while focused',
     criterion: '1.4.11',
   },
   3: {
     description:
       'Input and Textarea border while focused (when not invalid), and the frame of the cell of a DataGrid ' +
-      'that holds the focus in an editor, on the colour of a control',
+      'that holds the focus in an editor, and the 2px accent bar under the input of a DateRangePicker that the next press on its calendar sets, on the colour of a control',
     criterion: '1.4.11',
   },
   4: {
@@ -61,7 +61,7 @@ const D = {
   6: {
     description:
       'Muted text on the brightest reference backdrop, the muted text of a Combobox option ' +
-      'while filtering and of its status row, the weekday row of a Calendar, the AM/PM of a time in the list of a TimePicker, the AM/PM of a time in the time column of a DateTimePicker, the value of a ' +
+      'while filtering and of its status row, the weekday row of a Calendar, the weekday rows of both months of a Calendar with two months, the AM/PM of a time in the list of a TimePicker, the AM/PM of a time in the time column of a DateTimePicker, the value of a ' +
       'Progress `thin`, in a Stepper the number, title and description of a step not reached, the ' +
       'description of every step and the "Step N" line of a step not reached, in a List the ' +
       'description and the end cell of a row, and in a Table `striped` and `minimal` the column ' +
@@ -75,12 +75,12 @@ const D = {
     description:
       'Accent text on the accent wash: an accent Badge, a selected pill tab, the current page, the ' +
       'title of the current step of a Stepper `compact`, the title of the current row of a List, the ' +
-      'text and icon of the current item of a Nav `pill`',
+      'text and icon of the current item of a Nav `pill`, the text and the check of the chosen preset of a DateRangePicker, in its column and on its chip',
     criterion: '1.4.3',
   },
   8: {
     description:
-      'The accent wash against the panel or surface: a highlighted menu item, Select option or a time in the list of a TimePicker, a time in the time column of a DateTimePicker, a ' +
+      'The accent wash against the panel or surface: a highlighted menu item, Select option or a time in the list of a TimePicker, a time in the time column of a DateTimePicker, the highlighted preset of the presets column of a DateRangePicker, the background of the chosen preset and of the chosen chip of a DateRangePicker, a ' +
       'selected pill tab, the current page, the pill of the current step of a Stepper `compact`, ' +
       'the background of the current row of a List, the background of the current item of a Nav ' +
       '`pill`',
@@ -124,7 +124,7 @@ const D = {
       'the current item of a Nav `bar` at the rail, and the dot of an unread notification in the ' +
       'recipe, and the 2px guide that a column being resized draws down a DataGrid and the 3px drop ' +
       'line of a column or a row being dragged, and the border of its group panel and the 3px bar that shows the ' +
-      'slot while a title or a chip is over it, against the surface',
+      'slot while a title or a chip is over it, and the border of the chosen preset chip of a DateRangePicker, against the surface',
     criterion: '1.4.11',
   },
   15: { description: 'Tick dots under a Slider track, against the surface', criterion: '1.4.11' },

@@ -1,0 +1,382 @@
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './DateRangePicker.stories';
+
+<Meta of={Stories} />
+
+# DateRangePicker
+
+```tsx
+import { DateRangePicker, Field } from 'h2d-glass-ui';
+
+<Field label="Leave" description="Write each date as mm/dd/yyyy.">
+  <DateRangePicker
+    startName="from"
+    endName="to"
+    defaultValue={['2026-11-17', '2026-11-21']}
+    onValueChange={(range) => save(range)}
+  />
+</Field>;
+```
+
+<Canvas of={Stories.RangeFields} />
+<Controls />
+
+A DateRangePicker is two text inputs in one frame, the start and the end of a range of dates, each typed
+in the way of its locale, with a calendar button that opens two months side by side (one on a phone)
+and, when you give them, ready-made ranges beside them. The user can type both dates, or press the
+start and the end in the calendar, or choose a preset; either way the value is two dates, the start not
+after the end.
+
+## A range is two date strings
+
+`value` is the chosen range, `['2026-11-17', '2026-11-21']`: two ISO dates `'YYYY-MM-DD'`, the start
+not after the end. A range of one day is the same date twice. `null` is no range. There is no `Date`
+anywhere in the API, so a range from a backend is passed on as it is, and the range the user chooses is
+passed back as it is.
+
+A value that is not two dates, or whose start is after its end, is ignored, with a warning in
+development that names the prop.
+
+With `onValueChange` the value is controlled; with `defaultValue` the DateRangePicker keeps it.
+`onValueChange` is called with the range the user chooses **once it has both dates**, typed or picked,
+the earlier date first, or with `null` when they empty both inputs. It is not called while one date is
+missing, nor when you change `value` yourself. When you refuse a range by keeping `value` as it was (a
+leave that overlaps another one), both inputs show your range again a moment later, and the next opening
+of the calendar starts from it.
+
+```tsx
+const [leave, setLeave] = useState<[string, string] | null>(null);
+
+<DateRangePicker aria-label="Leave" value={leave} onValueChange={setLeave} />;
+```
+
+`open`, `defaultOpen` and `onOpenChange` do the same for the popup.
+
+## Two inputs, one name
+
+The start input and the end input are named together: the name of the control (the label of the
+Field, your `aria-labelledby`, or your `aria-label`) and then a hidden word for each end,
+`labels.start` ("Start date") and `labels.end` ("End date"). In a Field labelled "Leave" a screen reader
+reads "Leave Start date" and "Leave End date". The description and the error of the Field are read with
+both.
+
+- Both inputs have the pattern of the locale as their placeholder (`mm/dd/yyyy` at `en-US`,
+  `dd/mm/yyyy` at `vi-VN`), and digits of one width, so the two dates line up.
+- The Tab order is the start input, the end input, the calendar button. A press on the frame or on the
+  arrow between the inputs goes to the start input.
+- `ref` is the start input. `className` and `style` go on the element around the frame; other HTML props
+  go on the start input, and `aria-describedby` on both.
+
+<Canvas of={Stories.RangeEndFocus} />
+
+## Typing a range
+
+Each input reads a date as a DatePicker does: the order of day, month and year is the locale's, any
+separator works, and a year of two digits is 20xx. An input is read when the user leaves it (going from
+the start to the end reads the start) and when they press Enter. Going on to the calendar button, or into
+the popup, is not leaving: the end is read when the focus leaves the whole DateRangePicker.
+
+- **Typed the wrong way round, the two dates change places.** `21/11/2026` in the start and
+  `17/11/2026` in the end is the range from the 17th to the 21st, written back in that order.
+- Both dates read and allowed become the value, and each text is written back in the format of the
+  locale.
+- Text that cannot be read, a date outside `min` and `max` or one `isDateUnavailable` marks, and a date
+  that makes a range the rules refuse (too short, too long, or with a holiday inside; see
+  [Length and holidays](#length-and-holidays)) stay as typed, and the value stays what it was. The input
+  says why, with `labels.invalidDate` ("Invalid date") or `labels.unavailableDate` ("This date is not
+  available"), and only that input is invalid. A date typed beside such text waits: it is paired with
+  what the other input says once that is read.
+- **One date alone is no range.** While one input has a date and the other is empty, `onValueChange` is
+  not called. When the focus leaves the DateRangePicker, the empty input says `labels.incompleteRange`
+  ("Enter both dates") as a date that cannot be read is said: `aria-invalid`, the message, and
+  `setCustomValidity`, so the form does not submit. Enter in either input says it at once.
+- **Both inputs emptied** is no range: the value is `null` and `onValueChange(null)` is called.
+
+<Canvas of={Stories.TypedRange} />
+
+**Write the date format in the `description` of the Field.** The placeholder is the pattern of the
+locale, but it disappears as soon as the user starts typing.
+
+## The popup: two months, three widths
+
+The calendar button, or **Alt+↓** in either input, opens the popup. The text that waits in both inputs is
+read first. It opens on the month of the start, with the focus on the start, else on today; two months
+are shown from the month of the start, moved the least that shows the day the focus goes to.
+
+How it looks depends on the width of the window:
+
+| Width           | The popup                                                                |
+| --------------- | ------------------------------------------------------------------------ |
+| 768px and wider | Two months side by side, with the presets in a column on their left      |
+| 640px to 767px  | Two months, with the presets as a row of chips above them                |
+| Under 640px     | One month, as wide as the popup of a DatePicker, with the chips above it |
+
+With two months each grid shows only its own days, as a `Calendar` with `numberOfMonths={2}` does; with
+one month the days of the months around it are shown, as in a DatePicker. Without `presets` there is no
+column and no row of chips. While the popup is open the frame has the accent edge and the ring, as an
+open Select does.
+
+<Canvas of={Stories.RangeOpenPresets} />
+<Canvas of={Stories.RangeMedium} />
+<Canvas of={Stories.RangePhone} />
+
+## Which end a press sets
+
+An accent bar under one input shows which end the next press on the calendar sets. While the popup is
+open it is under the start until a start is pressed, then under the end. While it is closed it is under
+the input with the focus: the start, or the end once there is a start.
+
+- **The first press is the start.** It shows in the start input, the end input empties, and the days the
+  rules would refuse as an end are locked. While it waits, the day under the pointer or with the focus
+  shows a preview band from the start to it.
+- **The second press is the end.** One earlier than the start swaps the two. The range becomes the value,
+  both inputs are written again, the popup closes, and the focus goes back to the input that opened it.
+  The range that is already chosen pressed again keeps it, and closes.
+- **Opened from the end input** of a range that has a start, the start waits from the outset and the
+  focus goes to the end: a press after the start ends the range there, which is how the user moves the
+  end alone. A press before the start is a new start.
+- **Esc** while a start waits drops it, and the popup stays open with nothing locked; the next Esc closes
+  the popup, and the focus goes back to the input. Tab out of the popup to anything but the inputs or the
+  button closes it too, and drops a start that waits.
+
+<Canvas of={Stories.OpenFromEnd} />
+
+## Presets
+
+`presets` are ready-made ranges, each a `label` and a `value`: a range, or a function from today (and
+`weekStartsOn`) to a range. A function is worked out each time the popup opens, from `today` (the prop,
+else the clock), so "Last 7 days" is always the last seven days. A preset whose function throws, or
+whose range is not two dates in order, is left out, with a warning in development.
+
+`dateRangePresets(labels?)` gives nine, each a whole period: today, yesterday, the last 7 and the last 30
+days, this week (from `weekStartsOn`), this month, last month, this quarter and this year. It makes a new
+list each call; translate them with its labels.
+
+- The preset whose range is the value has a check in the column, and is the pressed chip in the row.
+- A preset the rules refuse (past `max`, too long for `maxDays`, with a holiday inside) is shown dimmed
+  and is never applied.
+- A press on a preset, or Enter or Space on the keyboard row of the column, applies it: the range is the
+  value, the popup closes, and the focus goes back to the input that opened it.
+- The column is one Tab stop, before the months. When it gets the focus its keyboard row is on the chosen
+  preset, else on the first; ↓, ↑, Home and End move it through every preset, the locked ones too. The
+  pointer only shades the row it is over: it does not move the keyboard row.
+- The row of chips scrolls sideways. As it shows, the chosen chip is in its middle; an edge with more
+  chips past it fades out.
+
+**The values of `dateRangePresets` are functions, so they cannot be passed from a Server Component.**
+Make the list in a client component of yours:
+
+```tsx
+'use client';
+
+import { DateRangePicker, Field, dateRangePresets } from 'h2d-glass-ui';
+
+const presets = dateRangePresets({
+  today: 'Hôm nay',
+  yesterday: 'Hôm qua',
+  last7Days: '7 ngày qua',
+  last30Days: '30 ngày qua',
+  thisWeek: 'Tuần này',
+  thisMonth: 'Tháng này',
+  lastMonth: 'Tháng trước',
+  thisQuarter: 'Quý này',
+  thisYear: 'Năm nay',
+});
+
+export function SalesPeriod() {
+  return (
+    <Field label="Khoảng ngày">
+      <DateRangePicker
+        locale="vi-VN"
+        weekStartsOn={1}
+        presets={presets}
+        startName="from"
+        endName="to"
+      />
+    </Field>
+  );
+}
+```
+
+Presets whose values are plain ranges are plain data, and a Server Component can pass them:
+
+```tsx
+<DateRangePicker
+  aria-label="Period"
+  presets={[
+    { label: 'Q3 2026', value: ['2026-07-01', '2026-09-30'] },
+    { label: 'Q4 2026', value: ['2026-10-01', '2026-12-31'] },
+  ]}
+/>
+```
+
+<Canvas of={Stories.PresetKeys} />
+<Canvas of={Stories.Pointer} />
+
+## Length and holidays
+
+`minDays` and `maxDays` are the fewest and the most days a range has, **both ends counted**: a leave from
+Monday the 16th to Friday the 20th is 5 days. They are whole numbers from 1; a value that is not, or a
+`minDays` above `maxDays`, is ignored with a warning.
+
+`min` and `max` are the first and the last date that can be chosen, and `isDateUnavailable(date)` marks a
+date that cannot be (a public holiday). Such a date cannot be an end, and **a range cannot hold one**:
+with `allowsUnavailableInRange` it can, as a leave holds the holiday in its middle without counting it
+(the ends still cannot be one).
+
+With a start pressed, the calendar locks every day that would end a range the rules refuse: too short,
+too long, or past the first unavailable day on that side of the start. Opened from the end input, the
+days before the start are never locked, as a press there is a new start. A typed range the rules refuse
+stays as typed, with `labels.unavailableDate` on the input left, and a preset they refuse is locked.
+
+`isDateUnavailable` is a function, so it cannot be passed from a Server Component. Wrap the
+DateRangePicker in a client component of yours:
+
+```tsx
+'use client';
+
+import { DateRangePicker, Field } from 'h2d-glass-ui';
+
+const holidays = new Set(['2026-12-25', '2027-01-01']);
+
+export function LeaveRequest() {
+  return (
+    <Field label="Leave" description="Up to 14 days. Public holidays are not counted.">
+      <DateRangePicker
+        startName="from"
+        endName="to"
+        min="2026-11-14"
+        maxDays={14}
+        isDateUnavailable={(date) => holidays.has(date)}
+        allowsUnavailableInRange
+      />
+    </Field>
+  );
+}
+```
+
+The rules judge what the user types or picks, not the `value` you give: a range from a backend that a
+rule has since moved past is shown and submitted as it is.
+
+<Canvas of={Stories.RangeMaxDays} />
+<Canvas of={Stories.KeysAndLocks} />
+
+## The week and the language
+
+`locale` (BCP 47, default `"en-US"`) sets the format of both texts, their placeholder and the language of
+the calendar. The default is fixed, not the browser's language, so the server and the browser write the
+same text. `weekStartsOn` is from `0` (Sunday, the default for every locale) to `6`: set
+`weekStartsOn={1}` for a locale whose week starts on Monday; it is also where "This week" of
+`dateRangePresets` starts. Translate the words with `labels`:
+
+```tsx
+<DateRangePicker
+  locale="vi-VN"
+  weekStartsOn={1}
+  labels={{
+    openCalendar: 'Chọn khoảng ngày',
+    dialog: 'Chọn khoảng ngày',
+    start: 'Ngày bắt đầu',
+    end: 'Ngày kết thúc',
+    presets: 'Khoảng có sẵn',
+    invalidDate: 'Ngày không hợp lệ',
+    unavailableDate: 'Ngày này không chọn được',
+    incompleteRange: 'Nhập đủ hai ngày',
+    previousMonth: 'Tháng trước',
+    nextMonth: 'Tháng sau',
+  }}
+/>
+```
+
+`today` (an ISO date) replaces the clock, for the calendar and for the presets. Pass it in tests and
+demos, so a screenshot or an assertion does not change with the day it runs. Every story of this page
+does.
+
+## In a form
+
+The DateRangePicker works in a plain `<form>`, with no code to join it up:
+
+- **`startName`** and **`endName`** go to two hidden inputs that hold the start and the end, ISO dates,
+  or empty strings for no range. The text inputs have no `name`: what the user sees is not what is sent.
+- **`form`** goes to the two text inputs and to both hidden ones, so a DateRangePicker outside its
+  `<form>` submits the range there and follows that form's reset.
+- **`required`** is on both text inputs, so the browser's own message appears on the empty one.
+- **Enter** in either input reads both, and the form submits the range in order, the dates swapped when
+  they were typed the wrong way round. A range with one date, or text that stays, stops the submit with
+  its message. When you refuse the range, the form submits the range Enter read, as a DatePicker submits
+  the date it read; the inputs show your range again right after.
+- **Reset**: an uncontrolled DateRangePicker goes back to `defaultValue` and its text, its messages and a
+  pressed start go, and the popup closes. A controlled one keeps its value and puts its text back.
+- **`disabled`** disables both text inputs, the button and both hidden inputs, so nothing is submitted.
+
+## In a Field
+
+Inside a `Field` the label names both inputs (see [Two inputs, one name](#two-inputs-one-name)), and the
+description and error are read with them; `required`, `disabled` and the invalid state come from the
+Field. The message of a typed text (an invalid date, an unavailable one, an incomplete range) is passed
+up to the Field, which shows it as its error, one at a time, the start's first.
+
+## Read only
+
+With `readOnly` the texts cannot be changed, the calendar button is `aria-disabled` and opens nothing,
+and Alt+↓ opens nothing. A press in a popup that `open` or `defaultOpen` shows changes nothing.
+
+## Keys
+
+| Key                     | Where        | What it does                                                                      |
+| ----------------------- | ------------ | --------------------------------------------------------------------------------- |
+| **Tab** / **Shift+Tab** | The frame    | The start input, the end input, the calendar button                               |
+| **Alt+↓**               | Either input | Opens the popup; from the end input, the start of the range waits for a new end   |
+| **Enter**               | Either input | Reads both inputs; in a form, submits the range                                   |
+| **Tab** / **Shift+Tab** | The popup    | The presets (a column or chips), the month buttons, the grid; out, closes it      |
+| The keys of a Calendar  | The grid     | Move between the days and the months; Enter and Space press the day               |
+| **↓** / **↑**           | The presets  | Moves the keyboard row by one, through locked presets too, and stops at both ends |
+| **Home** / **End**      | The presets  | The first / the last preset                                                       |
+| **Enter** / **Space**   | The presets  | Applies the keyboard row, unless it is locked, and closes                         |
+| **Esc**                 | The popup    | Drops a start that waits; with none, closes the popup and gives the focus back    |
+
+Every part the keyboard reaches shows the focus ring: the frame around either input, a day, the
+keyboard row of the presets column (while the column has the keyboard focus), a chip.
+
+<Canvas of={Stories.FocusRings} />
+<Canvas of={Stories.Layouts} />
+
+## In a Dialog
+
+Esc closes only the popup, the layer on top, and the focus goes back to the input; the next Esc closes
+the Dialog.
+
+<Canvas of={Stories.InADialog} />
+
+## Accessibility
+
+- Each input is a plain `type="text"` input named by the control and by its end ("Leave Start date",
+  "Leave End date"), with the pattern of the locale as its placeholder (which is not a name).
+- The calendar button is named `labels.openCalendar` ("Choose dates"), with `aria-haspopup="dialog"`,
+  `aria-expanded` and `aria-controls` that point at the popup.
+- The popup is a non-modal `role="dialog"` named `labels.dialog`, on the native `popover="auto"`. Each
+  month is a grid of the Calendar named by its own title, with full dates as the names of its days.
+- The presets column is a `role="listbox"` named `labels.presets` ("Presets"), one Tab stop that keeps
+  the focus and points at its keyboard row with `aria-activedescendant`; the chosen preset is
+  `aria-selected`, a locked one `aria-disabled`. The chips are a `role="group"` of the same name, each a
+  button, `aria-pressed` when it is the value.
+- Opening puts the focus in the grid and closing puts it back on the input that opened it, as in the
+  ARIA "date picker dialog" pattern.
+- A date that cannot be read or chosen, and an incomplete range, are said by the DateRangePicker itself,
+  through a live region in its root.
+- In forced-colors mode the bar under an input is a border of `Highlight`, the chosen chip is
+  `Highlight`, and the chosen preset keeps its check.
+- `isDateUnavailable`, `onValueChange` and presets made by `dateRangePresets` are functions, and cannot
+  be passed from a Server Component. Wrap the DateRangePicker in a client component of yours.
+
+## Do and don't
+
+- Do pass `today` in tests and demos, so the calendar and the presets do not change with the day they
+  run.
+- Don't put two DatePickers side by side for one range: neither knows the other, so nothing swaps two
+  dates typed the wrong way round, locks the days a length or a holiday rules out, or stops a form with
+  one date. A DateRangePicker does all of that, and sends both dates under their own names.
+- Do say the rules in the `description` of the Field ("Up to 14 days"): a locked day shows that it
+  cannot be chosen, not why.
+- Do keep the range as the two strings: pass them on to your backend as they are, and don't build them
+  with `new Date()`.

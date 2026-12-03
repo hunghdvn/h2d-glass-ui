@@ -56,6 +56,7 @@ export const CHECKS = {
   'calendar-weekday-text': 4.5,
   'calendar-outside-day': 4.5,
   'date-picker-icon': 3,
+  'date-preset-chip': 4.5,
   'dropzone-border': 3,
   'dropzone-link': 4.5,
   'dropzone-hint-text': 4.5,
@@ -719,6 +720,12 @@ export function measure(
       ),
       // The calendar icon of a DatePicker, muted text on the background of the frame.
       'date-picker-icon': contrastRatio(composite(color('text-muted'), control), control),
+      // The text of a preset chip of a DateRangePicker on the chip, which is control-bg-secondary on
+      // the popup, a Surface. A chosen chip has the text of a selection on its wash (row 7).
+      'date-preset-chip': contrastRatio(
+        composite(color('text'), composite(color('control-bg-secondary'), surface)),
+        composite(color('control-bg-secondary'), surface),
+      ),
       // The dashed edge of a FileUpload zone: its colour is semi-transparent in the default theme.
       'dropzone-border': paintOnSurface('dropzone-border'),
       // The browse word, in the accent text colour on the zone's background.

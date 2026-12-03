@@ -5,6 +5,7 @@ import type { Root } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DatePicker } from '../components/date-picker/DatePicker';
+import { DateTimePicker } from '../components/date-time-picker/DateTimePicker';
 import { Field } from '../components/field/Field';
 import { TimePicker } from '../components/time-picker/TimePicker';
 import { PickerFrame } from './picker-frame';
@@ -251,6 +252,8 @@ describe('usePickerField and PickerFrame', () => {
     });
     /** The second useId of a component, in a tree that came from the server. */
     const withH1 = (id: string) => `${id.slice(0, -1)}H1${id.slice(-1)}`;
+    /** The useId of a component `n` calls after the first, in the same form. */
+    const withH = (id: string, n: number) => `${id.slice(0, -1)}H${n.toString(32)}${id.slice(-1)}`;
     const errorIn = (host: HTMLElement) => host.querySelector<HTMLElement>('p.flg-field-error')!;
     // Rendered on the server and hydrated, the ids keep the server's form, which counts the useIds
     // of a component: the order of the calls is in the DOM.
@@ -284,6 +287,19 @@ describe('usePickerField and PickerFrame', () => {
       expect(errorIn(time).id).toBe(
         withH1(within(time).getByRole('combobox').getAttribute('aria-controls')!),
       );
+    });
+
+    it('keeps the order of the ids of a DateTimePicker (error, popup, title, list)', async () => {
+      const host = await hydrated(
+        <DateTimePicker aria-label="At" timeZone="UTC" today="2026-11-14" />,
+      );
+      leaveWith(within(host).getByRole('textbox'), 'x');
+      const error = errorIn(host).id;
+      const button = within(host).getByRole('button');
+      expect(button.getAttribute('aria-controls')).toBe(withH(error, 1));
+      act(() => button.click());
+      expect(host.querySelector('.flg-time-column-title')!.id).toBe(withH(error, 2));
+      expect(host.querySelector('.flg-time-list')!.id).toBe(withH(error, 3));
     });
   });
 });

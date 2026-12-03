@@ -64,9 +64,9 @@ application's responsibility.
 - **DateRangePicker:** two text inputs, each named by the name of the control and the hidden label of
   its end ("Leave Start date", "Leave End date"). The popup is a dialog that holds either a column of
   ready-made ranges, a listbox that is one Tab stop and points at its row with
-  `aria-activedescendant`, or a row of buttons with `aria-pressed`, and a Calendar of two months. Each
-  grid carries the name of its month, and the two titles are live regions. A range that is half typed
-  is said on the empty input ("Enter both dates").
+  `aria-activedescendant`, or a row of buttons with `aria-pressed`, and a Calendar of two months (one
+  below 640px). Each grid carries the name of its month, and the titles are live regions. A range that
+  is half typed is said on the empty input ("Enter both dates").
 - **MonthPicker:** the popup is a grid of twelve months, and each cell is read with its full name
   ("September 2026", in Vietnamese "tháng 9 năm 2026"). A year button that is disabled keeps its place
   in the Tab order.
@@ -74,7 +74,7 @@ application's responsibility.
   order follows the order the eye reads.
 - **Live regions:** Combobox (results), TagInput (tags added, removed or turned down, with the
   reason), FileUpload (files added or rejected), DatePicker (an invalid date, or a date that
-  cannot be chosen), TimePicker (an invalid time, or a time that cannot be chosen) and DateTimePicker (an invalid date, or a date that cannot be chosen), DateRangePicker (an invalid date, a date that cannot be chosen, or a range that is half typed) and MonthPicker (an invalid month, or a month that cannot be chosen) each carry their own visually hidden `aria-live="polite"` region in their root,
+  cannot be chosen), TimePicker (an invalid time, or a time that cannot be chosen), DateTimePicker (an invalid date, or a date that cannot be chosen), DateRangePicker (an invalid date, a date that cannot be chosen, or a range that is half typed) and MonthPicker (an invalid month, or a month that cannot be chosen) each carry their own visually hidden `aria-live="polite"` region in their root,
   present from the first render. One shared region would go silent inside an open Dialog, whose
   surroundings are inert. Changes your code makes to `value` are not announced.
 

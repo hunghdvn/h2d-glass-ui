@@ -216,13 +216,14 @@ Presets whose values are plain ranges are plain data, and a Server Component can
 ## Length and holidays
 
 `minDays` and `maxDays` are the fewest and the most days a range has, **both ends counted**: a leave from
-Monday the 16th to Friday the 20th is 5 days. They are whole numbers from 1; a value that is not, or a
-`minDays` above `maxDays`, is ignored with a warning.
+Monday the 16th to Friday the 20th is 5 days. They count calendar days, an unavailable day too:
+counting only working days is a check of your app's own. They are whole numbers from 1; a value that is
+not, or a `minDays` above `maxDays`, is ignored with a warning.
 
 `min` and `max` are the first and the last date that can be chosen, and `isDateUnavailable(date)` marks a
 date that cannot be (a public holiday). Such a date cannot be an end, and **a range cannot hold one**:
-with `allowsUnavailableInRange` it can, as a leave holds the holiday in its middle without counting it
-(the ends still cannot be one).
+with `allowsUnavailableInRange` it can, as a leave holds the holiday in its middle (the ends still cannot
+be one). The holiday still counts towards `minDays` and `maxDays`.
 
 With a start pressed, the calendar locks every day that would end a range the rules refuse: too short,
 too long, or past the first unavailable day on that side of the start. Opened from the end input, the
@@ -241,7 +242,7 @@ const holidays = new Set(['2026-12-25', '2027-01-01']);
 
 export function LeaveRequest() {
   return (
-    <Field label="Leave" description="Up to 14 days. Public holidays are not counted.">
+    <Field label="Leave" description="Up to 14 days, public holidays included.">
       <DateRangePicker
         startName="from"
         endName="to"
@@ -323,17 +324,17 @@ and Alt+↓ opens nothing. A press in a popup that `open` or `defaultOpen` shows
 
 ## Keys
 
-| Key                     | Where        | What it does                                                                      |
-| ----------------------- | ------------ | --------------------------------------------------------------------------------- |
-| **Tab** / **Shift+Tab** | The frame    | The start input, the end input, the calendar button                               |
-| **Alt+↓**               | Either input | Opens the popup; from the end input, the start of the range waits for a new end   |
-| **Enter**               | Either input | Reads both inputs; in a form, submits the range                                   |
-| **Tab** / **Shift+Tab** | The popup    | The presets (a column or chips), the month buttons, the grid; out, closes it      |
-| The keys of a Calendar  | The grid     | Move between the days and the months; Enter and Space press the day               |
-| **↓** / **↑**           | The presets  | Moves the keyboard row by one, through locked presets too, and stops at both ends |
-| **Home** / **End**      | The presets  | The first / the last preset                                                       |
-| **Enter** / **Space**   | The presets  | Applies the keyboard row, unless it is locked, and closes                         |
-| **Esc**                 | The popup    | Drops a start that waits; with none, closes the popup and gives the focus back    |
+| Key                     | Where        | What it does                                                                         |
+| ----------------------- | ------------ | ------------------------------------------------------------------------------------ |
+| **Tab** / **Shift+Tab** | The frame    | The start input, the end input, the calendar button                                  |
+| **Alt+↓**               | Either input | Opens the popup; from the end input, the start of the range waits for a new end      |
+| **Enter**               | Either input | Reads both inputs; in a form, submits the range                                      |
+| **Tab** / **Shift+Tab** | The popup    | The presets (a column or chips), the month buttons, the grid; out, closes it         |
+| The keys of a Calendar  | The grid     | Move between the days and the months; Enter and Space press the day                  |
+| **↓** / **↑**           | The presets  | Moves the keyboard row by one, through locked presets too, and stops at both ends    |
+| **Home** / **End**      | The presets  | The first / the last preset                                                          |
+| **Enter** / **Space**   | The presets  | Applies the keyboard row, unless it is locked, and closes                            |
+| **Esc**                 | The popup    | Drops a start that was pressed; with none, closes the popup and gives the focus back |
 
 Every part the keyboard reaches shows the focus ring: the frame around either input, a day, the
 keyboard row of the presets column (while the column has the keyboard focus), a chip.

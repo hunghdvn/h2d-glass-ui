@@ -87,6 +87,7 @@ describe('public API', () => {
       'MenuSub',
       'MenuSubContent',
       'MenuSubTrigger',
+      'MonthPicker',
       'Nav',
       'NavGroup',
       'NavItem',

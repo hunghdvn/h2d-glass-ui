@@ -44,6 +44,7 @@ const CLIENT_MODULES: readonly string[] = [
   'src/components/time-picker/TimePicker.tsx',
   'src/components/date-time-picker/DateTimePicker.tsx',
   'src/components/date-range-picker/DateRangePicker.tsx',
+  'src/components/month-picker/MonthPicker.tsx',
   'src/components/file-upload/FileUpload.tsx',
   'src/components/toast/toast.ts',
   'src/components/toast/Toaster.tsx',

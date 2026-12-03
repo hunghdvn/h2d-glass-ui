@@ -159,6 +159,8 @@ export type {
   DateRangePreset,
   DateRangePresetLabels,
 } from './components/date-range-picker';
+export { MonthPicker } from './components/month-picker';
+export type { MonthPickerLabels, MonthPickerProps } from './components/month-picker';
 export { FileUpload } from './components/file-upload';
 export type { FileRejection, FileUploadLabels, FileUploadProps } from './components/file-upload';
 export type {

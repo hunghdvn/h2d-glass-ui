@@ -37,6 +37,7 @@ import {
   toIsoInstant,
   todayIn,
   wallClockOf,
+  type WallClock,
 } from '../../internal/zone';
 import { Calendar } from '../calendar/Calendar';
 import type { CalendarLabels } from '../calendar/Calendar';
@@ -326,8 +327,9 @@ export const DateTimePicker = markAsFieldControl(
     }, [open, todayGiven, zone]);
     const today = todayGiven ?? clock;
 
-    // --- The column: the times of the chosen day (else today) in the zone. Two `Intl` round trips a
-    // time, so they are counted again only when what they depend on changes.
+    // --- The column: the times of the chosen day (else today) in the zone. `Intl` is asked about each
+    // day, and about each time on a day the clocks change, so they are counted again only when what
+    // they depend on changes.
     const day = wall?.date ?? today;
     const listed = useMemo(
       () =>
@@ -336,11 +338,7 @@ export const DateTimePicker = markAsFieldControl(
           : NO_SLOTS,
       [open, day, zone, step, minMs, maxMs],
     );
-    /** The times of a day; none on a day `isDateUnavailable` marks, where each would be a locked day. */
-    const slotsOn = (date: string, at: string) =>
-      isDateUnavailable?.(date) === true
-        ? NO_SLOTS
-        : daySlots(date, at, { step, min: minMs, max: maxMs });
+    // None on a day `isDateUnavailable` marks, where each would be a locked day.
     const slots = day !== null && isDateUnavailable?.(day) === true ? NO_SLOTS : listed;
     const slotsKey = useMemo(() => slots.join(), [slots]);
 
@@ -442,11 +440,16 @@ export const DateTimePicker = markAsFieldControl(
     };
 
     // --- A day pressed (or Enter, Space on it) takes the time the value has, and the popup stays
-    // open for the time. The row of the new time is drawn in the render after, with its day's rows.
-    const revealWanted = useRef<string | null>(null);
+    // open for the time. The keyboard row goes to the new time, the nearest among the times of its
+    // day: in the render after, with the rows of that day, which are counted once, there. A value
+    // the parent did not take leaves the column on its day, and nothing to move to.
+    const revealWanted = useRef<WallClock | null>(null);
     useIsoLayoutEffect(() => {
-      const slot = revealWanted.current;
+      const wanted = revealWanted.current;
       revealWanted.current = null;
+      if (wanted === null || wanted.date !== day) return;
+      const slot = rowFor(slots, wanted.time);
+      setActive(slot);
       if (slot !== null && listRef.current) revealRow(listRef.current, slot);
     });
     // The Calendar reports only a change of value; a press on the chosen day keeps it and moves on to
@@ -478,10 +481,7 @@ export const DateTimePicker = markAsFieldControl(
       const landed = wallClockOf(ms, zone);
       if (landed === null || landed.date !== date) return;
       entry.commit(instant);
-      // The keyboard row goes to the new time, the nearest among the times of its day.
-      const slot = rowFor(landed.date === day ? slots : slotsOn(landed.date, zone), landed.time);
-      setActive(slot);
-      revealWanted.current = slot;
+      revealWanted.current = landed;
       listRef.current?.focus({ preventScroll: true });
     };
 

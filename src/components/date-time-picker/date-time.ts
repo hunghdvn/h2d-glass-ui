@@ -4,10 +4,11 @@ import {
   parseTime,
   timePattern,
   timeSlots,
+  timeToSeconds,
   type TimeOptions,
   type TimePrecision,
 } from '../../internal/time';
-import { instantOf, wallClockOf, type WallClock } from '../../internal/zone';
+import { instantOf, offsetAt, wallClockOf, type WallClock } from '../../internal/zone';
 
 /** A date and a time as one text: the locale's date, a space, the locale's time. */
 export function dateTimeText(
@@ -83,14 +84,39 @@ export function daySlots(
   zone: string,
   options: { step: number; min?: number | undefined; max?: number | undefined },
 ): string[] {
-  return timeSlots({ step: options.step }).filter((slot) => {
+  const within = (instant: number) =>
+    (options.min === undefined || instant >= options.min) &&
+    (options.max === undefined || instant <= options.max);
+  const slots = timeSlots({ step: options.step });
+  // Most days the clocks do not change: each time is then midnight and so many minutes, with no `Intl`
+  // round trip of its own (five a time, 7,200 for `step={1}`).
+  const midnight = steadyMidnight(day, zone);
+  if (midnight !== null)
+    return slots.filter((slot) => within(midnight + timeToSeconds(slot) * 1000));
+  return slots.filter((slot) => {
     const instant = instantOf(day, slot, zone);
     const wall = wallClockOf(instant, zone);
-    if (!wall || wall.date !== day || wall.time !== `${slot}:00`) return false;
-    if (options.min !== undefined && instant < options.min) return false;
-    if (options.max !== undefined && instant > options.max) return false;
-    return true;
+    return wall !== null && wall.date === day && wall.time === `${slot}:00` && within(instant);
   });
+}
+
+const HOUR = 3_600_000;
+
+/**
+ * The instant of 00:00 on `day` in `zone` when the clocks run that whole day at one offset, else
+ * `null`. The offset is read at each hour and at the last second: no zone changes its clocks and
+ * changes them back within the hour.
+ */
+function steadyMidnight(day: string, zone: string): number | null {
+  const midnight = instantOf(day, '00:00', zone);
+  const wall = wallClockOf(midnight, zone);
+  if (wall === null || wall.date !== day || wall.time !== '00:00:00') return null;
+  const offset = offsetAt(midnight, zone);
+  for (let hour = 1; hour <= 24; hour += 1) {
+    const at = midnight + hour * HOUR - (hour === 24 ? 1000 : 0);
+    if (offsetAt(at, zone) !== offset) return null;
+  }
+  return midnight;
 }
 
 /**

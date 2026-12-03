@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { instantOf, toIsoInstant } from '../../internal/zone';
-import { secondsToTime } from '../../internal/time';
+import { describe, expect, it, vi as vitest } from 'vitest';
+import { instantOf, toIsoInstant, wallClockOf } from '../../internal/zone';
+import { secondsToTime, timeSlots } from '../../internal/time';
 import type { HourCycle, TimePrecision } from '../../internal/time';
 import {
   clampInstant,
@@ -167,6 +167,64 @@ describe('daySlots', () => {
       max: Date.parse('2026-11-14T10:00:00Z'),
     });
     expect([work.length, work[0], work.at(-1)]).toEqual([17, '09:00', '17:00']);
+  });
+});
+
+describe('daySlots on a day the clocks do not change', () => {
+  // What the list was before it took the offset of the day once: each time on its own, through Intl.
+  const oneByOne = (day: string, zone: string, step: number, min?: number, max?: number) =>
+    timeSlots({ step }).filter((slot) => {
+      const instant = instantOf(day, slot, zone);
+      const wall = wallClockOf(instant, zone);
+      if (!wall || wall.date !== day || wall.time !== `${slot}:00`) return false;
+      return (min === undefined || instant >= min) && (max === undefined || instant <= max);
+    });
+
+  it('lists the same times as one by one, on the days around a change of the clocks too', () => {
+    const days: Array<[string, string]> = [
+      ['America/New_York', '2026-03-07'],
+      ['America/New_York', '2026-03-08'],
+      ['America/New_York', '2026-03-09'],
+      ['America/New_York', '2026-10-31'],
+      ['America/New_York', '2026-11-01'],
+      ['America/New_York', '2026-11-02'],
+      ['America/Santiago', '2026-09-05'],
+      ['America/Santiago', '2026-09-06'],
+      ['America/Santiago', '2026-04-05'],
+      ['Australia/Lord_Howe', '2026-10-04'],
+      ['Australia/Lord_Howe', '2026-04-05'],
+      ['Europe/London', '2026-03-29'],
+      ['Asia/Kathmandu', '2026-11-14'],
+      ['Pacific/Apia', '2011-12-30'],
+      ['Pacific/Apia', '2011-12-31'],
+      ['Asia/Ho_Chi_Minh', '2026-11-14'],
+      ['UTC', '2026-11-14'],
+    ];
+    for (const [zone, day] of days) {
+      for (const step of [1, 7, 30, 60]) {
+        expect(daySlots(day, zone, { step }), `${zone} ${day} every ${step}`).toEqual(
+          oneByOne(day, zone, step),
+        );
+      }
+    }
+    const min = Date.parse('2026-11-01T06:15:00Z');
+    const max = Date.parse('2026-11-01T20:00:00Z');
+    expect(daySlots('2026-11-01', 'America/New_York', { step: 15, min, max })).toEqual(
+      oneByOne('2026-11-01', 'America/New_York', 15, min, max),
+    );
+    expect(daySlots('2026-11-02', 'America/New_York', { step: 15, min, max: undefined })).toEqual(
+      oneByOne('2026-11-02', 'America/New_York', 15, min),
+    );
+  });
+
+  it('reads the offset of the day a few dozen times, not five times a row', () => {
+    const spy = vitest.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts');
+    try {
+      expect(daySlots('2026-11-14', 'Asia/Ho_Chi_Minh', { step: 1 })).toHaveLength(1440);
+      expect(spy.mock.calls.length).toBeLessThanOrEqual(40);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 

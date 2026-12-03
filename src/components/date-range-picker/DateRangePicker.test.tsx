@@ -571,6 +571,32 @@ describe('DateRangePicker', () => {
       }
     });
 
+    it('keeps the range written on Enter in the hidden inputs through the render, for a parent that refuses it, as a DatePicker does', async () => {
+      // Chromium and WebKit submit after React has rendered the keydown's updates: a render of the
+      // hidden inputs would put the parent's range back before the submit reads them. A DatePicker
+      // in the same place submits what Enter read, in every engine; so does this.
+      render(
+        <form>
+          <DRP
+            startName="from"
+            endName="to"
+            value={['2026-11-17', '2026-11-21']}
+            onValueChange={() => {}}
+          />
+        </form>,
+      );
+      type(end(), '25/11/2026');
+      expect(fireEvent.keyDown(end(), { key: 'Enter' })).toBe(true);
+      // `fireEvent` runs in `act`: React has rendered by now.
+      expect(hidden('from')).toHaveValue('2026-11-17');
+      expect(hidden('to')).toHaveValue('2026-11-25');
+      // A task later, when the submit has read them, they are the parent's range again.
+      await aTaskLater();
+      expect(hidden('from')).toHaveValue('2026-11-17');
+      expect(hidden('to')).toHaveValue('2026-11-21');
+      expect(end()).toHaveValue('21/11/2026');
+    });
+
     it('does not submit an incomplete range on Enter, and says so on the empty input', () => {
       render(
         <form>

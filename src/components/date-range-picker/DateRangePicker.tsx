@@ -685,6 +685,41 @@ export const DateRangePicker = markAsFieldControl(
     const presetsLabel = labels?.presets ?? 'Presets';
     const presetsId = useId();
 
+    // The hidden inputs render again only when what they hold changes. Enter writes the range it read
+    // into them, and Chromium and WebKit submit after React has rendered that keydown: a render for
+    // anything else (the draft Enter sets) would put the range of a parent that refuses it back
+    // first. So they keep what Enter wrote until the task after, in every engine, as the hidden
+    // input of a DatePicker does, which nothing renders in that keydown. `form` goes here too: a
+    // picker outside its form submits the range there, beside the text.
+    const startIso = value?.[0] ?? '';
+    const endIso = value?.[1] ?? '';
+    const startHidden = useMemo(
+      () => (
+        <input
+          ref={startHiddenRef}
+          type="hidden"
+          name={startName}
+          form={form}
+          value={startIso}
+          disabled={disabled}
+        />
+      ),
+      [startName, form, startIso, disabled],
+    );
+    const endHidden = useMemo(
+      () => (
+        <input
+          ref={endHiddenRef}
+          type="hidden"
+          name={endName}
+          form={form}
+          value={endIso}
+          disabled={disabled}
+        />
+      ),
+      [endName, form, endIso, disabled],
+    );
+
     return (
       <div
         className={clsx('flg-date-picker flg-date-range-picker', className)}
@@ -744,23 +779,8 @@ export const DateRangePicker = markAsFieldControl(
             {ariaLabel}
           </span>
         ) : null}
-        {/* `form` goes here too: a picker outside its form submits the range there, beside the text. */}
-        <input
-          ref={startHiddenRef}
-          type="hidden"
-          name={startName}
-          form={form}
-          value={value?.[0] ?? ''}
-          disabled={disabled}
-        />
-        <input
-          ref={endHiddenRef}
-          type="hidden"
-          name={endName}
-          form={form}
-          value={value?.[1] ?? ''}
-          disabled={disabled}
-        />
+        {startHidden}
+        {endHidden}
         {/* The keys and presses are the calendar's and the presets'; the popup only sees the focus leave. */}
         <div
           {...dialog.popup}

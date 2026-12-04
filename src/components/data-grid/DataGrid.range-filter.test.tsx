@@ -192,6 +192,19 @@ const browserCloses = () =>
     showing.delete(element);
     element.dispatchEvent(Object.assign(new Event('toggle'), { newState: 'closed' }));
   });
+/**
+ * A press outside the popup on what takes no focus (the page), in the order of Chrome and Firefox: the
+ * mousedown sends the focus in `input` nowhere while the popup still shows, and the popup is light-dismissed
+ * on pointerup.
+ */
+const pressOutside = (input: HTMLElement) => {
+  fireEvent.pointerDown(document.body);
+  fireEvent.mouseDown(document.body);
+  act(() => input.blur());
+  expect(showing.has(popup())).toBe(true);
+  fireEvent.pointerUp(document.body);
+  browserCloses();
+};
 const aTaskLater = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 
 describe('the field', () => {
@@ -477,8 +490,7 @@ describe('typing', () => {
     expect(message()).toBeNull();
     type(from(), '05/11/2026');
     // A press outside, which the browser takes for a light dismiss.
-    fireEvent.pointerDown(document.body);
-    browserCloses();
+    pressOutside(from());
     expect(isOpen()).toBe(false);
     click(field());
     expect(from()).toHaveValue('01/11/2026');
@@ -496,6 +508,62 @@ describe('typing', () => {
     expect(isOpen()).toBe(false);
     expect(onFilterChange).not.toHaveBeenCalled();
     expect(field()).toHaveValue('01/11 – 14/11');
+  });
+
+  it('applies and says nothing when a press outside on what takes no focus sends the focus of an input nowhere', async () => {
+    const onFilterChange = vi.fn();
+    render(
+      <Sheet defaultFilter={range(['2026-11-01', '2026-11-14'])} onFilterChange={onFilterChange} />,
+    );
+    const said = () =>
+      Array.from(root().querySelectorAll('[aria-live]')).map((region) => region.textContent);
+    for (const [name, input] of [
+      ['From', from],
+      ['To', to],
+    ] as const) {
+      for (const typed of ['09/11/2026', 'abc']) {
+        const at = `${name}, To ${typed}`;
+        click(field());
+        focusOn(input());
+        type(from(), '05/11/2026');
+        type(to(), typed);
+        pressOutside(input());
+        await aTaskLater();
+        expect(isOpen(), at).toBe(false);
+        expect(onFilterChange, at).not.toHaveBeenCalled();
+        expect(said(), at).not.toContain('Invalid date');
+        click(field());
+        expect(from(), at).toHaveValue('01/11/2026');
+        expect(to(), at).toHaveValue('14/11/2026');
+        expect(message(), at).toBeNull();
+        click(field());
+      }
+    }
+  });
+
+  it('applies what the inputs say when a press in the popup sends the focus of one nowhere', () => {
+    const onFilterChange = vi.fn();
+    render(<Sheet onFilterChange={onFilterChange} />);
+    click(field());
+    type(from(), '05/11/2026');
+    type(to(), '09/11/2026');
+    // A press on what takes no focus: the title of a month.
+    const title = popup().querySelector<HTMLElement>('.flg-calendar-title')!;
+    fireEvent.pointerDown(title);
+    fireEvent.mouseDown(title);
+    act(() => from().blur());
+    expect(onFilterChange).toHaveBeenCalledExactlyOnceWith(range(['2026-11-05', '2026-11-09']));
+    expect(isOpen()).toBe(true);
+    // A press on a button, which Safari does not focus.
+    focusOn(to());
+    type(to(), '10/11/2026');
+    const next = monthButton('Next month');
+    fireEvent.pointerDown(next);
+    fireEvent.mouseDown(next);
+    act(() => to().blur());
+    expect(lastFilter(onFilterChange)).toEqual(range(['2026-11-05', '2026-11-10']));
+    expect(onFilterChange).toHaveBeenCalledTimes(2);
+    expect(isOpen()).toBe(true);
   });
 
   it('drops what was typed and not applied when the filter is cleared and the parent keeps it', () => {

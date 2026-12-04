@@ -304,20 +304,36 @@ export function DateRangeFilter<TRow>({ column }: { column: ResolvedColumn<TRow>
     event.preventDefault();
     if (settleFilter(i, true)) request(false);
   };
-  // An input left for another part of the popup, or for nowhere (a press there that Safari does not focus), is
-  // read with the other; one left for outside the popup, or in a popup the browser has hidden (Esc, a light
-  // dismiss), applies nothing.
+  // Set by a press in the popup for the blur it brings, which is the mousedown's default action, in the same
+  // task: a press on what takes no focus (a title, a gap) sends the focus nowhere, and so does Safari's press
+  // on a button.
+  const pressingPopup = useRef(false);
+  const pressTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(pressTimer.current), []);
+  const markPopupPress = () => {
+    pressingPopup.current = true;
+    clearTimeout(pressTimer.current);
+    pressTimer.current = setTimeout(() => {
+      pressingPopup.current = false;
+    }, 0);
+  };
+  // An input left for another part of the popup is read with the other, and so is one whose focus a press in
+  // the popup sends nowhere. One left for outside the popup applies nothing: for a control there, or for
+  // nowhere, as a press outside on what takes no focus does (in Chrome and Firefox its mousedown blurs the
+  // input before the light dismiss hides the popup, on pointerup); nor does one in a popup the browser has
+  // hidden (Esc, a light dismiss), whose text is dropped as it closes.
   const blur = (event: FocusEvent<HTMLDivElement>) => {
     const left = event.target === startRef.current ? 0 : event.target === endRef.current ? 1 : null;
     const element = contentRef.current;
     if (left === null || !element?.matches(':popover-open')) return;
     const next = event.relatedTarget as Node | null;
-    if (next === null ? !document.hasFocus() : !element.contains(next)) return;
+    if (next === null ? !pressingPopup.current : !element.contains(next)) return;
     settleFilter(left, false);
   };
   const ownPopupProps = popup.popupProps(blur);
   const popupProps = {
     ...ownPopupProps,
+    onMouseDown: markPopupPress,
     // Tab past the last part of the popup, or Shift+Tab before the first, closes it, as the grid's popover
     // does, and the focus goes back to the field.
     onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => {

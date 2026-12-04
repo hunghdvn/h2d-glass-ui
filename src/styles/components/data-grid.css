@@ -780,8 +780,43 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  /* A number is written from the end of its field, in the cell and in the range's editor. */
+  /* A number or a time is written from the end of its field, in the cell and in the range's editor. */
   .flg-data-grid-filter-number > input {
+    text-align: end;
+  }
+
+  /* The read-only text of a date cell's range filter (G1 `.mk-ro`): it opens the popup, so it shows a
+     pointer, and its digits line up from row to row. */
+  .flg-data-grid-range-text {
+    cursor: pointer;
+    font-variant-numeric: tabular-nums;
+    text-overflow: ellipsis;
+  }
+  /* What the range popup holds, the From and To fields above the calendar (G1 `.mk-rp-main`). */
+  .flg-data-grid-range-main {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  /* The From and To fields (G1 `.mk-rp-field`): the first input 72px, the second takes the rest. The popup is
+     inside the filter cell, whose frames have a 4px gap and 3px of padding at the start for the operator's
+     button; this one has none, so a rule of the popup (three classes, after the cell's) takes them back. */
+  .flg-data-grid-range-popup .flg-input.flg-data-grid-range-ends {
+    width: 236px;
+    gap: 6px;
+    padding-left: var(--flg-input-px);
+  }
+  .flg-data-grid-range-ends > .flg-date-range-input[data-end='start'] {
+    width: 72px;
+  }
+  .flg-data-grid-range-ends > .flg-date-range-input[data-end='end'] {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+  }
+  /* The time in a filter cell, the between popover or the editor is written from the end (G1 `.mk-tnum`);
+     the digits are the TimePicker's own tabular ones. */
+  .flg-data-grid-time > .flg-input > input {
     text-align: end;
   }
 
@@ -2112,6 +2147,12 @@
   }
   .flg-data-grid-form-fields .flg-date-picker {
     max-width: 240px;
+  }
+  .flg-data-grid-form-fields .flg-time-picker {
+    max-width: 200px;
+  }
+  .flg-data-grid-form-fields .flg-date-time-picker {
+    max-width: 250px;
   }
   /* A boolean is a box at the start of its field here, and in the middle of its cell in a row. */
   .flg-data-grid-form-fields .flg-data-grid-editor-box {

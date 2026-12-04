@@ -594,26 +594,45 @@ export const RangeFilterKeys: Story = {
       await real.keyboard('{Shift>}{Tab}{/Shift}');
       await waitFor(() => expect(operator).toHaveFocus(), RENDER_UPDATE);
 
-      // The ends are typed. Enter in From applies what it says (an open end) and closes the popup; reopened, Tab
-      // goes to To, and Enter there applies both and closes. (Leaving a typed From for To, by Tab or a press,
-      // is left out: the grid takes the focus from To then, see the report of Task 6.)
+      // The ends are typed. Tab from a typed From to To applies From (an open end) with the popup open and the
+      // focus on To, where the user moved it; Enter in To applies both and closes.
       field.focus();
       await real.keyboard('{Enter}');
       await opened();
       await waitFor(() => expect(fromOf(popup)).toHaveFocus(), RENDER_UPDATE);
-      await real.keyboard('13/11/2026{Enter}');
-      await closed();
+      await real.keyboard('13/11/2026');
+      await real.keyboard('{Tab}');
       await waitFor(() => expect(field).toHaveValue('13/11 –'), RENDER_UPDATE);
       await waitFor(() => expect(rowsOf(root)).toHaveLength(4), RENDER_UPDATE);
-      await real.keyboard('{Enter}');
-      await opened();
-      await expect(fromOf(popup)).toHaveValue('13/11/2026');
-      await real.keyboard('{Tab}');
-      await waitFor(() => expect(toOf(popup)).toHaveFocus(), RENDER_UPDATE);
+      await expect(toOf(popup), 'Tab leaves the focus on To').toHaveFocus();
+      await expect(isShown(popup)).toBe(true);
       await real.keyboard('14/11/2026{Enter}');
       await closed();
       await expect(field).toHaveValue('13/11 – 14/11');
       await waitFor(() => expect(rowsOf(root)).toHaveLength(4), RENDER_UPDATE);
+      // The same with presses: emptied, To is left for From by a press, which applies an open end; a typed
+      // From is left for To by a press, which applies it with the focus on To and the popup open.
+      field.focus();
+      await real.keyboard('{Enter}');
+      await opened();
+      await real.click(toOf(popup));
+      await expect(toOf(popup)).toHaveFocus();
+      toOf(popup).select();
+      await real.keyboard('{Backspace}');
+      await real.click(fromOf(popup));
+      await waitFor(() => expect(field).toHaveValue('13/11 –'), RENDER_UPDATE);
+      await expect(fromOf(popup), 'a press on From leaves the focus there').toHaveFocus();
+      await expect(isShown(popup)).toBe(true);
+      fromOf(popup).select();
+      await real.keyboard('12/11/2026');
+      await real.click(toOf(popup));
+      await waitFor(() => expect(field).toHaveValue('12/11 –'), RENDER_UPDATE);
+      await waitFor(() => expect(rowsOf(root)).toHaveLength(5), RENDER_UPDATE);
+      await expect(toOf(popup), 'a press on To leaves the focus there').toHaveFocus();
+      await expect(isShown(popup)).toBe(true);
+      await real.keyboard('14/11/2026{Enter}');
+      await closed();
+      await expect(field).toHaveValue('12/11 – 14/11');
 
       // Esc from each part. A pressed start is dropped first, with the popup still open; the next Esc closes.
       const parts: [string, () => HTMLElement][] = [
@@ -659,7 +678,7 @@ export const RangeFilterKeys: Story = {
       listOf(popup).focus();
       await real.keyboard('{Shift>}{Tab}{/Shift}');
       await closed();
-      await expect(field).toHaveValue('13/11 – 14/11');
+      await expect(field).toHaveValue('12/11 – 14/11');
     }),
 };
 
@@ -705,7 +724,8 @@ export const RangeFilterLayouts: Story = {
 
 /**
  * The time cell by the keyboard: ↓ and ↑ open the list, Enter picks the row and applies it; Esc closes the
- * list, the next Esc clears the text, and the one after is the grid's.
+ * list, the next Esc clears the text, and the one after is the grid's. A time typed applies when a press leaves
+ * it for another cell, with the focus where the press put it.
  */
 export const TimeFilterKeys: Story = {
   tags: ['no-visual'],
@@ -752,6 +772,14 @@ export const TimeFilterKeys: Story = {
     await waitFor(() => expect(cell()).toHaveFocus(), RENDER_UPDATE);
     await real.keyboard('{Escape}');
     await waitFor(() => expect(cell().closest('td')).toHaveFocus(), RENDER_UPDATE);
+    // A time typed applies when a press leaves it for another cell, and the focus stays where the press put it.
+    const name = cellOf(root, 'Lọc Nhân viên');
+    cell().focus();
+    await real.keyboard('08:30');
+    await real.click(name);
+    await waitFor(() => expect(rowsOf(root)).toHaveLength(2), RENDER_UPDATE);
+    await expect(cell()).toHaveValue('08:30');
+    await expect(name, 'the focus stays on the field pressed').toHaveFocus();
   },
 };
 

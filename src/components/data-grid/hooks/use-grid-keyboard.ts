@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FocusEvent, KeyboardEvent, MouseEvent, RefObject } from 'react';
 import { POPUP_SELECTOR } from '../../../internal/controls';
 import { getFocusables, isReleased } from '../../../internal/focus';
@@ -185,6 +185,10 @@ export function useGridKeyboard<TRow>({
   // focused element that is removed fires no focusout in Chromium or Firefox, so after a row goes this
   // still says "inside" while the browser has moved the focus to the body.
   const focusInside = useRef(false);
+  // Where in the table the focus is on its way to, from the focusout of a move inside it to the focus that
+  // ends the move. A browser renders what that focusout asked for (a control of a cell that applies what it
+  // holds when it is left) before the focus lands, with the body focused meanwhile: no focus is lost then.
+  const arriving = useRef<Node | null>(null);
 
   // The titles hold the sort buttons; the rows hold what a custom cell puts there.
   useReleaseControls(tableRef, hasCustomCells || details);
@@ -241,6 +245,18 @@ export function useGridKeyboard<TRow>({
       table && latest.current ? cellAt(table, latest.current, latestFooter.current) : null;
     if (element) focusInto(homeOf(element), element);
   }, [tableRef]);
+  // A move that a commit saw in flight is looked at once it is over, a task later: a focus that landed
+  // nowhere (the commit made its target one that takes none) is given to the active cell then.
+  const afterMove = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(afterMove.current), []);
+  const lookAfterMove = (): void => {
+    clearTimeout(afterMove.current);
+    afterMove.current = setTimeout(() => {
+      arriving.current = null;
+      const table = tableRef.current;
+      if (focusInside.current && table && !table.contains(document.activeElement)) focusActive();
+    }, 0);
+  };
   const focusRow = (key: DataGridKey): void => {
     const at = rows.findIndex((row) => row.kind === 'data' && Object.is(row.key, key));
     const column = latest.current?.column;
@@ -357,8 +373,13 @@ export function useGridKeyboard<TRow>({
         setPosition((current) => (samePosition(current, position) ? followed : current));
       }
     }
-    // The focus was in the grid and is not any more, which a removed row does: give it to the place.
-    if (focusInside.current && table && !table.contains(document.activeElement)) focusPlace(place);
+    // The focus was in the grid and is not any more, which a removed row does: give it to the place. Not
+    // while it is on its way to an element still in the table (`arriving`): the place would take it from
+    // where the user sent it, and the browser would stop the move there.
+    if (focusInside.current && table && !table.contains(document.activeElement)) {
+      if (arriving.current && table.contains(arriving.current)) lookAfterMove();
+      else focusPlace(place);
+    }
     // The home of the active cell changed under the focus: the box in the title turned enabled while
     // the title had the focus (the rows came), or disabled while the box had it (the rows went; every
     // engine keeps the focus on a control that turns disabled for a frame or more, then blurs it to
@@ -396,6 +417,7 @@ export function useGridKeyboard<TRow>({
   const onFocus = (event: FocusEvent<HTMLTableElement>): void => {
     if (!event.currentTarget.contains(event.target as Node)) return;
     focusInside.current = true;
+    arriving.current = null;
     if (isOwn(event.target, event.currentTarget)) {
       activate(pointer, event.target as Element, event.currentTarget);
     }
@@ -408,9 +430,13 @@ export function useGridKeyboard<TRow>({
     const next = event.relatedTarget;
     // Moving inside the grid, or a node being removed (which some engines report with no target to
     // go to), is not leaving it.
-    if (next instanceof Node && table.contains(next)) return;
+    if (next instanceof Node && table.contains(next)) {
+      arriving.current = next;
+      return;
+    }
     if (next === null && !target.isConnected) return;
     focusInside.current = false;
+    arriving.current = null;
     // The focus went outside the grid and its popups (not to the page's own window going dim): a new row of `cell`
     // mode that holds something is sent, as it is when the place leaves the row.
     if (next instanceof Element && next.closest(POPUP_SELECTOR)) return;

@@ -1,4 +1,5 @@
 import { act, createEvent, fireEvent, render, screen, within } from '@testing-library/react';
+import { flushSync } from 'react-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetDevWarnings } from '../../internal/warn';
 import { DataGrid } from './DataGrid';
@@ -119,6 +120,27 @@ const button = (name: string) => inPopover('button', name);
 const openList = (element: HTMLElement) => press(element, 'ArrowDown', { altKey: true });
 const closeList = (element: HTMLElement) => press(element, 'ArrowUp', { altKey: true });
 const option = (time: string) => document.querySelector<HTMLElement>(`[data-time="${time}"]`)!;
+/**
+ * The focus moved to `target` as a browser moves it on Tab or a press, which jsdom inside `act` does not: React
+ * renders what the focusout asked for in the microtask after its listener, before the focus lands, with the body
+ * focused meanwhile; and a focus given during that render ends the move there (Chrome, WebKit). A listener on the
+ * document, after React's, makes the render; a focus it gave is given back once jsdom has moved on (the
+ * `userMovesFocus` of DataGrid.range-filter.test.tsx).
+ */
+function userMovesFocus(target: HTMLElement) {
+  const taken: HTMLElement[] = [];
+  const renderNow = () => {
+    flushSync(() => {});
+    if (document.activeElement !== document.body) taken.push(document.activeElement as HTMLElement);
+  };
+  document.addEventListener('focusout', renderNow);
+  try {
+    act(() => target.focus());
+  } finally {
+    document.removeEventListener('focusout', renderNow);
+  }
+  if (taken[0]) act(() => taken[0]!.focus());
+}
 
 describe('a time cell', () => {
   it('is a TimePicker named after its column, the operator button first, the clock button out of the Tab order, written from the end', () => {
@@ -207,6 +229,55 @@ describe('a time cell', () => {
     press(filterCell(), 'Escape');
     expect(cell).toHaveFocus();
     expect(onFilterChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the focus on the cell it went to when leaving a typed time applies it', () => {
+    const onFilterChange = vi.fn();
+    render(
+      <Shifts
+        onFilterChange={onFilterChange}
+        defaultFilter={{ columns: { in: { operator: '>' } } }}
+      />,
+    );
+    act(() => filterCell().focus());
+    type(filterCell(), '0845');
+    const cell = rowOf('S-4').children[1] as HTMLElement;
+    userMovesFocus(cell);
+    expect(lastFilter(onFilterChange)).toEqual({
+      columns: { in: { operator: '>', value: '08:45' } },
+    });
+    expect(ids()).toEqual(['S-2', 'S-4']);
+    expect(cell).toHaveFocus();
+  });
+
+  it('gives the focus to the cell when the row it went to goes with the time typed', () => {
+    render(<Shifts defaultFilter={{ columns: { in: { operator: '>' } } }} />);
+    act(() => filterCell().focus());
+    type(filterCell(), '0845');
+    userMovesFocus(rowOf('S-1').children[1] as HTMLElement);
+    expect(ids()).toEqual(['S-2', 'S-4']);
+    expect(filterCell().closest('td')).toHaveFocus();
+  });
+
+  it('gives the focus to the cell a task later when the move that applied a typed time lands nowhere', async () => {
+    render(<Shifts defaultFilter={{ columns: { in: { operator: '>' } } }} />);
+    act(() => filterCell().focus());
+    type(filterCell(), '0845');
+    // The focus leaves for a cell and lands nowhere (the cell turned unfocusable meanwhile): the focusout says
+    // where it went, the body keeps the focus, and nothing more comes.
+    const active = vi.spyOn(document, 'activeElement', 'get').mockReturnValue(document.body);
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    const cell = rowOf('S-4').children[1] as HTMLElement;
+    act(() => {
+      filterCell().dispatchEvent(
+        new FocusEvent('focusout', { bubbles: true, relatedTarget: cell }),
+      );
+    });
+    expect(ids()).toEqual(['S-2', 'S-4']);
+    expect(focus).not.toHaveBeenCalled();
+    await aTaskLater();
+    active.mockRestore();
+    expect(filterCell().closest('td')).toHaveFocus();
   });
 
   it("writes a held time in the grid's locale and hour cycle", () => {

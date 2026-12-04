@@ -9,6 +9,7 @@ import {
 } from '@testing-library/react';
 import { createRef } from 'react';
 import type { Ref } from 'react';
+import { flushSync } from 'react-dom';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -192,6 +193,26 @@ const browserCloses = () =>
     showing.delete(element);
     element.dispatchEvent(Object.assign(new Event('toggle'), { newState: 'closed' }));
   });
+/**
+ * The focus moved to `target` as a browser moves it on Tab or a press, which jsdom inside `act` does not: React
+ * renders what the focusout asked for in the microtask after its listener, before the focus lands, with the body
+ * focused meanwhile; and a focus given during that render ends the move there (Chrome, WebKit). A listener on the
+ * document, after React's, makes the render; a focus it gave is given back once jsdom has moved on.
+ */
+function userMovesFocus(target: HTMLElement) {
+  const taken: HTMLElement[] = [];
+  const renderNow = () => {
+    flushSync(() => {});
+    if (document.activeElement !== document.body) taken.push(document.activeElement as HTMLElement);
+  };
+  document.addEventListener('focusout', renderNow);
+  try {
+    act(() => target.focus());
+  } finally {
+    document.removeEventListener('focusout', renderNow);
+  }
+  if (taken[0]) act(() => taken[0]!.focus());
+}
 /**
  * A press outside the popup on what takes no focus (the page), in the order of Chrome and Firefox: the
  * mousedown sends the focus in `input` nowhere while the popup still shows, and the popup is light-dismissed
@@ -752,6 +773,26 @@ describe('the calendar and the presets', () => {
 });
 
 describe('keys and focus', () => {
+  it('leaves the focus on the input it went to when leaving a typed end applies it, with the popup open', () => {
+    const onFilterChange = vi.fn();
+    render(<Sheet onFilterChange={onFilterChange} />);
+    click(field());
+    type(from(), '13/11/2026');
+    userMovesFocus(to());
+    expect(onFilterChange).toHaveBeenCalledExactlyOnceWith(range(['2026-11-13', null]));
+    expect(to()).toHaveFocus();
+    expect(isOpen()).toBe(true);
+    type(to(), '14/11/2026');
+    userMovesFocus(from());
+    expect(lastFilter(onFilterChange)).toEqual(range(['2026-11-13', '2026-11-14']));
+    expect(from()).toHaveFocus();
+    expect(isOpen()).toBe(true);
+    press(from(), 'Enter');
+    expect(isOpen()).toBe(false);
+    expect(field()).toHaveFocus();
+    expect(ids()).toEqual(['N-14', 'N-13']);
+  });
+
   it('drops a pressed start on Esc from every part of the popup, and closes on the next Esc with the focus on the field', () => {
     render(<Sheet defaultFilter={range(['2026-11-20', '2026-11-25'])} />);
     const parts: [string, () => HTMLElement][] = [

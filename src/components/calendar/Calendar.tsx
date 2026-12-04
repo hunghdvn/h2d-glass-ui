@@ -343,18 +343,22 @@ export const CalendarView = forwardRef<HTMLDivElement, CalendarViewProps>(functi
   // day is struck through.
   const minMonth = min === undefined ? undefined : isoMonthOf(min);
   const maxMonth = max === undefined ? undefined : isoMonthOf(max);
-  let shown: string | null =
+  const found: string | null =
     monthState ??
     (anchor !== null ? isoMonthOf(anchor) : null) ??
     (today !== null ? clampIso(isoMonthOf(today), minMonth, maxMonth) : null);
-  // With two months a month that is not controlled is moved so the right one is not after the month
-  // of `max` (nor past 9999-12) and the left one not before the month of `min`, which wins when both
-  // cannot hold. A controlled month is shown as it is given.
-  if (shown !== null && monthCount === 2 && monthGiven === undefined) {
-    const lastLeft = addMonthsToMonth(maxMonth ?? '9999-12', -1);
-    if (isIsoMonth(lastLeft) && compareMonth(shown, lastLeft) > 0) shown = lastLeft;
-    if (minMonth !== undefined && compareMonth(shown, minMonth) < 0) shown = minMonth;
-  }
+  // With two months, the month of `max` (or 9999-12, which has no month after it) goes on the right:
+  // the window starts a month earlier, unless that is before the month of `min`, which wins. A month
+  // outside [min, max], such as that of a value a rule has since moved past, is shown on the left as
+  // it is, as one month shows it; so is a month that is controlled.
+  const leftOfTwo = (month: string) => {
+    if (monthGiven !== undefined || (month !== maxMonth && month !== '9999-12')) return month;
+    const back = addMonthsToMonth(month, -1);
+    return isIsoMonth(back) && (minMonth === undefined || compareMonth(back, minMonth) >= 0)
+      ? back
+      : month;
+  };
+  const shown = found !== null && monthCount === 2 ? leftOfTwo(found) : found;
 
   const left = useMonthView(shown, weekStartsOn, locale);
   const right = useMonthView(

@@ -114,6 +114,33 @@ describe('Calendar with two months', () => {
     expect(titles()).toEqual(['tháng 1 năm 2027', 'tháng 2 năm 2027']);
   });
 
+  it('shows a value outside min and max on the left as it is, as one month does, and the buttons lead back', () => {
+    const before = render(
+      <Calendar {...C2} value={range('2026-10-03', '2026-10-08')} min="2026-11-01" />,
+    );
+    expect(titles()).toEqual(['tháng 10 năm 2026', 'tháng 11 năm 2026']);
+    expect(tabStops()).toEqual(['2026-10-03']);
+    expect(cell('2026-10-03')).toHaveAttribute('data-range', 'start');
+    expect(previous()).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(next());
+    expect(titles()).toEqual(['tháng 11 năm 2026', 'tháng 12 năm 2026']);
+    before.unmount();
+
+    const after = render(
+      <Calendar {...C2} value={range('2027-01-03', '2027-01-08')} max="2026-11-30" />,
+    );
+    expect(titles()).toEqual(['tháng 1 năm 2027', 'tháng 2 năm 2027']);
+    expect(tabStops()).toEqual(['2027-01-03']);
+    expect(next()).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(previous());
+    expect(titles()).toEqual(['tháng 12 năm 2026', 'tháng 1 năm 2027']);
+    after.unmount();
+
+    // 9999-12 has no month after it: it goes on the right.
+    render(<Calendar {...C2} mode="single" value="9999-12-30" />);
+    expect(titles()).toEqual(['tháng 11 năm 9999', 'tháng 12 năm 9999']);
+  });
+
   it('moves both months with each button and stops at the months of min and max', () => {
     const onMonthChange = vi.fn();
     render(

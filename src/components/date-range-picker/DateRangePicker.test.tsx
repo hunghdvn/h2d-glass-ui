@@ -983,6 +983,25 @@ describe('DateRangePicker', () => {
       openFrom(end());
       expect(titles()).toEqual(['tháng 12 năm 2026', 'tháng 1 năm 2027']);
       expect(day('2027-01-05')).toHaveFocus();
+      cleanup();
+      // A range that `min` or `max` has since moved past is shown where it is, as with one month.
+      render(<DRP defaultValue={['2026-10-03', '2026-10-08']} min="2026-11-01" />);
+      fireEvent.click(button());
+      expect(titles()).toEqual(['tháng 10 năm 2026', 'tháng 11 năm 2026']);
+      expect(day('2026-10-03')).toHaveFocus();
+      expect(rangeDates()).toEqual([
+        '2026-10-03',
+        '2026-10-04',
+        '2026-10-05',
+        '2026-10-06',
+        '2026-10-07',
+        '2026-10-08',
+      ]);
+      cleanup();
+      render(<DRP defaultValue={['2027-01-03', '2027-01-08']} max="2026-11-30" />);
+      fireEvent.click(button());
+      expect(titles()).toEqual(['tháng 1 năm 2027', 'tháng 2 năm 2027']);
+      expect(day('2027-01-03')).toHaveFocus();
     });
 
     it('opens from the end input with the start waiting, the focus on the end, and a press after the start ends the range', () => {

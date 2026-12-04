@@ -109,8 +109,10 @@ the DateRangePicker shows two months on screens from 640px wide. Single mode tak
 ```
 
 - `month`, `defaultMonth` and `onMonthChange` are about the month on the **left**. It is found as the
-  month of a one-month calendar is, and then moved so that the right month is not after the month of
-  `max` and the left one not before the month of `min`. A `month` you control is shown as you give it.
+  month of a one-month calendar is. When that is the month of `max`, it goes on the right instead, so
+  no month after `max` is shown, unless the left one would then be before the month of `min`. A month
+  outside `min` and `max`, such as that of a value a rule has since moved past, is shown on the left
+  as it is, as with one month. A `month` you control is shown as you give it.
 - The previous button sits before the first title and the next button after the second. A press
   moves both months by one; the previous button stops at the month of `min`, the next one when the
   right month is the month of `max`.

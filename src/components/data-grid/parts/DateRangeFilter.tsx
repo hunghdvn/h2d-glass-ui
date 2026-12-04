@@ -194,8 +194,9 @@ export function DateRangeFilter<TRow>({ column }: { column: ResolvedColumn<TRow>
   /**
    * Both inputs read from the text they show, as one: when they say two days, one or none, that is applied
    * (`applyRange`) and each input then shows its end, in order and in the locale's form; text that is no day
-   * keeps its text and says why, and nothing is applied. The input the user acted on says it last, so its
-   * words are the ones heard. Answers whether it applied.
+   * keeps its text and says why, and nothing is applied, while an input beside it that now reads says nothing
+   * any more. The input the user acted on says it last, so its words are the ones heard. Answers whether it
+   * applied.
    */
   const settleFilter = (acted: End, enter: boolean): boolean => {
     const readings = [readInput(0), readInput(1)] as const;
@@ -203,6 +204,7 @@ export function DateRangeFilter<TRow>({ column }: { column: ResolvedColumn<TRow>
     if (first === null || last === null) {
       for (const j of acted === 0 ? ([1, 0] as const) : ([0, 1] as const)) {
         if (readings[j] === null) entries[j].refuse('invalid', enter);
+        else entries[j].clearFault();
       }
       return false;
     }

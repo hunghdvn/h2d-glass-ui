@@ -489,6 +489,32 @@ describe('typing', () => {
     expect(onFilterChange).toHaveBeenCalledExactlyOnceWith(range(['2026-11-01', '2026-11-14']));
   });
 
+  it('takes the message away from an input that now says a day when the other is refused again', () => {
+    const onFilterChange = vi.fn();
+    render(<Sheet onFilterChange={onFilterChange} />);
+    click(field());
+    type(from(), 'abc');
+    type(to(), 'xyz');
+    press(to(), 'Enter');
+    expect(from()).toHaveAttribute('aria-invalid', 'true');
+    expect(to()).toHaveAttribute('aria-invalid', 'true');
+    // From mended alone: To is refused again, and the message the popup shows is To's, not From's of before.
+    type(from(), '01/11/2026');
+    press(from(), 'Enter');
+    expect(isOpen()).toBe(true);
+    expect(from()).not.toHaveAttribute('aria-invalid');
+    expect(to()).toHaveAttribute('aria-invalid', 'true');
+    expect(message()).toBe('Invalid date');
+    const error = popup().querySelector('.flg-field-error')!;
+    expect(to()).toHaveAttribute('aria-describedby', error.id);
+    expect(from()).toHaveValue('01/11/2026');
+    expect(onFilterChange).not.toHaveBeenCalled();
+    // To mended too: the range is applied.
+    type(to(), '14/11/2026');
+    press(to(), 'Enter');
+    expect(onFilterChange).toHaveBeenCalledExactlyOnceWith(range(['2026-11-01', '2026-11-14']));
+  });
+
   it('drops what was typed and not applied when Esc or a press outside closes the popup', () => {
     const onFilterChange = vi.fn();
     render(

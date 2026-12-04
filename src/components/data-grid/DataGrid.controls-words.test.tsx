@@ -5,6 +5,7 @@ import { Combobox, ComboboxItem } from '../combobox';
 import { DatePicker } from '../date-picker';
 import { NumberInput } from '../number-input';
 import { SearchField } from '../search-field';
+import { TimePicker } from '../time-picker';
 import { DEFAULT_LABELS } from './labels';
 import { DataGrid } from './DataGrid';
 import type { DataGridColumn, DataGridLabels, DataGridProps } from './index';
@@ -96,6 +97,9 @@ const DEFAULTS = {
   chooseDate: 'Choose date',
   invalidDate: 'Invalid date',
   unavailableDate: 'This date is not available',
+  chooseTime: 'Choose time',
+  invalidTime: 'Invalid time',
+  unavailableTime: 'This time is not available',
   previousMonth: 'Previous month',
   nextMonth: 'Next month',
   increase: 'Increase',
@@ -109,6 +113,9 @@ const VIETNAMESE: DataGridLabels['controls'] = {
   chooseDate: 'Chọn ngày',
   invalidDate: 'Ngày không hợp lệ',
   unavailableDate: 'Không chọn được ngày này',
+  chooseTime: 'Chọn giờ',
+  invalidTime: 'Giờ không hợp lệ',
+  unavailableTime: 'Không chọn được giờ này',
   previousMonth: 'Tháng trước',
   nextMonth: 'Tháng sau',
   increase: 'Tăng',
@@ -163,6 +170,28 @@ describe.each([
       'aria-label',
       words.chooseDate,
     );
+  });
+
+  it('the filter cell of a time column names its clock button and says its fault', () => {
+    render(
+      <DataGrid
+        data={[{ id: 'S-1', in: '08:30' }]}
+        rowKey="id"
+        columns={[
+          { field: 'id', caption: 'Shift', rowHeader: true },
+          { field: 'in', caption: 'In', dataType: 'time' },
+        ]}
+        caption="Shifts"
+        filterRow
+        labels={labels}
+      />,
+    );
+    const cell = screen.getByRole('combobox', { name: 'Filter In' });
+    const frame = cell.closest<HTMLElement>('.flg-time-picker')!;
+    within(frame).getByRole('button', { name: words.chooseTime });
+    act(() => void fireEvent.change(cell, { target: { value: '25:70' } }));
+    act(() => void fireEvent.blur(cell));
+    expect(frame).toHaveTextContent(words.invalidTime);
   });
 
   it('names the calendar buttons of the two ends of a between editor', () => {
@@ -243,6 +272,21 @@ describe('the words of the controls with no labels are the grid defaults', () =>
     act(() => void fireEvent.change(input, { target: { value: '11/01/2026' } }));
     act(() => void fireEvent.blur(input));
     expect(root).toHaveTextContent(words.unavailableDate);
+  });
+
+  it('TimePicker names its clock button and its list, and says both faults', () => {
+    render(<TimePicker aria-label="Hour" min="09:00" />);
+    const root = screen.getByLabelText('Hour').closest<HTMLElement>('.flg-time-picker')!;
+    const clock = within(root).getByRole('button', { name: words.chooseTime });
+    expect(clock).toBeInTheDocument();
+    expect(root.querySelector('[role="listbox"]')).toHaveAttribute('aria-label', words.chooseTime);
+    const input = screen.getByLabelText('Hour') as HTMLInputElement;
+    act(() => void fireEvent.change(input, { target: { value: '25:70' } }));
+    act(() => void fireEvent.blur(input));
+    expect(root).toHaveTextContent(words.invalidTime);
+    act(() => void fireEvent.change(input, { target: { value: '08:00' } }));
+    act(() => void fireEvent.blur(input));
+    expect(root).toHaveTextContent(words.unavailableTime);
   });
 
   it('NumberInput names its two buttons', () => {

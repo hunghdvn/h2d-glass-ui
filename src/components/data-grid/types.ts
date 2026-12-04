@@ -841,6 +841,12 @@ export interface DataGridLabels {
     invalidDate: string;
     /** What a date field says of a date outside its `min` and `max`. */
     unavailableDate: string;
+    /** The name of the clock button of a time field, and of its list of times. */
+    chooseTime: string;
+    /** What a time field says of text that is no time. */
+    invalidTime: string;
+    /** What a time field says of a time outside its `min` and `max`. */
+    unavailableTime: string;
     /** The name of the calendar's button that shows the month before. */
     previousMonth: string;
     /** The name of the calendar's button that shows the month after. */

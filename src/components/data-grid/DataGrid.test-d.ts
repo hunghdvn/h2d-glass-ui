@@ -505,7 +505,7 @@ test('the filter panel: its prop, and the labels of its sentence', () => {
   void wrong;
 });
 
-test('the names frozen for 0.5.0: the summary type, the controls words and one Cancel', () => {
+test('the names frozen since 0.5.0: the summary type, the controls words and one Cancel', () => {
   expectTypeOf<DataGridProps<Order>['summary']>().toEqualTypeOf<
     DataGridSummary<Order> | undefined
   >();
@@ -518,6 +518,9 @@ test('the names frozen for 0.5.0: the summary type, the controls words and one C
     | 'chooseDate'
     | 'invalidDate'
     | 'unavailableDate'
+    | 'chooseTime'
+    | 'invalidTime'
+    | 'unavailableTime'
     | 'previousMonth'
     | 'nextMonth'
     | 'increase'

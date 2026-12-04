@@ -1558,7 +1558,11 @@ export function useEditing<TRow>(options: EditingOptions<TRow>): Editing<TRow> {
             canType: (column) => {
               const kind = typeof column.column.editor === 'function' ? null : editorKind(column);
               return (
-                kind === 'string' || kind === 'number' || kind === 'date' || kind === 'combobox'
+                kind === 'string' ||
+                kind === 'number' ||
+                kind === 'date' ||
+                kind === 'time' ||
+                kind === 'combobox'
               );
             },
             toggle,

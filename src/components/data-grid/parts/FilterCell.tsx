@@ -3,11 +3,13 @@ import type { ChangeEvent, KeyboardEvent } from 'react';
 import { isIsoDate } from '../../../internal/date';
 import { isNumber } from '../../../internal/number';
 import { isComposing } from '../../../internal/roving';
+import { isIsoTime } from '../../../internal/time';
 import { useIsoLayoutEffect } from '../../../internal/use-iso-layout-effect';
 import { useWriteOnCommit } from '../../../internal/use-write-on-commit';
 import { DatePicker } from '../../date-picker/DatePicker';
 import { Input } from '../../input/Input';
 import { Select, SelectItem } from '../../select/Select';
+import { TimePicker } from '../../time-picker/TimePicker';
 import { isDataColumn } from '../engine/columns';
 import type { ResolvedColumn } from '../engine/columns';
 import type { PinPlace } from '../engine/layout';
@@ -186,35 +188,36 @@ function TypedFilter<TRow>({
 }
 
 /**
- * The DatePicker of a date column and of a datetime column (spec phase 6 §4.3 F1, §6.3): its calendar button
- * is the picker's own, the operator's button its start content. A day typed (when the text is left or Enter
- * is pressed) or picked applies at once, with the operator the user chose; emptying the text takes the value
- * away. A datetime is filtered by its day in the zone its cells are shown in (`filterKey`), so the picker holds a day
- * for both. The picker is controlled by the filter, so a condition that changes from outside is shown.
+ * What the picker of a date or a time cell shares (spec phase 6 §4.3 F1, §6.3; phase 7 Plan D): the picker is
+ * controlled by the filter, so a condition that changes from outside is shown, and the cell keeps the day or time
+ * the picker holds while its text is a fault.
  *
- * Text that is no day is treated as the number cell treats text that is no number: the picker refuses it
- * (`aria-invalid` on its input, which the cell watches), and the cell takes its condition's day away,
- * once, and only if there was one. The text and the picker's fault stay as they
- * are, which a picker that was given `null` would not do (a value that changes brings its text), so the
- * picker keeps being given the day that was dropped (`dropped`) until the cell holds a day again; the
- * very day typed back is applied here, since the picker sees no change in it. Esc with text clears it and
- * applies, as in the other cells (the picker is made anew: its text is its own); with none it is the grid's.
- * A clear from outside (`clearFilter()`, the panel's or the empty grid's button) makes it anew too and drops
- * the day it kept.
+ * Text that is no day or time is treated as the number cell treats text that is no number: the picker refuses
+ * it (`aria-invalid` on its input, which the cell watches), and the cell takes its condition's value away,
+ * once, and only if there was one. The text and the picker's fault stay as they are, which a picker that was
+ * given `null` would not do (a value that changes brings its text), so the picker keeps being given the value
+ * that was dropped (`dropped`) until the cell holds one again; the very value typed back is applied here, since
+ * the picker sees no change in it. Esc with text clears it and applies, as in the other cells (the picker is
+ * made anew: its text is its own, `key`); with none it is the grid's. A picker whose list is open keeps the
+ * first Esc, which closes the list (`aria-expanded`). A clear from outside (`clearFilter()`, the panel's or the
+ * empty grid's button) makes it anew too and drops the value it kept. `accepts` says which values of the
+ * condition are the picker's (an ISO day, an ISO time).
  */
-function DateFilter<TRow>({ column }: { column: ResolvedColumn<TRow> }) {
-  const { labels, controlLabels, locale } = useGridContext<TRow>();
+function usePickedCondition<TRow>(
+  column: ResolvedColumn<TRow>,
+  accepts: (value: unknown) => value is string,
+) {
   const { filter, apply, onClear } = useFilterView();
   const condition = conditionOf(filter, column.id);
-  const held = isIsoDate(condition?.value) ? condition.value : null;
+  const held = accepts(condition?.value) ? condition.value : null;
   const [dropped, setDropped] = useState<string | null>(null);
   if (held !== null && dropped !== null) setDropped(null);
   const [generation, setGeneration] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const refocus = useRef(false);
   const id = column.id;
-  const setDay = (now: DataGridFilter, day: string | undefined) =>
-    apply(withRowCondition(now, id, conditionOf(now, id)?.operator, day));
+  const setValue = (now: DataGridFilter, value: string | undefined) =>
+    apply(withRowCondition(now, id, conditionOf(now, id)?.operator, value));
   // What the picker's verdict on its text (`aria-invalid` on its input) asks of the cell, as of the last
   // commit.
   const settle = useRef(() => {});
@@ -223,10 +226,10 @@ function DateFilter<TRow>({ column }: { column: ResolvedColumn<TRow> }) {
       if (input.current?.getAttribute('aria-invalid') === 'true') {
         if (held === null) return;
         setDropped(held);
-        setDay(filter, undefined);
+        setValue(filter, undefined);
       } else if (dropped !== null) {
         setDropped(null);
-        setDay(filter, dropped);
+        setValue(filter, dropped);
       }
     };
   });
@@ -239,7 +242,7 @@ function DateFilter<TRow>({ column }: { column: ResolvedColumn<TRow> }) {
     watch.observe(field, { attributes: true, attributeFilter: ['aria-invalid'] });
     return () => watch.disconnect();
   }, [generation]);
-  // A clear from outside says there is no condition: the day that was dropped goes, and the picker is made
+  // A clear from outside says there is no condition: the value that was dropped goes, and the picker is made
   // anew, so the text it kept and its fault go too. The focus stays where it is.
   useEffect(
     () =>
@@ -254,30 +257,78 @@ function DateFilter<TRow>({ column }: { column: ResolvedColumn<TRow> }) {
     refocus.current = false;
     input.current?.focus({ preventScroll: true });
   });
+  return {
+    key: generation,
+    ref: input,
+    value: held ?? dropped,
+    onValueChange: (next: string | null) => {
+      setDropped(null);
+      setValue(filter, next ?? undefined);
+    },
+    onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => {
+      // Esc that clears: not while a method composes, not while the picker's list is open (the first Esc
+      // closes it), and not with no text, which is the grid's Esc.
+      if (
+        event.key === 'Escape' &&
+        !isComposing(event) &&
+        event.currentTarget.getAttribute('aria-expanded') !== 'true' &&
+        event.currentTarget.value !== ''
+      ) {
+        event.preventDefault();
+        setDropped(null);
+        if (held !== null) setValue(filter, undefined);
+        refocus.current = true;
+        setGeneration((count) => count + 1);
+      }
+    },
+  };
+}
+
+/**
+ * The DatePicker of a date column and of a datetime column (spec phase 6 §4.3 F1, §6.3): its calendar button
+ * is the picker's own, the operator's button its start content. A day typed (when the text is left or Enter
+ * is pressed) or picked applies at once, with the operator the user chose; emptying the text takes the value
+ * away. A datetime is filtered by its day in the zone its cells are shown in (`filterKey`), so the picker holds a day
+ * for both. The rest is `usePickedCondition`'s.
+ */
+function DateFilter<TRow>({ column }: { column: ResolvedColumn<TRow> }) {
+  const { labels, controlLabels, locale } = useGridContext<TRow>();
+  const { key, ref, ...picked } = usePickedCondition(column, isIsoDate);
   return (
     <DatePicker
-      key={generation}
-      ref={input}
+      key={key}
+      ref={ref}
+      {...picked}
       size="sm"
       locale={locale}
       labels={controlLabels.date}
       aria-label={labels.filterCell(column.caption)}
       startContent={<OperatorButton column={column} />}
-      value={held ?? dropped}
-      onValueChange={(next) => {
-        setDropped(null);
-        setDay(filter, next ?? undefined);
-      }}
-      onKeyDown={(event) => {
-        // Esc that clears: not while a method composes, and not with no text, which is the grid's Esc.
-        if (event.key === 'Escape' && !isComposing(event) && event.currentTarget.value !== '') {
-          event.preventDefault();
-          setDropped(null);
-          if (held !== null) setDay(filter, undefined);
-          refocus.current = true;
-          setGeneration((count) => count + 1);
-        }
-      }}
+    />
+  );
+}
+
+/**
+ * The TimePicker of a time column (spec phase 7 Plan D): the clock button is the picker's own, the operator's
+ * button its start content. A time typed (when the text is left or Enter is pressed) or chosen in the list
+ * applies at once, with the operator the user chose; emptying the text takes the value away. The time is held
+ * as the picker writes it, `HH:mm` or `HH:mm:ss`; the grid's locale writes it. The rest is
+ * `usePickedCondition`'s.
+ */
+function TimeFilter<TRow>({ column }: { column: ResolvedColumn<TRow> }) {
+  const { labels, controlLabels, locale } = useGridContext<TRow>();
+  const { key, ref, ...picked } = usePickedCondition(column, isIsoTime);
+  return (
+    <TimePicker
+      key={key}
+      ref={ref}
+      {...picked}
+      size="sm"
+      className="flg-data-grid-time"
+      locale={locale}
+      labels={controlLabels.time}
+      aria-label={labels.filterCell(column.caption)}
+      startContent={<OperatorButton column={column} />}
     />
   );
 }
@@ -334,8 +385,9 @@ function ControlOf<TRow>({ column }: { column: ResolvedColumn<TRow> }) {
   if (shownOperator(column, conditionOf(filter, column.id)) === 'between') {
     return <BetweenFilter column={column} />;
   }
-  return column.dataType === 'number' ? (
-    <TypedFilter column={column} numeric />
+  if (column.dataType === 'number') return <TypedFilter column={column} numeric />;
+  return column.dataType === 'time' ? (
+    <TimeFilter column={column} />
   ) : (
     <DateFilter column={column} />
   );

@@ -11,8 +11,14 @@ import { Input } from '../../../input/Input';
 import { NumberInput } from '../../../number-input/NumberInput';
 import { Select, SelectItem } from '../../../select/Select';
 import { Textarea } from '../../../textarea/Textarea';
+import { TimePicker } from '../../../time-picker/TimePicker';
 import type { ResolvedColumn } from '../../engine/columns';
-import { blankEditorValue, editorKind, toEditorValue } from '../../engine/editor-values';
+import {
+  blankEditorValue,
+  editorKind,
+  editorPrecision,
+  toEditorValue,
+} from '../../engine/editor-values';
 import { readOfRow } from '../../engine/edit';
 import type { FlatDataRow } from '../../engine/flatten';
 import { useEditContext } from '../../edit-context';
@@ -138,6 +144,19 @@ function DefaultEditor<TRow>({
           {...common}
           locale={locale}
           labels={controlLabels.date}
+          value={value as string | null}
+          readOnly={saving}
+          onValueChange={set}
+        />
+      );
+    case 'time':
+      return (
+        <TimePicker
+          {...common}
+          className="flg-data-grid-time"
+          locale={locale}
+          labels={controlLabels.time}
+          precision={editorPrecision(column, row)}
           value={value as string | null}
           readOnly={saving}
           onValueChange={set}

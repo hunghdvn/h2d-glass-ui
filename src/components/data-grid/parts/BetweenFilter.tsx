@@ -42,7 +42,11 @@ export function BetweenFilter<TRow>({ column }: { column: ResolvedColumn<TRow> }
       size="sm"
       readOnly
       role="combobox"
-      className={column.dataType === 'number' ? 'flg-data-grid-filter-number' : undefined}
+      className={
+        column.dataType === 'number' || column.dataType === 'time'
+          ? 'flg-data-grid-filter-number'
+          : undefined
+      }
       aria-label={labels.filterCell(column.caption)}
       aria-haspopup="dialog"
       aria-expanded={open}

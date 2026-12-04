@@ -771,6 +771,24 @@ describe('DateRangePicker', () => {
       }
     });
 
+    it('takes a typed range with an open end without asking isDateUnavailable about millions of days', () => {
+      const onValueChange = vi.fn();
+      let asked = 0;
+      const holiday = (date: string) => {
+        asked += 1;
+        return date === '2026-12-25';
+      };
+      render(<DRP isDateUnavailable={holiday} onValueChange={onValueChange} />);
+      type(start(), '01/01/2027');
+      tab(start(), end());
+      type(end(), '31/12/9999');
+      leave(end());
+      expect(message()).toBeNull();
+      expect(onValueChange.mock.calls).toEqual([[['2027-01-01', '9999-12-31']]]);
+      // At most a century of days inside, for each time the pair is judged; not 2.9 million.
+      expect(asked).toBeLessThan(200_000);
+    });
+
     it('keeps an incomplete range out of the value and says so on the empty input once the focus leaves the control', () => {
       const onValueChange = vi.fn();
       render(
@@ -1026,6 +1044,48 @@ describe('DateRangePicker', () => {
       expect(end()).toHaveValue('');
       expect(nextEnd()).toBe('end');
       expect(onValueChange).toHaveBeenCalledTimes(1);
+    });
+
+    it('lets no start the rules now refuse wait when opened from the end input: the next press is a new start', () => {
+      for (const rules of [
+        { min: '2026-12-25' },
+        { isDateUnavailable: (date: string) => date === '2026-12-24' },
+      ]) {
+        const onValueChange = vi.fn();
+        render(
+          <DRP
+            {...rules}
+            defaultValue={['2026-12-24', '2026-12-26']}
+            onValueChange={onValueChange}
+            startName="from"
+            endName="to"
+          />,
+        );
+        openFrom(end());
+        expect(day('2026-12-26')).toHaveFocus();
+        expect(nextEnd()).toBe('start');
+        expect(day('2026-12-28')).not.toHaveAttribute('aria-disabled');
+        press('2026-12-28');
+        expect(onValueChange).not.toHaveBeenCalled();
+        expect(isOpen()).toBe(true);
+        expect(start()).toHaveValue('28/12/2026');
+        expect(hidden('from')).toHaveValue('2026-12-24');
+        press('2026-12-30');
+        expect(onValueChange.mock.calls).toEqual([[['2026-12-28', '2026-12-30']]]);
+        cleanup();
+      }
+    });
+
+    it('locks every day after a pressed start that the rules come to refuse while it waits', () => {
+      const onValueChange = vi.fn();
+      const { rerender } = render(<DRP onValueChange={onValueChange} />);
+      fireEvent.click(button());
+      press('2026-11-17');
+      rerender(<DRP onValueChange={onValueChange} min="2026-11-18" />);
+      expect(day('2026-11-20')).toHaveAttribute('aria-disabled', 'true');
+      press('2026-11-20');
+      expect(onValueChange).not.toHaveBeenCalled();
+      expect(isOpen()).toBe(true);
     });
 
     it('shows a pressed start in the start input and empties the end until the second press', () => {

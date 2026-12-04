@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CalendarRange } from '../calendar/Calendar';
+import { addDays } from '../../internal/date';
 import { WARN_PREFIX, resetDevWarnings } from '../../internal/warn';
 import {
+  INSIDE_DAYS,
   checkedDays,
   rangeAllowed,
   rangeLock,
@@ -76,6 +78,23 @@ describe('rangeAllowed', () => {
     expect(asked).toBeLessThan(10);
   });
 
+  it('looks inside at the INSIDE_DAYS after the start and no further, so an open end is judged at once', () => {
+    const start = '2027-01-01';
+    const last = addDays(start, INSIDE_DAYS);
+    expect(INSIDE_DAYS).toBe(36_525);
+    // A holiday near the start, and the last day looked at, still refuse the range.
+    expect(rangeAllowed([start, '9999-12-31'], counted({}, '2027-01-05').rules)).toBe(false);
+    expect(rangeAllowed([start, '9999-12-31'], counted({}, last).rules)).toBe(false);
+    // One day further is not asked about.
+    const free = counted({}, addDays(last, 1));
+    expect(rangeAllowed([start, '9999-12-31'], free.rules)).toBe(true);
+    expect(free.calls).toHaveLength(INSIDE_DAYS + 2);
+    expect(free.calls.at(-1)).toBe(last);
+    // A range with INSIDE_DAYS inside is looked at to its end; one day longer, not its last day inside.
+    expect(rangeAllowed([start, addDays(last, 1)], counted({}, last).rules)).toBe(false);
+    expect(rangeAllowed([start, addDays(last, 2)], counted({}, addDays(last, 1)).rules)).toBe(true);
+  });
+
   it('refuses a range shorter than minDays or longer than maxDays, both ends counted', () => {
     expect(rangeAllowed(range, { ...base, maxDays: 4 })).toBe(false);
     expect(rangeAllowed(range, { ...base, maxDays: 5 })).toBe(true);
@@ -132,15 +151,15 @@ describe('rangeLock', () => {
     ).toEqual([true, true, false, true, false]);
   });
 
-  it('asks isDateUnavailable about each day once, and no further than asked', () => {
+  it('asks isDateUnavailable about the start once and each other day once, and no further than asked', () => {
     const { calls, rules } = counted({}, '2026-11-10', '2026-11-20');
     const lock = rangeLock(rules, '2026-11-17', false);
     expect(lock('2026-11-21')).toBe(true);
-    expect(calls).toEqual(['2026-11-18', '2026-11-19', '2026-11-20']);
+    expect(calls).toEqual(['2026-11-17', '2026-11-18', '2026-11-19', '2026-11-20']);
     expect([lock('2026-11-30'), lock('2026-11-25')]).toEqual([true, true]);
-    expect(calls).toHaveLength(3);
+    expect(calls).toHaveLength(4);
     expect(lock('2026-11-09')).toBe(true);
-    expect(calls.slice(3)).toEqual([
+    expect(calls.slice(4)).toEqual([
       '2026-11-16',
       '2026-11-15',
       '2026-11-14',
@@ -154,15 +173,45 @@ describe('rangeLock', () => {
       false,
       false,
     ]);
-    expect(calls).toHaveLength(10);
+    expect(calls).toHaveLength(11);
 
     const free = counted({});
     const far = rangeLock(free.rules, '2026-11-17', false);
     expect(far('2027-11-17')).toBe(false);
-    expect(free.calls).toHaveLength(364);
-    expect(new Set(free.calls).size).toBe(364);
+    expect(free.calls).toHaveLength(365);
+    expect(new Set(free.calls).size).toBe(365);
     expect(far('2027-06-01')).toBe(false);
-    expect(free.calls).toHaveLength(364);
+    expect(free.calls).toHaveLength(365);
+  });
+
+  it('looks at the INSIDE_DAYS on each side of the start and no further, as rangeAllowed does', () => {
+    const start = '2027-01-01';
+    const last = addDays(start, INSIDE_DAYS);
+    const lockWith = (holiday: string) => rangeLock(counted({}, holiday).rules, start, false);
+    expect(lockWith(last)(addDays(last, 1))).toBe(true);
+    expect(lockWith(addDays(last, 1))(addDays(last, 2))).toBe(false);
+    expect(lockWith(addDays(start, -INSIDE_DAYS))(addDays(start, -INSIDE_DAYS - 1))).toBe(true);
+    expect(lockWith(addDays(start, -INSIDE_DAYS - 1))(addDays(start, -INSIDE_DAYS - 2))).toBe(
+      false,
+    );
+    // Each side stops there, whatever is asked after.
+    const { calls, rules } = counted({});
+    const far = rangeLock(rules, start, false);
+    expect([far('9999-12-31'), far('0001-01-01')]).toEqual([false, false]);
+    expect(calls).toHaveLength(1 + 2 * INSIDE_DAYS);
+  });
+
+  it('locks every other day while a start the rules now refuse waits, and on a restart those after it', () => {
+    const rules = { ...base, min: '2026-11-18' };
+    const days = ['2026-11-10', '2026-11-17', '2026-11-18', '2026-11-30'];
+    expect(days.map(rangeLock(rules, '2026-11-17', false))).toEqual([true, true, true, true]);
+    expect(days.map(rangeLock(rules, '2026-11-17', true))).toEqual([false, true, true, true]);
+    const marked = rangeLock(
+      { ...base, isDateUnavailable: holidays('2026-11-17') },
+      '2026-11-17',
+      true,
+    );
+    expect([marked('2026-11-16'), marked('2026-11-18')]).toEqual([false, true]);
   });
 
   it('locks by length after a start from the value only, and cuts at the first holiday after it', () => {

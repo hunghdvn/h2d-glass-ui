@@ -608,7 +608,8 @@ export const DateRangePicker = markAsFieldControl(
     }, [valueKey]);
 
     // --- Opening: the button, or Alt+ArrowDown in either input. The text that waits in both is read
-    // first. Opened from the end input with a start, that start waits for the end the next press sets.
+    // first. Opened from the end input with a start, that start waits for the end the next press sets,
+    // unless the rules refuse it (a range a rule has since moved past): the next press is a new start.
     const openFrom = useRef<End | null>(null);
     const beforeOpen = () => {
       const from = openFrom.current;
@@ -617,7 +618,8 @@ export const DateRangePicker = markAsFieldControl(
       endEntry.readPending();
       const [first, last] = endsRef.current;
       const fromEnd = from === 1 && first !== null;
-      setPending(fromEnd ? { date: first, restart: true } : null);
+      const waits = fromEnd && !isUnavailable(first, rules);
+      setPending(waits ? { date: first, restart: true } : null);
       setOpening({ input: from ?? 0, focus: fromEnd ? (last ?? first) : first });
     };
     const dialog = usePickerDialog({

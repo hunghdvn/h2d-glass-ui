@@ -137,7 +137,8 @@ the input with the focus: the start, or the end once there is a start.
   The range that is already chosen pressed again keeps it, and closes.
 - **Opened from the end input** of a range that has a start, the start waits from the outset and the
   focus goes to the end: a press after the start ends the range there, which is how the user moves the
-  end alone. A press before the start is a new start.
+  end alone. A press before the start is a new start. A start the rules now refuse (a range from a
+  backend that `min` has since moved past) does not wait: the next press is a new start.
 - **Esc** while a start waits drops it, and the popup stays open with nothing locked; the next Esc closes
   the popup, and the focus goes back to the input. Tab out of the popup to anything but the inputs or the
   button closes it too, and drops a start that waits.
@@ -226,11 +227,15 @@ not, or a `minDays` above `maxDays`, is ignored with a warning.
 `min` and `max` are the first and the last date that can be chosen, and `isDateUnavailable(date)` marks a
 date that cannot be (a public holiday). Such a date cannot be an end, and **a range cannot hold one**:
 with `allowsUnavailableInRange` it can, as a leave holds the holiday in its middle (the ends still cannot
-be one). The holiday still counts towards `minDays` and `maxDays`.
+be one). The holiday still counts towards `minDays` and `maxDays`. The days inside a range are looked at
+for the first 36,525 (about 100 years) from the start, so an open end such as 31/12/9999 is judged at
+once; a day `isDateUnavailable` marks further than that does not refuse the range.
 
 With a start pressed, the calendar locks every day that would end a range the rules refuse: too short,
-too long, or past the first unavailable day on that side of the start. Opened from the end input, the
-days before the start are never locked, as a press there is a new start. A typed range the rules refuse
+too long, or past the first unavailable day on that side of the start (of the 36,525 days nearest it).
+Opened from the end input, the days before the start are never locked, as a press there is a new start.
+A start that the rules come to refuse while it waits (new `min`, `max` or `isDateUnavailable`) locks
+every day that would end a range with it; Esc drops it. A typed range the rules refuse
 stays as typed, with `labels.unavailableDate` on the input whose date is new (of two new dates, the one
 left or where Enter was pressed), and a preset they refuse is locked.
 

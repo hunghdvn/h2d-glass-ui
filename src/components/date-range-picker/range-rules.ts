@@ -28,9 +28,16 @@ function badLength(days: number, { minDays, maxDays }: RangeRules): boolean {
 }
 
 /**
+ * How far from the start the days inside a range are looked at for an unavailable one: 36,525 days,
+ * about 100 years. `isDateUnavailable` is not asked about a day further, so a range with an open end
+ * (9999-12-31) is judged in milliseconds, not in the seconds that 2.9 million days take.
+ */
+export const INSIDE_DAYS = 36_525;
+
+/**
  * Whether the range (its start not after its end) can be chosen: neither end is unavailable, its length
  * is within `[minDays, maxDays]`, and, unless `allowsUnavailableInRange`, no day between the ends is
- * unavailable.
+ * unavailable, of the `INSIDE_DAYS` after the start.
  */
 export function rangeAllowed(range: CalendarRange, rules: RangeRules): boolean {
   const [start, end] = range;
@@ -39,52 +46,64 @@ export function rangeAllowed(range: CalendarRange, rules: RangeRules): boolean {
   // NaN: an end that is no date, from which the days inside could not be walked.
   if (Number.isNaN(days) || badLength(days, rules)) return false;
   // With no `isDateUnavailable`, a day between two ends inside `[min, max]` is available: nothing to
-  // walk (an end of 9999-12-31 would be millions of days).
+  // walk.
   if (rules.allowsUnavailableInRange || !rules.isDateUnavailable) return true;
-  for (let day = addDays(start, 1); compareIso(day, end) < 0; day = addDays(day, 1)) {
+  // Counted, not compared: a day past 9999-12-31 is written with five digits.
+  let day = start;
+  for (let left = Math.min(days - 2, INSIDE_DAYS); left > 0; left -= 1) {
+    day = addDays(day, 1);
     if (isUnavailable(day, rules)) return false;
   }
   return true;
 }
 
-/** How far one side of the start has been looked at, and the first unavailable day found there. */
+/**
+ * How far one side of the start has been looked at (the day, and how many days from the start), and
+ * the first unavailable day found there.
+ */
 interface Side {
   reached: string;
+  steps: number;
   found: string | null;
 }
 
 /**
  * Which days a pending start `start` locks: a day that would end a range too short or too long, or one
- * with an unavailable day between it and the start (unless `allowsUnavailableInRange`). With `restart`,
- * a day before the start is never locked: pressing it starts a new range.
+ * with an unavailable day between it and the start (unless `allowsUnavailableInRange`), of the
+ * `INSIDE_DAYS` on that side of the start. With `restart`, a day before the start is never locked:
+ * pressing it starts a new range. A start that the rules refuse (they changed while it waited) ends no
+ * range: every other day that could end one is locked.
  *
  * Lazy and remembered: each side of the start is looked at one day at a time, from the start, only as
  * far as the farthest day asked so far on that side (a day past `maxDays` is locked before that), and
- * no further once an unavailable day is found, so `isDateUnavailable` is asked about each day at most
- * once per lock.
+ * no further once an unavailable day is found, so `isDateUnavailable` is asked about the start once and
+ * about each other day at most once per lock.
  */
 export function rangeLock(
   rules: RangeRules,
   start: string,
   restart: boolean,
 ): (date: string) => boolean {
-  const after: Side = { reached: start, found: null };
-  const before: Side = { reached: start, found: null };
+  const after: Side = { reached: start, steps: 0, found: null };
+  const before: Side = { reached: start, steps: 0, found: null };
+  let startRefused: boolean | undefined;
   return (date) => {
     const side = compareIso(date, start);
     if (restart && side < 0) return false;
     const days = daysBetween(start, date);
     // NaN: a date that cannot be read, which no side could be walked to.
     if (Number.isNaN(days)) return false;
-    if (badLength(days, rules)) return true;
+    startRefused ??= isUnavailable(start, rules);
+    if (startRefused || badLength(days, rules)) return true;
     if (rules.allowsUnavailableInRange || side === 0) return false;
     const walk = side > 0 ? after : before;
     // A day strictly between the start and `date`, on this side.
     const between = (day: string) => compareIso(day, date) === -side;
-    while (walk.found === null) {
+    while (walk.found === null && walk.steps < INSIDE_DAYS) {
       const next = addDays(walk.reached, side);
       if (!between(next)) break;
       walk.reached = next;
+      walk.steps += 1;
       if (isUnavailable(next, rules)) walk.found = next;
     }
     return walk.found !== null && between(walk.found);

@@ -11,6 +11,7 @@ interface Order {
   paid: boolean;
   status: number | null;
   channel: string | null;
+  at?: string | number | Date | null;
 }
 
 const OPTIONS = {
@@ -40,6 +41,7 @@ const COLUMNS: DataGridColumn<Order>[] = [
   { field: 'status', lookup: { items: STATUSES, valueField: 'id', displayField: 'name' } },
 ];
 const [customer, qty, placed, paid, status] = resolveColumns(COLUMNS, OPTIONS);
+const [at] = resolveColumns<Order>([{ field: 'at', dataType: 'datetime' }], OPTIONS);
 const ROW: Order = {
   id: 'a',
   customer: 'An',
@@ -95,12 +97,8 @@ describe('editorKind', () => {
     expect(editorKind(twenty)).toBe('select');
   });
 
-  it('is none for a datetime, which has an editor of the caller or none', () => {
-    const [at] = resolveColumns<Order>(
-      [{ id: 'at', dataType: 'datetime', value: () => 0 }],
-      OPTIONS,
-    );
-    expect(editorKind(at!)).toBeNull();
+  it('is a DateTimePicker for a datetime', () => {
+    expect(editorKind(at!)).toBe('datetime');
   });
 });
 
@@ -132,6 +130,16 @@ describe('toEditorValue', () => {
     expect(toEditorValue(status!, ROW)).toBe('2');
     expect(toEditorValue(status!, { ...ROW, status: null })).toBeNull();
   });
+
+  it('writes a datetime as its instant in UTC, from a string with an offset or from a Date', () => {
+    expect(toEditorValue(at!, { ...ROW, at: '2026-11-14T14:30:00+07:00' })).toBe(
+      '2026-11-14T07:30:00.000Z',
+    );
+    expect(toEditorValue(at!, { ...ROW, at: new Date(1794641400000) })).toBe(
+      '2026-11-14T07:30:00.000Z',
+    );
+    expect(toEditorValue(at!, { ...ROW, at: null })).toBeNull();
+  });
 });
 
 describe('fromEditorValue', () => {
@@ -159,5 +167,18 @@ describe('fromEditorValue', () => {
     expect(fromEditorValue(status!, '3', ROW)).toBe(3);
     expect(fromEditorValue(status!, null, ROW)).toBeNull();
     expect(fromEditorValue(status!, 'nope', ROW)).toBeNull();
+  });
+
+  it('writes a datetime back as the type it was', () => {
+    const instant = '2026-11-14T07:30:00.000Z';
+    const asDate = fromEditorValue(at!, instant, { ...ROW, at: new Date(0) });
+    expect(asDate).toBeInstanceOf(Date);
+    expect((asDate as Date).getTime()).toBe(1794641400000);
+    expect(fromEditorValue(at!, instant, { ...ROW, at: 0 })).toBe(1794641400000);
+    expect(fromEditorValue(at!, instant, { ...ROW, at: '2026-11-14T08:00:00+07:00' })).toBe(
+      instant,
+    );
+    expect(fromEditorValue(at!, instant, { ...ROW, at: null })).toBe(instant);
+    expect(fromEditorValue(at!, null, { ...ROW, at: 0 })).toBeNull();
   });
 });

@@ -520,8 +520,8 @@ export function flipsOnPress<TRow>(column: ResolvedColumn<TRow>): boolean {
  * Whether the cell of a column in a row can be edited: the one rule every part asks (the cells, the keys, the
  * form), none repeats it. Editing is on; the row may be updated (`canUpdate`); the column is a data column
  * whose `allowEditing` says yes for the row (`true` when left out); it has a field to write, or a
- * `setValue`; a `datetime` has an editor only when the caller gave one; and a `multiline` column is edited in
- * the form and the popup, and shown as text where the editor sits in the cell.
+ * `setValue`; and a `multiline` column is edited in the form and the popup, and shown as text where the editor
+ * sits in the cell.
  */
 export function canEdit<TRow>(
   column: ResolvedColumn<TRow>,
@@ -546,7 +546,6 @@ export function canEdit<TRow>(
     typeof given.field === 'string' ||
     ('setValue' in given && typeof given.setValue === 'function');
   if (!writes) return false;
-  if (column.dataType === 'datetime' && typeof given.editor !== 'function') return false;
   // A multiline column is a string column; the option of any other type is ignored (the grid warns).
   if (
     given.multiline === true &&

@@ -1,5 +1,6 @@
 import { withDefaults } from '../../internal/with-defaults';
 import type { DatePickerLabels } from '../date-picker/DatePicker';
+import type { DateTimePickerLabels } from '../date-time-picker/DateTimePicker';
 import type { TimePickerLabels } from '../time-picker/TimePicker';
 import { DEFAULT_LABELS as NUMBER_INPUT_LABELS } from '../number-input/NumberInput';
 import { DEFAULT_LABELS as SEARCH_FIELD_LABELS } from '../search-field/SearchField';
@@ -186,6 +187,8 @@ export const DEFAULT_LABELS: DataGridLabels = {
     chooseTime: 'Choose time',
     invalidTime: 'Invalid time',
     unavailableTime: 'This time is not available',
+    chooseDateTime: 'Choose date and time',
+    time: 'Time',
     previousMonth: 'Previous month',
     nextMonth: 'Next month',
     increase: NUMBER_INPUT_LABELS.increment,
@@ -228,6 +231,8 @@ export interface ControlLabels {
   date: DatePickerLabels;
   /** For a TimePicker: the clock button, the list and the faults. */
   time: TimePickerLabels;
+  /** For a DateTimePicker: the button, the popup, the column of times, the faults and the month buttons. */
+  dateTime: DateTimePickerLabels;
   /** For a NumberInput. */
   number: { increment: string; decrement: string };
   /** For a Combobox. */
@@ -255,6 +260,15 @@ export function controlLabelsOf(controls: DataGridLabels['controls']): ControlLa
       list: controls.chooseTime,
       invalidTime: controls.invalidTime,
       unavailableTime: controls.unavailableTime,
+    },
+    dateTime: {
+      openPicker: controls.chooseDateTime,
+      dialog: controls.chooseDateTime,
+      time: controls.time,
+      invalidDate: controls.invalidDate,
+      unavailableDate: controls.unavailableDate,
+      previousMonth: controls.previousMonth,
+      nextMonth: controls.nextMonth,
     },
     number: { increment: controls.increase, decrement: controls.decrease },
     combobox: { noResults: controls.noResults, results: controls.results },

@@ -17,7 +17,7 @@ describe('the controls record', () => {
   it('keeps the other nine words when the caller gives one', () => {
     const { controls } = mergeLabels({ controls: { increase: 'Tăng' } });
     expect(controls.increase).toBe('Tăng');
-    expect(Object.keys(controls)).toHaveLength(13);
+    expect(Object.keys(controls)).toHaveLength(15);
     expect({ ...controls, increase: 'Increase' }).toEqual(DEFAULT_LABELS.controls);
   });
 

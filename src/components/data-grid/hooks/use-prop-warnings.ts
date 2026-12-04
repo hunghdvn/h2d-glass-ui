@@ -5,6 +5,8 @@ interface PropWarnings {
   /** What `normalizeProps` found wrong with the props that hold data and state, said once each. */
   normalized: readonly string[];
   rowHeightIsValid: boolean;
+  /** `weekStartsOn` left out, or a whole number from 0 to 6. */
+  weekStartsOnIsValid: boolean;
   /** `selectAllMode="all"` in server mode, which has no rows beyond the page. */
   allIsPage: boolean;
   /** `scrolling="virtual"` without a `height` that is a prop. */
@@ -53,6 +55,7 @@ interface PropWarnings {
 export function usePropWarnings({
   normalized,
   rowHeightIsValid,
+  weekStartsOnIsValid,
   allIsPage,
   virtualNeedsHeight,
   virtualNotRemote,
@@ -94,6 +97,11 @@ export function usePropWarnings({
       );
     }
   }, [rowHeightIsValid]);
+  useEffect(() => {
+    if (!weekStartsOnIsValid) {
+      devWarn('<DataGrid> weekStartsOn is a whole number from 0 to 6; 0 is used.');
+    }
+  }, [weekStartsOnIsValid]);
   useEffect(() => {
     if (allIsPage) {
       devWarn(

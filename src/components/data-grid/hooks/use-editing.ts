@@ -1561,6 +1561,7 @@ export function useEditing<TRow>(options: EditingOptions<TRow>): Editing<TRow> {
                 kind === 'string' ||
                 kind === 'number' ||
                 kind === 'date' ||
+                kind === 'datetime' ||
                 kind === 'time' ||
                 kind === 'combobox'
               );

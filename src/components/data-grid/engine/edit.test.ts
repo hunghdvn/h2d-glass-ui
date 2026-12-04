@@ -707,10 +707,10 @@ describe('canEdit', () => {
     expect(canEdit(withSet!, ROW, editing())).toBe(true);
   });
 
-  it('is no for a datetime unless the column has an editor', () => {
-    expect(canEdit(column('at'), ROW, editing())).toBe(false);
-    const [own] = resolvedFor([{ field: 'at', dataType: 'datetime', editor: () => null }]);
-    expect(canEdit(own!, ROW, editing())).toBe(true);
+  it('is yes for a datetime, and no with allowEditing false', () => {
+    expect(canEdit(column('at'), ROW, editing())).toBe(true);
+    const [off] = resolvedFor([{ field: 'at', dataType: 'datetime', allowEditing: false }]);
+    expect(canEdit(off!, ROW, editing())).toBe(false);
   });
 
   it('is no for a multiline column in the modes that edit in the cell', () => {

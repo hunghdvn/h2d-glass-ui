@@ -7,6 +7,7 @@ import { useIsoLayoutEffect } from '../../../../internal/use-iso-layout-effect';
 import { Checkbox } from '../../../checkbox/Checkbox';
 import { Combobox, ComboboxItem } from '../../../combobox/Combobox';
 import { DatePicker } from '../../../date-picker/DatePicker';
+import { DateTimePicker } from '../../../date-time-picker/DateTimePicker';
 import { Input } from '../../../input/Input';
 import { NumberInput } from '../../../number-input/NumberInput';
 import { Select, SelectItem } from '../../../select/Select';
@@ -79,7 +80,10 @@ function numberOptions<TRow>(column: ResolvedColumn<TRow>): Intl.NumberFormatOpt
     : undefined;
 }
 
-/** The editor the grid makes for the type of a column (`editorKind`): the cell edits the value as the cell shows it. */
+/**
+ * The editor the grid makes for the type of a column (`editorKind`): the cell edits the value as the cell shows it,
+ * a datetime in the zone its cells are shown in (`dayZone`).
+ */
 function DefaultEditor<TRow>({
   column,
   row,
@@ -89,7 +93,7 @@ function DefaultEditor<TRow>({
   errorId,
   labelled = false,
 }: EditorProps<TRow>) {
-  const { locale, controlLabels } = useGridContext<TRow>();
+  const { locale, weekStartsOn, controlLabels } = useGridContext<TRow>();
   const kind = editorKind(column);
   const value = useDraftValue(edit.draft, row, (held) =>
     readOfRow(row, () => toEditorValue(column, held), blankEditorValue(column)),
@@ -144,6 +148,20 @@ function DefaultEditor<TRow>({
           {...common}
           locale={locale}
           labels={controlLabels.date}
+          weekStartsOn={weekStartsOn}
+          value={value as string | null}
+          readOnly={saving}
+          onValueChange={set}
+        />
+      );
+    case 'datetime':
+      return (
+        <DateTimePicker
+          {...common}
+          locale={locale}
+          labels={controlLabels.dateTime}
+          timeZone={column.dayZone}
+          weekStartsOn={weekStartsOn}
           value={value as string | null}
           readOnly={saving}
           onValueChange={set}
@@ -199,8 +217,6 @@ function DefaultEditor<TRow>({
           ))}
         </Combobox>
       );
-    default:
-      return null;
   }
 }
 

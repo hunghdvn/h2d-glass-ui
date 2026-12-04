@@ -135,6 +135,8 @@ const ALL_CLOSED: DataGridExpandedGroups = { allExpanded: false, except: [] };
 // A server grid with no `totalSummary`: every total is blank.
 const EMPTY_TOTALS: Readonly<Record<string, unknown>> = {};
 const NO_LAYOUT: DataGridColumnLayout = { order: [], widths: {}, hidden: [], pinned: {} };
+// The days a week of the calendars can start on, Sunday first.
+const WEEK_DAYS = [0, 1, 2, 3, 4, 5, 6] as const;
 // The rows of the first window of a virtual grid whose height is a length, which has no pixels to
 // divide before it is measured (the server draws the same).
 const FIRST_ROWS_OF_A_LENGTH = 20;
@@ -158,6 +160,7 @@ function DataGridImpl<TRow>(
     rowHeight,
     locale = 'en-US',
     timeZone = 'UTC',
+    weekStartsOn: weekStartsOnProp,
     height,
     scrolling,
     loading: loadingProp,
@@ -279,6 +282,8 @@ function DataGridImpl<TRow>(
     editingConfig.confirmDelete !== false;
   const variant = resolveVariant(variantProp);
   const density = resolveDensity(densityProp);
+  // Every calendar of the grid starts its weeks on this day; a value that is no day of the week is Sunday.
+  const weekStartsOn = WEEK_DAYS.find((day) => day === weekStartsOnProp) ?? 0;
   // Labels written in the JSX are a new object on every render. The one of an earlier render is kept
   // while each of its values is the same, so labels of strings draw no row again and a press draws
   // only the rows it changes; new functions in them are new labels, which warn (spec phase 6 §5).
@@ -488,6 +493,7 @@ function DataGridImpl<TRow>(
   usePropWarnings({
     normalized: warnings,
     rowHeightIsValid,
+    weekStartsOnIsValid: weekStartsOnProp === undefined || weekStartsOnProp === weekStartsOn,
     allIsPage,
     virtualNeedsHeight,
     virtualNotRemote,
@@ -1013,6 +1019,7 @@ function DataGridImpl<TRow>(
     controlLabels,
     variant,
     locale,
+    weekStartsOn,
     virtual,
     filterRow,
     headerFilter,

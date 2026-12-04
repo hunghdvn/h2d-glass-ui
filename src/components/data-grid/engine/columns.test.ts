@@ -775,6 +775,26 @@ describe('resolveColumns', () => {
       });
     });
 
+    it('gives each column the zone its day is read in', () => {
+      const grid = { timeZone: 'America/New_York' };
+      const own = only(
+        [{ field: 'at', dataType: 'datetime', format: { timeZone: 'Asia/Ho_Chi_Minh' } }],
+        grid,
+      );
+      expect(own.dayZone).toBe('Asia/Ho_Chi_Minh');
+      expect(only([{ field: 'at', dataType: 'datetime' }], grid).dayZone).toBe('America/New_York');
+      // A zone Intl does not know drops the options, with their warning: the cells are in the grid's zone.
+      const odd = only(
+        [{ field: 'at', dataType: 'datetime', format: { timeZone: 'Mars/Olympus' } }],
+        grid,
+      );
+      expect(odd.dayZone).toBe('America/New_York');
+      expect(warnings(warn)).toEqual([
+        `${WARN_PREFIX} <DataGrid> a column format is not valid Intl options; the default format is used.`,
+      ]);
+      expect(only([{ field: 'placed', dataType: 'date' }], grid).dayZone).toBe('America/New_York');
+    });
+
     describe('keyText', () => {
       it('writes a filter key as the column shows it: a lookup text, a day, a number, a boolean', () => {
         const status = only([{ field: 'status', dataType: 'number', lookup }]);

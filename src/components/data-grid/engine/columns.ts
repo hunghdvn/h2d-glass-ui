@@ -72,6 +72,12 @@ export interface ResolvedColumn<TRow> {
    */
   filterKey(row: TRow): unknown;
   /**
+   * The zone the day and the clock of a value are read in: for a `datetime` column the zone its cells are
+   * shown in (the one its own Intl options name, once checked, else the grid's `timeZone`); for any other
+   * column the grid's. Its editor and its filter read the day in it.
+   */
+  readonly dayZone: string;
+  /**
    * A filter key as the column writes it, for a value that no row holds (a condition's value that
    * the rows do not have): the lookup's text, the formatted number or day, `Yes` or `No`.
    */
@@ -404,6 +410,7 @@ export function resolveColumns<TRow>(
       ),
       choices: lookup && [...lookup].map(([key, text]) => ({ value: key, text })),
       headerValues: readHeaderValues(column.headerFilter),
+      dayZone,
       filterKey(row) {
         const raw = value(row);
         if (isBlank(raw)) return null;
@@ -510,6 +517,8 @@ export function selectColumn<TRow>(): ResolvedColumn<TRow> {
     operators: [],
     choices: undefined,
     headerValues: undefined,
+    // It holds no value, so no zone reads one: the grid's default stands in.
+    dayZone: 'UTC',
     filterKey: () => null,
     keyText: () => '',
     valueText: () => '',

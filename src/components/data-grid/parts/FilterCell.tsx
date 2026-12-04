@@ -292,7 +292,7 @@ function usePickedCondition<TRow>(
  * for both. The rest is `usePickedCondition`'s.
  */
 function DateFilter<TRow>({ column }: { column: ResolvedColumn<TRow> }) {
-  const { labels, controlLabels, locale } = useGridContext<TRow>();
+  const { labels, controlLabels, locale, weekStartsOn } = useGridContext<TRow>();
   const { key, ref, ...picked } = usePickedCondition(column, isIsoDate);
   return (
     <DatePicker
@@ -301,6 +301,7 @@ function DateFilter<TRow>({ column }: { column: ResolvedColumn<TRow> }) {
       {...picked}
       size="sm"
       locale={locale}
+      weekStartsOn={weekStartsOn}
       labels={controlLabels.date}
       aria-label={labels.filterCell(column.caption)}
       startContent={<OperatorButton column={column} />}

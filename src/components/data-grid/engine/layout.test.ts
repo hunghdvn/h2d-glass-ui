@@ -123,6 +123,7 @@ const column = (id: string, extra: Partial<ResolvedColumn<Row>> = {}): ResolvedC
   operators: [],
   choices: undefined,
   headerValues: undefined,
+  dayZone: 'UTC',
   filterKey: () => null,
   keyText: () => '',
   valueText: () => '',

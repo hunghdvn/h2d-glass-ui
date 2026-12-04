@@ -521,6 +521,8 @@ test('the names frozen since 0.5.0: the summary type, the controls words and one
     | 'chooseTime'
     | 'invalidTime'
     | 'unavailableTime'
+    | 'chooseDateTime'
+    | 'time'
     | 'previousMonth'
     | 'nextMonth'
     | 'increase'
@@ -537,6 +539,12 @@ test('the names frozen since 0.5.0: the summary type, the controls words and one
   // @ts-expect-error the Cancel of the delete dialog, the form and the popup is `cancel`
   type OldCancel = DataGridLabels['cancelButton'];
   expectTypeOf<OldCancel>().toBeAny();
+});
+
+test('weekStartsOn is a day of the week, 0 (Sunday) to 6', () => {
+  expectTypeOf<DataGridProps<Order>['weekStartsOn']>().toEqualTypeOf<
+    0 | 1 | 2 | 3 | 4 | 5 | 6 | undefined
+  >();
 });
 
 test('the CSV export: csvExport takes a boolean or options, exportCsv takes options and download and gives a string', () => {

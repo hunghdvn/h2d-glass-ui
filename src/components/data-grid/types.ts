@@ -448,7 +448,7 @@ export interface DataGridColumnBase<TRow, V> {
    */
   validationRules?: readonly DataGridValidationRule<TRow, V>[];
   /**
-   * The editor of the column, in the place of the one its type has (a `datetime` column has none of its own).
+   * The editor of the column, in the place of the one its type has.
    * It is given `setValue`, `commit` and `cancel`; the element it returns keeps its own handlers. An `editor` that
    * throws is caught: the grid warns once and draws the editor of the column's type in its place. A value that
    * is an object or an array is compared with the saved one by identity, so an editor that builds an equal copy
@@ -830,16 +830,16 @@ export interface DataGridLabels {
   };
   /**
    * The words of the controls the grid draws, which each take words of their own: the DatePickers of the cell
-   * editor, of the filter cell and of the `between` editor, the NumberInput and the Combobox of the editor, and
-   * the SearchFields of the toolbar and of the header filter. The defaults are the controls' own. Merged one level
-   * deep, as `operators`.
+   * editor, of the filter cell and of the `between` editor, the TimePickers, the DateTimePicker, the NumberInput
+   * and the Combobox of the editor, and the SearchFields of the toolbar and of the header filter. The defaults are
+   * the controls' own. Merged one level deep, as `operators`.
    */
   controls: {
     /** The name of the calendar button of a date field, and of its calendar's dialog. */
     chooseDate: string;
-    /** What a date field says of text that is no date. */
+    /** What a date field, and a date and time field, says of text that is no date. */
     invalidDate: string;
-    /** What a date field says of a date outside its `min` and `max`. */
+    /** What a date field, and a date and time field, says of a date outside its `min` and `max`. */
     unavailableDate: string;
     /** The name of the clock button of a time field, and of its list of times. */
     chooseTime: string;
@@ -847,6 +847,10 @@ export interface DataGridLabels {
     invalidTime: string;
     /** What a time field says of a time outside its `min` and `max`. */
     unavailableTime: string;
+    /** The name of the calendar button of a date and time field (a `datetime` editor), and of its popup. */
+    chooseDateTime: string;
+    /** The title and the name of the column of times in the popup of a date and time field. */
+    time: string;
     /** The name of the calendar's button that shows the month before. */
     previousMonth: string;
     /** The name of the calendar's button that shows the month after. */
@@ -971,6 +975,8 @@ export type DataGridProps<TRow> = Omit<
   locale?: string;
   /** The zone a `datetime` column is shown in; `'UTC'` when left out. */
   timeZone?: string;
+  /** The day the weeks of the grid's calendars start on, 0 (Sunday) to 6; 0 when left out. */
+  weekStartsOn?: 0 | 1 | 2 | 3 | 4 | 5 | 6;
   /**
    * The height of the whole grid: a number of pixels or any CSS length. With a height the rows
    * scroll under a heading that stays in place; without one the grid is as tall as its rows.

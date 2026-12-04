@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetDevWarnings } from '../../internal/warn';
 import { Combobox, ComboboxItem } from '../combobox';
 import { DatePicker } from '../date-picker';
+import { DateTimePicker } from '../date-time-picker';
 import { NumberInput } from '../number-input';
 import { SearchField } from '../search-field';
 import { TimePicker } from '../time-picker';
@@ -11,8 +12,8 @@ import { DataGrid } from './DataGrid';
 import type { DataGridColumn, DataGridLabels, DataGridProps } from './index';
 
 // The words of the controls the grid draws (spec phase 6 §6.3 "Nhãn", the record `controls`): the DatePickers
-// of the cell editor, of the filter cell and of the `between` editor, the NumberInput and the Combobox of the
-// editor, and the SearchFields of the toolbar and of the header filter. Each says the grid's words, and the
+// of the cell editor, of the filter cell and of the `between` editor, the DateTimePicker, the NumberInput and the
+// Combobox of the editor, and the SearchFields of the toolbar and of the header filter. Each says the grid's words, and the
 // component's own when the grid is given none. What a layout engine decides is in the stories.
 
 // Which popovers are showing: jsdom has no Popover API.
@@ -100,6 +101,8 @@ const DEFAULTS = {
   chooseTime: 'Choose time',
   invalidTime: 'Invalid time',
   unavailableTime: 'This time is not available',
+  chooseDateTime: 'Choose date and time',
+  time: 'Time',
   previousMonth: 'Previous month',
   nextMonth: 'Next month',
   increase: 'Increase',
@@ -116,6 +119,8 @@ const VIETNAMESE: DataGridLabels['controls'] = {
   chooseTime: 'Chọn giờ',
   invalidTime: 'Giờ không hợp lệ',
   unavailableTime: 'Không chọn được giờ này',
+  chooseDateTime: 'Chọn ngày giờ',
+  time: 'Giờ',
   previousMonth: 'Tháng trước',
   nextMonth: 'Tháng sau',
   increase: 'Tăng',
@@ -157,6 +162,35 @@ describe.each([
     render(<Orders editing={{ mode: 'row' }} labels={labels} />);
     startEdit('DH-1');
     const input = within(editedRow()).getByLabelText('Placed') as HTMLInputElement;
+    act(() => void fireEvent.change(input, { target: { value: 'abc' } }));
+    act(() => void fireEvent.blur(input));
+    expect(editedRow().querySelector('.flg-field-error')).toHaveTextContent(words.invalidDate);
+  });
+
+  it('names the button, the popup and the column of times of a datetime editor, and says its fault', () => {
+    render(
+      <DataGrid
+        data={[{ id: 'L-1', at: '2026-11-14T07:30:00Z' }]}
+        rowKey="id"
+        columns={[
+          { field: 'id', caption: 'Log', rowHeader: true, allowEditing: false },
+          { field: 'at', caption: 'At', dataType: 'datetime' },
+        ]}
+        caption="Logs"
+        editing={{ mode: 'row' }}
+        onSaving={() => {}}
+        labels={labels}
+      />,
+    );
+    startEdit('L-1');
+    click(within(editedRow()).getByRole('button', { name: words.chooseDateTime }));
+    const dialog = editedRow().querySelector<HTMLElement>('.flg-date-time-picker-popup')!;
+    expect(dialog).toHaveAttribute('aria-label', words.chooseDateTime);
+    expect(dialog.querySelector('.flg-time-column-title')).toHaveTextContent(words.time);
+    within(dialog).getByRole('listbox', { name: words.time, hidden: true });
+    within(dialog).getByRole('button', { name: words.previousMonth, hidden: true });
+    within(dialog).getByRole('button', { name: words.nextMonth, hidden: true });
+    const input = within(editedRow()).getByRole('textbox', { name: 'At' }) as HTMLInputElement;
     act(() => void fireEvent.change(input, { target: { value: 'abc' } }));
     act(() => void fireEvent.blur(input));
     expect(editedRow().querySelector('.flg-field-error')).toHaveTextContent(words.invalidDate);
@@ -287,6 +321,31 @@ describe('the words of the controls with no labels are the grid defaults', () =>
     act(() => void fireEvent.change(input, { target: { value: '08:00' } }));
     act(() => void fireEvent.blur(input));
     expect(root).toHaveTextContent(words.unavailableTime);
+  });
+
+  it('DateTimePicker names its button, its popup, its column of times and its month buttons, and says both faults', () => {
+    render(
+      <DateTimePicker
+        aria-label="Meeting"
+        timeZone="UTC"
+        min="2026-11-10T00:00:00Z"
+        today="2026-11-12"
+      />,
+    );
+    const root = screen.getByLabelText('Meeting').closest<HTMLElement>('.flg-date-time-picker')!;
+    click(within(root).getByRole('button', { name: words.chooseDateTime }));
+    const dialog = root.querySelector<HTMLElement>('.flg-date-time-picker-popup')!;
+    expect(dialog).toHaveAttribute('aria-label', words.chooseDateTime);
+    expect(dialog.querySelector('.flg-time-column-title')).toHaveTextContent(words.time);
+    within(dialog).getByRole('button', { name: words.previousMonth, hidden: true });
+    within(dialog).getByRole('button', { name: words.nextMonth, hidden: true });
+    const input = screen.getByLabelText('Meeting') as HTMLInputElement;
+    act(() => void fireEvent.change(input, { target: { value: 'abc' } }));
+    act(() => void fireEvent.blur(input));
+    expect(root).toHaveTextContent(words.invalidDate);
+    act(() => void fireEvent.change(input, { target: { value: '11/01/2026 08:00' } }));
+    act(() => void fireEvent.blur(input));
+    expect(root).toHaveTextContent(words.unavailableDate);
   });
 
   it('NumberInput names its two buttons', () => {

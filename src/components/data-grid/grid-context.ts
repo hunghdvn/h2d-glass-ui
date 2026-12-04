@@ -70,6 +70,11 @@ export interface GridContextValue<TRow = unknown> {
   variant: TableVariant;
   /** The grid's `locale`: the filter row reads and writes its numbers and days by it. */
   locale: string;
+  /**
+   * The day the weeks of every calendar of the grid start on (the editors', the filter cells'): the grid's
+   * `weekStartsOn`, checked, so 0 when it is no whole number from 0 to 6.
+   */
+  weekStartsOn: 0 | 1 | 2 | 3 | 4 | 5 | 6;
   /** Whether the heading has a filter row under the titles: its rows count on from two heading rows. */
   filterRow: boolean;
   /** Whether the titles have a funnel (`headerFilter`), for the columns that allow one. */

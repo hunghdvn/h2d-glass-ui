@@ -187,17 +187,18 @@ and `city`. A TagInput adds one entry per tag under the same `name`, and a range
 
 ## Dates and times
 
-Every date and time in the library is a string, never a `Date` made by the library, so a value does
-not move with the machine that reads it and the server and the browser agree. What each control and
-column holds:
+The pickers hold strings, never a `Date`, so a value does not move with the machine that reads it and
+the server and the browser agree. A DataGrid `date` or `datetime` column may also hold a `Date` or,
+for a `datetime`, a number of milliseconds; an edit writes back the type the row held, and a blank
+cell gets the ISO string. What each control and column holds:
 
-| Control or column                   | Value                                                    |
-| ----------------------------------- | -------------------------------------------------------- |
-| `DatePicker`, `date` column         | A day, `'2026-11-14'` (`YYYY-MM-DD`)                     |
-| `TimePicker`, `time` column         | A time of day, `'14:30'` (`HH:mm`), or `'14:30:15'`      |
-| `DateTimePicker`, `datetime` column | An instant in ISO 8601 UTC, `'2026-11-14T07:30:00.000Z'` |
-| `DateRangePicker`                   | Two days, `[from, to]`, each `YYYY-MM-DD`                |
-| `MonthPicker`                       | A month, `'2026-11'` (`YYYY-MM`)                         |
+| Control or column                   | Value                                                                                                   |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `DatePicker`, `date` column         | A day, `'2026-11-14'` (`YYYY-MM-DD`)                                                                    |
+| `TimePicker`, `time` column         | A time of day, `'14:30'` (`HH:mm`), or `'14:30:15'`                                                     |
+| `DateTimePicker`, `datetime` column | An instant, an ISO 8601 UTC string `'2026-11-14T07:30:00.000Z'`; a column may hold a `Date` or a number |
+| `DateRangePicker`                   | Two days, `[from, to]`, each `YYYY-MM-DD`                                                               |
+| `MonthPicker`                       | A month, `'2026-11'` (`YYYY-MM`)                                                                        |
 
 A `time` is a time on a wall clock, with no date and no zone, and the hour is two digits (`'08:30'`,
 not `'8:30'`). A `DateTimePicker` is an instant: it shows it in a zone, and the value stays the same

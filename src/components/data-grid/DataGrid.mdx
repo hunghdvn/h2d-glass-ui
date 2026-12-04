@@ -1196,8 +1196,9 @@ November 2026` in `en-GB`; `en-US` writes "November 1, 2026"). One end gives `Fi
 …` or `Filter Placed, until …`, and none gives `labels.filterCell(caption)`.
 - **The popup.** It has the focus on From. It holds two inputs, From and To, named `labels.from` and
   `labels.to`, typed in the grid's `locale`; a calendar of two months (one on a phone); and the
-  presets. The layout is the DateRangePicker's: the presets are a column from 768px wide, a row of
-  chips from 700px, and the calendar has one month under 640px.
+  presets. The layout is the DateRangePicker's, by the width of the popup: from 768px, two months with
+  the presets in a column on their left; from 640px to 767px, two months with the presets as a row of
+  chips above them; under 640px, one month with the chips above it.
 - **What applies.** An end that is typed applies when its input is left for another part of the
   popup, and the popup stays open; Enter in an input applies both and closes it. Two days in the wrong
   order swap. An end that is no day keeps its text and its message, and nothing is applied; Enter

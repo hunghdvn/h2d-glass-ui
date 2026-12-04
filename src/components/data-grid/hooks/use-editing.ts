@@ -28,6 +28,7 @@ import {
 import type { PendingChange, RowMarks, ShownRows } from '../engine/edit';
 import { editorKind, fromEditorValue, toEditorValue } from '../engine/editor-values';
 import { hasRules, validateRow } from '../engine/validate';
+import { isBlank } from '../engine/values';
 import { isDataColumn } from '../engine/columns';
 import type { ResolvedColumn } from '../engine/columns';
 import type { FlatDataRow } from '../engine/flatten';
@@ -193,8 +194,10 @@ function shownOfChange<TRow>(change: Exclude<PendingChange<TRow>, { type: 'inser
 /**
  * The draft with `value` written into the field of a column (or the fields its `setValue` makes of it), over the
  * row as it stands with what was typed. `raw` says whether the value is as the row holds it (a custom editor's) or
- * what a default editor holds, which `fromEditorValue` turns into the row's. `undefined` when a throwing
- * `setValue` set nothing.
+ * what a default editor holds, which `fromEditorValue` turns into the row's, as the type `saved` (the row as it
+ * was saved) holds: a draft whose editor was cleared holds a blank, which says no type (spec §6.3: the data does
+ * not change type). A blank saved value leaves the type to the draft. `undefined` when a throwing `setValue` set
+ * nothing.
  */
 function nextDraft<TRow>(
   column: ResolvedColumn<TRow>,
@@ -202,9 +205,12 @@ function nextDraft<TRow>(
   raw: boolean,
   row: TRow,
   typed: Partial<TRow>,
+  saved: TRow = row,
 ): Partial<TRow> | undefined {
   const whole = { ...row, ...typed };
-  const converted = raw ? value : fromEditorValue(column, value, whole);
+  const converted = raw
+    ? value
+    : fromEditorValue(column, value, isBlank(column.value(saved)) ? whole : saved);
   const given = column.column;
   const field = given.field;
   const compute = 'setValue' in given ? given.setValue : undefined;
@@ -1217,7 +1223,8 @@ export function useEditing<TRow>(options: EditingOptions<TRow>): Editing<TRow> {
   );
 
   // Writes the value of a column into the draft. `raw` says whether it is the value as the row holds it (a custom
-  // editor's) or what a default editor holds, which `fromEditorValue` turns into the row's.
+  // editor's) or what a default editor holds, which `fromEditorValue` turns into the row's, as the type of the saved
+  // row (a change that waits over it in `cell` and `batch` mode may hold a blank).
   const write = useCallback(
     (columnId: string, value: unknown, raw: boolean): void => {
       const now = latest.current;
@@ -1225,10 +1232,11 @@ export function useEditing<TRow>(options: EditingOptions<TRow>): Editing<TRow> {
       const typed = draft.get();
       // A save that is pending locks the editors of a row; the cell being edited in `cell` mode is not one of them.
       if (!edited || typed === null || (pending.current && edited.column === null)) return;
-      const row = edited.column === null ? rowOf(edited.key) : shownOf(edited.key);
+      const saved = rowOf(edited.key);
+      const row = edited.column === null ? saved : shownOf(edited.key);
       const column = now.resolved.find((one) => one.id === columnId);
       if (row === undefined || !column) return;
-      const next = nextDraft(column, value, raw, row, typed);
+      const next = nextDraft(column, value, raw, row, typed, saved ?? row);
       if (next) draft.set(next);
     },
     [draft, rowOf, shownOf],

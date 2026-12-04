@@ -44,7 +44,7 @@ interface Entry {
   id: string;
   at: string | number | Date | null;
   until?: string | null;
-  day?: string | null;
+  day?: string | Date | null;
 }
 
 const ENTRIES: Entry[] = [{ id: 'L-1', at: '2026-11-14T07:30:00Z' }];
@@ -244,6 +244,86 @@ describe('editing a datetime', () => {
     expect(table().querySelector('td[data-editing]')).not.toBeNull();
     press(editor(), 'Escape');
     expect(table().querySelector('td[data-editing]')).toBeNull();
+  });
+});
+
+describe('the type the row held, through a clear (spec §6.3: the data does not change type)', () => {
+  const columns: DataGridColumn<Entry>[] = [
+    ...COLUMNS,
+    { field: 'day', caption: 'Day', dataType: 'date' },
+  ];
+  const dayEditor = () => within(table()).getByRole('textbox', { name: 'Day' }) as HTMLInputElement;
+  type Update = Extract<DataGridChange<Entry>, { type: 'update' }>;
+  const update = (spy: ReturnType<typeof vi.fn>) => sent(spy)[0] as Update;
+  /** The editor emptied and left, then given `text` and left: the draft holds a blank in between. */
+  const clearAndSet = (input: () => HTMLInputElement, text: string) => {
+    type(input(), '');
+    leave(input());
+    type(input(), text);
+    leave(input());
+  };
+
+  it('writes a datetime that held a Date back as a Date', () => {
+    const onSaving = vi.fn();
+    render(
+      <Log data={[{ id: 'L-1', at: new Date('2026-11-14T07:30:00Z') }]} onSaving={onSaving} />,
+    );
+    startEdit('L-1');
+    clearAndSet(editor, '14/11/2026 15:00');
+    saveRow('L-1');
+    const { at } = update(onSaving).data;
+    expect(at).toBeInstanceOf(Date);
+    expect((at as Date).getTime()).toBe(Date.parse('2026-11-14T08:00:00Z'));
+  });
+
+  it('writes a datetime that held a number back as a number', () => {
+    const onSaving = vi.fn();
+    render(
+      <Log data={[{ id: 'L-1', at: Date.parse('2026-11-14T07:30:00Z') }]} onSaving={onSaving} />,
+    );
+    startEdit('L-1');
+    clearAndSet(editor, '14/11/2026 15:00');
+    saveRow('L-1');
+    expect(update(onSaving).data.at).toBe(Date.parse('2026-11-14T08:00:00Z'));
+  });
+
+  it('writes a date that held a Date back as a Date', () => {
+    const onSaving = vi.fn();
+    render(
+      <Log
+        columns={columns}
+        data={[{ id: 'L-1', at: '2026-11-14T07:30:00Z', day: new Date(Date.UTC(2026, 10, 14)) }]}
+        onSaving={onSaving}
+      />,
+    );
+    startEdit('L-1');
+    clearAndSet(dayEditor, '15/11/2026');
+    saveRow('L-1');
+    const { day } = update(onSaving).data;
+    expect(day).toBeInstanceOf(Date);
+    expect((day as Date).getTime()).toBe(Date.UTC(2026, 10, 15));
+  });
+
+  it('writes a datetime that held a Date back as a Date in batch mode, the cell cleared in one edit and set in the next', () => {
+    const onSaving = vi.fn();
+    render(
+      <Log
+        editing={{ mode: 'batch' }}
+        data={[{ id: 'L-1', at: new Date('2026-11-14T07:30:00Z') }]}
+        onSaving={onSaving}
+      />,
+    );
+    click(atCell());
+    type(editor(), '');
+    leave(editor());
+    expect(atCell()).toHaveAttribute('data-changed');
+    click(atCell());
+    type(editor(), '14/11/2026 15:00');
+    leave(editor());
+    click(screen.getByRole('button', { name: 'Save changes' }));
+    const { at } = update(onSaving).data;
+    expect(at).toBeInstanceOf(Date);
+    expect((at as Date).getTime()).toBe(Date.parse('2026-11-14T08:00:00Z'));
   });
 });
 

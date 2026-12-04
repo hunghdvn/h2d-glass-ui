@@ -109,6 +109,10 @@ function sameValue(a: unknown, b: unknown, dataType: DataGridDataType | undefine
     const dayA = toFilterKey(a, 'date', 'UTC');
     const dayB = toFilterKey(b, 'date', 'UTC');
     if (dayA !== null && dayB !== null) return dayA === dayB;
+  } else if (dataType === 'time') {
+    const secondsA = toComparable(a, 'time');
+    const secondsB = toComparable(b, 'time');
+    if (secondsA !== null && secondsB !== null) return secondsA === secondsB;
   } else if (dataType === 'datetime') {
     const instantA = toComparable(a, 'datetime');
     const instantB = toComparable(b, 'datetime');

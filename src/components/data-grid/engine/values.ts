@@ -1,4 +1,12 @@
 import { formatDate, isIsoDate, toIso } from '../../../internal/date';
+import type { HourCycle } from '../../../internal/time';
+import {
+  canonicalTime,
+  formatTime,
+  hourCycleOf,
+  isIsoTime,
+  timeToSeconds,
+} from '../../../internal/time';
 import { dateTimeFormat, numberFormat } from '../../../internal/intl';
 import { isNumber } from '../../../internal/number';
 import { foldText } from '../../../internal/text-fold';
@@ -9,6 +17,8 @@ import type { DataGridDataType } from '../types';
 const DAY = 86_400_000;
 // The latest instant a `Date` holds: past it `Intl` throws.
 const MAX_INSTANT = 8.64e15;
+// The day a time is written on when Intl options write it (the one `time.ts` writes a time on).
+const TIME_DAY = Date.UTC(2026, 0, 1);
 
 /** What a value is compared by: a number or a string, and `null` for a blank, which sorts last. */
 export type Comparable = number | string | null;
@@ -22,6 +32,8 @@ export interface FormatOptions {
   no: string;
   /** The Intl options of the column (`format`), already tried once by `resolveColumns`. */
   options?: object;
+  /** The hour cycle of a `time` column, read once by `resolveColumns`; `hourCycleOf(locale)` when left out. */
+  hourCycle?: HourCycle;
 }
 
 /** A value with nothing to show: `null`, `undefined`, `''`, `NaN` and an invalid `Date`. */
@@ -44,6 +56,7 @@ const REFUSED: Record<DataGridDataType, string> = {
   date: '<DataGrid> a date column has a value that is not a Date or a YYYY-MM-DD string; it is shown blank.',
   datetime:
     '<DataGrid> a datetime column has a value that is not a Date, a number of milliseconds or an ISO 8601 date-time with an offset (Z or +hh:mm); it is shown blank.',
+  time: '<DataGrid> a time column has a value that is not a time written HH:mm or HH:mm:ss; it is shown blank.',
   boolean: '<DataGrid> a boolean column has a value that is not true or false; it is shown blank.',
 };
 
@@ -76,6 +89,9 @@ function read(value: unknown, dataType: DataGridDataType): string | number | boo
     case 'date':
       if (value instanceof Date) result = dayOfDate(value);
       else if (isIsoDate(value)) result = Date.parse(`${value}T00:00:00Z`);
+      break;
+    case 'time':
+      if (isIsoTime(value)) result = timeToSeconds(value);
       break;
     case 'datetime':
       if (value instanceof Date) result = value.getTime();
@@ -121,6 +137,8 @@ export function toFilterKey(
       return isoDayOf(parsed as number);
     case 'datetime':
       return dayInZone(parsed as number, timeZone);
+    case 'time':
+      return canonicalTime(value as string);
     default:
       return parsed;
   }
@@ -134,7 +152,7 @@ export function toFilterKey(
 export function formatValue(
   value: unknown,
   dataType: DataGridDataType,
-  { locale, timeZone, yes, no, options }: FormatOptions,
+  { locale, timeZone, yes, no, options, hourCycle }: FormatOptions,
 ): string {
   const parsed = read(value, dataType);
   if (parsed === null) return '';
@@ -157,6 +175,16 @@ export function formatValue(
           day: '2-digit',
         },
       );
+    case 'time':
+      return options
+        ? dateTimeFormat(locale, {
+            ...(options as Intl.DateTimeFormatOptions),
+            timeZone: 'UTC',
+          }).format(TIME_DAY + (parsed as number) * 1000)
+        : formatTime(value as string, locale, {
+            hourCycle: hourCycleOf(locale, hourCycle),
+            precision: (value as string).length === 8 ? 'second' : 'minute',
+          });
     case 'datetime':
       return dateTimeFormat(
         locale,
@@ -280,6 +308,8 @@ export function rawText(value: unknown, dataType: DataGridDataType): string {
       return Math.abs(parsed as number) > MAX_INSTANT
         ? ''
         : new Date(parsed as number).toISOString();
+    case 'time':
+      return value as string;
     case 'number':
       return plainDecimal(parsed as number);
     default:

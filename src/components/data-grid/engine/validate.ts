@@ -2,6 +2,7 @@ import { isNumber } from '../../../internal/number';
 import { devWarn } from '../../../internal/warn';
 import type { DataGridLabels, DataGridValidationRule } from '../types';
 import type { ResolvedColumn } from './columns';
+import { isIsoTime, timeToSeconds } from '../../../internal/time';
 import { isBlank, toFilterKey } from './values';
 
 type Rule<TRow> = DataGridValidationRule<TRow, unknown>;
@@ -43,6 +44,13 @@ function outsideRange<TRow>(
     return (
       (typeof rule.min === 'string' && day < rule.min) ||
       (typeof rule.max === 'string' && day > rule.max)
+    );
+  }
+  if (column.dataType === 'time' && isIsoTime(value)) {
+    const at = timeToSeconds(value);
+    return (
+      (isIsoTime(rule.min) && at < timeToSeconds(rule.min)) ||
+      (isIsoTime(rule.max) && at > timeToSeconds(rule.max))
     );
   }
   return false;

@@ -1,9 +1,10 @@
 import { isNumber } from '../../../internal/number';
+import { isIsoTime } from '../../../internal/time';
 import type { ResolvedColumn } from './columns';
 import { isBlank } from './values';
 
 /** The editors the grid makes by itself; a `datetime` has none (its column brings an `editor`). */
-export type EditorKind = 'string' | 'number' | 'date' | 'boolean' | 'select' | 'combobox';
+export type EditorKind = 'string' | 'number' | 'date' | 'time' | 'boolean' | 'select' | 'combobox';
 
 /** The longest lookup a Select is used for: a longer one is a list to search, a Combobox. */
 export const SELECT_LIMIT = 20;
@@ -28,6 +29,8 @@ export function editorKind<TRow>(column: ResolvedColumn<TRow>): EditorKind | nul
       return 'number';
     case 'date':
       return 'date';
+    case 'time':
+      return 'time';
     case 'boolean':
       return 'boolean';
     default:
@@ -53,6 +56,8 @@ export function toEditorValue<TRow>(column: ResolvedColumn<TRow>, row: TRow): un
       const day = column.filterKey(row);
       return typeof day === 'string' ? day : null;
     }
+    case 'time':
+      return isIsoTime(value) ? value : null;
     case 'boolean':
       return value === true;
     default:
@@ -94,4 +99,16 @@ export function fromEditorValue<TRow>(
     return column.value(row) instanceof Date ? new Date(`${editorValue}T00:00:00Z`) : editorValue;
   }
   return editorValue ?? null;
+}
+
+/**
+ * The precision a time editor shows: `'second'` when the value the row has saved is a time written with seconds,
+ * else `'minute'`. It follows the saved value, not the draft, so the editor does not change while it is typed in.
+ */
+export function editorPrecision<TRow>(
+  column: ResolvedColumn<TRow>,
+  row: TRow,
+): 'minute' | 'second' {
+  const value = column.value(row);
+  return isIsoTime(value) && value.length === 8 ? 'second' : 'minute';
 }

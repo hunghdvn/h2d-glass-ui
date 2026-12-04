@@ -5,7 +5,7 @@ import type { TableVariant } from '../table/Table';
 /** What a row is known by: a string or a number, as the `key` of a React element. */
 export type DataGridKey = string | number;
 
-export type DataGridDataType = 'string' | 'number' | 'date' | 'datetime' | 'boolean';
+export type DataGridDataType = 'string' | 'number' | 'date' | 'datetime' | 'time' | 'boolean';
 
 export type DataGridSortDirection = 'asc' | 'desc';
 
@@ -70,7 +70,7 @@ export interface DataGridSummary<TRow> {
 /**
  * What a filter condition does with a value. The row of filters offers the ones of the column's type:
  * a string column `contains` (the default), `notContains`, `startsWith`, `endsWith`, `=` and `<>`; a
- * number, a date or a datetime `=` (the default), `<>`, `<`, `>`, `<=`, `>=` and `between`; a
+ * number, a date, a datetime or a time `=` (the default), `<>`, `<`, `>`, `<=`, `>=` and `between`; a
  * boolean or a column with a lookup only `=`.
  */
 export type DataGridFilterOperator =
@@ -474,7 +474,7 @@ export interface DataGridColumnBase<TRow, V> {
  */
 export type DataGridValidationRule<TRow, V> =
   | { type: 'required'; message?: string }
-  /** A number between `min` and `max`, or a day (`min` and `max` are ISO days: 'YYYY-MM-DD'). */
+  /** A number between `min` and `max`, a day (`'YYYY-MM-DD'`) or a time (`'HH:mm'`, `'HH:mm:ss'`). */
   | { type: 'range'; min?: number | string; max?: number | string; message?: string }
   | { type: 'stringLength'; min?: number; max?: number; message?: string }
   | { type: 'pattern'; pattern: RegExp; message?: string }

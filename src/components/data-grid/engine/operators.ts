@@ -29,6 +29,7 @@ export function operatorsFor(
     case 'number':
     case 'date':
     case 'datetime':
+    case 'time':
       return ORDERED;
   }
 }

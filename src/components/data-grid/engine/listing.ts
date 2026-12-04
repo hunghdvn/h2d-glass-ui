@@ -1,4 +1,5 @@
 import { isIsoDate } from '../../../internal/date';
+import { isIsoTime, timeToSeconds } from '../../../internal/time';
 import type { ResolvedColumn } from './columns';
 import type { TextReader } from './filter';
 import { compareKeys } from './sort';
@@ -30,6 +31,7 @@ export function keySortKey<TRow>(
   if (typeof key === 'number') return key;
   if (typeof key === 'boolean') return Number(key);
   if (isIsoDate(key)) return Date.parse(`${key}T00:00:00Z`);
+  if (column.dataType === 'time' && isIsoTime(key)) return timeToSeconds(key);
   return typeof key === 'string' ? key : null;
 }
 

@@ -1,6 +1,7 @@
 import { isIsoDate } from '../../../internal/date';
 import { collator, numberFormat } from '../../../internal/intl';
 import { isNumber, parseNumber } from '../../../internal/number';
+import { isIsoTime, timeToSeconds } from '../../../internal/time';
 import { containsFolded, foldText } from '../../../internal/text-fold';
 import type {
   DataGridColumnFilter,
@@ -108,6 +109,8 @@ function isUsable<TRow>(
     case 'date':
     case 'datetime':
       return between ? hasEnd(value, isIsoDate) : isIsoDate(value);
+    case 'time':
+      return between ? hasEnd(value, isIsoTime) : isIsoTime(value);
   }
 }
 
@@ -181,6 +184,12 @@ export function isFiltering<TRow>(
 
 type RowTest<TRow> = (row: TRow) => boolean;
 
+// The ends of a `between` value of a time column as seconds; an end that is no time stays open (`null`).
+function seconds(value: unknown): [number | null, number | null] {
+  const [from, to]: unknown[] = Array.isArray(value) ? value : [];
+  return [isIsoTime(from) ? timeToSeconds(from) : null, isIsoTime(to) ? timeToSeconds(to) : null];
+}
+
 // A comparison of the key of a row with the value, by each ordered operator.
 function ordered<T extends number | string>(
   operator: DataGridFilterOperator,
@@ -231,7 +240,8 @@ export function rangeEnds<TRow>(
   column: ResolvedColumn<TRow>,
   value: unknown,
 ): [number | string | undefined, number | string | undefined] {
-  return column.dataType === 'number' ? endsOf(value, isNumber) : endsOf(value, isIsoDate);
+  if (column.dataType === 'number') return endsOf(value, isNumber);
+  return endsOf(value, column.dataType === 'time' ? isIsoTime : isIsoDate);
 }
 
 // The test of a row condition, made once for a whole list: the query folded, the number and the days
@@ -273,6 +283,18 @@ function rowTest<TRow>(
     return (row) => {
       const key = read.key(row, column);
       return typeof key === 'number' ? test(key) : operator === '<>';
+    };
+  }
+
+  // A time is compared by its seconds, so 08:30 and 08:30:00 are one. A key that is no time meets none.
+  if (column.dataType === 'time') {
+    const test =
+      operator === 'between'
+        ? range(seconds(value), isNumber)
+        : ordered(operator, timeToSeconds(value as string))!;
+    return (row) => {
+      const key = read.key(row, column);
+      return isIsoTime(key) ? test(timeToSeconds(key)) : operator === '<>';
     };
   }
 

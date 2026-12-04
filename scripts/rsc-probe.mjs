@@ -129,6 +129,29 @@ const CASES = [
       if (tree.props.caption !== 'People') throw new Error('caption did not pass through');
     },
   },
+  {
+    label:
+      'DataGrid takes a time column, weekStartsOn and filterRow presets written as plain ranges from a Server Component',
+    file: '../dist/index.js',
+    exportName: 'DataGrid',
+    clients: [{ file: '../dist/components/data-grid/DataGrid.js', exportName: 'DataGrid' }],
+    element: (C) =>
+      createElement(C, {
+        data: [{ id: 'a', in: '08:30' }],
+        rowKey: 'id',
+        columns: [{ field: 'in', caption: 'In', dataType: 'time' }],
+        weekStartsOn: 1,
+        filterRow: { datePresets: [{ label: 'Q4', value: ['2026-10-01', '2026-12-31'] }] },
+      }),
+    expect: { type: { client: 'DataGrid' } },
+    check: (tree) => {
+      if (tree.props.columns[0].dataType !== 'time')
+        throw new Error('the time column did not pass through');
+      if (tree.props.weekStartsOn !== 1) throw new Error('weekStartsOn did not pass through');
+      if (tree.props.filterRow.datePresets[0].value[1] !== '2026-12-31')
+        throw new Error('the filterRow presets did not pass through');
+    },
+  },
   // The TimePicker is a client component from the package entry. Its props are strings, so a Server
   // Component writes it with a name, a default value and a locale; a function prop
   // (isTimeUnavailable) could not cross.

@@ -242,6 +242,30 @@ describe('MonthPicker', () => {
       expect(yearButton('Previous year')).toHaveAttribute('aria-disabled', 'true');
     });
 
+    it('opens on the year of a value outside min and max with the focus on it, and the year buttons lead back', () => {
+      render(<MP value="2027-01" max="2026-11" />);
+      fireEvent.click(button());
+      expect(title()).toBe('2027');
+      expect(cell('2027-01')).toHaveFocus();
+      expect(tabStops()).toEqual(['2027-01']);
+      expect(cell('2027-01').closest('td')).toHaveAttribute('aria-selected', 'true');
+      expect(cells().filter((month) => !month.hasAttribute('aria-disabled'))).toEqual([]);
+      expect(yearButton('Next year')).toHaveAttribute('aria-disabled', 'true');
+      fireEvent.click(yearButton('Previous year'));
+      expect(title()).toBe('2026');
+      expect(tabStops()).toEqual(['2026-11']);
+      cleanup();
+      // Years before min: each one shown has a tab stop, on January.
+      render(<MP value="2020-05" min="2026-03" />);
+      fireEvent.click(button());
+      expect(title()).toBe('2020');
+      expect(cell('2020-05')).toHaveFocus();
+      expect(yearButton('Previous year')).toHaveAttribute('aria-disabled', 'true');
+      fireEvent.click(yearButton('Next year'));
+      expect(title()).toBe('2021');
+      expect(tabStops()).toEqual(['2021-01']);
+    });
+
     it('opens on the month of the clock without today, read as it opens', () => {
       vi.useFakeTimers({ toFake: ['Date'] });
       vi.setSystemTime(new Date(2027, 2, 9, 12));

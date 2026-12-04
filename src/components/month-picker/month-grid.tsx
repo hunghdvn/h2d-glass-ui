@@ -89,25 +89,29 @@ export function MonthGrid(props: MonthGridProps): ReactElement {
   const clamp = (month: string) => clampIso(month, min ?? FIRST_MONTH, max ?? LAST_MONTH);
 
   // The month the user last moved to, by the keys or the focus, and the year they went to; `null`
-  // until they do. Until then the grid starts on the month of the value, else of today, moved into
-  // [min, max], and shows its year. With neither (today not read yet) it waits, empty: the render
-  // that brings today draws it, and the picker puts the focus in it then.
+  // until they do. Until then the grid starts on the month of the value as it is (one outside
+  // [min, max] too, as a Calendar shows the month of its value), else on the month of today moved
+  // into [min, max], and shows its year. With neither (today not read yet) it waits, empty: the
+  // render that brings today draws it, and the picker puts the focus in it then.
   const [focused, setFocused] = useState<string | null>(null);
   const [shownYear, setShownYear] = useState<number | null>(null);
-  const start = value ?? todayMonth;
-  const year = shownYear ?? (start === null ? null : yearOf(clamp(start)));
+  const start = value ?? (todayMonth === null ? null : clamp(todayMonth));
+  const year = shownYear ?? (start === null ? null : yearOf(start));
 
   const inYear = (month: string | null): month is string =>
     month !== null && year !== null && yearOf(month) === year;
-  // The month with the tab stop: the one the user moved to, else the value, else today, else January,
-  // whichever is first in the year shown, moved into [min, max].
+  // The month with the tab stop: the one the user moved to, else the value, as they are; else today,
+  // else January, moved into [min, max] when that stays in the year shown (a year with no month to
+  // choose keeps its own).
   let tabStop: string | null = null;
   if (year !== null) {
     if (inYear(focused)) tabStop = focused;
     else if (inYear(value)) tabStop = value;
-    else if (inYear(todayMonth)) tabStop = todayMonth;
-    else tabStop = monthOf(year, 1);
-    tabStop = clamp(tabStop);
+    else {
+      const month = inYear(todayMonth) ? todayMonth : monthOf(year, 1);
+      const moved = clamp(month);
+      tabStop = inYear(moved) ? moved : month;
+    }
   }
 
   // The words change with the year and the locale only, not with a key that moves inside the year.

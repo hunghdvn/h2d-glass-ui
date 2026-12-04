@@ -86,8 +86,9 @@ decide, such as a pay period that is already closed.
 ```
 
 A value outside the limits, such as `'2026-12'` when `max` is `'2026-11'`, is kept as it is: its text
-shows, and its month is marked as chosen and as not available. The MonthPicker changes it only for a
-month that can be chosen.
+shows, and its month is marked as chosen and as not available. The popup opens on its year, even one
+with no month to choose, with the focus on it, and the year buttons lead back to the limits. The
+MonthPicker changes it only for a month that can be chosen.
 
 <Canvas of={Stories.YearButtons} />
 

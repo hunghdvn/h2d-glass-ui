@@ -35,21 +35,30 @@ afterAll(() => {
 
 /**
  * A window `px` wide: `matchMedia` answers each `(min-width: Npx)` query by it, as a browser does (the
- * `stubMatchMedia` of use-media-query.test.tsx, without the listeners: no width changes here).
+ * `stubMatchMedia` of use-media-query.test.tsx). Returns a resize, which tells the lists that listen.
  */
 function stubWidth(px: number) {
+  let width = px;
+  const listeners = new Set<() => void>();
   vi.stubGlobal(
     'matchMedia',
     vi.fn((query: string) => {
       const min = /\(min-width:\s*(\d+)px\)/.exec(query);
       return {
-        matches: min !== null && px >= Number(min[1]),
+        get matches() {
+          return min !== null && width >= Number(min[1]);
+        },
         media: query,
-        addEventListener: () => {},
-        removeEventListener: () => {},
+        addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+        removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
       };
     }),
   );
+  return (next: number) =>
+    act(() => {
+      width = next;
+      for (const listener of [...listeners]) listener();
+    });
 }
 
 const root = () => document.querySelector<HTMLElement>('.flg-date-range-picker')!;
@@ -981,6 +990,31 @@ describe('DateRangePicker', () => {
       expect(within(popup()).queryByRole('listbox', { hidden: true })).toBeNull();
       expect(divider()).toBeNull();
       expect(Array.from(popup().children)).toEqual([calendar()]);
+    });
+
+    it('keeps the focus on its day when a resize changes the layout while the popup is open', () => {
+      const titles = () =>
+        Array.from(document.querySelectorAll('.flg-calendar-title')).map((t) => t.textContent);
+      const resize = stubWidth(700);
+      render(<DRP presets={dateRangePresets()} defaultValue={['2026-11-17', '2026-11-21']} />);
+      fireEvent.click(button());
+      act(() => day('2026-12-08').focus());
+      resize(390);
+      expect(popup()).toHaveAttribute('data-layout', 'phone');
+      expect(titles()).toEqual(['tháng 12 năm 2026']);
+      expect(day('2026-12-08')).toHaveFocus();
+      resize(1280);
+      expect(popup()).toHaveAttribute('data-layout', 'wide');
+      expect(day('2026-12-08')).toHaveFocus();
+      // The presets column becomes a row of chips: the focus goes to the day with the tab stop.
+      act(() => list().focus());
+      resize(700);
+      expect(popup()).toHaveAttribute('data-layout', 'medium');
+      expect(day('2026-12-08')).toHaveFocus();
+      // Focus that has left the popup is not pulled back.
+      act(() => start().focus());
+      resize(390);
+      expect(start()).toHaveFocus();
     });
 
     it('opens on the month of the start with the focus on it, else on today', () => {

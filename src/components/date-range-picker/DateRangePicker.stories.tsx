@@ -647,7 +647,10 @@ export const TypedRange: Story = {
   },
 };
 
-/** The popup by the width of the window: a phone, a medium screen and a wide one. */
+/**
+ * The popup by the width of the window: a phone, a medium screen and a wide one. A resize while it is
+ * open changes its layout, and the focus stays on its day.
+ */
 export const Layouts: Story = {
   tags: ['no-visual'],
   render: (args) => (
@@ -680,6 +683,23 @@ export const Layouts: Story = {
         await real.keyboard('{Escape}');
         await waitFor(() => expect(isShown(root)).toBe(false));
       }
+
+      // Open on a medium screen, the focus on a day of the right month, then narrowed to a phone:
+      // one month, that day's, and the focus still on the day.
+      await viewport.set(700, 800);
+      const popup = await openWithTheButton(real, root, '2026-11-01');
+      await real.keyboard('{PageDown}');
+      await waitFor(() => expect(dayIn(popup, '2026-12-01')).toHaveFocus());
+      await viewport.set(390, 800);
+      await waitFor(() => expect(popup).toHaveAttribute('data-layout', 'phone'));
+      await expect(popup.querySelectorAll('[role="grid"]')).toHaveLength(1);
+      await waitFor(() => expect(dayIn(popup, '2026-12-01')).toHaveFocus());
+      // Widened again, past the presets column: two months, the focus still there.
+      await viewport.set(1280, 800);
+      await waitFor(() => expect(popup).toHaveAttribute('data-layout', 'wide'));
+      await waitFor(() => expect(dayIn(popup, '2026-12-01')).toHaveFocus());
+      await real.keyboard('{Escape}');
+      await waitFor(() => expect(isShown(root)).toBe(false));
     });
   },
 };

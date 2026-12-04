@@ -634,6 +634,7 @@ export const DateRangePicker = markAsFieldControl(
     // a controlling parent refused leaves none of them either.
     useIsoLayoutEffect(() => {
       if (open) return;
+      focusInPopup.current = false;
       if (pending !== null) setPending(null);
       if (opening !== null) setOpening(null);
       if (active !== null) setActive(null);
@@ -669,6 +670,31 @@ export const DateRangePicker = markAsFieldControl(
     const mediumMatch = useMediaQuery('(min-width: 640px)', open);
     const layout = wideMatch ? 'wide' : mediumMatch ? 'medium' : 'phone';
     const months = layout === 'phone' ? 1 : 2;
+
+    // Whether the popup has the focus: set as it comes in, cleared when it goes to an element outside
+    // or the popup closes. Focus that goes nowhere leaves it set: the part that had it was removed, or
+    // it was a press Safari does not focus, or another window took it (the element keeps it there).
+    const focusInPopup = useRef(false);
+    const popupBlur = (event: FocusEvent<HTMLDivElement>) => {
+      const to = event.relatedTarget as Node | null;
+      if (to !== null && !contentRef.current?.contains(to)) focusInPopup.current = false;
+      partBlur(event);
+    };
+    // A resize that changes the layout while the popup has the focus replaces the parts that held it
+    // (the months, the presets): the focus goes to the day with the tab stop, the day it was on when
+    // that is still shown (the calendar keeps it in view), as when the popup opened.
+    const seenLayout = useRef(layout);
+    useIsoLayoutEffect(() => {
+      if (seenLayout.current === layout) return;
+      seenLayout.current = layout;
+      const popup = contentRef.current;
+      if (!open || !focusInPopup.current || !popup) return;
+      const active = popup.ownerDocument.activeElement;
+      if (active !== null && active !== popup.ownerDocument.body) return;
+      popup
+        .querySelector<HTMLElement>('button[data-date][tabindex="0"]')
+        ?.focus({ preventScroll: true });
+    }, [layout, open, contentRef]);
 
     const isLocked = useMemo(
       () => (pending === null ? NEVER : rangeLock(rules, pending.date, pending.restart)),
@@ -904,14 +930,17 @@ export const DateRangePicker = markAsFieldControl(
         {startHidden}
         {endHidden}
         {/* The keys and presses are the calendar's and the presets'; the popup (a dialog, by
-            `dialog.popup`) sees the focus leave, and an Esc that drops a start. */}
+            `dialog.popup`) sees the focus come and go, and an Esc that drops a start. */}
         {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
         <div
           {...dialog.popup}
           aria-label={labels?.dialog ?? 'Choose dates'}
           className="flg-surface flg-date-picker-popup flg-date-range-popup"
           data-layout={layout}
-          onBlur={partBlur}
+          onFocus={() => {
+            focusInPopup.current = true;
+          }}
+          onBlur={popupBlur}
           onKeyDown={handlePopupKeyDown}
         >
           {open ? (

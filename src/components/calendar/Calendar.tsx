@@ -415,6 +415,20 @@ export const CalendarView = forwardRef<HTMLDivElement, CalendarViewProps>(functi
   // The day with the tab stop: the one the user last moved to, while it is in a month shown;
   // otherwise the chosen day, today, or the first day of the left month that can be chosen.
   const [focusIso, setFocusIso] = useState<string | null>(defaultFocus ?? null);
+  // Two months that become one (a resize that leaves no room for two) keep that day in view: when it
+  // was in the right month, that month is the one shown. Set as this render finds it, so the render
+  // that shows one month shows that one, and a picker can put the focus back on the day.
+  const [countSeen, setCountSeen] = useState(monthCount);
+  if (countSeen !== monthCount) {
+    setCountSeen(monthCount);
+    if (monthCount === 1 && found !== null && focusIso !== null) {
+      const wasLeft = leftOfTwo(found);
+      const month = isoMonthOf(focusIso);
+      if (month !== found && (month === wasLeft || month === addMonthsToMonth(wasLeft, 1))) {
+        resetMonth(month);
+      }
+    }
+  }
   let focusDate: string | null = null;
   if (shown !== null) {
     if (focusIso !== null && inWindow(focusIso)) focusDate = focusIso;

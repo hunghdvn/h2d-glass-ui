@@ -117,7 +117,9 @@ How it looks depends on the width of the window:
 With two months each grid shows only its own days, as a `Calendar` with `numberOfMonths={2}` does; with
 one month the days of the months around it are shown, as in a DatePicker. Without `presets` there is no
 column and no row of chips. While the popup is open the frame has the accent edge and the ring, as an
-open Select does.
+open Select does. A resize while it is open (a phone turned on its side) changes its layout, and the
+focus stays on the day it was on, or goes to the day with the tab stop when it was on a part that the
+new layout draws otherwise (a preset, a month button).
 
 <Canvas of={Stories.RangeOpenPresets} />
 <Canvas of={Stories.RangeMedium} />

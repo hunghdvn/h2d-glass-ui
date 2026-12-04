@@ -167,6 +167,37 @@ describe('Calendar with two months', () => {
     expect(onMonthChange.mock.calls).toEqual([['2026-12'], ['2026-11'], ['2026-10']]);
   });
 
+  it('keeps the day with the tab stop in view when two months become one', () => {
+    const one = { ...C2, numberOfMonths: 1 } as const;
+    const first = render(<Calendar {...C2} defaultMonth="2026-11" />);
+    act(() => day('2026-12-08').focus());
+    first.rerender(<Calendar {...one} defaultMonth="2026-11" />);
+    expect(titles()).toEqual(['tháng 12 năm 2026']);
+    expect(tabStops()).toEqual(['2026-12-08']);
+    first.rerender(<Calendar {...C2} defaultMonth="2026-11" />);
+    expect(titles()).toEqual(['tháng 12 năm 2026', 'tháng 1 năm 2027']);
+    expect(tabStops()).toEqual(['2026-12-08']);
+    // A day in the left month: that month stays.
+    first.rerender(<Calendar {...one} defaultMonth="2026-11" />);
+    expect(titles()).toEqual(['tháng 12 năm 2026']);
+    first.unmount();
+
+    // The month of max went on the right; a day in the left month is the one kept.
+    const range2 = { ...C2, value: range('2026-12-20', '2026-12-22'), max: '2026-12-31' };
+    const second = render(<Calendar {...range2} />);
+    act(() => day('2026-11-10').focus());
+    second.rerender(<Calendar {...range2} numberOfMonths={1} />);
+    expect(titles()).toEqual(['tháng 11 năm 2026']);
+    expect(tabStops()).toEqual(['2026-11-10']);
+    second.unmount();
+
+    // A month that is controlled is the parent's.
+    const third = render(<Calendar {...C2} month="2026-11" />);
+    act(() => day('2026-12-08').focus());
+    third.rerender(<Calendar {...one} month="2026-11" />);
+    expect(titles()).toEqual(['tháng 11 năm 2026']);
+  });
+
   it('keeps the window while the focus stays in it and moves it the least when it leaves', () => {
     render(<Calendar {...C2} defaultMonth="2026-11" />);
     act(() => day('2026-11-30').focus());

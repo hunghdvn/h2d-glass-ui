@@ -245,18 +245,30 @@ export function useGridKeyboard<TRow>({
       table && latest.current ? cellAt(table, latest.current, latestFooter.current) : null;
     if (element) focusInto(homeOf(element), element);
   }, [tableRef]);
-  // A move that a commit saw in flight is looked at once it is over, a task later: a focus that landed
-  // nowhere (the commit made its target one that takes none) is given to the active cell then.
+  // The one rule of a focus the grid lost, after a commit of the grid and after a new window of its rows
+  // (`windowDrawn`). The focus was in the grid and is not any more, which a removed row does: `give` gives
+  // it to the place. Not while it is on its way to an element still in the table (`arriving`): the place
+  // would take it from where the user sent it, and the browser would stop the move there. That move is
+  // looked at once it is over, a task later, and a focus that landed nowhere (the commit made its target
+  // one that takes none) is given to the active cell then.
   const afterMove = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(afterMove.current), []);
-  const lookAfterMove = (): void => {
-    clearTimeout(afterMove.current);
-    afterMove.current = setTimeout(() => {
-      arriving.current = null;
+  const giveBackFocus = useCallback(
+    function giveBack(give: () => void): void {
       const table = tableRef.current;
-      if (focusInside.current && table && !table.contains(document.activeElement)) focusActive();
-    }, 0);
-  };
+      if (!focusInside.current || !table || table.contains(document.activeElement)) return;
+      if (!arriving.current || !table.contains(arriving.current)) {
+        give();
+        return;
+      }
+      clearTimeout(afterMove.current);
+      afterMove.current = setTimeout(() => {
+        arriving.current = null;
+        giveBack(focusActive);
+      }, 0);
+    },
+    [tableRef, focusActive],
+  );
   const focusRow = (key: DataGridKey): void => {
     const at = rows.findIndex((row) => row.kind === 'data' && Object.is(row.key, key));
     const column = latest.current?.column;
@@ -273,18 +285,17 @@ export function useGridKeyboard<TRow>({
       table && latest.current ? cellAt(table, latest.current, latestFooter.current) : null;
     return element ? homeOf(element) : null;
   }, [tableRef]);
-  // After a commit of the body alone (a scroll moved its window), what a commit of the grid does for
-  // the focus. A focus the grid had and lost is given to the active cell, which is always drawn: the
-  // row of a focused popup in a cell is not the active one, so a scroll can take it out. And a focus
-  // that a key is waiting to give lands on the row now drawn.
+  // Each time the Body draws a new window of a virtual grid (its layout effect on the parts, which runs
+  // before the grid's own): after a scroll moved it, in a commit of the body alone, and after any change of
+  // the list of rows or of the rows the window keeps (a filter, a sort, new data, a group opened or closed,
+  // the active or the edited row), in a commit of the grid, which can be inside a focusout. A focus the
+  // grid had and lost is given to the active cell, which is always drawn, by the one rule of
+  // `giveBackFocus`: the row of a focused popup in a cell is not the active one, so a scroll can take it
+  // out. And a focus that a key is waiting to give lands on the row now drawn.
   const windowDrawn = useCallback(() => {
-    const table = tableRef.current;
-    if (focusInside.current && table && !table.contains(document.activeElement)) {
-      const element = latest.current ? cellAt(table, latest.current, latestFooter.current) : null;
-      if (element) focusInto(homeOf(element), element);
-    }
+    giveBackFocus(focusActive);
     takePending();
-  }, [tableRef, takePending]);
+  }, [giveBackFocus, focusActive, takePending]);
 
   const choose = (target: ActivePlace): void => {
     const column = columns[target.column];
@@ -373,13 +384,8 @@ export function useGridKeyboard<TRow>({
         setPosition((current) => (samePosition(current, position) ? followed : current));
       }
     }
-    // The focus was in the grid and is not any more, which a removed row does: give it to the place. Not
-    // while it is on its way to an element still in the table (`arriving`): the place would take it from
-    // where the user sent it, and the browser would stop the move there.
-    if (focusInside.current && table && !table.contains(document.activeElement)) {
-      if (arriving.current && table.contains(arriving.current)) lookAfterMove();
-      else focusPlace(place);
-    }
+    // A focus the grid lost, which a removed row does, goes to the place (`giveBackFocus`).
+    giveBackFocus(() => focusPlace(place));
     // The home of the active cell changed under the focus: the box in the title turned enabled while
     // the title had the focus (the rows came), or disabled while the box had it (the rows went; every
     // engine keeps the focus on a control that turns disabled for a frame or more, then blurs it to

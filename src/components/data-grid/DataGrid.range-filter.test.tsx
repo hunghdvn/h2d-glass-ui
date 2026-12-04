@@ -793,6 +793,36 @@ describe('keys and focus', () => {
     expect(ids()).toEqual(['N-14', 'N-13']);
   });
 
+  it('leaves the focus on To in a virtual grid too, whose window is drawn again for the rows applied', () => {
+    const onFilterChange = vi.fn();
+    render(<Sheet scrolling="virtual" height={400} onFilterChange={onFilterChange} />);
+    click(field());
+    type(from(), '13/11/2026');
+    userMovesFocus(to());
+    expect(field()).toHaveValue('13/11 –');
+    expect(onFilterChange).toHaveBeenCalledExactlyOnceWith(range(['2026-11-13', null]));
+    expect(to()).toHaveFocus();
+    expect(isOpen()).toBe(true);
+  });
+
+  it('leaves the focus on the cell a DatePicker of a virtual grid is left for when it applies', () => {
+    render(
+      <Sheet
+        scrolling="virtual"
+        height={400}
+        defaultFilter={{ columns: { day: { operator: '>=' } } }}
+      />,
+    );
+    const picker = screen.getByRole('textbox', { name: 'Filter Ngày' });
+    focusOn(picker);
+    type(picker, '13/11/2026');
+    const cell = grid().querySelector<HTMLElement>(':scope > tbody > tr.flg-data-grid-row')!
+      .children[1] as HTMLElement;
+    userMovesFocus(cell);
+    expect(ids()).toEqual(['N-14', 'N-13']);
+    expect(cell).toHaveFocus();
+  });
+
   it('drops a pressed start on Esc from every part of the popup, and closes on the next Esc with the focus on the field', () => {
     render(<Sheet defaultFilter={range(['2026-11-20', '2026-11-25'])} />);
     const parts: [string, () => HTMLElement][] = [

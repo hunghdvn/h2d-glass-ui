@@ -146,4 +146,49 @@
       var(--flg-focus-ring),
       inset 0 0 0 1px var(--flg-accent-solid);
   }
+
+  /* Two months side by side (spec phase 7 §4.3, mockup R1 `.mk-months`): two 252px months 20px apart,
+     524px. Each title is centred over its grid: the month button on its other side is 28px, and the
+     title gives the same room on the side without one. */
+  .flg-calendar[data-months='2'] {
+    width: auto;
+  }
+  .flg-calendar-months {
+    display: flex;
+    gap: 20px;
+  }
+  .flg-calendar-month {
+    flex: none;
+    width: 252px;
+  }
+  .flg-calendar[data-months='2'] .flg-calendar-title {
+    text-align: center;
+  }
+  .flg-calendar-month:first-child .flg-calendar-title {
+    padding-right: 28px;
+  }
+  .flg-calendar-month:last-child .flg-calendar-title {
+    padding-left: 28px;
+  }
+  /* The days of the month beside are the other grid's: hidden, and still taking their place, so the
+     rows keep their height. */
+  .flg-calendar[data-months='2'] .flg-calendar-day[data-outside] {
+    visibility: hidden;
+  }
+  /* A band that reaches the end of a month in the middle of a row is round there, as at the end of a
+     row: the hidden days after it (or before it) are where it is seen to end. Only the corners of that
+     side, so a cell that also starts or ends its row keeps the other side's. */
+  .flg-calendar[data-months='2']
+    .flg-calendar-cell:is([data-range='middle'], [data-range='start']):has(
+      + .flg-calendar-cell > [data-outside]
+    )::before {
+    border-top-right-radius: var(--flg-radius-full);
+    border-bottom-right-radius: var(--flg-radius-full);
+  }
+  .flg-calendar[data-months='2']
+    .flg-calendar-cell:has(> [data-outside])
+    + .flg-calendar-cell:is([data-range='middle'], [data-range='end'])::before {
+    border-top-left-radius: var(--flg-radius-full);
+    border-bottom-left-radius: var(--flg-radius-full);
+  }
 }

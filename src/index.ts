@@ -152,6 +152,15 @@ export { TimePicker } from './components/time-picker';
 export type { TimePickerLabels, TimePickerProps } from './components/time-picker';
 export { DateTimePicker } from './components/date-time-picker';
 export type { DateTimePickerLabels, DateTimePickerProps } from './components/date-time-picker';
+export { DateRangePicker, dateRangePresets } from './components/date-range-picker';
+export type {
+  DateRangePickerLabels,
+  DateRangePickerProps,
+  DateRangePreset,
+  DateRangePresetLabels,
+} from './components/date-range-picker';
+export { MonthPicker } from './components/month-picker';
+export type { MonthPickerLabels, MonthPickerProps } from './components/month-picker';
 export { FileUpload } from './components/file-upload';
 export type { FileRejection, FileUploadLabels, FileUploadProps } from './components/file-upload';
 export type {

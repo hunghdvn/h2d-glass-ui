@@ -1151,4 +1151,78 @@ describe('the TimePicker in the shared rows (spec phase 7 §4.4)', () => {
       'the AM/PM of a time in the time column of a DateTimePicker under the pointer',
     );
   });
+
+  it('names the DateRangePicker and a Calendar of two months in the rows they share (spec phase 7 §4.4)', () => {
+    expect(d(1)).toContain('the frame of a DateRangePicker');
+    expect(d(1)).toContain('the border of a preset chip of a DateRangePicker');
+    expect(d(2)).toContain(
+      'the highlighted preset of the presets column of a DateRangePicker while it has the keyboard focus',
+    );
+    expect(d(2)).toContain('a preset chip of a DateRangePicker');
+    expect(d(3)).toContain(
+      'the 2px accent bar under the input of a DateRangePicker that the next press on its calendar sets',
+    );
+    expect(d(6)).toContain('the weekday rows of both months of a Calendar with two months');
+    expect(d(7)).toContain(
+      'the text and the check of the chosen preset of a DateRangePicker, in its column and on its chip',
+    );
+    expect(d(8)).toContain('the highlighted preset of the presets column of a DateRangePicker');
+    expect(d(8)).toContain(
+      'the background of the chosen preset and of the chosen chip of a DateRangePicker',
+    );
+    expect(d(14)).toContain('the border of the chosen preset chip of a DateRangePicker');
+  });
+});
+
+describe('the MonthPicker in the shared rows (spec phase 7 §4.4)', () => {
+  const d = (row: number) => KNOWN_EXCEPTIONS.find((e) => e.row === row)!.description;
+
+  it('names the MonthPicker in the rows it shares (spec phase 7 §4.4)', () => {
+    expect(d(1)).toContain('the frame of a MonthPicker');
+    expect(d(2)).toContain('a month of a MonthPicker');
+    expect(d(4)).toContain('the chosen month of a MonthPicker');
+    expect(d(5)).toContain('the chosen month of a MonthPicker, against the surface');
+    expect(d(14)).toContain('the 1px inner edge of the current month of a MonthPicker');
+  });
+});
+
+describe('the preset chip of a DateRangePicker (spec phase 7 §4.4)', () => {
+  const CHECK = 'date-preset-chip';
+
+  it('is a check at 4.5:1', () => {
+    expect(CHECKS[CHECK]).toBe(4.5);
+  });
+
+  // The numbers are the spec's: the text of a chip that is not chosen on its background
+  // (`--flg-control-bg-secondary`), laid on the popup, which is a Surface.
+  it.each([
+    ['light', 'default', 13.63],
+    ['dark', 'default', 5.81],
+    ['light', 'contrast-more', 15.3],
+    ['dark', 'contrast-more', 12.09],
+  ] as const)('measures %s, %s mode: %s', (theme, mode, expected) => {
+    expect(measure(values, theme, mode)[CHECK]).toBe(expected);
+  });
+
+  it('passes everywhere, with no exception recorded', () => {
+    const { rows } = evaluate(values, KNOWN_EXCEPTIONS);
+    expect(rows.filter((row) => row.check === CHECK).map((row) => row.status)).toEqual([
+      'pass',
+      'pass',
+      'pass',
+      'pass',
+    ]);
+    expect(KNOWN_EXCEPTIONS.filter((exception) => exception.check === CHECK)).toEqual([]);
+  });
+
+  it('measures the text of the chip on its background', () => {
+    const patched = {
+      ...values,
+      themes: {
+        ...values.themes,
+        light: { ...values.themes.light, 'control-bg-secondary': '#0b1020' },
+      },
+    };
+    expect(measure(patched, 'light', 'default')[CHECK]).toBeLessThan(1.5);
+  });
 });

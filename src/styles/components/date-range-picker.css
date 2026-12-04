@@ -1,0 +1,180 @@
+/* DateRangePicker (spec phase 7 §4.3, mockup R1): the frame, the button, the open border and the error
+   are the DatePicker's (date-picker.css), with two inputs and an arrow in the frame; the popup is the
+   one of a DatePicker, with two months (calendar.css) and the presets beside them, or a row of chips
+   above them on a narrow screen. Only what differs is here. */
+@layer flg.components {
+  /* Two inputs of a fixed width, the button at the end (R1 `.mk-r1f`). Two classes, to win over
+     `.flg-input > input`, which grows. */
+  .flg-input > .flg-date-range-input {
+    flex: none;
+    width: 80px;
+    font-variant-numeric: tabular-nums;
+  }
+  .flg-date-range-picker[data-size='sm'] .flg-date-range-input {
+    width: 72px;
+  }
+  .flg-date-range-picker[data-size='lg'] .flg-date-range-input {
+    width: 96px;
+  }
+  /* The input whose end the next press on the calendar sets (R1 `.mk-on`). */
+  .flg-date-range-input[data-next] {
+    box-shadow: inset 0 -2px 0 var(--flg-accent-solid);
+  }
+  .flg-input-adornment.flg-date-range-arrow > svg {
+    width: 14px;
+    height: 14px;
+  }
+  .flg-date-range-picker .flg-date-picker-button {
+    margin-left: auto;
+  }
+
+  /* The popup is as wide as what it holds (R1 `.mk-wide`), the 278px of a DatePicker on a phone. */
+  .flg-date-range-popup:not([data-layout='phone']) {
+    width: max-content;
+    max-width: none;
+  }
+  /* Only while open: the browser hides a closed popover with `display: none`, which a `display` on
+     the popup itself would undo, drawing an empty box under the field. Side by side from 768px (R1
+     `.mk-prow`), one above the other below it (R1 `.mk-pcol`). */
+  .flg-date-range-popup:popover-open {
+    display: flex;
+    gap: 12px;
+    align-items: stretch;
+  }
+  .flg-date-range-popup:not([data-layout='wide']) {
+    flex-direction: column;
+  }
+
+  /* The presets as a column (R1 `.mk-pl`, `.mk-po`): rows of a menu, 29px high. The column takes the
+     focus and the rows do not. */
+  .flg-date-range-presets {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 2px;
+    width: 128px;
+    outline: none;
+  }
+  .flg-date-range-preset {
+    height: 29px;
+    font-size: var(--flg-text-sm);
+    color: var(--flg-text);
+    cursor: pointer;
+  }
+  /* The chosen preset: the wash and the text of a selection, bold, the check in the colour of the
+     text. On the keyboard row it takes the colours of that row and keeps its check and weight. */
+  .flg-date-range-preset[aria-selected='true']:not([data-highlighted]) {
+    background: var(--flg-selected-bg);
+    color: var(--flg-selected-text);
+  }
+  .flg-date-range-preset[aria-selected='true'] {
+    font-weight: var(--flg-weight-semibold);
+  }
+  .flg-date-range-preset[aria-selected='true'] .flg-menu-item-icon {
+    color: inherit;
+  }
+  /* A locked preset is dimmed as a disabled menu item is (menu.css), and cannot be pressed. */
+  .flg-date-range-preset[aria-disabled='true'] {
+    cursor: not-allowed;
+  }
+  /* The pointer only tints a row, and never the keyboard row, a locked one or the chosen one (as a
+     row of the time list of T1). */
+  @media (hover: hover) {
+    .flg-date-range-preset:not(
+        [data-highlighted],
+        [aria-disabled='true'],
+        [aria-selected='true']
+      ):hover {
+      background: var(--flg-control-track);
+    }
+  }
+  /* The ring is on the keyboard row while the column has the keyboard focus, as on the time column
+     of a DateTimePicker. */
+  .flg-date-range-presets:focus-visible .flg-date-range-preset[data-highlighted] {
+    position: relative;
+    z-index: 1;
+    outline: 2px solid var(--flg-focus-outline-color);
+    outline-offset: 2px;
+    box-shadow: var(--flg-focus-ring);
+  }
+
+  /* The presets as a row of chips (R1 `.mk-scroll`): across the padding of the popup, one line that
+     scrolls sideways with no scrollbar, its edges fading while there is more past them. A scroll box
+     clips at its padding edge, so 6px of padding above and below keep the focus ring of a chip in it,
+     and the negative margin gives that room back (as `.flg-tabs-list[data-overflow]`). It adds
+     nothing to the width the popup works out from what it holds (`contain`): the row is as wide as
+     the months under it. `scroll-padding` brings a chip the keyboard reaches clear of the fade. */
+  .flg-date-range-chips {
+    position: relative;
+    display: flex;
+    gap: 6px;
+    margin: -6px -12px;
+    padding: 6px 12px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scroll-padding-inline: 26px 30px;
+    scrollbar-width: none;
+    contain: inline-size;
+    mask-image: linear-gradient(
+      90deg,
+      transparent 0,
+      #000 26px,
+      #000 calc(100% - 30px),
+      transparent 100%
+    );
+  }
+  /* Safari before 18.2 knows only the pseudo-element. */
+  .flg-date-range-chips::-webkit-scrollbar {
+    display: none;
+  }
+  .flg-date-range-chips[data-at-start] {
+    mask-image: linear-gradient(90deg, #000 calc(100% - 30px), transparent 100%);
+  }
+  .flg-date-range-chips[data-at-end] {
+    mask-image: linear-gradient(90deg, transparent 0, #000 26px);
+  }
+  .flg-date-range-chips[data-at-start][data-at-end] {
+    mask-image: none;
+  }
+  /* A chip (R1 `.mk-chip`); the chosen one is the wash of a selection with an accent edge and a check
+     before its text. */
+  .flg-date-range-chip {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    box-sizing: border-box;
+    height: 26px;
+    margin: 0;
+    padding: 0 10px;
+    border: 1px solid var(--flg-control-border);
+    border-radius: var(--flg-radius-full);
+    background: var(--flg-control-bg-secondary);
+    color: var(--flg-text);
+    font: var(--flg-weight-medium) var(--flg-text-xs) var(--flg-font-sans);
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .flg-date-range-chip > svg {
+    flex: none;
+    width: 13px;
+    height: 13px;
+  }
+  .flg-date-range-chip[aria-pressed='true'] {
+    padding-left: 8px;
+    border-color: var(--flg-accent-solid);
+    background: var(--flg-selected-bg);
+    color: var(--flg-selected-text);
+    font-weight: var(--flg-weight-semibold);
+  }
+  .flg-date-range-chip[aria-disabled='true'] {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .flg-date-range-chip:focus-visible {
+    outline: 2px solid var(--flg-focus-outline-color);
+    outline-offset: 2px;
+    box-shadow: var(--flg-focus-ring);
+  }
+}

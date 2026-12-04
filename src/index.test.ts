@@ -46,6 +46,7 @@ describe('public API', () => {
       'ContextMenuTrigger',
       'DataGrid',
       'DatePicker',
+      'DateRangePicker',
       'DateTimePicker',
       'Dialog',
       'DialogClose',
@@ -86,6 +87,7 @@ describe('public API', () => {
       'MenuSub',
       'MenuSubContent',
       'MenuSubTrigger',
+      'MonthPicker',
       'Nav',
       'NavGroup',
       'NavItem',
@@ -138,6 +140,7 @@ describe('public API', () => {
       'TooltipTrigger',
       'UserMenu',
       'dataGridColumn',
+      'dateRangePresets',
       'toast',
     ]);
   });

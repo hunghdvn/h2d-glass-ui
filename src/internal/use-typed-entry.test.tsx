@@ -3,6 +3,7 @@ import { useRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useControllableState } from './use-controllable-state';
 import { useTypedEntry } from './use-typed-entry';
+import type { EntryFault, TypedEntry } from './use-typed-entry';
 
 const textOf = (v: string | null) => (v === null ? '' : v.padStart(3, '0'));
 
@@ -18,6 +19,9 @@ interface HarnessProps {
   onRead?: (value: string | null) => void;
   readOnly?: boolean;
   equals?: (a: string, b: string) => boolean;
+  emptyFault?: () => EntryFault | null;
+  readsHeldText?: boolean | undefined;
+  onEntry?: (entry: TypedEntry<string>) => void;
 }
 
 function Harness({
@@ -32,6 +36,9 @@ function Harness({
   onRead,
   readOnly = false,
   equals,
+  emptyFault,
+  readsHeldText,
+  onEntry,
 }: HarnessProps) {
   const [value, setValue, resetValue] = useControllableState<string | null>({
     value: valueProp,
@@ -53,7 +60,7 @@ function Harness({
     },
     syncKey: `${value ?? ''}|${syncKey}`,
     limits: [blocked],
-    messages: { invalid: 'Bad', unavailable: 'Taken' },
+    messages: { invalid: 'Bad', unavailable: 'Taken', incomplete: 'Both' },
     readOnly,
     inputRef,
     writeHidden: (next) => {
@@ -65,14 +72,23 @@ function Harness({
     defaultValue: defaultValue ?? null,
     controlled: valueProp !== undefined,
     equals,
+    emptyFault,
+    readsHeldText,
     onReset: () => {
       resetValue(defaultValue ?? null);
       onReset?.();
     },
   });
+  onEntry?.(entry);
   return (
     <form>
-      <input ref={inputRef} type="text" aria-label="entry" {...entry.inputProps} />
+      <input
+        ref={inputRef}
+        type="text"
+        aria-label="entry"
+        aria-invalid={entry.message !== null || undefined}
+        {...entry.inputProps}
+      />
       <button ref={buttonRef} type="button" onBlur={entry.inputProps.onBlur}>
         b
       </button>
@@ -280,5 +296,121 @@ describe('useTypedEntry', () => {
     type('14');
     leave();
     expect(onValueChange).toHaveBeenCalledWith('14');
+  });
+
+  it('reads empty text as the fault emptyFault gives, and keeps it when a limit changes', () => {
+    const onValueChange = vi.fn();
+    const emptyFault = () => 'incomplete' as const;
+    const { rerender } = render(
+      <Harness defaultValue="7" emptyFault={emptyFault} onValueChange={onValueChange} />,
+    );
+    type('');
+    leave();
+    expect(out()).toBe('Both');
+    expect(input()).toHaveAttribute('aria-invalid', 'true');
+    expect(input().validationMessage).toBe('Both');
+    expect(onValueChange).not.toHaveBeenCalled();
+    // A limit that changes judges the stored fault again: the empty text is still incomplete.
+    rerender(
+      <Harness
+        defaultValue="7"
+        blocked={['9']}
+        emptyFault={emptyFault}
+        onValueChange={onValueChange}
+      />,
+    );
+    expect(out()).toBe('Both');
+    expect(onValueChange).not.toHaveBeenCalled();
+    cleanup();
+    // Without it, empty text is no value, as before.
+    render(<Harness defaultValue="7" onValueChange={onValueChange} />);
+    type('');
+    leave();
+    expect(onValueChange).toHaveBeenCalledWith(null);
+    expect(out()).toBe('');
+    expect(input()).not.toHaveAttribute('aria-invalid');
+  });
+
+  // A DateRangePicker says an incomplete range on the end left empty in the same task as that end
+  // loses its date; the render that brings the empty text must not drop what was just said.
+  it('gives the empty text of a value that has become empty the fault emptyFault gives', () => {
+    const emptyFault = () => 'incomplete' as const;
+    const { rerender } = render(<Harness value="7" emptyFault={emptyFault} />);
+    expect(out()).toBe('');
+    rerender(<Harness value={null} emptyFault={emptyFault} />);
+    expect(input().value).toBe('');
+    expect(out()).toBe('Both');
+    expect(input().validationMessage).toBe('Both');
+    // A value with text drops it, as any value that changes does.
+    rerender(<Harness value="8" emptyFault={emptyFault} />);
+    expect(input().value).toBe('008');
+    expect(out()).toBe('');
+    // Without emptyFault the empty text of no value is no fault.
+    rerender(<Harness value={null} />);
+    expect(out()).toBe('');
+  });
+
+  it('says the fault its caller read, once for a text unless again, as reading that text would', () => {
+    const announce = vi.fn();
+    const onValueChange = vi.fn();
+    let entry: TypedEntry<string> | undefined;
+    render(
+      <Harness
+        defaultValue="7"
+        blocked={['12']}
+        announce={announce}
+        onValueChange={onValueChange}
+        onEntry={(e) => (entry = e)}
+      />,
+    );
+    type('12');
+    act(() => entry?.refuse('unavailable', false));
+    // The text stays as typed, with the message, and the browser's check says it too.
+    expect(input()).toHaveValue('12');
+    expect(out()).toBe('Taken');
+    expect(input()).toHaveAttribute('aria-invalid', 'true');
+    expect(input().validationMessage).toBe('Taken');
+    expect(announce.mock.calls).toEqual([['Taken']]);
+    // Said once for the text, unless again (Enter, the user's own act); a leave says nothing new.
+    act(() => entry?.refuse('unavailable', false));
+    leave();
+    expect(announce).toHaveBeenCalledTimes(1);
+    act(() => entry?.refuse('unavailable', true));
+    expect(announce).toHaveBeenCalledTimes(2);
+    // Edited and read again, text that says a value drops it.
+    type('13');
+    leave();
+    expect(onValueChange).toHaveBeenCalledWith('13');
+    expect(out()).toBe('');
+    expect(input().validationMessage).toBe('');
+    expect(onValueChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads the text of the held value too with readsHeldText, and commits nothing for it', () => {
+    const onValueChange = vi.fn();
+    const picker = (blocked: string[], readsHeldText?: boolean) => (
+      <Harness
+        defaultValue="7"
+        blocked={blocked}
+        readsHeldText={readsHeldText}
+        onValueChange={onValueChange}
+      />
+    );
+    const { rerender } = render(picker([]));
+    // A limit that now refuses the held value: its text says that value all the same...
+    rerender(picker(['7']));
+    leave();
+    expect(out()).toBe('');
+    // ...unless the held value is not to be taken as it is: then its text is read and judged.
+    rerender(picker(['7'], true));
+    leave();
+    expect(out()).toBe('Taken');
+    expect(input()).toHaveValue('007');
+    // Read as the held value, it is that value again: nothing to commit.
+    rerender(picker([], true));
+    leave();
+    expect(out()).toBe('');
+    expect(input()).toHaveValue('007');
+    expect(onValueChange).not.toHaveBeenCalled();
   });
 });

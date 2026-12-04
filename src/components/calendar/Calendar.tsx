@@ -2,21 +2,28 @@
 
 import { clsx } from 'clsx';
 import { forwardRef, useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { FocusEvent, HTMLAttributes, KeyboardEvent } from 'react';
+import type {
+  FocusEvent,
+  ForwardRefExoticComponent,
+  HTMLAttributes,
+  KeyboardEvent,
+  RefAttributes,
+} from 'react';
 import { composeEventHandlers } from '../../internal/compose-event-handlers';
 import {
   addDays,
   addMonths,
+  addMonthsToMonth,
   addYears,
   clampIso,
   compareIso,
+  compareMonth,
   endOfWeek,
   formatDate,
   formatMonthYear,
   isIsoDate,
   isIsoMonth,
   isoMonthOf,
-  isSameMonth,
   isUnavailable,
   monthGrid,
   startOfWeek,
@@ -65,6 +72,11 @@ type CalendarBaseProps = Omit<HTMLAttributes<HTMLDivElement>, 'defaultValue' | '
   today?: string;
   /** The words of the buttons. */
   labels?: CalendarLabels;
+  /**
+   * How many months are shown side by side: 1 (the default) or 2. With two, `month` is the one on the
+   * left, the buttons move both, and the keys cross from one to the other.
+   */
+  numberOfMonths?: 1 | 2;
 };
 
 /** The two ends of a range, `['2026-11-12', '2026-11-16']`, the first not after the second. */
@@ -93,6 +105,34 @@ export type CalendarProps =
        */
       onValueChange?: (value: CalendarRange) => void;
     });
+
+/** The first pick of a range while it waits for the second. */
+export interface PendingStart {
+  /** The day picked first, `'YYYY-MM-DD'`. */
+  date: string;
+  /**
+   * The start came from the value, not from a press (a range picker opened from its end): a press
+   * before it starts a new range instead of ending one, and Esc is left to the popup around.
+   */
+  restart: boolean;
+}
+
+/** The props of the calendar that a range picker drives, on top of those of `Calendar`. */
+export type CalendarViewProps = CalendarProps & {
+  /** The start that waits for the end, or `null` for none; controlled when not undefined. */
+  pending?: PendingStart | null;
+  /** Called with the start that a pick leaves waiting, and with `null` when the range is finished or Esc drops it. */
+  onPendingChange?: (pending: PendingStart | null) => void;
+  /**
+   * Locks a day by the start that waits (`null` when none): it is drawn and read as unavailable, and
+   * a press on it does nothing. The start itself is never drawn locked.
+   */
+  isLocked?: (date: string, pendingStart: string | null) => boolean;
+  /** Called with the range of every second pick, the one already chosen too. */
+  onComplete?: (range: CalendarRange) => void;
+  /** The day with the tab stop when the calendar mounts. */
+  defaultFocus?: string;
+};
 
 /** What the calendar holds: a date in single mode, a pair of dates in range mode, or nothing. */
 type CalendarValue = string | CalendarRange | null;
@@ -154,11 +194,44 @@ const FULL_DATE: Intl.DateTimeFormatOptions = {
 const PREVIOUS = <ChevronIcon direction="left" />;
 const NEXT = <ChevronIcon direction="right" />;
 
+/** A month as its grid draws it. */
+interface MonthView {
+  month: string;
+  rows: { date: string; inMonth: boolean }[][];
+  title: string;
+  /** The full date that names each day button. */
+  days: Map<string, string>;
+}
+
 /**
- * A month of days to choose one from, with the keys of the ARIA "date picker dialog" grid. Dates are
- * ISO strings (`'2026-11-14'`), never `Date`s, so no time zone moves a day.
+ * The grid and the words of one month. They change with the month, the week start and the locale
+ * only, not with the pointer, which renders the calendar again on every day it crosses while a range
+ * start waits. `null` for no month, and for one past 9999-12 (the right month of a window there).
  */
-export const Calendar = forwardRef<HTMLDivElement, CalendarProps>(function Calendar(
+function useMonthView(month: string | null, weekStartsOn: number, locale: string) {
+  return useMemo((): MonthView | null => {
+    if (month === null || !isIsoMonth(month)) return null;
+    const rows = monthGrid(month, weekStartsOn);
+    return {
+      month,
+      rows,
+      title: formatMonthYear(month, locale),
+      days: new Map(
+        rows
+          .flat()
+          .filter((cell) => cell.inMonth)
+          .map((cell) => [cell.date, formatDate(cell.date, locale, FULL_DATE)]),
+      ),
+    };
+  }, [month, weekStartsOn, locale]);
+}
+
+/**
+ * The calendar with the props that a range picker drives: a start that waits (`pending`), days locked
+ * by it (`isLocked`), every second pick (`onComplete`) and the day with the tab stop at mount
+ * (`defaultFocus`). Internal: the package exports it as `Calendar`, the same component without them.
+ */
+export const CalendarView = forwardRef<HTMLDivElement, CalendarViewProps>(function Calendar(
   {
     mode = 'single',
     value: valueProp,
@@ -174,6 +247,12 @@ export const Calendar = forwardRef<HTMLDivElement, CalendarProps>(function Calen
     locale = 'en-US',
     today: todayProp,
     labels,
+    numberOfMonths,
+    pending: pendingProp,
+    onPendingChange,
+    isLocked,
+    onComplete,
+    defaultFocus,
     className,
     onFocus,
     onKeyDown,
@@ -182,8 +261,15 @@ export const Calendar = forwardRef<HTMLDivElement, CalendarProps>(function Calen
   forwardedRef,
 ) {
   const titleId = useId();
+  // The title of the right month. Hooks run whatever the props, so it is taken with one month too.
+  const secondTitleId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const ref = useMemo(() => mergeRefs(forwardedRef, rootRef), [forwardedRef]);
+
+  if (numberOfMonths !== undefined && numberOfMonths !== 1 && numberOfMonths !== 2) {
+    devWarn('<Calendar> numberOfMonths is 1 or 2; 1 is used.');
+  }
+  const monthCount = numberOfMonths === 2 ? 2 : 1;
 
   // A date or month that cannot be read is left out, so a typo shows a calendar without it, not none.
   const { min, max } = checkedLimits('Calendar', minProp, maxProp);
@@ -210,19 +296,25 @@ export const Calendar = forwardRef<HTMLDivElement, CalendarProps>(function Calen
   // The date that sets the month and the tab stop: the chosen date, or the start of the range.
   const anchor = committed?.[0] ?? single;
 
-  // The first pick of a range, until the second one finishes it (or Esc drops it). It belongs to range
-  // mode: a parent that switches to single drops it, so no band is drawn and Esc is not taken from a
-  // Dialog around the calendar, and it does not come back with range mode.
-  const [pendingState, setPending] = useState<string | null>(null);
+  // The first pick of a range, until the second one finishes it (or Esc drops it); a range picker may
+  // hold it. It belongs to range mode: a parent that switches to single drops it, so no band is drawn
+  // and Esc is not taken from a Dialog around the calendar, and it does not come back with range mode.
+  const [pendingState, setPending, resetPending] = useControllableState<PendingStart | null>({
+    value: pendingProp,
+    defaultValue: null,
+    onChange: onPendingChange,
+    name: 'Calendar pending',
+  });
   const pending = isRange ? pendingState : null;
   useIsoLayoutEffect(() => {
-    if (!isRange) setPending(null);
-  }, [isRange]);
+    if (!isRange) resetPending(null);
+  }, [isRange, resetPending]);
   // The day under the pointer or with the focus, for the preview band.
   const [pointed, setPointed] = useState<string | null>(null);
+  // A month that cannot be read is ignored whole, so the month stays the calendar's to move.
+  const monthGiven = checked('month', monthProp, 'month');
   const [monthState, setMonth, resetMonth] = useControllableState<string | null>({
-    // A month that cannot be read is ignored whole, so the month stays the calendar's to move.
-    value: checked('month', monthProp, 'month'),
+    value: monthGiven,
     defaultValue: checked('defaultMonth', defaultMonth, 'month') ?? null,
     onChange: (next) => {
       if (next !== null) onMonthChange?.(next);
@@ -245,23 +337,59 @@ export const Calendar = forwardRef<HTMLDivElement, CalendarProps>(function Calen
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [hasTodayProp]);
 
-  // `null` until it is known: with no month, value or today the month is the machine's, read above.
-  // Today's month is moved into [min, max]: a birthdate calendar (`max` years ago) opens on the
-  // last month a day can be chosen in, not on one where every day is struck through.
-  const shown: string | null =
+  // The month shown, on the left with two months; `null` until it is known: with no month, value or
+  // today the month is the machine's, read above. Today's month is moved into [min, max]: a birthdate
+  // calendar (`max` years ago) opens on the last month a day can be chosen in, not on one where every
+  // day is struck through.
+  const minMonth = min === undefined ? undefined : isoMonthOf(min);
+  const maxMonth = max === undefined ? undefined : isoMonthOf(max);
+  const found: string | null =
     monthState ??
     (anchor !== null ? isoMonthOf(anchor) : null) ??
-    (today !== null
-      ? clampIso(
-          isoMonthOf(today),
-          min === undefined ? undefined : isoMonthOf(min),
-          max === undefined ? undefined : isoMonthOf(max),
-        )
-      : null);
+    (today !== null ? clampIso(isoMonthOf(today), minMonth, maxMonth) : null);
+  // With two months, the month of `max` (or 9999-12, which has no month after it) goes on the right:
+  // the window starts a month earlier, unless that is before the month of `min`, which wins. A month
+  // outside [min, max], such as that of a value a rule has since moved past, is shown on the left as
+  // it is, as one month shows it; so is a month that is controlled.
+  const leftOfTwo = (month: string) => {
+    if (monthGiven !== undefined || (month !== maxMonth && month !== '9999-12')) return month;
+    const back = addMonthsToMonth(month, -1);
+    return isIsoMonth(back) && (minMonth === undefined || compareMonth(back, minMonth) >= 0)
+      ? back
+      : month;
+  };
+  const shown = found !== null && monthCount === 2 ? leftOfTwo(found) : found;
 
-  // An uncontrolled month follows a value that the parent moves to another month, so a calendar
-  // whose value is set from outside (a "Today" button) shows it. Not on the first render, and not on
-  // later renders: a user who has gone to another month is not pulled back.
+  const left = useMonthView(shown, weekStartsOn, locale);
+  const right = useMonthView(
+    monthCount === 2 && shown !== null ? addMonthsToMonth(shown, 1) : null,
+    weekStartsOn,
+    locale,
+  );
+  // The weekday names are the same for both grids: read once.
+  const hasMonth = shown !== null;
+  const weekdays = useMemo(
+    () =>
+      hasMonth
+        ? {
+            short: weekdayNames(locale, weekStartsOn, 'short'),
+            long: weekdayNames(locale, weekStartsOn, 'long'),
+          }
+        : null,
+    [hasMonth, locale, weekStartsOn],
+  );
+
+  // Whether a date is in a month shown: the window of one or two months.
+  const lastShown = right?.month ?? shown;
+  const inWindow = (date: string) =>
+    shown !== null &&
+    lastShown !== null &&
+    compareMonth(isoMonthOf(date), shown) >= 0 &&
+    compareMonth(isoMonthOf(date), lastShown) <= 0;
+
+  // An uncontrolled month follows a value that the parent moves out of the months shown, so a
+  // calendar whose value is set from outside (a "Today" button) shows it. Not on the first render,
+  // and not on later renders: a user who has gone to another month is not pulled back.
   // A range counts by its start, a string: a parent that passes the same dates in a new array on
   // every render has not moved the value.
   // Not for the value of the user's own pick, which `choose` notes here before it sets it: an end
@@ -270,52 +398,44 @@ export const Calendar = forwardRef<HTMLDivElement, CalendarProps>(function Calen
   // renders that start; it is read once, by the next change of the value.
   const lastAnchor = useRef(anchor);
   const picked = useRef<string | null>(null);
+  const anchorShown = anchor !== null && inWindow(anchor);
   useIsoLayoutEffect(() => {
     if (lastAnchor.current === anchor) return;
     lastAnchor.current = anchor;
     const own = picked.current !== null && picked.current === anchor;
     picked.current = null;
-    if (own || anchor === null || shown === null || isSameMonth(anchor, shown)) return;
+    if (own || anchor === null || shown === null || anchorShown) return;
     resetMonth(isoMonthOf(anchor));
-  }, [anchor, shown, resetMonth]);
+  }, [anchor, shown, anchorShown, resetMonth]);
 
   const unavailable = (date: string) => isUnavailable(date, { min, max, isDateUnavailable });
+  // A day that the start that waits rules out, for a range picker's `minDays`, `maxDays` and the like.
+  const locked = (date: string) => isLocked?.(date, pending?.date ?? null) === true;
 
-  // The grid and its words change with the month, the week start and the locale only, not with the
-  // pointer, which renders the calendar again on every day it crosses while a range start waits.
-  const rows = useMemo(
-    () => (shown === null ? [] : monthGrid(shown, weekStartsOn)),
-    [shown, weekStartsOn],
-  );
-  const words = useMemo(
-    () =>
-      shown === null
-        ? null
-        : {
-            title: formatMonthYear(shown, locale),
-            short: weekdayNames(locale, weekStartsOn, 'short'),
-            long: weekdayNames(locale, weekStartsOn, 'long'),
-            // The full date that names each day button.
-            days: new Map(
-              rows
-                .flat()
-                .filter((cell) => cell.inMonth)
-                .map((cell) => [cell.date, formatDate(cell.date, locale, FULL_DATE)]),
-            ),
-          },
-    [shown, locale, weekStartsOn, rows],
-  );
-
-  // The day with the tab stop: the one the user last moved to, while it is in the month shown;
-  // otherwise the chosen day, today, or the first day that can be chosen.
-  const [focusIso, setFocusIso] = useState<string | null>(null);
+  // The day with the tab stop: the one the user last moved to, while it is in a month shown;
+  // otherwise the chosen day, today, or the first day of the left month that can be chosen.
+  const [focusIso, setFocusIso] = useState<string | null>(defaultFocus ?? null);
+  // Two months that become one (a resize that leaves no room for two) keep that day in view: when it
+  // was in the right month, that month is the one shown. Set as this render finds it, so the render
+  // that shows one month shows that one, and a picker can put the focus back on the day.
+  const [countSeen, setCountSeen] = useState(monthCount);
+  if (countSeen !== monthCount) {
+    setCountSeen(monthCount);
+    if (monthCount === 1 && found !== null && focusIso !== null) {
+      const wasLeft = leftOfTwo(found);
+      const month = isoMonthOf(focusIso);
+      if (month !== found && (month === wasLeft || month === addMonthsToMonth(wasLeft, 1))) {
+        resetMonth(month);
+      }
+    }
+  }
   let focusDate: string | null = null;
   if (shown !== null) {
-    if (focusIso !== null && isSameMonth(focusIso, shown)) focusDate = focusIso;
-    else if (anchor !== null && isSameMonth(anchor, shown)) focusDate = anchor;
-    else if (today !== null && isSameMonth(today, shown)) focusDate = today;
+    if (focusIso !== null && inWindow(focusIso)) focusDate = focusIso;
+    else if (anchor !== null && inWindow(anchor)) focusDate = anchor;
+    else if (today !== null && inWindow(today)) focusDate = today;
     else {
-      const days = rows.flat().filter((cell) => cell.inMonth);
+      const days = (left?.rows ?? []).flat().filter((cell) => cell.inMonth);
       focusDate = (days.find((cell) => !unavailable(cell.date)) ?? days[0])?.date ?? null;
     }
   }
@@ -371,41 +491,51 @@ export const Calendar = forwardRef<HTMLDivElement, CalendarProps>(function Calen
     // with no min or max at the first and last date there is.
     const clamped = clampIso(next, min ?? FIRST_DATE, max ?? LAST_DATE);
     setFocusIso(clamped);
-    if (shown !== null && !isSameMonth(clamped, shown)) {
-      pendingFocus.current = clamped;
-      setMonth(isoMonthOf(clamped));
-    } else {
+    if (shown === null || inWindow(clamped)) {
       focusButton(clamped);
+      return;
     }
+    // Out of the months shown, they move the least they can: the month of a day before them becomes
+    // the left month, the month of a day after them the right one.
+    pendingFocus.current = clamped;
+    const month = isoMonthOf(clamped);
+    setMonth(compareMonth(month, shown) < 0 ? month : addMonthsToMonth(month, 1 - monthCount));
   };
 
   const choose = (date: string) => {
     setFocusIso(date);
-    if (unavailable(date)) return;
+    if (unavailable(date) || locked(date)) return;
     if (!isRange) {
       picked.current = date;
       setValue(date);
-    } else if (pending === null) {
-      setPending(date);
-    } else {
-      const range: CalendarRange =
-        compareIso(date, pending) < 0 ? [date, pending] : [pending, date];
-      setPending(null);
-      // The range that is already chosen is not a change, as the date that is already chosen is not.
-      if (committed?.[0] !== range[0] || committed[1] !== range[1]) {
-        picked.current = range[0];
-        setValue(range);
-      }
+      return;
+    }
+    // The first pick is the start; so is a pick before a start that came from the value.
+    if (pending === null || (pending.restart && compareIso(date, pending.date) < 0)) {
+      setPending({ date, restart: false });
+      return;
+    }
+    const range: CalendarRange =
+      compareIso(date, pending.date) < 0 ? [date, pending.date] : [pending.date, date];
+    setPending(null);
+    onComplete?.(range);
+    // The range that is already chosen is not a change, as the date that is already chosen is not.
+    if (committed?.[0] !== range[0] || committed[1] !== range[1]) {
+      picked.current = range[0];
+      setValue(range);
     }
   };
 
   // What is drawn as the range: while a start waits, the band from it to the day pointed at (or just
-  // the start); otherwise the chosen range. The range that a new start replaces is not drawn.
-  const reaching =
-    pending !== null && pointed !== null && !unavailable(pointed) ? pointed : pending;
+  // the start); otherwise the chosen range. The range that a new start replaces is not drawn. A day
+  // that cannot end the range draws no band to it, and before a start that came from the value the
+  // day pointed at is drawn alone, as the start that a press there makes.
   let band: CalendarRange | null = committed;
-  if (pending !== null && reaching !== null) {
-    band = compareIso(reaching, pending) < 0 ? [reaching, pending] : [pending, reaching];
+  if (pending !== null) {
+    const reaching =
+      pointed !== null && !unavailable(pointed) && !locked(pointed) ? pointed : pending.date;
+    if (compareIso(reaching, pending.date) >= 0) band = [pending.date, reaching];
+    else band = pending.restart ? [reaching, reaching] : [reaching, pending.date];
   }
   const pointAt = (date: string | null) => {
     if (isRange) setPointed(date);
@@ -420,27 +550,161 @@ export const Calendar = forwardRef<HTMLDivElement, CalendarProps>(function Calen
       : null;
   };
 
-  // The month a button leads to, or null where it stops. Each button stops only at its own end: the
-  // previous one before the month of `min`, the next one after the month of `max` (whole months
-  // compare as months, so a month with one day inside can be visited). From a month outside the
-  // range, a controlled `month` or the month of a value, the other button still leads back toward it.
-  // Past 0001-01 or 9999-12 there is no month ('10000-0', which compares as a string before '9999').
+  // The left month a button leads to, or null where it stops. Each button stops only at its own end:
+  // the previous one before the month of `min`, the next one when the right month would pass the
+  // month of `max` (whole months compare as months, so a month with one day inside can be visited).
+  // From a month outside the range, a controlled `month` or the month of a value, the other button
+  // still leads back toward it. Past 0001-01 or 9999-12 there is no month ('10000-01').
   const stepTo = (delta: -1 | 1): string | null => {
     if (shown === null) return null;
-    const month = isoMonthOf(addMonths(`${shown}-01`, delta));
-    if (!isIsoMonth(month)) return null;
+    const month = addMonthsToMonth(shown, delta);
+    // The month on the side the window moves to.
+    const edge = delta < 0 ? month : addMonthsToMonth(month, monthCount - 1);
+    if (!isIsoMonth(edge)) return null;
     const end = delta < 0 ? min : max;
-    if (end !== undefined && compareIso(month, isoMonthOf(end)) === delta) return null;
+    if (end !== undefined && compareMonth(edge, isoMonthOf(end)) === delta) return null;
     return month;
   };
   const step = (delta: -1 | 1) => {
     const month = stepTo(delta);
     if (month === null) return;
-    // The focus stays on the button; the tab stop goes to where the rule puts it in the new month.
+    // The focus stays on the button; the tab stop goes to where the rule puts it in the new months.
     setFocusIso(null);
     setMonth(month);
   };
   const stepDisabled = (delta: -1 | 1) => stepTo(delta) === null;
+
+  // At an end a month button does nothing but keeps `aria-disabled` and its place in the Tab order: a
+  // native `disabled` would drop the focus of a keyboard user who pressed it to get there (as in
+  // Pagination).
+  const previousButton = (
+    <IconButton
+      variant="ghost"
+      size="sm"
+      aria-label={labels?.previousMonth ?? 'Previous month'}
+      aria-disabled={stepDisabled(-1) || undefined}
+      onClick={() => step(-1)}
+    >
+      {PREVIOUS}
+    </IconButton>
+  );
+  const nextButton = (
+    <IconButton
+      variant="ghost"
+      size="sm"
+      aria-label={labels?.nextMonth ?? 'Next month'}
+      aria-disabled={stepDisabled(1) || undefined}
+      onClick={() => step(1)}
+    >
+      {NEXT}
+    </IconButton>
+  );
+
+  const title = (view: MonthView | null, id: string) => (
+    <div id={id} className="flg-calendar-title" aria-live="polite">
+      {view?.title ?? ''}
+    </div>
+  );
+
+  // The days of the months beside are numbers, not buttons, and are never in the band: with two
+  // months a date can be a number in one grid and a day in the other.
+  const grid = (view: MonthView | null, titledBy: string) => (
+    <table
+      role="grid"
+      aria-labelledby={titledBy}
+      aria-multiselectable={isRange || undefined}
+      className="flg-calendar-grid"
+    >
+      <thead>
+        <tr>
+          {view !== null &&
+            weekdays?.short.map((name, index) => (
+              <th key={index} scope="col" className="flg-calendar-weekday">
+                <span aria-hidden="true">{name}</span>
+                <span className="flg-visually-hidden">{weekdays.long[index]}</span>
+              </th>
+            ))}
+        </tr>
+      </thead>
+      <tbody>
+        {view?.rows.map((row) => (
+          <tr key={row[0]?.date}>
+            {row.map(({ date, inMonth }) => {
+              const number = String(Number(date.slice(8)));
+              if (!inMonth) {
+                return (
+                  <td key={date} role="gridcell" className="flg-calendar-cell">
+                    <span
+                      className="flg-calendar-day"
+                      data-date={date}
+                      data-outside=""
+                      aria-hidden="true"
+                    >
+                      {number}
+                    </span>
+                  </td>
+                );
+              }
+              // A locked day is drawn and read as one that cannot be chosen; the start never is.
+              const off = unavailable(date) || (date !== pending?.date && locked(date));
+              // Where the day is in the range that is drawn: an end, between the ends, or the
+              // only day (a start with no end yet, or a range of one day).
+              let place: 'start' | 'middle' | 'end' | 'single' | undefined;
+              if (
+                band !== null &&
+                compareIso(date, band[0]) >= 0 &&
+                compareIso(date, band[1]) <= 0
+              ) {
+                if (band[0] === band[1]) place = 'single';
+                else place = date === band[0] ? 'start' : date === band[1] ? 'end' : 'middle';
+              }
+              // The round day: the date, or an end of the range. A day of the preview is not chosen
+              // yet, so only the start that waits is announced as selected.
+              const round = isRange ? place !== undefined && place !== 'middle' : single === date;
+              const selected = isRange
+                ? pending === null
+                  ? place !== undefined
+                  : date === pending.date
+                : round;
+              return (
+                <td
+                  key={date}
+                  role="gridcell"
+                  className="flg-calendar-cell"
+                  aria-selected={selected || undefined}
+                  data-chosen={round ? '' : undefined}
+                  data-range={place}
+                  data-preview={pending !== null && place !== undefined ? '' : undefined}
+                >
+                  <button
+                    type="button"
+                    className="flg-calendar-day"
+                    data-date={date}
+                    data-today={date === today ? '' : undefined}
+                    tabIndex={date === focusDate ? 0 : -1}
+                    aria-label={view.days.get(date)}
+                    aria-current={date === today ? 'date' : undefined}
+                    aria-disabled={off || undefined}
+                    onFocus={() => {
+                      setFocusIso(date);
+                      pointAt(date);
+                    }}
+                    onBlur={() => pointAt(null)}
+                    onMouseEnter={() => pointAt(date)}
+                    onMouseLeave={() => pointAt(focusedDate())}
+                    onClick={() => choose(date)}
+                    onKeyDown={(event) => onDayKeyDown(event, date)}
+                  >
+                    {number}
+                  </button>
+                </td>
+              );
+            })}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
 
   return (
     // The root only catches the Esc of the keys that go through the grid and the month buttons, which
@@ -450,6 +714,7 @@ export const Calendar = forwardRef<HTMLDivElement, CalendarProps>(function Calen
       ref={ref}
       className={clsx('flg-calendar', className)}
       data-mode={mode}
+      data-months={monthCount === 2 ? '2' : undefined}
       onFocus={composeEventHandlers<FocusEvent<HTMLDivElement>>(onFocus, () => {
         // Focus entering a page that was left open past midnight reads the date again.
         if (!hasTodayProp) setClock(todayIso());
@@ -457,132 +722,54 @@ export const Calendar = forwardRef<HTMLDivElement, CalendarProps>(function Calen
       onKeyDown={composeEventHandlers<KeyboardEvent<HTMLDivElement>>(onKeyDown, (event) => {
         // Esc between the two picks drops the start. It is stopped here so that a Dialog around the
         // calendar, which closes on Esc, stays open: the first Esc is the calendar's, the next is the
-        // Dialog's. With no start to drop it is left alone.
-        if (event.key !== 'Escape' || hasModifier(event) || pending === null) return;
+        // Dialog's. With no start to drop it is left alone, and so it is with a start that came from
+        // the value, which the user did not pick: that Esc is the popup's around the calendar.
+        if (event.key !== 'Escape' || hasModifier(event) || pending === null || pending.restart) {
+          return;
+        }
         event.preventDefault();
         setPending(null);
       })}
       {...props}
     >
-      <div className="flg-calendar-header">
-        <div id={titleId} className="flg-calendar-title" aria-live="polite">
-          {words?.title ?? ''}
+      {monthCount === 1 ? (
+        <>
+          <div className="flg-calendar-header">
+            {title(left, titleId)}
+            {previousButton}
+            {nextButton}
+          </div>
+          {grid(left, titleId)}
+        </>
+      ) : (
+        // Two months as R1 draws them: the previous button before the first title, the next one after
+        // the second. The Tab order is the order on screen, so with the tab stop in the right month
+        // it goes previous, next, day.
+        <div className="flg-calendar-months">
+          <div className="flg-calendar-month">
+            <div className="flg-calendar-header">
+              {previousButton}
+              {title(left, titleId)}
+            </div>
+            {grid(left, titleId)}
+          </div>
+          <div className="flg-calendar-month">
+            <div className="flg-calendar-header">
+              {title(right, secondTitleId)}
+              {nextButton}
+            </div>
+            {grid(right, secondTitleId)}
+          </div>
         </div>
-        {/* At an end a month button does nothing but keeps `aria-disabled` and its place in the Tab
-            order: a native `disabled` would drop the focus of a keyboard user who pressed it to get
-            there (as in Pagination). */}
-        <IconButton
-          variant="ghost"
-          size="sm"
-          aria-label={labels?.previousMonth ?? 'Previous month'}
-          aria-disabled={stepDisabled(-1) || undefined}
-          onClick={() => step(-1)}
-        >
-          {PREVIOUS}
-        </IconButton>
-        <IconButton
-          variant="ghost"
-          size="sm"
-          aria-label={labels?.nextMonth ?? 'Next month'}
-          aria-disabled={stepDisabled(1) || undefined}
-          onClick={() => step(1)}
-        >
-          {NEXT}
-        </IconButton>
-      </div>
-      <table
-        role="grid"
-        aria-labelledby={titleId}
-        aria-multiselectable={isRange || undefined}
-        className="flg-calendar-grid"
-      >
-        <thead>
-          <tr>
-            {words?.short.map((name, index) => (
-              <th key={index} scope="col" className="flg-calendar-weekday">
-                <span aria-hidden="true">{name}</span>
-                <span className="flg-visually-hidden">{words.long[index]}</span>
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row[0]?.date}>
-              {row.map(({ date, inMonth }) => {
-                const number = String(Number(date.slice(8)));
-                if (!inMonth) {
-                  return (
-                    <td key={date} role="gridcell" className="flg-calendar-cell">
-                      <span
-                        className="flg-calendar-day"
-                        data-date={date}
-                        data-outside=""
-                        aria-hidden="true"
-                      >
-                        {number}
-                      </span>
-                    </td>
-                  );
-                }
-                const off = unavailable(date);
-                // Where the day is in the range that is drawn: an end, between the ends, or the
-                // only day (a start with no end yet, or a range of one day).
-                let place: 'start' | 'middle' | 'end' | 'single' | undefined;
-                if (
-                  band !== null &&
-                  compareIso(date, band[0]) >= 0 &&
-                  compareIso(date, band[1]) <= 0
-                ) {
-                  if (band[0] === band[1]) place = 'single';
-                  else place = date === band[0] ? 'start' : date === band[1] ? 'end' : 'middle';
-                }
-                // The round day: the date, or an end of the range. A day of the preview is not chosen
-                // yet, so only the start that waits is announced as selected.
-                const round = isRange ? place !== undefined && place !== 'middle' : single === date;
-                const selected = isRange
-                  ? pending === null
-                    ? place !== undefined
-                    : date === pending
-                  : round;
-                return (
-                  <td
-                    key={date}
-                    role="gridcell"
-                    className="flg-calendar-cell"
-                    aria-selected={selected || undefined}
-                    data-chosen={round ? '' : undefined}
-                    data-range={place}
-                    data-preview={pending !== null && place !== undefined ? '' : undefined}
-                  >
-                    <button
-                      type="button"
-                      className="flg-calendar-day"
-                      data-date={date}
-                      data-today={date === today ? '' : undefined}
-                      tabIndex={date === focusDate ? 0 : -1}
-                      aria-label={words?.days.get(date)}
-                      aria-current={date === today ? 'date' : undefined}
-                      aria-disabled={off || undefined}
-                      onFocus={() => {
-                        setFocusIso(date);
-                        pointAt(date);
-                      }}
-                      onBlur={() => pointAt(null)}
-                      onMouseEnter={() => pointAt(date)}
-                      onMouseLeave={() => pointAt(focusedDate())}
-                      onClick={() => choose(date)}
-                      onKeyDown={(event) => onDayKeyDown(event, date)}
-                    >
-                      {number}
-                    </button>
-                  </td>
-                );
-              })}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      )}
     </div>
   );
 });
+
+/**
+ * A month of days to choose one from, or two side by side, with the keys of the ARIA "date picker
+ * dialog" grid. Dates are ISO strings (`'2026-11-14'`), never `Date`s, so no time zone moves a day.
+ */
+export const Calendar = CalendarView as ForwardRefExoticComponent<
+  CalendarProps & RefAttributes<HTMLDivElement>
+>;

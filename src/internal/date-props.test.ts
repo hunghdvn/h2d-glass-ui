@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { checkedInstant, checkedLimits, checkedTime, checkedTimeOptions } from './date-props';
+import {
+  checkedInstant,
+  checkedLimits,
+  checkedRange,
+  checkedTime,
+  checkedTimeOptions,
+} from './date-props';
 import { WARN_PREFIX, resetDevWarnings } from './warn';
 
 describe('date-props', () => {
@@ -93,6 +99,54 @@ describe('date-props', () => {
     expect(warn).toHaveBeenCalledWith(
       `${WARN_PREFIX} DatePicker: min (2026-12-01) is after max (2026-11-01); both are ignored.`,
     );
+  });
+
+  it('checkedRange keeps two dates in order as they are, and says nothing about no value', () => {
+    const month: unknown = ['2026-11-01', '2026-11-30'];
+    const day: unknown = ['2026-11-14', '2026-11-14'];
+    expect(checkedRange('DateRangePicker', 'value', month)).toBe(month);
+    expect(checkedRange('DateRangePicker', 'value', day)).toBe(day);
+    expect(checkedRange('DateRangePicker', 'value', month)).toEqual(['2026-11-01', '2026-11-30']);
+    expect(checkedRange('DateRangePicker', 'value', null)).toBeUndefined();
+    expect(checkedRange('DateRangePicker', 'value', undefined)).toBeUndefined();
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('checkedRange ignores what is not two dates, or whose start is after its end, with a warning', () => {
+    for (const value of [
+      ['2026-11-30', '2026-11-01'],
+      ['2026-11-01', '2026-11-31'],
+      ['2026-11-01'],
+      '2026-11-01',
+      ['2026-11-01', '2026-11-02', '2026-11-03'],
+    ]) {
+      resetDevWarnings();
+      warn.mockClear();
+      expect(checkedRange('DateRangePicker', 'value', value), String(value)).toBeUndefined();
+      expect(warn.mock.calls, String(value)).toEqual([
+        [
+          `${WARN_PREFIX} <DateRangePicker> value is not two dates written YYYY-MM-DD, the first not after the second; it is ignored.`,
+        ],
+      ]);
+    }
+  });
+
+  it('checkedLimits reads months with the words of dates', () => {
+    expect(checkedLimits('MonthPicker', '2026-12', '2026-01', 'month')).toEqual({
+      min: undefined,
+      max: undefined,
+    });
+    expect(warn).toHaveBeenCalledWith(
+      `${WARN_PREFIX} MonthPicker: min (2026-12) is after max (2026-01); both are ignored.`,
+    );
+    warn.mockClear();
+    expect(checkedLimits('MonthPicker', '2026-13', '2026-11', 'month')).toEqual({
+      min: undefined,
+      max: '2026-11',
+    });
+    expect(warn.mock.calls).toEqual([
+      [`${WARN_PREFIX} MonthPicker: min "2026-13" is not a month written YYYY-MM; it is ignored.`],
+    ]);
   });
 
   it('checkedTimeOptions replaces step, precision and hourCycle that make no sense, warning in that order', () => {

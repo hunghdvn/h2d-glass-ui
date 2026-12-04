@@ -12,7 +12,7 @@ export interface UseTypedEntryOptions<T> {
   value: T | null;
   onCommit: (value: T | null) => void; // a committed value that differs from `value`
   textOf: (value: T | null) => string;
-  read: (text: string) => EntryReading<T>; // non-empty text that is not the text of `value`
+  read: (text: string) => EntryReading<T>; // non-empty text that is not the text of `value` (any, with `readsHeldText`)
   syncKey: string; // changes whenever the text must follow the value
   limits: readonly unknown[]; // what `read` depends on; same length on every render
   messages: { invalid: string; unavailable: string; incomplete?: string };
@@ -30,6 +30,18 @@ export interface UseTypedEntryOptions<T> {
   form?: string | undefined;
   /** Two values that are the same to the user, so a typed or chosen value equal to the held one keeps the held one. */
   equals?: ((a: T, b: T) => boolean) | undefined;
+  /**
+   * What is wrong with empty text, asked when it is read and when the text of no value is written:
+   * a fault keeps it as typed (the empty end of a DateRangePicker's incomplete range); `null`, or no
+   * function, makes it no value.
+   */
+  emptyFault?: (() => EntryFault | null) | undefined;
+  /**
+   * Reads the text of the held value with `read` too, as any other text: the held value is then not
+   * one to take as it is (a DateRangePicker's input can hold a date of a draft, which is judged with
+   * what the other input says). Without it, that text says the held value, judged or not.
+   */
+  readsHeldText?: boolean | undefined;
 }
 
 export interface TypedEntry<T> {
@@ -47,6 +59,12 @@ export interface TypedEntry<T> {
   judge: () => void;
   readPending: () => T | null; // commits readable text, leaves other text unjudged; the value read and committed, else the value held
   clearFault: () => void;
+  /**
+   * Says why the text stays, for a caller that reads the text itself (a DateRangePicker reads both of
+   * its inputs as one): once for each text unless `again`. The fault must be the one `read` gives
+   * that text, which judges it again whenever the fault or the limits change.
+   */
+  refuse: (fault: EntryFault, again: boolean) => void;
 }
 
 /**
@@ -73,6 +91,8 @@ export function useTypedEntry<T>(options: UseTypedEntryOptions<T>): TypedEntry<T
     onReset,
     form,
     equals = Object.is,
+    emptyFault,
+    readsHeldText = false,
   } = options;
 
   // What is wrong with the text that stays in the input, if anything. The message is made from the
@@ -93,10 +113,14 @@ export function useTypedEntry<T>(options: UseTypedEntryOptions<T>): TypedEntry<T
   useIsoLayoutEffect(() => {
     if (syncedKey.current === syncKey) return;
     syncedKey.current = syncKey;
-    setText(textOf(value));
-    // The text is the value's again, so whatever was wrong with the typed text is gone.
-    lastFaulty.current = null;
-    setFault(null);
+    const next = textOf(value);
+    setText(next);
+    // The text is the value's again, so whatever was wrong with the typed text is gone; only empty
+    // text can still be wrong (`emptyFault`), as it is when it is read. A DateRangePicker says its
+    // range is incomplete in the task that empties that end, and this render must not unsay it.
+    const kept = next.trim() === '' ? (emptyFault?.() ?? null) : null;
+    lastFaulty.current = kept === null ? null : next;
+    setFault(kept);
     // `syncKey` is the key; only a change of the key matters.
   }, [syncKey]);
   const latestValue = useRef(value);
@@ -112,8 +136,11 @@ export function useTypedEntry<T>(options: UseTypedEntryOptions<T>): TypedEntry<T
     // The text of the value it holds says that value, judged or not: a value the parent set before
     // `min` moved past it is submitted as it is, and passing through the field (focus, then leave,
     // or Enter on it) must not turn it into a message that blocks the same form.
-    if (value !== null && text === textOf(value)) return { value };
-    if (text.trim() === '') return { value: null };
+    if (value !== null && text === textOf(value) && !readsHeldText) return { value };
+    if (text.trim() === '') {
+      const why = emptyFault?.() ?? null;
+      return why === null ? { value: null } : { fault: why };
+    }
     return readText(text);
   };
   const clearFault = () => {
@@ -270,5 +297,6 @@ export function useTypedEntry<T>(options: UseTypedEntryOptions<T>): TypedEntry<T
     judge,
     readPending,
     clearFault,
+    refuse: (why, again) => refuse({ fault: why }, again),
   };
 }

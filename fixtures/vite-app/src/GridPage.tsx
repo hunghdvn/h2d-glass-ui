@@ -9,6 +9,10 @@ interface Order {
   customer: string;
   /** The ISO day of the order. */
   date: string;
+  /** The time of the pickup, HH:mm. */
+  pickup: string;
+  /** When the order was last changed: an ISO string with its offset. */
+  updated: string;
   status: 'new' | 'processing' | 'delivered' | 'cancelled';
   channel: 'Store' | 'Website' | 'Phone';
   qty: number;
@@ -29,15 +33,20 @@ const STATUSES = ['delivered', 'processing', 'new', 'delivered', 'cancelled'] as
 const CHANNELS = ['Store', 'Website', 'Phone'] as const;
 
 /** Thirty orders, DH-1001 to DH-1030, over the first ten days of November 2026. */
-const orders: Order[] = Array.from({ length: 30 }, (_, index) => ({
-  id: `DH-${1001 + index}`,
-  customer: CUSTOMERS[index % CUSTOMERS.length]!,
-  date: `2026-11-${String(1 + Math.floor(index / 3)).padStart(2, '0')}`,
-  status: STATUSES[index % STATUSES.length]!,
-  channel: CHANNELS[(index + 1) % CHANNELS.length]!,
-  qty: 1 + ((index * 7) % 12),
-  total: (1 + ((index * 5) % 9)) * 185000,
-}));
+const orders: Order[] = Array.from({ length: 30 }, (_, index) => {
+  const date = `2026-11-${String(1 + Math.floor(index / 3)).padStart(2, '0')}`;
+  return {
+    id: `DH-${1001 + index}`,
+    customer: CUSTOMERS[index % CUSTOMERS.length]!,
+    date,
+    pickup: `${String(8 + (index % 9)).padStart(2, '0')}:${index % 2 ? '30' : '00'}`,
+    updated: `${date}T08:00:00+07:00`,
+    status: STATUSES[index % STATUSES.length]!,
+    channel: CHANNELS[(index + 1) % CHANNELS.length]!,
+    qty: 1 + ((index * 7) % 12),
+    total: (1 + ((index * 5) % 9)) * 185000,
+  };
+});
 
 const STATUS_ITEMS = [
   { value: 'new', text: 'New', variant: 'accent' },
@@ -55,6 +64,8 @@ const COLUMNS: DataGridColumn<Order>[] = [
     validationRules: [{ type: 'required' }],
   },
   { field: 'date', caption: 'Order date', dataType: 'date', width: 140 },
+  { field: 'pickup', caption: 'Pickup', dataType: 'time', width: 90 },
+  { field: 'updated', caption: 'Updated', dataType: 'datetime', width: 160 },
   {
     field: 'status',
     caption: 'Status',
@@ -97,6 +108,7 @@ const SUMMARY: DataGridSummary<Order> = {
 export function GridPage() {
   const [hydrated, setHydrated] = useState(false);
   const [data, setData] = useState(orders);
+  const [saved, setSaved] = useState('');
   useEffect(() => setHydrated(true), []);
   return (
     <main
@@ -109,6 +121,7 @@ export function GridPage() {
         columns={COLUMNS}
         caption="Orders"
         locale="vi-VN"
+        timeZone="Asia/Ho_Chi_Minh"
         height={520}
         paging={{ pageSize: 10 }}
         filterRow
@@ -119,15 +132,21 @@ export function GridPage() {
         summary={SUMMARY}
         editing={{ mode: 'row' }}
         csvExport={{ fileName: 'orders.csv' }}
-        onSaving={(changes) =>
+        onSaving={(changes) => {
+          // The data of the first change, as the grid hands it over: the check reads it.
+          const first = changes[0];
+          setSaved(first && first.type !== 'remove' ? JSON.stringify(first.data) : '');
           setData((current) =>
             current.map((order) => {
               const change = changes.find((one) => one.type === 'update' && one.key === order.id);
               return change && change.type === 'update' ? { ...order, ...change.data } : order;
             }),
-          )
-        }
+          );
+        }}
       />
+      <output data-last-saved hidden>
+        {saved}
+      </output>
     </main>
   );
 }

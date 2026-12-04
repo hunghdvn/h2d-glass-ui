@@ -21,6 +21,8 @@ const COLUMNS: DataGridColumn<Order>[] = [
     validationRules: [{ type: 'required' }],
   },
   { field: 'date', caption: 'Order date', dataType: 'date', width: 140 },
+  { field: 'pickup', caption: 'Pickup', dataType: 'time', width: 90 },
+  { field: 'updated', caption: 'Updated', dataType: 'datetime', width: 160 },
   {
     field: 'status',
     caption: 'Status',
@@ -63,6 +65,7 @@ const SUMMARY: DataGridSummary<Order> = {
 export function OrdersGrid({ orders }: { orders: Order[] }) {
   const [hydrated, setHydrated] = useState(false);
   const [data, setData] = useState(orders);
+  const [saved, setSaved] = useState('');
   useEffect(() => setHydrated(true), []);
   return (
     <section data-hydrated={hydrated ? '' : undefined}>
@@ -72,6 +75,7 @@ export function OrdersGrid({ orders }: { orders: Order[] }) {
         columns={COLUMNS}
         caption="Orders"
         locale="vi-VN"
+        timeZone="Asia/Ho_Chi_Minh"
         height={520}
         paging={{ pageSize: 10 }}
         filterRow
@@ -82,15 +86,21 @@ export function OrdersGrid({ orders }: { orders: Order[] }) {
         summary={SUMMARY}
         editing={{ mode: 'row' }}
         csvExport={{ fileName: 'orders.csv' }}
-        onSaving={(changes) =>
+        onSaving={(changes) => {
+          // The data of the first change, as the grid hands it over: the check reads it.
+          const first = changes[0];
+          setSaved(first && first.type !== 'remove' ? JSON.stringify(first.data) : '');
           setData((current) =>
             current.map((order) => {
               const change = changes.find((one) => one.type === 'update' && one.key === order.id);
               return change && change.type === 'update' ? { ...order, ...change.data } : order;
             }),
-          )
-        }
+          );
+        }}
       />
+      <output data-last-saved hidden>
+        {saved}
+      </output>
     </section>
   );
 }

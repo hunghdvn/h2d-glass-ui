@@ -26,7 +26,7 @@ import {
 import { CalendarIcon } from '../../internal/icons';
 import { joinIds } from '../../internal/join-ids';
 import { mergeRefs } from '../../internal/merge-refs';
-import { isComposing } from '../../internal/roving';
+import { hasModifier, isComposing } from '../../internal/roving';
 import { useAnnounce } from '../../internal/use-announce';
 import { useControllableState } from '../../internal/use-controllable-state';
 import { useIsoLayoutEffect } from '../../internal/use-iso-layout-effect';
@@ -704,6 +704,15 @@ export const DateRangePicker = markAsFieldControl(
       const item = items[index];
       if (item) chooseRange(item.range);
     };
+    // Esc while a pressed start waits drops it wherever the focus is in the popup (the presets too, or
+    // the calendar, which takes it first), and the popup stays open: the next Esc closes it. Beside a
+    // start from the value, which the user did not press, Esc is the popup's.
+    const handlePopupKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+      if (event.key !== 'Escape' || hasModifier(event) || event.defaultPrevented) return;
+      if (pending === null || pending.restart) return;
+      event.preventDefault();
+      setPending(null);
+    };
 
     // --- The inputs.
     const handleKeyDown = (i: End) => (event: KeyboardEvent<HTMLInputElement>) => {
@@ -894,13 +903,16 @@ export const DateRangePicker = markAsFieldControl(
         ) : null}
         {startHidden}
         {endHidden}
-        {/* The keys and presses are the calendar's and the presets'; the popup only sees the focus leave. */}
+        {/* The keys and presses are the calendar's and the presets'; the popup (a dialog, by
+            `dialog.popup`) sees the focus leave, and an Esc that drops a start. */}
+        {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
         <div
           {...dialog.popup}
           aria-label={labels?.dialog ?? 'Choose dates'}
           className="flg-surface flg-date-picker-popup flg-date-range-popup"
           data-layout={layout}
           onBlur={partBlur}
+          onKeyDown={handlePopupKeyDown}
         >
           {open ? (
             <>

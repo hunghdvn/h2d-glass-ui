@@ -1378,6 +1378,41 @@ describe('DateRangePicker', () => {
       expect(isOpen()).toBe(true);
     });
 
+    it('drops a pressed start on Esc in the presets too, and leaves the next Esc, or one beside a start from the value, to the popup', () => {
+      const props = {
+        presets: dateRangePresets(),
+        defaultValue: ['2026-11-03', '2026-11-05'] as CalendarRange,
+      };
+      render(<DRP {...props} />);
+      fireEvent.click(button());
+      press('2026-11-17');
+      expect(start()).toHaveValue('17/11/2026');
+      act(() => list().focus());
+      // Taken: the browser does not close the popup on it.
+      expect(fireEvent.keyDown(list(), { key: 'Escape' })).toBe(false);
+      expect(isOpen()).toBe(true);
+      expect(start()).toHaveValue('03/11/2026');
+      expect(end()).toHaveValue('05/11/2026');
+      expect(nextEnd()).toBe('start');
+      expect(fireEvent.keyDown(list(), { key: 'Escape' })).toBe(true);
+      expect(fireEvent.keyDown(list(), { key: 'Escape', shiftKey: true })).toBe(true);
+      cleanup();
+      stubWidth(700);
+      render(<DRP {...props} />);
+      fireEvent.click(button());
+      press('2026-11-17');
+      act(() => chip('This month').focus());
+      expect(fireEvent.keyDown(chip('This month'), { key: 'Escape' })).toBe(false);
+      expect(start()).toHaveValue('03/11/2026');
+      cleanup();
+      stubWidth(1280);
+      render(<DRP {...props} />);
+      openFrom(end());
+      act(() => list().focus());
+      expect(fireEvent.keyDown(list(), { key: 'Escape' })).toBe(true);
+      expect(nextEnd()).toBe('end');
+    });
+
     it('does not call onValueChange for a preset equal to the value, and closes', () => {
       const onValueChange = vi.fn();
       render(

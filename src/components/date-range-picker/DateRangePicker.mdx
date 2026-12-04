@@ -139,9 +139,9 @@ the input with the focus: the start, or the end once there is a start.
   focus goes to the end: a press after the start ends the range there, which is how the user moves the
   end alone. A press before the start is a new start. A start the rules now refuse (a range from a
   backend that `min` has since moved past) does not wait: the next press is a new start.
-- **Esc** while a start waits drops it, and the popup stays open with nothing locked; the next Esc closes
-  the popup, and the focus goes back to the input. Tab out of the popup to anything but the inputs or the
-  button closes it too, and drops a start that waits.
+- **Esc** while a start waits drops it, in the calendar or in the presets, and the popup stays open with
+  nothing locked; the next Esc closes the popup, and the focus goes back to the input. Tab out of the
+  popup to anything but the inputs or the button closes it too, and drops a start that waits.
 
 <Canvas of={Stories.OpenFromEnd} />
 

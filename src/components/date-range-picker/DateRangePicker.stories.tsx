@@ -786,7 +786,8 @@ export const KeysAndLocks: Story = {
 /**
  * The keys of the presets column on a wide screen: it is a Tab stop before the months; the arrows,
  * Home and End move its keyboard row through every preset, locked ones too; Enter and Space apply
- * one that is not locked, close, and give the focus back to the input.
+ * one that is not locked, close, and give the focus back to the input. Esc there drops a start that
+ * waits, as in the calendar.
  */
 export const PresetKeys: Story = {
   tags: ['no-visual'],
@@ -851,6 +852,23 @@ export const PresetKeys: Story = {
       await expect(args.onValueChange).toHaveBeenCalledTimes(2);
       await expect(args.onValueChange).toHaveBeenLastCalledWith(['2026-10-01', '2026-10-31']);
       await waitFor(() => expect(start).toHaveFocus());
+
+      // Esc in the column while a pressed start waits drops the start, and the popup stays open;
+      // the next Esc closes it.
+      const third = await openWithTheKeys(real, root, '2026-10-01');
+      await real.keyboard('{ArrowRight}{Enter}');
+      await expect(start).toHaveValue('02/10/2026');
+      await expect(endIn(root)).toHaveValue('');
+      await shiftTabTo(real, listIn(third));
+      await real.keyboard('{Escape}');
+      await delay(50);
+      await expect(isShown(root)).toBe(true);
+      await expect(start).toHaveValue('01/10/2026');
+      await expect(endIn(root)).toHaveValue('31/10/2026');
+      await real.keyboard('{Escape}');
+      await waitFor(() => expect(isShown(root)).toBe(false));
+      await waitFor(() => expect(start).toHaveFocus());
+      await expect(args.onValueChange).toHaveBeenCalledTimes(2);
     }),
 };
 

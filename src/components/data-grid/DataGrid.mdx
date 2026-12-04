@@ -198,7 +198,9 @@ nothing and warns once.
 The cell writes the time by the grid's `locale` and the hour cycle of that locale (`8:30 AM` in
 `en-US`, `08:30` in `vi-VN`), with seconds only for a value that was written with them, and aligns it
 to the end. `format` is Intl options for a time. They write it on a fixed day in UTC, so a `timeZone`
-among them is not used: a time of day has no zone.
+among them is not used: a time of day has no zone. Name `hour` and `minute` among them (or give
+`timeStyle`): options with no part of a time, such as `{ hourCycle: 'h23' }` alone, write that fixed
+day (`1/1/2026`) and no time.
 
 - **Filter.** It has the operators of a number or a day: `=`, `<>`, `<`, `>`, `<=`, `>=` and
   `between`. They compare by the second, and a blank cell meets only `<>`. See The filter row.
@@ -1196,7 +1198,7 @@ November 2026` in `en-GB`; `en-US` writes "November 1, 2026"). One end gives `Fi
 …` or `Filter Placed, until …`, and none gives `labels.filterCell(caption)`.
 - **The popup.** It has the focus on From. It holds two inputs, From and To, named `labels.from` and
   `labels.to`, typed in the grid's `locale`; a calendar of two months (one on a phone); and the
-  presets. The layout is the DateRangePicker's, by the width of the popup: from 768px, two months with
+  presets. The layout is the DateRangePicker's, by the width of the window: from 768px, two months with
   the presets in a column on their left; from 640px to 767px, two months with the presets as a row of
   chips above them; under 640px, one month with the chips above it.
 - **What applies.** An end that is typed applies when its input is left for another part of the
@@ -1263,6 +1265,16 @@ export function Shifts({ shifts, columns }: { shifts: Shift[]; columns: DataGrid
 
 `weekStartsOn` also starts the weeks of the calendar of the date filter cell, of the range popup and
 of the editors of a `date` and a `datetime`.
+
+**Changed in 0.6.0.** A range of days used to open the popover a range of numbers opens, with two
+DatePickers, From and To, and OK and Cancel. It is the field and the popup above now, so an end
+applies as soon as its input is left, with no OK, and two days typed in the wrong order swap (they
+used to be applied as typed, and no row matched). The nine presets show by default, in English even
+in a grid whose labels are translated: give `filterRow={{ datePresets: dateRangePresets({ … }) }}`
+with your words, or `datePresets: false` to take them away. And the name of the field carries the
+range once one is set ("Filter Placed, November 5, 2026 to November 6, 2026"), so a query by
+`labels.filterCell(caption)` alone, such as `getByRole('combobox', { name: 'Filter Placed' })`,
+finds it only while it holds no range.
 
 **The keys.** The filter row is a row between the titles and the rows: ↑ from the first row goes to
 it, and then to the titles. A cell holds the focus itself, and Enter or F2 goes into its input, its
@@ -2176,14 +2188,14 @@ grouped or on another page); it falls to the row at the same index when the row 
 A column's `validationRules` is a list of rules, run in order; the first that fails gives the message and the
 rest do not run. Every rule but `required` passes a blank value.
 
-| Rule           | Fails when                                                                            |
-| -------------- | ------------------------------------------------------------------------------------- |
-| `required`     | the value is blank (empty text, no number, no date)                                   |
-| `range`        | a number, an ISO day or a time is outside `min` and `max` (either may be left out)    |
-| `stringLength` | the text is shorter than `min` or longer than `max` characters                        |
-| `pattern`      | the text does not match the `RegExp`                                                  |
-| `email`        | the text is not one `@` with a dot after it (loose on purpose)                        |
-| `custom`       | `validate(value, row)` returns a text (the message) or `false` (the rule's `message`) |
+| Rule           | Fails when                                                                                                             |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `required`     | the value is blank (empty text, no number, no date)                                                                    |
+| `range`        | a number, an ISO day or a time is outside `min` and `max` (either may be left out); not checked on a `datetime` column |
+| `stringLength` | the text is shorter than `min` or longer than `max` characters                                                         |
+| `pattern`      | the text does not match the `RegExp`                                                                                   |
+| `email`        | the text is not one `@` with a dot after it (loose on purpose)                                                         |
+| `custom`       | `validate(value, row)` returns a text (the message) or `false` (the rule's `message`)                                  |
 
 A rule's own `message` wins; otherwise the words are `labels.validation`, a record merged one level deep
 (`required(caption)`, `range(caption, min, max)`, `stringLength`, `pattern`, `email`). A `custom` rule that

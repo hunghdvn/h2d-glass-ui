@@ -3,7 +3,7 @@ import { useRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useControllableState } from './use-controllable-state';
 import { useTypedEntry } from './use-typed-entry';
-import type { EntryFault } from './use-typed-entry';
+import type { EntryFault, TypedEntry } from './use-typed-entry';
 
 const textOf = (v: string | null) => (v === null ? '' : v.padStart(3, '0'));
 
@@ -20,9 +20,8 @@ interface HarnessProps {
   readOnly?: boolean;
   equals?: (a: string, b: string) => boolean;
   emptyFault?: () => EntryFault | null;
-  rereads?: () => boolean;
-  onCommit?: (value: string | null) => void;
-  onLeaveFault?: (fault: EntryFault | null) => void;
+  readsHeldText?: boolean | undefined;
+  onEntry?: (entry: TypedEntry<string>) => void;
 }
 
 function Harness({
@@ -38,9 +37,8 @@ function Harness({
   readOnly = false,
   equals,
   emptyFault,
-  rereads,
-  onCommit,
-  onLeaveFault,
+  readsHeldText,
+  onEntry,
 }: HarnessProps) {
   const [value, setValue, resetValue] = useControllableState<string | null>({
     value: valueProp,
@@ -53,10 +51,7 @@ function Harness({
   const buttonRef = useRef<HTMLButtonElement>(null);
   const entry = useTypedEntry<string>({
     value,
-    onCommit: (next) => {
-      onCommit?.(next);
-      setValue(next);
-    },
+    onCommit: setValue,
     textOf,
     read: (text) => {
       if (!/^\d{1,3}$/.test(text)) return { fault: 'invalid' };
@@ -73,20 +68,18 @@ function Harness({
     },
     announce,
     isInside: (to) => !!(inputRef.current?.contains(to) || buttonRef.current?.contains(to)),
-    onLeave: (to) => {
-      onLeave?.(to);
-      onLeaveFault?.(entry.currentFault());
-    },
+    onLeave,
     defaultValue: defaultValue ?? null,
     controlled: valueProp !== undefined,
     equals,
     emptyFault,
-    rereads,
+    readsHeldText,
     onReset: () => {
       resetValue(defaultValue ?? null);
       onReset?.();
     },
   });
+  onEntry?.(entry);
   return (
     <form>
       <input
@@ -357,35 +350,67 @@ describe('useTypedEntry', () => {
     expect(out()).toBe('');
   });
 
-  it('tells the fault as the task left it, and reads the text of the held value while rereads', () => {
-    const faults: (EntryFault | null)[] = [];
-    const onCommit = vi.fn();
-    let rereads = false;
-    const props = {
-      defaultValue: '8',
-      onCommit,
-      onLeaveFault: (why: EntryFault | null) => faults.push(why),
-      rereads: () => rereads,
-    };
-    const { rerender } = render(<Harness {...props} />);
-    type('x');
+  it('says the fault its caller read, once for a text unless again, as reading that text would', () => {
+    const announce = vi.fn();
+    const onValueChange = vi.fn();
+    let entry: TypedEntry<string> | undefined;
+    render(
+      <Harness
+        defaultValue="7"
+        blocked={['12']}
+        announce={announce}
+        onValueChange={onValueChange}
+        onEntry={(e) => (entry = e)}
+      />,
+    );
+    type('12');
+    act(() => entry?.refuse('unavailable', false));
+    // The text stays as typed, with the message, and the browser's check says it too.
+    expect(input()).toHaveValue('12');
+    expect(out()).toBe('Taken');
+    expect(input()).toHaveAttribute('aria-invalid', 'true');
+    expect(input().validationMessage).toBe('Taken');
+    expect(announce.mock.calls).toEqual([['Taken']]);
+    // Said once for the text, unless again (Enter, the user's own act); a leave says nothing new.
+    act(() => entry?.refuse('unavailable', false));
     leave();
-    type('7');
+    expect(announce).toHaveBeenCalledTimes(1);
+    act(() => entry?.refuse('unavailable', true));
+    expect(announce).toHaveBeenCalledTimes(2);
+    // Edited and read again, text that says a value drops it.
+    type('13');
     leave();
-    // Asked in the task that judged, before React renders: the fault just said, then none.
-    expect(faults).toEqual(['invalid', null]);
-    expect(onCommit.mock.calls).toEqual([['7']]);
-    // The text of the held value is not read, and a reading equal to it commits nothing...
+    expect(onValueChange).toHaveBeenCalledWith('13');
+    expect(out()).toBe('');
+    expect(input().validationMessage).toBe('');
+    expect(onValueChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads the text of the held value too with readsHeldText, and commits nothing for it', () => {
+    const onValueChange = vi.fn();
+    const picker = (blocked: string[], readsHeldText?: boolean) => (
+      <Harness
+        defaultValue="7"
+        blocked={blocked}
+        readsHeldText={readsHeldText}
+        onValueChange={onValueChange}
+      />
+    );
+    const { rerender } = render(picker([]));
+    // A limit that now refuses the held value: its text says that value all the same...
+    rerender(picker(['7']));
     leave();
-    expect(onCommit).toHaveBeenCalledTimes(1);
-    // ...unless the held value is in question: its text is read, and committed again.
-    rereads = true;
-    leave();
-    expect(onCommit.mock.calls).toEqual([['7'], ['7']]);
-    expect(input()).toHaveValue('007');
-    rerender(<Harness {...props} blocked={['7']} />);
+    expect(out()).toBe('');
+    // ...unless the held value is not to be taken as it is: then its text is read and judged.
+    rerender(picker(['7'], true));
     leave();
     expect(out()).toBe('Taken');
-    expect(onCommit).toHaveBeenCalledTimes(2);
+    expect(input()).toHaveValue('007');
+    // Read as the held value, it is that value again: nothing to commit.
+    rerender(picker([], true));
+    leave();
+    expect(out()).toBe('');
+    expect(input()).toHaveValue('007');
+    expect(onValueChange).not.toHaveBeenCalled();
   });
 });

@@ -72,9 +72,11 @@ both.
 ## Typing a range
 
 Each input reads a date as a DatePicker does: the order of day, month and year is the locale's, any
-separator works, and a year of two digits is 20xx. An input is read when the user leaves it (going from
-the start to the end reads the start) and when they press Enter. Going on to the calendar button, or into
-the popup, is not leaving: the end is read when the focus leaves the whole DateRangePicker.
+separator works, and a year of two digits is 20xx. An input is read when the user leaves it for the other
+one (going from the start to the end reads the start). Enter in either input, and the focus leaving the
+whole DateRangePicker, read both inputs as they stand, and what the two texts say is what is submitted.
+Going on to the calendar button, or into the popup, is not leaving: the end is read when the focus leaves
+the whole DateRangePicker.
 
 - **Typed the wrong way round, the two dates change places.** `21/11/2026` in the start and
   `17/11/2026` in the end is the range from the 17th to the 21st, written back in that order.
@@ -228,7 +230,8 @@ be one). The holiday still counts towards `minDays` and `maxDays`.
 With a start pressed, the calendar locks every day that would end a range the rules refuse: too short,
 too long, or past the first unavailable day on that side of the start. Opened from the end input, the
 days before the start are never locked, as a press there is a new start. A typed range the rules refuse
-stays as typed, with `labels.unavailableDate` on the input left, and a preset they refuse is locked.
+stays as typed, with `labels.unavailableDate` on the input whose date is new (of two new dates, the one
+left or where Enter was pressed), and a preset they refuse is locked.
 
 `isDateUnavailable` is a function, so it cannot be passed from a Server Component. Wrap the
 DateRangePicker in a client component of yours:

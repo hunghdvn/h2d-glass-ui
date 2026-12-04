@@ -10,9 +10,9 @@ export type EntryReading<T> = { value: T | null } | { fault: EntryFault };
 
 export interface UseTypedEntryOptions<T> {
   value: T | null;
-  onCommit: (value: T | null) => void; // a committed value that differs from `value` (any, while `rereads`)
+  onCommit: (value: T | null) => void; // a committed value that differs from `value`
   textOf: (value: T | null) => string;
-  read: (text: string) => EntryReading<T>; // non-empty text that is not the text of `value` (any, while `rereads`)
+  read: (text: string) => EntryReading<T>; // non-empty text that is not the text of `value` (any, with `readsHeldText`)
   syncKey: string; // changes whenever the text must follow the value
   limits: readonly unknown[]; // what `read` depends on; same length on every render
   messages: { invalid: string; unavailable: string; incomplete?: string };
@@ -37,11 +37,11 @@ export interface UseTypedEntryOptions<T> {
    */
   emptyFault?: (() => EntryFault | null) | undefined;
   /**
-   * Whether the held value is in question: its own text is read like any other, and a reading equal
-   * to it is committed all the same (a DateRangePicker's end beside a date that waits to be paired
-   * with what this input says).
+   * Reads the text of the held value with `read` too, as any other text: the held value is then not
+   * one to take as it is (a DateRangePicker's input can hold a date of a draft, which is judged with
+   * what the other input says). Without it, that text says the held value, judged or not.
    */
-  rereads?: (() => boolean) | undefined;
+  readsHeldText?: boolean | undefined;
 }
 
 export interface TypedEntry<T> {
@@ -53,14 +53,18 @@ export interface TypedEntry<T> {
     onBlur: (event: FocusEvent<HTMLElement>) => void;
   };
   fault: EntryFault | null;
-  /** The fault as this task left it, before React renders it: one entry read beside another in one task. */
-  currentFault: () => EntryFault | null;
   message: string | null;
   // `judge` and Enter leave a read-only input alone; `commit` and `readPending` leave that check to the caller.
   commit: (value: T | null) => void; // a value chosen in the popup
   judge: () => void;
   readPending: () => T | null; // commits readable text, leaves other text unjudged; the value read and committed, else the value held
   clearFault: () => void;
+  /**
+   * Says why the text stays, for a caller that reads the text itself (a DateRangePicker reads both of
+   * its inputs as one): once for each text unless `again`. The fault must be the one `read` gives
+   * that text, which judges it again whenever the fault or the limits change.
+   */
+  refuse: (fault: EntryFault, again: boolean) => void;
 }
 
 /**
@@ -88,17 +92,12 @@ export function useTypedEntry<T>(options: UseTypedEntryOptions<T>): TypedEntry<T
     form,
     equals = Object.is,
     emptyFault,
-    rereads,
+    readsHeldText = false,
   } = options;
 
   // What is wrong with the text that stays in the input, if anything. The message is made from the
   // messages when it is shown, so a translation that arrives later is used.
-  const [fault, setFaultState] = useState<EntryFault | null>(null);
-  const faultNow = useRef<EntryFault | null>(null);
-  const setFault = (next: EntryFault | null) => {
-    faultNow.current = next;
-    setFaultState(next);
-  };
+  const [fault, setFault] = useState<EntryFault | null>(null);
   const messageOf = (why: EntryFault) =>
     why === 'incomplete' ? (messages.incomplete ?? messages.invalid) : messages[why];
   const message = fault === null ? null : messageOf(fault);
@@ -137,7 +136,7 @@ export function useTypedEntry<T>(options: UseTypedEntryOptions<T>): TypedEntry<T
     // The text of the value it holds says that value, judged or not: a value the parent set before
     // `min` moved past it is submitted as it is, and passing through the field (focus, then leave,
     // or Enter on it) must not turn it into a message that blocks the same form.
-    if (value !== null && text === textOf(value) && rereads?.() !== true) return { value };
+    if (value !== null && text === textOf(value) && !readsHeldText) return { value };
     if (text.trim() === '') {
       const why = emptyFault?.() ?? null;
       return why === null ? { value: null } : { fault: why };
@@ -178,7 +177,7 @@ export function useTypedEntry<T>(options: UseTypedEntryOptions<T>): TypedEntry<T
     clearFault();
     // A value that changes brings its text (see `syncKey`); the one already chosen only has its
     // text put back in the format, as typed another way ("11/14/26").
-    if (sameAsHeld(next) && rereads?.() !== true) setText(textOf(value));
+    if (sameAsHeld(next)) setText(textOf(value));
     else {
       onCommit(next);
       resyncText();
@@ -293,11 +292,11 @@ export function useTypedEntry<T>(options: UseTypedEntryOptions<T>): TypedEntry<T
       onBlur: handleBlur,
     },
     fault,
-    currentFault: () => faultNow.current,
     message,
     commit,
     judge,
     readPending,
     clearFault,
+    refuse: (why, again) => refuse({ fault: why }, again),
   };
 }

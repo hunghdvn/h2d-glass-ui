@@ -158,6 +158,9 @@ const NO_WRITE = () => {};
 
 /** The two dates in order. */
 const ordered = (a: string, b: string): CalendarRange => (compareIso(a, b) <= 0 ? [a, b] : [b, a]);
+const sameEnds = (a: Ends, b: Ends) => a[0] === b[0] && a[1] === b[1];
+/** What the text of one input says on its own: a date, none (empty), or why it says neither. */
+type Reading = { date: string | null } | { fault: 'invalid' | 'unavailable' };
 
 /**
  * Two text inputs that read the start and the end of a range of dates typed in the order of their
@@ -239,7 +242,8 @@ export const DateRangePicker = markAsFieldControl(
     const { open, request, contentRef } = popover;
 
     // --- What the inputs stand for. A range with one date (or a whole one the parent has not taken
-    // yet) is a draft beside the value; without one they stand for the value.
+    // yet, or a date read beside text that says none) is a draft beside the value; without one they
+    // stand for the value. A draft is only what the inputs show: nothing is submitted from it.
     const [draft, setDraft] = useState<Ends | null>(null);
     const ends: Ends = draft ?? value ?? NO_ENDS;
     // The start pressed in the calendar, waiting for the end; or the start of the value, waiting, when
@@ -252,21 +256,20 @@ export const DateRangePicker = markAsFieldControl(
     const [resolved, setResolved] = useState<readonly ResolvedPreset[]>(NO_PRESETS);
     const [active, setActive] = useState<number | null>(null);
 
-    // The ends and the value as handlers must see them: written at each commit, and by `commitEnd` at
-    // once, since both inputs are read in one leave and the second reads what the first committed.
+    // The ends and the value as handlers must see them: written at each commit, and at once by what
+    // changes them, since one task can read twice (both inputs on opening).
     const endsRef = useRef<Ends>(ends);
     const valueRef = useRef(value);
     useWriteOnCommit(() => {
       endsRef.current = ends;
       valueRef.current = value;
     });
-    // The empty end of a range with one date, once the user has left it so (or pressed Enter on it).
+    // The empty input of a range with one date, once the user has left the control so (or pressed
+    // Enter): it goes on saying so while it stays empty beside a date.
     const flagged = useRef<End | null>(null);
-    // The input whose date was read beside one that keeps text it could not read: the date waits in
-    // the draft, unpaired, until that text is read.
-    // Invariant: `waiting !== null` means the draft is unpaired (perhaps reversed, its rules unchecked)
-    // and must be read again before anything is submitted.
-    const waiting = useRef<End | null>(null);
+    // The value given to the parent in this task, before it renders: a range read twice in one task
+    // (both inputs on opening, both judged again when the limits change) is given once.
+    const givenThisTask = useRef<{ value: CalendarRange | null } | null>(null);
 
     const frameRef = useRef<HTMLDivElement>(null);
     const startRef = useRef<HTMLInputElement | null>(null);
@@ -308,79 +311,126 @@ export const DateRangePicker = markAsFieldControl(
         buttonRef.current?.contains(to) ||
         contentRef.current?.contains(to)
       );
-    // Focus that went nowhere while the popup is open is a press in it that Safari does not focus.
-    const leaves = (to: Node | null) => !isInControl(to) && (to !== null || !open);
+    // Focus that went nowhere while the popup is open is a press in it that Safari does not focus, and
+    // so is focus that goes nowhere while the button is pressed.
+    const leaves = (to: Node | null) =>
+      !isInControl(to) && (to !== null || (!open && !pressingButton.current));
 
+    /** What the inputs hold from now, each showing its end: a draft beside the value, unless it is the value. */
+    const holdEnds = (next: Ends) => {
+      endsRef.current = next;
+      setDraft(sameEnds(next, valueRef.current ?? NO_ENDS) ? null : next);
+    };
     /**
-     * An input read as a date (or emptied) becomes that end of the range: a range with both is the
-     * value, in order, once the rules take it; with both empty the value is `null`; with one, a draft.
+     * Makes `next` the value, with one `onValueChange` for a range read twice in one task, and shows it
+     * until the parent has had its say: a parent that refuses it never renders it, so a task later the
+     * inputs go back to its own.
      */
-    const commitEnd = (i: End, date: string | null) => {
-      const held = endsRef.current;
-      const next: Ends = i === 0 ? [date, held[1]] : [held[0], date];
-      const unchanged = next[0] === held[0] && next[1] === held[1];
-      if (keepsText(otherEnd(i))) {
-        // Beside text that stays, the date waits as typed: its pair would be an end the user no longer
-        // sees. Not swapped, not the value, and the other end stays, so that input keeps its text.
-        if (!unchanged) {
-          waiting.current = i;
-          endsRef.current = next;
-          setDraft(next);
-        }
+    const give = (next: CalendarRange | null) => {
+      const shown: Ends = next ?? [null, null];
+      endsRef.current = shown;
+      if (givenThisTask.current !== null && sameRange(next, givenThisTask.current.value)) return;
+      if (sameRange(next, valueRef.current)) {
+        setDraft(null);
         return;
       }
-      // That text read, the date that waited is paired with what it says, even the end it held.
-      const waited = waiting.current !== null;
-      waiting.current = null;
-      // Only a commit earlier in this task can have put these ends there already: nothing to do again
-      // (a second `onValueChange` for one range, to a parent that refuses it).
-      if (unchanged && !waited) return;
-      if (next[0] === null && next[1] === null) {
-        endsRef.current = NO_ENDS;
-        setDraft(null);
-        // The end that was said to be missing is no longer: the range is empty, not incomplete.
+      const mark = { value: next };
+      givenThisTask.current = mark;
+      setDraft(shown);
+      setValue(next);
+      setTimeout(() => {
+        if (givenThisTask.current === mark) givenThisTask.current = null;
+        if (!sameRange(valueRef.current, next)) setDraft((was) => (was === shown ? null : was));
+      }, 0);
+    };
+    /**
+     * Two ends read from the inputs, their rules checked: two dates are the range, in order (typed
+     * the wrong way round, they change places); none is `null`; one is a draft.
+     */
+    const commitEnds = ([first, last]: Ends) => {
+      if (first !== null && last !== null) {
+        flagged.current = null;
+        give(ordered(first, last));
+      } else if (first === null && last === null) {
+        // The end said to be missing is no longer: the range is empty, not incomplete.
         const was = flagged.current;
         flagged.current = null;
-        if (was !== null && entries[was].fault === 'incomplete') entries[was].clearFault();
-        if (valueRef.current !== null) setValue(null);
+        if (was !== null) entries[was].clearFault();
+        give(null);
+      } else holdEnds([first, last]);
+    };
+    /**
+     * An input read on its own (left for the other input, read on opening, judged again when the
+     * limits change) takes its date: with what the other input's text says now, it makes the range,
+     * `null` or a draft. Beside text that says no date, or beside a new date that makes a range the
+     * rules refuse (this date being the value's own, `readEnd` let it through), it waits in the draft,
+     * unpaired, and the end that input held stays, so it keeps its text. Nothing is submitted from
+     * that: Enter and leaving the control read both texts again, and say why (`settle`).
+     */
+    const commitEnd = (i: End, date: string | null) => {
+      // The input said to be missing its date has one now.
+      if (date !== null && flagged.current === i) flagged.current = null;
+      const o = otherEnd(i);
+      const other = readInput(o);
+      if (
+        'fault' in other ||
+        (date !== null && other.date !== null && !pairAllowed(date, other.date))
+      ) {
+        const held = endsRef.current;
+        holdEnds(i === 0 ? [date, held[1]] : [held[0], date]);
         return;
       }
-      if (next[0] === null || next[1] === null) {
-        endsRef.current = next;
-        setDraft(next);
-        return;
-      }
-      // Typed the wrong way round, the two dates change places.
-      const range = ordered(next[0], next[1]);
-      endsRef.current = range;
-      flagged.current = null;
-      if (sameRange(range, valueRef.current)) {
-        setDraft(null);
-        return;
-      }
-      setDraft(range);
-      setValue(range);
-      // A parent that refuses the range never renders it: a task later, the inputs go back to its own.
-      setTimeout(() => {
-        if (!sameRange(valueRef.current, range)) setDraft((was) => (was === range ? null : was));
-      }, 0);
+      // This date was read against the other one: what that input said before is past.
+      if (other.date !== null) entries[o].clearFault();
+      commitEnds(i === 0 ? [date, other.date] : [other.date, date]);
     };
 
     const textOf = (date: string | null) => (date === null ? '' : formatDate(date, locale));
+    /**
+     * What `text` says in input `j` on its own: a date, none (empty), or why it says neither. The text
+     * of the value's own end says that end, judged or not: a range the parent set before `min` moved
+     * past it is submitted as it is, as the value of a DatePicker is.
+     */
+    const readAlone = (j: End, text: string): Reading => {
+      if (text.trim() === '') return { date: null };
+      const chosen = value?.[j] ?? null;
+      if (chosen !== null && text === textOf(chosen)) return { date: chosen };
+      const date = parseDate(text, locale);
+      if (date === null) return { fault: 'invalid' };
+      if (isUnavailable(date, rules)) return { fault: 'unavailable' };
+      return { date };
+    };
+    /** What input `j` says now, read from its text as it stands: never a held end, never a past verdict. */
+    const readInput = (j: End) => readAlone(j, entries[j].text);
+    const dateIn = (j: End) => {
+      const reading = readInput(j);
+      return 'date' in reading ? reading.date : null;
+    };
+    /**
+     * Two dates make a range the rules take, as the calendar locks the days that would not; the value
+     * itself stands.
+     */
+    const pairAllowed = (a: string, b: string) => {
+      const range = ordered(a, b);
+      return sameRange(range, value) || rangeAllowed(range, rules);
+    };
+    /**
+     * Whether input `j`'s date is the one a refused range is said on. The value's own end never is:
+     * the range was refused for the new date beside it. With both new, it is said on the input the
+     * user acted on (Enter in it, or left it), else on the end, and either agrees with `readEnd`.
+     */
+    const isNew = (j: End, date: string) => date !== value?.[j];
+    // With the date the other input says, a new date must make a range the rules take; beside text
+    // that says none, it is not paired yet. Read the same way when the limits change (or the fault
+    // `settle` said), so what this says of a text is always what `settle` said of it.
     const readEnd =
       (i: End) =>
       (text: string): EntryReading<string> => {
-        const date = parseDate(text, locale);
-        if (date === null) return { fault: 'invalid' };
-        if (isUnavailable(date, rules)) return { fault: 'unavailable' };
-        // With the other end it must make a range the rules take, as the calendar locks the days that
-        // would not; not with the end of an input that shows text it could not read instead.
-        const other = endsRef.current[otherEnd(i)];
-        if (
-          other !== null &&
-          !keepsText(otherEnd(i)) &&
-          !rangeAllowed(ordered(date, other), rules)
-        ) {
+        const alone = readAlone(i, text);
+        if ('fault' in alone) return alone;
+        const date = alone.date;
+        const other = dateIn(otherEnd(i));
+        if (date !== null && other !== null && isNew(i, date) && !pairAllowed(date, other)) {
           return { fault: 'unavailable' };
         }
         return { value: date };
@@ -395,7 +445,6 @@ export const DateRangePicker = markAsFieldControl(
       setDraft(null);
       setPending(null);
       flagged.current = null;
-      waiting.current = null;
       request(false);
     };
     const entryOptions = (i: End): UseTypedEntryOptions<string> => ({
@@ -411,8 +460,9 @@ export const DateRangePicker = markAsFieldControl(
       inputRef: i === 0 ? startRef : endRef,
       writeHidden: NO_WRITE,
       announce,
-      // Not the other input: leaving the start for the end is leaving the start, whose text is read
-      // (and the two dates change places when they must).
+      // The entry sees no focus that leaves the whole control: the picker reads both inputs then
+      // (`handleBlur`). Not the other input: leaving the start for the end is leaving the start, whose
+      // text is read (and the two dates change places when they must).
       isInside: (to) =>
         !!(
           inputOf(i)?.contains(to) ||
@@ -420,43 +470,104 @@ export const DateRangePicker = markAsFieldControl(
           contentRef.current?.contains(to) ||
           (!to && pressingButton.current)
         ),
-      onLeave: (to) => {
-        if (leaves(to)) leaveControl(to, i);
-      },
       defaultValue: defaultRange?.[i] ?? null,
       controlled: valueProp !== undefined,
       onReset: reset,
       form,
+      // Said to be missing its date, an empty input goes on saying so while the other one says a date.
       emptyFault: () =>
-        flagged.current === i && endsRef.current[otherEnd(i)] !== null ? 'incomplete' : null,
-      // A date waits beside this input's text: what it says, even its held end, makes the pair.
-      rereads: () => waiting.current === otherEnd(i),
+        flagged.current === i && dateIn(otherEnd(i)) !== null ? 'incomplete' : null,
+      // What it holds can be a date of a draft, not one to take as it is: its text is read with what
+      // the other input says, like any text (`readAlone` keeps the value's own text as it is).
+      readsHeldText: true,
     });
     const startEntry = useTypedEntry<string>(entryOptions(0));
     const endEntry = useTypedEntry<string>(entryOptions(1));
     const entries = [startEntry, endEntry] as const;
-    /** The input keeps text it could not read or take: the end it holds is not what it shows. */
-    function keepsText(i: End) {
-      const why = entries[i].currentFault();
-      return why === 'invalid' || why === 'unavailable';
-    }
 
-    /** Says the range is incomplete on the empty end `i`, as a date that cannot be read is said. */
-    const flag = (i: End) => {
-      flagged.current = i;
-      entries[i].judge();
+    /**
+     * Input `j` shows `date` with no message: written in its format now when it holds that date
+     * already, else by the render that brings it (`syncKey`).
+     */
+    const show = (j: End, date: string | null) => {
+      if (ends[j] === date) entries[j].commit(date);
+      else entries[j].clearFault();
+    };
+    /** The input a refused range is said on (`isNew`). */
+    const atFault = ([a, b]: CalendarRange, acted: End | null): End => {
+      const new0 = isNew(0, a);
+      if (new0 !== isNew(1, b)) return new0 ? 0 : 1;
+      return acted ?? 1;
     };
     /**
-     * Focus that left the whole control (the inputs, the button, the popup): the text that waits is
-     * read, a range with one date says so on its empty end, and an open popup closes. An input left
-     * has just been read: read again, its typed text would be measured against the range it made
-     * (the dates swapped), not the one it was typed beside.
+     * Enter in either input (`enter`), and focus that leaves the whole control: both inputs are read
+     * afresh from the text they show (no held end, no earlier verdict, no input remembered as the one
+     * a date waits for), and the outcome is built from those two readings alone:
+     * - text that does not read keeps its text and its message; a date beside it waits, unpaired;
+     *   nothing is committed;
+     * - a date beside an empty input: the range is incomplete, and the empty one says so;
+     * - two empty inputs: the value is `null`;
+     * - two dates: in order, judged by the rules, then the value; or refused, said on the input at
+     *   fault.
+     *
+     * Invariant: at every submit path (Enter in either input, leaving the control, a calendar or preset
+     * choice) the hidden inputs and `onValueChange` carry exactly the ordered, judged pair read from
+     * the two texts on screen, or nothing is submitted and an input says why. Never a held date behind
+     * text that does not read; never the old date of an end the user emptied.
+     *
+     * Returns the ends Enter submits, or `null` when it must not submit.
      */
-    const leaveControl = (to: Node | null, left?: End) => {
-      if (left !== 0) startEntry.judge();
-      if (left !== 1) endEntry.judge();
-      const [first, last] = endsRef.current;
-      if ((first === null) !== (last === null)) flag(first === null ? 0 : 1);
+    const settle = (acted: End | null, enter: boolean): Ends | null => {
+      const first = readInput(0);
+      const last = readInput(1);
+      if ('fault' in first || 'fault' in last) {
+        flagged.current = null;
+        const held = endsRef.current;
+        const keep = (j: End, reading: Reading) => {
+          if ('fault' in reading) {
+            entries[j].refuse(reading.fault, enter);
+            return held[j];
+          }
+          show(j, reading.date);
+          return reading.date;
+        };
+        holdEnds([keep(0, first), keep(1, last)]);
+        return null;
+      }
+      const a = first.date;
+      const b = last.date;
+      if (a === null && b === null) {
+        show(0, null);
+        show(1, null);
+        commitEnds(NO_ENDS);
+        return NO_ENDS;
+      }
+      if (a === null || b === null) {
+        const empty: End = a === null ? 0 : 1;
+        show(otherEnd(empty), a ?? b);
+        holdEnds([a, b]);
+        flagged.current = empty;
+        entries[empty].refuse('incomplete', enter);
+        return null;
+      }
+      if (!pairAllowed(a, b)) {
+        const at = atFault([a, b], acted);
+        flagged.current = null;
+        entries[at].refuse('unavailable', enter);
+        show(otherEnd(at), at === 0 ? b : a);
+        const held = endsRef.current;
+        holdEnds(at === 0 ? [held[0], b] : [a, held[1]]);
+        return null;
+      }
+      const range = ordered(a, b);
+      show(0, range[0]);
+      show(1, range[1]);
+      commitEnds(range);
+      return range;
+    };
+    /** Focus that left the whole control (the inputs, the button, the popup): both inputs are read as one, and an open popup closes. */
+    const leaveControl = (to: Node | null, from: End | null) => {
+      if (!readOnly) settle(from, false);
       if (open && to) closeLater();
     };
 
@@ -494,7 +605,6 @@ export const DateRangePicker = markAsFieldControl(
       // parent clears the value: what it said goes with the draft.
       for (const entry of entries) if (entry.fault === 'incomplete') entry.clearFault();
       flagged.current = null;
-      waiting.current = null;
     }, [valueKey]);
 
     // --- Opening: the button, or Alt+ArrowDown in either input. The text that waits in both is read
@@ -579,7 +689,6 @@ export const DateRangePicker = markAsFieldControl(
       if (readOnly) return;
       setPending(null);
       flagged.current = null;
-      waiting.current = null;
       // Each input shows its end again, with no message: what the form submits. Its own end now, which
       // the chosen range replaces as it becomes the value; the parent's, if it refuses that range.
       startEntry.commit(ends[0]);
@@ -604,34 +713,24 @@ export const DateRangePicker = markAsFieldControl(
         openFrom.current = null;
         return;
       }
-      entries[i].inputProps.onKeyDown(event);
+      // Enter is the only key an entry answers, and here both inputs answer it as one (`settle`).
       // Enter with Ctrl, Alt or Meta held is Enter too: Firefox submits the form on any of them.
-      if (event.key !== 'Enter' || readOnly || event.defaultPrevented) return;
-      // Beside text that stays, or with a date still waiting (the text beside it may have gone since,
-      // with a new locale or a later edit), that text is read now, against this date: a waiting draft
-      // is never submitted. Text that still stays is not submitted either, and Enter being the user's
-      // own act, its message is said again.
-      const other = otherEnd(i);
-      if (keepsText(other) || waiting.current !== null) {
-        entries[other].judge();
-        const why = entries[other].currentFault();
-        if (why === 'invalid' || why === 'unavailable') {
-          event.preventDefault();
-          announce(messages[why]);
-          return;
-        }
-      }
-      const [first, last] = endsRef.current;
-      if ((first === null) !== (last === null)) {
-        // A range with one date is not submitted; Enter is the user's own act, so it is said at once.
+      if (event.key !== 'Enter' || readOnly) return;
+      // Enter being the user's own act, what stops the submit is said at once, even when said before.
+      const sent = settle(i, true);
+      if (sent === null) {
         event.preventDefault();
-        flag(first === null ? 0 : 1);
         return;
+      }
+      // Spaces are no date, and the browser's `required` check counts them as one: they go from the
+      // inputs now, before it checks, not when React renders.
+      for (const input of [startRef.current, endRef.current]) {
+        if (input && input.value !== '' && input.value.trim() === '') input.value = '';
       }
       // The form submits right after this keydown, perhaps before React has rendered the range into
       // the hidden inputs, so it goes there now, in order; a task later, when the submit has read
       // them, they are put back in step with the value, which a parent may have refused.
-      writeHidden([first, last]);
+      writeHidden(sent);
       setTimeout(() => writeHidden(valueRef.current ?? NO_ENDS), 0);
     };
     const writeHidden = ([first, last]: Ends) => {
@@ -646,14 +745,19 @@ export const DateRangePicker = markAsFieldControl(
     };
     const handleBlur = (i: End) => (event: FocusEvent<HTMLInputElement>) => {
       setFocused(null);
-      entries[i].inputProps.onBlur(event);
+      const to = event.relatedTarget as Node | null;
+      // Another window that takes the focus is no leaving.
+      if (!to && !document.hasFocus()) return;
+      // Leaving the whole control reads both inputs as one; leaving for the other input reads this one.
+      if (leaves(to)) leaveControl(to, i);
+      else entries[i].inputProps.onBlur(event);
     };
     // Leaving from the button or the popup is leaving the DateRangePicker too.
     const partBlur = (event: FocusEvent<HTMLElement>) => {
       const to = event.relatedTarget as Node | null;
       // Another window that takes the focus is no leaving.
       if (!to && !document.hasFocus()) return;
-      if (leaves(to)) leaveControl(to);
+      if (leaves(to)) leaveControl(to, null);
     };
 
     // The accent bar is under the input whose end the next press on the calendar sets: while open, the

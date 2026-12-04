@@ -471,6 +471,243 @@ describe('DateRangePicker', () => {
         expect(submitted.pop()).toEqual(['2026-11-21', '2026-11-25']);
         expect(onValueChange.mock.calls).toEqual([[['2026-11-21', '2026-11-25']]]);
       });
+
+      /** The run of typos above, then the end typed as 21 again and passed, unread, to the button. */
+      const typosThenTheEndPassedUnread = () => {
+        type(start(), '31/11/2026');
+        leave(start());
+        type(end(), '21/11/2026');
+        leave(end());
+        type(end(), 'abc');
+        leave(end());
+        type(start(), '25/11/2026');
+        leave(start());
+        act(() => end().focus());
+        type(end(), '21/11/2026');
+        // The button is the control's own: the focus going there reads nothing.
+        act(() => button().focus());
+      };
+
+      it('submits the pair both texts say on Enter in either input, after the end was passed unread to the button', () => {
+        // Enter with Ctrl, Alt or Meta held is Enter too.
+        const cases = [
+          [start, {}],
+          [end, {}],
+          [start, { altKey: true }],
+          [end, { metaKey: true }],
+        ] as const;
+        for (const [into, held] of cases) {
+          const onValueChange = vi.fn();
+          render(picker({ onValueChange }));
+          typosThenTheEndPassedUnread();
+          act(() => into().focus());
+          expect(fireEvent.keyDown(into(), { key: 'Enter', ...held })).toBe(true);
+          expect(submitted.pop()).toEqual(['2026-11-21', '2026-11-25']);
+          expect(onValueChange.mock.calls).toEqual([[['2026-11-21', '2026-11-25']]]);
+          expect(start()).toHaveValue('21/11/2026');
+          expect(end()).toHaveValue('25/11/2026');
+          expect(message()).toBeNull();
+          expect(end().validationMessage).toBe('');
+          cleanup();
+        }
+      });
+
+      it('gives the pair both texts say when the focus leaves from the button, after the end was passed unread', () => {
+        const onValueChange = vi.fn();
+        const { container } = render(
+          <>
+            {picker({ onValueChange })}
+            <button type="button">Out</button>
+          </>,
+        );
+        typosThenTheEndPassedUnread();
+        tab(button(), screen.getByRole('button', { name: 'Out' }));
+        expect(onValueChange.mock.calls).toEqual([[['2026-11-21', '2026-11-25']]]);
+        expect(start()).toHaveValue('21/11/2026');
+        expect(end()).toHaveValue('25/11/2026');
+        expect(message()).toBeNull();
+        expect(end()).not.toHaveAttribute('aria-invalid');
+        // What a submit button sends now.
+        const data = new FormData(container.querySelector('form')!);
+        expect([data.get('from'), data.get('to')]).toEqual(['2026-11-21', '2026-11-25']);
+      });
+    });
+
+    it('does not pair a date with the held end of an input whose text was passed unread', () => {
+      const onValueChange = vi.fn();
+      render(
+        <>
+          <DRP
+            startName="from"
+            endName="to"
+            defaultValue={['2026-11-25', '2026-11-30']}
+            onValueChange={onValueChange}
+          />
+          <button type="button">Out</button>
+        </>,
+      );
+      act(() => end().focus());
+      type(end(), 'abc');
+      // Through the button and back to the start: the end's text is not read on the way.
+      tab(end(), button());
+      tab(button(), start());
+      type(start(), '27/11/2026');
+      tab(start(), end());
+      // 27 is not paired with 30, an end the input does not show.
+      expect(onValueChange).not.toHaveBeenCalled();
+      tab(end(), screen.getByRole('button', { name: 'Out' }));
+      expect(onValueChange).not.toHaveBeenCalled();
+      expect(start()).toHaveValue('27/11/2026');
+      expect(end()).toHaveValue('abc');
+      expect(message()).toBe('Invalid date');
+      expect(end()).toHaveAttribute('aria-invalid', 'true');
+      expect(hidden('from')).toHaveValue('2026-11-25');
+      expect(hidden('to')).toHaveValue('2026-11-30');
+    });
+
+    it('does not submit the old date of an end the user emptied, on Enter or when the control is left', () => {
+      const submitted: string[][] = [];
+      const atTheKeydown = () => submitted.push([hidden('from').value, hidden('to').value]);
+      document.addEventListener('keydown', atTheKeydown);
+      onTestFinished(() => document.removeEventListener('keydown', atTheKeydown));
+      for (const how of ['Enter', 'leave'] as const) {
+        const onValueChange = vi.fn();
+        render(
+          <form>
+            <DRP startName="from" endName="to" onValueChange={onValueChange} />
+          </form>,
+        );
+        type(start(), '17/11/2026');
+        leave(start());
+        expect(message()).toBe('Enter both dates');
+        // The end gets a date beside a typo in the start, and is emptied again.
+        type(start(), 'abc');
+        tab(start(), end());
+        type(end(), '21/11/2026');
+        tab(end(), start());
+        tab(start(), end());
+        type(end(), '');
+        tab(end(), start());
+        type(start(), '25/11/2026');
+        if (how === 'Enter') {
+          expect(fireEvent.keyDown(start(), { key: 'Enter' })).toBe(false);
+          expect(submitted.pop()).toEqual(['', '']);
+        } else leave(start());
+        expect(onValueChange).not.toHaveBeenCalled();
+        expect(end()).toHaveValue('');
+        expect(message()).toBe('Enter both dates');
+        expect(end()).toHaveAttribute('aria-invalid', 'true');
+        expect(end().validationMessage).toBe('Enter both dates');
+        expect(hidden('from')).toHaveValue('');
+        expect(hidden('to')).toHaveValue('');
+        cleanup();
+      }
+    });
+
+    it('keeps saying a refused range on its new date when that date is one a draft holds', () => {
+      const onValueChange = vi.fn();
+      const { container } = render(
+        <form>
+          <DRP
+            maxDays={7}
+            defaultValue={['2026-11-17', '2026-11-21']}
+            onValueChange={onValueChange}
+          />
+        </form>,
+      );
+      type(end(), '30/11/2026');
+      leave(end());
+      // Beside a typo in the start, the end's 30 is held in the draft, unpaired.
+      type(start(), 'abc');
+      leave(start());
+      expect(message()).toBe('Invalid date');
+      expect(end()).not.toHaveAttribute('aria-invalid');
+      // The start back to the value's 17: 17 to 30 is too long, and 30 is the new date.
+      type(start(), '17/11/2026');
+      leave(start());
+      expect(message()).toBe('This date is not available');
+      expect(end()).toHaveAttribute('aria-invalid', 'true');
+      expect(start()).not.toHaveAttribute('aria-invalid');
+      expect(end().validationMessage).toBe('This date is not available');
+      expect(container.querySelector('form')!.checkValidity()).toBe(false);
+      expect(onValueChange).not.toHaveBeenCalled();
+      act(() => start().focus());
+      expect(fireEvent.keyDown(start(), { key: 'Enter' })).toBe(false);
+      expect(message()).toBe('This date is not available');
+      expect(onValueChange).not.toHaveBeenCalled();
+    });
+
+    it("does not give a range the rules refuse when an input goes back to the value's own date", () => {
+      const onValueChange = vi.fn();
+      render(
+        <>
+          <DRP
+            maxDays={7}
+            defaultValue={['2026-11-17', '2026-11-21']}
+            onValueChange={onValueChange}
+          />
+          <button type="button">Out</button>
+        </>,
+      );
+      type(end(), 'abc');
+      leave(end());
+      // Beside the end's typo, the start's 25 waits in the draft.
+      type(start(), '25/11/2026');
+      tab(start(), end());
+      // The end says 30 now, unread on the way to the button and back to the start.
+      type(end(), '30/11/2026');
+      tab(end(), button());
+      tab(button(), start());
+      // The start back to the value's 17: 17 to 30 is too long.
+      type(start(), '17/11/2026');
+      tab(start(), end());
+      expect(onValueChange).not.toHaveBeenCalled();
+      tab(end(), screen.getByRole('button', { name: 'Out' }));
+      expect(onValueChange).not.toHaveBeenCalled();
+      expect(message()).toBe('This date is not available');
+      expect(end()).toHaveAttribute('aria-invalid', 'true');
+      expect(start()).not.toHaveAttribute('aria-invalid');
+    });
+
+    it('gives one onValueChange for the two dates read on opening', () => {
+      const onValueChange = vi.fn();
+      render(<DRP onValueChange={onValueChange} />);
+      act(() => end().focus());
+      type(end(), '17/11/2026');
+      // To the button and back to the start: neither input is read until the calendar opens.
+      tab(end(), button());
+      tab(button(), start());
+      type(start(), '21/11/2026');
+      openFrom(start());
+      expect(onValueChange.mock.calls).toEqual([[['2026-11-17', '2026-11-21']]]);
+      expect(start()).toHaveValue('17/11/2026');
+      expect(end()).toHaveValue('21/11/2026');
+    });
+
+    it("puts the parent's range back in both inputs when it refuses the empty range Enter read", async () => {
+      const onValueChange = vi.fn();
+      render(
+        <form>
+          <DRP
+            startName="from"
+            endName="to"
+            value={['2026-11-17', '2026-11-21']}
+            onValueChange={onValueChange}
+          />
+        </form>,
+      );
+      type(start(), '');
+      tab(start(), end());
+      type(end(), '');
+      expect(fireEvent.keyDown(end(), { key: 'Enter' })).toBe(true);
+      expect(onValueChange.mock.calls).toEqual([[null]]);
+      expect(hidden('from')).toHaveValue('');
+      await aTaskLater();
+      expect(start()).toHaveValue('17/11/2026');
+      expect(end()).toHaveValue('21/11/2026');
+      expect(hidden('from')).toHaveValue('2026-11-17');
+      expect(hidden('to')).toHaveValue('2026-11-21');
+      expect(message()).toBeNull();
     });
 
     it("says one message at a time, the start's first, each input invalid on its own", () => {

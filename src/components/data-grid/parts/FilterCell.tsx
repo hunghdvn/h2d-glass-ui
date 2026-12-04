@@ -25,6 +25,7 @@ import { useFilterView } from '../filter-context';
 import { useGridContext } from '../grid-context';
 import { useComposition } from '../hooks/use-composition';
 import { BetweenFilter } from './BetweenFilter';
+import { DateRangeFilter } from './DateRangeFilter';
 import { OperatorButton } from './OperatorButton';
 import { pinAttributes } from './pin-attributes';
 
@@ -377,14 +378,18 @@ function ChoiceFilter<TRow>({ column }: { column: ResolvedColumn<TRow> }) {
   );
 }
 
-// What a column draws in its cell: the control of its kind. A range (`between`) of numbers or days is a cell
-// of its own, which opens the filter popover.
+// What a column draws in its cell: the control of its kind. A range (`between`) is a cell of its own: of days,
+// a field with a popup of its own (`DateRangeFilter`); of numbers or times, one that opens the filter popover.
 function ControlOf<TRow>({ column }: { column: ResolvedColumn<TRow> }) {
   const { filter } = useFilterView();
   if (column.choices || column.dataType === 'boolean') return <ChoiceFilter column={column} />;
   if (column.dataType === 'string') return <TypedFilter column={column} numeric={false} />;
   if (shownOperator(column, conditionOf(filter, column.id)) === 'between') {
-    return <BetweenFilter column={column} />;
+    return column.dataType === 'date' || column.dataType === 'datetime' ? (
+      <DateRangeFilter column={column} />
+    ) : (
+      <BetweenFilter column={column} />
+    );
   }
   if (column.dataType === 'number') return <TypedFilter column={column} numeric />;
   return column.dataType === 'time' ? (

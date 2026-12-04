@@ -39,6 +39,7 @@ export interface GridContextOptions<TRow> {
   weekStartsOn: GridContextValue<TRow>['weekStartsOn'];
   virtual: boolean;
   filterRow: boolean;
+  datePresets: GridContextValue<TRow>['datePresets'];
   headerFilter: boolean;
   skeletonRows: number;
   textOf: (row: TRow, column: ResolvedColumn<TRow>) => string;
@@ -77,6 +78,7 @@ export function useGridContextValue<TRow>(
     options;
   const { controlLabels, rowClassName } = options;
   const { locale, weekStartsOn, virtual, filterRow, headerFilter, skeletonRows, textOf } = options;
+  const { datePresets } = options;
   const { sorting, onSortPress, selectionMode, selectAllMode, rowClick, activates } = options;
   const { selectionActions, grouped, panel, rowHeader, rowReorder, resize, reorder } = options;
   const { columnMenu, menuId, hideable, groupable } = options;
@@ -108,6 +110,7 @@ export function useGridContextValue<TRow>(
       weekStartsOn,
       virtual,
       filterRow,
+      datePresets,
       headerFilter,
       skeletonRows,
       textOf,
@@ -160,6 +163,7 @@ export function useGridContextValue<TRow>(
       variant,
       virtual,
       filterRow,
+      datePresets,
       headerFilter,
       skeletonRows,
       rowClassName,

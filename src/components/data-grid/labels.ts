@@ -1,5 +1,6 @@
 import { withDefaults } from '../../internal/with-defaults';
 import type { DatePickerLabels } from '../date-picker/DatePicker';
+import type { DateRangePickerLabels } from '../date-range-picker/DateRangePicker';
 import type { DateTimePickerLabels } from '../date-time-picker/DateTimePicker';
 import type { TimePickerLabels } from '../time-picker/TimePicker';
 import { DEFAULT_LABELS as NUMBER_INPUT_LABELS } from '../number-input/NumberInput';
@@ -39,6 +40,12 @@ export const DEFAULT_LABELS: DataGridLabels = {
   noMatches: 'No rows match the filter',
   clearFilter: 'Clear filter',
   filterCell: (caption) => `Filter ${caption}`,
+  filterRangeName: (caption, from, to) => {
+    if (from !== null && to !== null) return `Filter ${caption}, ${from} to ${to}`;
+    if (from !== null) return `Filter ${caption}, from ${from}`;
+    if (to !== null) return `Filter ${caption}, until ${to}`;
+    return `Filter ${caption}`;
+  },
   operator: (name) => `Operator: ${name}`,
   operators: {
     '=': 'Equals',
@@ -188,6 +195,8 @@ export const DEFAULT_LABELS: DataGridLabels = {
     invalidTime: 'Invalid time',
     unavailableTime: 'This time is not available',
     chooseDateTime: 'Choose date and time',
+    chooseDates: 'Choose dates',
+    presets: 'Presets',
     time: 'Time',
     previousMonth: 'Previous month',
     nextMonth: 'Next month',
@@ -233,6 +242,22 @@ export interface ControlLabels {
   time: TimePickerLabels;
   /** For a DateTimePicker: the button, the popup, the column of times, the faults and the month buttons. */
   dateTime: DateTimePickerLabels;
+  /**
+   * For the range of days of a filter cell, in the words of a DateRangePicker: the calendar button, the
+   * presets, the faults of its two inputs and the calendar's month buttons. Every word is there.
+   */
+  dateRange: Required<
+    Pick<
+      DateRangePickerLabels,
+      | 'openCalendar'
+      | 'dialog'
+      | 'presets'
+      | 'invalidDate'
+      | 'unavailableDate'
+      | 'previousMonth'
+      | 'nextMonth'
+    >
+  >;
   /** For a NumberInput. */
   number: { increment: string; decrement: string };
   /** For a Combobox. */
@@ -265,6 +290,15 @@ export function controlLabelsOf(controls: DataGridLabels['controls']): ControlLa
       openPicker: controls.chooseDateTime,
       dialog: controls.chooseDateTime,
       time: controls.time,
+      invalidDate: controls.invalidDate,
+      unavailableDate: controls.unavailableDate,
+      previousMonth: controls.previousMonth,
+      nextMonth: controls.nextMonth,
+    },
+    dateRange: {
+      openCalendar: controls.chooseDates,
+      dialog: controls.chooseDates,
+      presets: controls.presets,
       invalidDate: controls.invalidDate,
       unavailableDate: controls.unavailableDate,
       previousMonth: controls.previousMonth,

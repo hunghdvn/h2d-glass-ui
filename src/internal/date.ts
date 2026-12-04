@@ -446,6 +446,60 @@ export function parseMonth(text: string, locale: string): string | null {
   return isIsoMonth(iso) ? iso : null;
 }
 
+/** A part of the typed form of a date: its day, its month, its year, or the text around them. */
+type DatePart = { type: 'day' | 'month' | 'year' } | { type: 'literal'; value: string };
+
+const shortForms = new Map<string, { full: readonly DatePart[]; short: readonly DatePart[] }>();
+
+/**
+ * The forms of `formatShortDate` in the locale, from formatDate's default form of 2026-11-01: `full` is every
+ * part; `short` has no year. When the year is the last of the three numbers, the literal before it goes with it,
+ * and so does every part after it ('01/11/2026' → '01/11', '01.11.2026 г.' → '01.11'); else the literal right
+ * after it does ('2026-11-01' → '11-01', '2026. 11. 01.' → '11. 01.'). The literals of that numeric form are
+ * the same for every date, so the parts are read once per locale and kept; the numbers are written in.
+ */
+function shortForm(locale: string) {
+  const known = shortForms.get(locale);
+  if (known) return known;
+  const full = getFormatter(locale, { ...DEFAULT_DATE_OPTIONS, timeZone: 'UTC' })
+    .formatToParts(utc(2026, 11, 1))
+    .map((part): DatePart =>
+      part.type === 'day' || part.type === 'month' || part.type === 'year'
+        ? { type: part.type }
+        : { type: 'literal', value: part.value },
+    );
+  const year = full.findIndex((part) => part.type === 'year');
+  const numbers = full.filter((part) => part.type !== 'literal');
+  let short: readonly DatePart[] = full;
+  if (year >= 0 && numbers[numbers.length - 1]?.type === 'year') {
+    short = full.slice(0, full[year - 1]?.type === 'literal' ? year - 1 : year);
+  } else if (year >= 0) {
+    short = full.filter(
+      (part, index) => index !== year && !(index === year + 1 && part.type === 'literal'),
+    );
+  }
+  const form = { full, short };
+  shortForms.set(locale, form);
+  return form;
+}
+
+/**
+ * A date in the locale's typed form, short: two-digit day and month, and the year as its last two digits
+ * (`withYear`) or not at all ('01/11/26' or '01/11', '26-11-01' or '11-01'). For a field that says a range in
+ * little room; it is not read back. A date that cannot be read comes back as it is.
+ */
+export function formatShortDate(iso: string, locale: string, withYear: boolean): string {
+  if (!isIsoDate(iso)) return iso;
+  const form = shortForm(locale);
+  return (withYear ? form.full : form.short)
+    .map((part) => {
+      if (part.type === 'literal') return part.value;
+      if (part.type === 'year') return iso.slice(2, 4);
+      return part.type === 'month' ? iso.slice(5, 7) : iso.slice(8, 10);
+    })
+    .join('');
+}
+
 /** The month's name on its own in the locale ('Tháng 9', 'Sep', '9月'). */
 export function monthShortName(month: string, locale: string): string {
   const parts = parseIsoMonth(month);

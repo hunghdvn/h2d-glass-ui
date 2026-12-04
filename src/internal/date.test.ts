@@ -15,6 +15,7 @@ import {
   formatDate,
   formatMonth,
   formatMonthYear,
+  formatShortDate,
   isIsoDate,
   isIsoMonth,
   isSameMonth,
@@ -35,6 +36,54 @@ import {
   todayIso,
   weekdayNames,
 } from './date';
+
+// The locales Intl has of a broad list: the two inputs of a DateRangePicker are read with parseDate, and
+// the DataGrid's range filter writes its short dates in each.
+const BROAD = Intl.DateTimeFormat.supportedLocalesOf([
+  'vi-VN',
+  'en-US',
+  'en-GB',
+  'de-DE',
+  'fr-FR',
+  'fr-CA',
+  'sv-SE',
+  'ja-JP',
+  'ko-KR',
+  'zh-CN',
+  'zh-TW',
+  'hu-HU',
+  'bg-BG',
+  'hr-HR',
+  'lv-LV',
+  'pl-PL',
+  'ru-RU',
+  'uk-UA',
+  'cs-CZ',
+  'fi-FI',
+  'nl-NL',
+  'pt-BR',
+  'es-MX',
+  'it-IT',
+  'tr-TR',
+  'id-ID',
+  'th-TH',
+  'ar-EG',
+  'fa-IR',
+  'hi-IN',
+  'he-IL',
+  'ka-GE',
+  'kk-KZ',
+  'mn-MN',
+  'sk-SK',
+  'sl-SI',
+  'sr-RS',
+  'lt-LT',
+  'et-EE',
+  'ee',
+]);
+
+// Intl's own spaces are kept (bg-BG writes U+202F before "г."); the words compare them as spaces.
+const spaced = (s: string) => s.replace(/\s/gu, ' ');
 
 describe('isIsoDate', () => {
   it('is true for valid dates including leap day and bounds', () => {
@@ -491,48 +540,6 @@ describe('months and periods', () => {
 
   it('reads back what it writes, the month and the day, in every locale Intl has of a broad list', () => {
     // The two inputs of a DateRangePicker are read with parseDate, so the day text is checked too.
-    const BROAD = Intl.DateTimeFormat.supportedLocalesOf([
-      'vi-VN',
-      'en-US',
-      'en-GB',
-      'de-DE',
-      'fr-FR',
-      'fr-CA',
-      'sv-SE',
-      'ja-JP',
-      'ko-KR',
-      'zh-CN',
-      'zh-TW',
-      'hu-HU',
-      'bg-BG',
-      'hr-HR',
-      'lv-LV',
-      'pl-PL',
-      'ru-RU',
-      'uk-UA',
-      'cs-CZ',
-      'fi-FI',
-      'nl-NL',
-      'pt-BR',
-      'es-MX',
-      'it-IT',
-      'tr-TR',
-      'id-ID',
-      'th-TH',
-      'ar-EG',
-      'fa-IR',
-      'hi-IN',
-      'he-IL',
-      'ka-GE',
-      'kk-KZ',
-      'mn-MN',
-      'sk-SK',
-      'sl-SI',
-      'sr-RS',
-      'lt-LT',
-      'et-EE',
-      'ee',
-    ]);
     expect(BROAD.length).toBeGreaterThan(30);
     for (const locale of BROAD) {
       for (const m of ['2026-11', '2026-01', '0050-12', '9999-12', '2000-02'])
@@ -587,5 +594,37 @@ describe('months and periods', () => {
       daysBetween('2026-11-17', '2026-11-17'),
       daysBetween('2024-02-28', '2024-03-01'),
     ]).toEqual([14, 14, 1, 3]);
+  });
+});
+
+describe('formatShortDate', () => {
+  it('writes a date with no year, or with the two last digits of it, in the order of the locale', () => {
+    const L = ['vi-VN', 'en-US', 'de-DE', 'sv-SE', 'ko-KR', 'bg-BG'];
+    expect(L.map((l) => formatShortDate('2026-11-01', l, false))).toEqual([
+      '01/11',
+      '11/01',
+      '01.11',
+      '11-01',
+      '11. 01.',
+      '01.11',
+    ]);
+    expect(L.map((l) => formatShortDate('2026-11-01', l, true)).map(spaced)).toEqual([
+      '01/11/26',
+      '11/01/26',
+      '01.11.26',
+      '26-11-01',
+      '26. 11. 01.',
+      '01.11.26 г.',
+    ]);
+  });
+
+  it('drops the year and keeps the month in every locale Intl has of a broad list', () => {
+    expect(BROAD.length).toBeGreaterThan(30);
+    for (const locale of BROAD) {
+      const short = formatShortDate('2026-11-01', locale, false);
+      expect(short, locale).not.toMatch(/2026/);
+      expect(short, locale).toMatch(/11/);
+      expect(formatShortDate('2025-12-01', locale, true), locale).toMatch(/25/);
+    }
   });
 });

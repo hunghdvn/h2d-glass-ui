@@ -19,6 +19,7 @@ import type {
   DataGridSelectionMode,
   DataGridSortDirection,
 } from './types';
+import type { DateRangePreset } from '../date-range-picker/presets';
 import type { TableVariant } from '../table/Table';
 
 /** What the rows need to draw their details and open them: the functions `renderDetail` and `rowHasDetail` give. */
@@ -77,6 +78,11 @@ export interface GridContextValue<TRow = unknown> {
   weekStartsOn: 0 | 1 | 2 | 3 | 4 | 5 | 6;
   /** Whether the heading has a filter row under the titles: its rows count on from two heading rows. */
   filterRow: boolean;
+  /**
+   * The presets of a range of days in the filter row (`filterRow.datePresets`, checked): the nine of
+   * `dateRangePresets()` when left out or not usable, none for `false`, else the app's list.
+   */
+  datePresets: readonly DateRangePreset[];
   /** Whether the titles have a funnel (`headerFilter`), for the columns that allow one. */
   headerFilter: boolean;
   /** Whether the grid is virtual: its rows say their place in the list with `aria-rowindex`. */

@@ -20,6 +20,8 @@ import { useAnnounce } from '../../internal/use-announce';
 import { useRequireName } from '../../internal/use-require-name';
 import { useIsoLayoutEffect } from '../../internal/use-iso-layout-effect';
 import { useWriteOnCommit } from '../../internal/use-write-on-commit';
+import { dateRangePresets } from '../date-range-picker/presets';
+import type { DateRangePreset } from '../date-range-picker/presets';
 import { useHeadHeight } from '../table/use-head-height';
 import { hasMenu } from './engine/column-menu';
 import { isPlaceColumn } from './engine/columns';
@@ -137,6 +139,10 @@ const EMPTY_TOTALS: Readonly<Record<string, unknown>> = {};
 const NO_LAYOUT: DataGridColumnLayout = { order: [], widths: {}, hidden: [], pinned: {} };
 // The days a week of the calendars can start on, Sunday first.
 const WEEK_DAYS = [0, 1, 2, 3, 4, 5, 6] as const;
+// The presets of a range of days when `filterRow` names none: the nine of a DateRangePicker, made once, so
+// the grid's context stays the same from render to render.
+const DEFAULT_DATE_PRESETS: readonly DateRangePreset[] = dateRangePresets();
+const NO_DATE_PRESETS: readonly DateRangePreset[] = [];
 // The rows of the first window of a virtual grid whose height is a length, which has no pixels to
 // divide before it is measured (the server draws the same).
 const FIRST_ROWS_OF_A_LENGTH = 20;
@@ -474,8 +480,23 @@ function DataGridImpl<TRow>(
   const askedForAll = selectionMode === 'multiple' && selectAllModeProp === 'all';
   const selectAllMode = askedForAll && !remote ? 'all' : 'page';
   const allIsPage = askedForAll && remote;
-  // The filter row is there for `true` and no other value.
-  const filterRow = filterRowProp === true;
+  // The filter row is there for `true` and for an object, whose `datePresets` it reads, and no other value.
+  const filterRowOptions =
+    typeof filterRowProp === 'object' && filterRowProp !== null && !Array.isArray(filterRowProp)
+      ? filterRowProp
+      : undefined;
+  const filterRow = filterRowProp === true || filterRowOptions !== undefined;
+  // The presets of a range of days: none for `false`, the app's list, else (left out, or a value that is
+  // neither) the default ones.
+  const datePresetsGiven: unknown = filterRowOptions?.datePresets;
+  const datePresetsIsValid =
+    datePresetsGiven === undefined || datePresetsGiven === false || Array.isArray(datePresetsGiven);
+  const datePresets =
+    datePresetsGiven === false
+      ? NO_DATE_PRESETS
+      : Array.isArray(datePresetsGiven)
+        ? (datePresetsGiven as readonly DateRangePreset[])
+        : DEFAULT_DATE_PRESETS;
   // The funnels are there for `true` and no other value.
   const headerFilter = headerFilterProp === true;
   // The panel is there for `true` and no other value.
@@ -494,6 +515,7 @@ function DataGridImpl<TRow>(
     normalized: warnings,
     rowHeightIsValid,
     weekStartsOnIsValid: weekStartsOnProp === undefined || weekStartsOnProp === weekStartsOn,
+    datePresetsIsValid,
     allIsPage,
     virtualNeedsHeight,
     virtualNotRemote,
@@ -1022,6 +1044,7 @@ function DataGridImpl<TRow>(
     weekStartsOn,
     virtual,
     filterRow,
+    datePresets,
     headerFilter,
     skeletonRows,
     textOf,

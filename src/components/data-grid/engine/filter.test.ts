@@ -25,10 +25,12 @@ import {
   operatorsFor,
   parseFilterNumber,
   rangeEnds,
+  rangeName,
   rangeText,
   rowConditionFilters,
   sameFilter,
   searchRows,
+  shortRangeText,
   withEnabled,
   withHeaderCondition,
   withRowCondition,
@@ -1467,5 +1469,42 @@ describe('the words of a condition', () => {
       expect(withEnabled(filter, true)).toBe(filter);
       expect(withEnabled(off, false)).toBe(off);
     });
+  });
+});
+
+describe('the text of a range field', () => {
+  const range = DEFAULT_LABELS.range;
+
+  it('writes both ends short, with no year when both are in the year of today', () => {
+    expect(shortRangeText('2026-11-01', '2026-11-14', 'vi-VN', 2026, range)).toBe('01/11 – 14/11');
+  });
+
+  it('writes the year of both ends when one is in another year', () => {
+    expect(shortRangeText('2025-12-01', '2026-01-14', 'vi-VN', 2026, range)).toBe(
+      '01/12/25 – 14/01/26',
+    );
+  });
+
+  it('writes the year of both ends while the year of today is not known', () => {
+    expect(shortRangeText('2026-11-01', '2026-11-14', 'vi-VN', null, range)).toBe(
+      '01/11/26 – 14/11/26',
+    );
+  });
+
+  it('writes one end beside the dash of the range, and nothing for none', () => {
+    expect(shortRangeText('2026-11-01', null, 'vi-VN', 2026, range)).toBe('01/11 –');
+    expect(shortRangeText(null, '2026-11-14', 'vi-VN', 2026, range)).toBe('– 14/11');
+    expect(shortRangeText(null, null, 'vi-VN', 2026, range)).toBe('');
+  });
+
+  it('names the range with its whole days, and the field alone with none', () => {
+    const name = (from: string | null, to: string | null) =>
+      rangeName('Ngày', from, to, 'vi-VN', DEFAULT_LABELS);
+    expect(name('2026-11-01', '2026-11-14')).toBe(
+      'Filter Ngày, 1 tháng 11, 2026 to 14 tháng 11, 2026',
+    );
+    expect(name('2026-11-01', null)).toBe('Filter Ngày, from 1 tháng 11, 2026');
+    expect(name(null, '2026-11-14')).toBe('Filter Ngày, until 14 tháng 11, 2026');
+    expect(name(null, null)).toBe('Filter Ngày');
   });
 });

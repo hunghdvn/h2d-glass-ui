@@ -1,6 +1,8 @@
 import { createRef } from 'react';
 import type { ComponentProps, ReactElement, ReactNode } from 'react';
 import { expectTypeOf, test } from 'vitest';
+import { dateRangePresets } from '../date-range-picker';
+import type { DateRangePreset } from '../date-range-picker';
 import { DataGrid } from './DataGrid';
 import { dataGridColumn } from './data-grid-column';
 import type {
@@ -139,7 +141,22 @@ test('the header filter: its props, the list of a column in server mode, and its
 });
 
 test('the filter row: its prop, the default of allowFiltering, and its labels', () => {
-  expectTypeOf<DataGridProps<Order>['filterRow']>().toEqualTypeOf<boolean | undefined>();
+  expectTypeOf<DataGridProps<Order>['filterRow']>().toEqualTypeOf<
+    boolean | { datePresets?: false | readonly DateRangePreset[] } | undefined
+  >();
+  const presets: DataGridProps<Order> = {
+    data: [],
+    rowKey: 'id',
+    columns: [],
+    filterRow: { datePresets: dateRangePresets() },
+  };
+  void presets;
+  // @ts-expect-error the presets are false or a list: true is no value of datePresets
+  const wrongPresets: DataGridProps<Order>['filterRow'] = { datePresets: true };
+  void wrongPresets;
+  expectTypeOf<DataGridLabels['filterRangeName']>().toEqualTypeOf<
+    (caption: string, from: string | null, to: string | null) => string
+  >();
   expectTypeOf<DataGridProps<Order>['allowFiltering']>().toEqualTypeOf<boolean | undefined>();
   expectTypeOf<DataGridLabels['filterCell']>().toEqualTypeOf<(caption: string) => string>();
   expectTypeOf<DataGridLabels['operator']>().toEqualTypeOf<(name: string) => string>();
@@ -522,6 +539,8 @@ test('the names frozen since 0.5.0: the summary type, the controls words and one
     | 'invalidTime'
     | 'unavailableTime'
     | 'chooseDateTime'
+    | 'chooseDates'
+    | 'presets'
     | 'time'
     | 'previousMonth'
     | 'nextMonth'

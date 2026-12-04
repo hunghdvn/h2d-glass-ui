@@ -1,4 +1,4 @@
-import { isIsoDate } from '../../../internal/date';
+import { formatDate, formatShortDate, isIsoDate } from '../../../internal/date';
 import { collator, numberFormat } from '../../../internal/intl';
 import { isNumber, parseNumber } from '../../../internal/number';
 import { isIsoTime, timeToSeconds } from '../../../internal/time';
@@ -696,6 +696,46 @@ export function rangeText<TRow>(
   if (from !== undefined) return `${labels.panelOperators['>=']} ${column.keyText(from)}`;
   if (to !== undefined) return `${labels.panelOperators['<=']} ${column.keyText(to)}`;
   return '';
+}
+
+/**
+ * A range of days as its field in the filter row says it, in little room: each end short (`formatShortDate`),
+ * with no year when both are in `todayYear`, else with the two last digits of the year on both ("01/11 – 14/11",
+ * "01/12/25 – 14/01/26"); with the year while today is not known (`null`: on the server and as the page
+ * hydrates). One end is written beside the dash of `range` ("01/11 –", "– 14/11"); `''` for none.
+ */
+export function shortRangeText(
+  from: string | null,
+  to: string | null,
+  locale: string,
+  todayYear: number | null,
+  range: (from: string, to: string) => string,
+): string {
+  if (from === null && to === null) return '';
+  const inYear = (day: string | null) => day === null || Number(day.slice(0, 4)) === todayYear;
+  const withYear = todayYear === null || !inYear(from) || !inYear(to);
+  const short = (day: string | null) =>
+    day === null ? '' : formatShortDate(day, locale, withYear);
+  return range(short(from), short(to)).trim();
+}
+
+/** The whole day of an end of a range, as its name says it: "November 14, 2026". */
+const WHOLE_DAY: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'long', year: 'numeric' };
+
+/**
+ * The name of the field of a range of days: `labels.filterRangeName` with each end a whole day in the locale
+ * (`null` for an open end), or `labels.filterCell` for a field with no end.
+ */
+export function rangeName(
+  caption: string,
+  from: string | null,
+  to: string | null,
+  locale: string,
+  labels: Pick<DataGridLabels, 'filterRangeName' | 'filterCell'>,
+): string {
+  if (from === null && to === null) return labels.filterCell(caption);
+  const whole = (day: string | null) => (day === null ? null : formatDate(day, locale, WHOLE_DAY));
+  return labels.filterRangeName(caption, whole(from), whole(to));
 }
 
 /** One condition of the filter panel's sentence: the column and the words after its caption. */

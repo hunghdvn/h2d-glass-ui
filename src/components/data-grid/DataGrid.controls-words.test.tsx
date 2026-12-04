@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetDevWarnings } from '../../internal/warn';
 import { Combobox, ComboboxItem } from '../combobox';
 import { DatePicker } from '../date-picker';
+import { DateRangePicker, dateRangePresets } from '../date-range-picker';
 import { DateTimePicker } from '../date-time-picker';
 import { NumberInput } from '../number-input';
 import { SearchField } from '../search-field';
@@ -12,9 +13,9 @@ import { DataGrid } from './DataGrid';
 import type { DataGridColumn, DataGridLabels, DataGridProps } from './index';
 
 // The words of the controls the grid draws (spec phase 6 §6.3 "Nhãn", the record `controls`): the DatePickers
-// of the cell editor, of the filter cell and of the `between` editor, the DateTimePicker, the NumberInput and the
-// Combobox of the editor, and the SearchFields of the toolbar and of the header filter. Each says the grid's words, and the
-// component's own when the grid is given none. What a layout engine decides is in the stories.
+// of the cell editor and of the filter cell, the range filter of a date column, the DateTimePicker, the NumberInput
+// and the Combobox of the editor, and the SearchFields of the toolbar and of the header filter. Each says the grid's
+// words, and the component's own when the grid is given none. What a layout engine decides is in the stories.
 
 // Which popovers are showing: jsdom has no Popover API.
 let showing: Set<Element>;
@@ -102,6 +103,8 @@ const DEFAULTS = {
   invalidTime: 'Invalid time',
   unavailableTime: 'This time is not available',
   chooseDateTime: 'Choose date and time',
+  chooseDates: 'Choose dates',
+  presets: 'Presets',
   time: 'Time',
   previousMonth: 'Previous month',
   nextMonth: 'Next month',
@@ -120,6 +123,8 @@ const VIETNAMESE: DataGridLabels['controls'] = {
   invalidTime: 'Giờ không hợp lệ',
   unavailableTime: 'Không chọn được giờ này',
   chooseDateTime: 'Chọn ngày giờ',
+  chooseDates: 'Chọn khoảng ngày',
+  presets: 'Khoảng có sẵn',
   time: 'Giờ',
   previousMonth: 'Tháng trước',
   nextMonth: 'Tháng sau',
@@ -228,7 +233,7 @@ describe.each([
     expect(frame).toHaveTextContent(words.invalidTime);
   });
 
-  it('names the calendar buttons of the two ends of a between editor', () => {
+  it('names the calendar button, the presets and the month buttons of the range filter of a date column, and says its fault', () => {
     render(
       <Orders
         filterRow
@@ -236,12 +241,22 @@ describe.each([
         labels={labels}
       />,
     );
-    click(screen.getByRole('combobox', { name: 'Filter Placed' }));
-    const buttons = within(popover()).getAllByRole('button', {
-      name: words.chooseDate,
-      hidden: true,
-    });
-    expect(buttons).toHaveLength(2);
+    const field = screen.getByRole('combobox', { name: 'Filter Placed' });
+    const root = field.closest<HTMLElement>('.flg-data-grid-range-filter')!;
+    expect(root.querySelector('.flg-date-picker-button')).toHaveAttribute(
+      'aria-label',
+      words.chooseDates,
+    );
+    click(field);
+    const popup = root.querySelector<HTMLElement>('.flg-data-grid-range-popup')!;
+    // jsdom has no `matchMedia`: the popup is laid out for a phone, with the presets as chips.
+    within(popup).getByRole('group', { name: words.presets, hidden: true });
+    within(popup).getByRole('button', { name: words.previousMonth, hidden: true });
+    within(popup).getByRole('button', { name: words.nextMonth, hidden: true });
+    const start = popup.querySelector<HTMLInputElement>('input[data-end="start"]')!;
+    act(() => void fireEvent.change(start, { target: { value: 'abc' } }));
+    act(() => void fireEvent.keyDown(start, { key: 'Enter' }));
+    expect(popup.querySelector('.flg-field-error')).toHaveTextContent(words.invalidDate);
   });
 
   it('names the steppers of a number editor', () => {
@@ -346,6 +361,22 @@ describe('the words of the controls with no labels are the grid defaults', () =>
     act(() => void fireEvent.change(input, { target: { value: '11/01/2026 08:00' } }));
     act(() => void fireEvent.blur(input));
     expect(root).toHaveTextContent(words.unavailableDate);
+  });
+
+  it('DateRangePicker names its button, its dialog and its presets, and says its fault', () => {
+    render(<DateRangePicker aria-label="Leave" presets={dateRangePresets()} />);
+    const root = document.querySelector<HTMLElement>('.flg-date-range-picker')!;
+    click(within(root).getByRole('button', { name: words.chooseDates }));
+    const dialog = root.querySelector<HTMLElement>('.flg-date-range-popup')!;
+    expect(dialog).toHaveAttribute('aria-label', words.chooseDates);
+    // jsdom has no `matchMedia`: the presets are a row of chips, named as the column is.
+    within(dialog).getByRole('group', { name: words.presets, hidden: true });
+    within(dialog).getByRole('button', { name: words.previousMonth, hidden: true });
+    within(dialog).getByRole('button', { name: words.nextMonth, hidden: true });
+    const start = root.querySelector<HTMLInputElement>('input[data-end="start"]')!;
+    act(() => void fireEvent.change(start, { target: { value: 'abc' } }));
+    act(() => void fireEvent.keyDown(start, { key: 'Enter' }));
+    expect(root).toHaveTextContent(words.invalidDate);
   });
 
   it('NumberInput names its two buttons', () => {

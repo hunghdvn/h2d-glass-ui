@@ -99,6 +99,12 @@ export function usePickerDialog(options: UsePickerDialogOptions): PickerDialog {
   // Set when the popup showed before what goes in it was drawn: before a DateTimePicker's zone was
   // known, or (the grid) opened by the parent with no value and no `today` yet. The render that
   // brings them finishes the job.
+  //
+  // The effect below runs when the popup opens and when the clock or the zone comes, not on every
+  // render, so `focusSelector` and `onShown` are read from the render that opened the popup (or that
+  // brought the clock or the zone): a later change of either is not seen. The callers pass ones that do
+  // not change: DatePicker the default selector, MonthPicker and the DataGrid's range filter a constant
+  // selector, DateTimePicker an `onShown` that only places its column.
   const focusWanted = useRef(false);
   const shownWanted = useRef(false);
   useIsoLayoutEffect(() => {

@@ -939,6 +939,11 @@ export const RailDotOnTheCurrentItem: Story = {
 
 const isTipOpen = (canvasElement: HTMLElement) =>
   canvasElement.querySelector<HTMLElement>("[role='tooltip']:popover-open");
+/**
+ * How long a tooltip may take to open or close: its delays are short (100ms to close), but Linux
+ * WebKit in CI has run past the default second of `waitFor` (main after PRs #55 and #57).
+ */
+const TIP_WAIT = { timeout: 4000 };
 
 /**
  * The tooltip of an item at the rail: it shows the label, to the right of the item and 20px from it, on
@@ -961,7 +966,7 @@ export const RailTooltips: Story = {
       await expect(isTipOpen(canvasElement)).toBeNull();
 
       await real.hover(calendar);
-      await waitFor(() => expect(isTipOpen(canvasElement)).not.toBeNull(), { timeout: 4000 });
+      await waitFor(() => expect(isTipOpen(canvasElement)).not.toBeNull(), TIP_WAIT);
       const tip = isTipOpen(canvasElement)!;
       // It slides in from the side: measured where it lands.
       await settled(tip);
@@ -972,7 +977,7 @@ export const RailTooltips: Story = {
       near(shown.left - link.right, 20, 'the tooltip is 20px from the item', 2);
       near(shown.top + shown.height / 2, link.top + link.height / 2, 'and level with it', 2);
       await real.unhover(calendar);
-      await waitFor(() => expect(isTipOpen(canvasElement)).toBeNull());
+      await waitFor(() => expect(isTipOpen(canvasElement)).toBeNull(), TIP_WAIT);
 
       // The keyboard: a key press makes the focus that follows a keyboard one, in every engine. Safari
       // does not Tab to links, so the item is focused by the script after the key.
@@ -980,10 +985,10 @@ export const RailTooltips: Story = {
       await real.keyboard('{Tab}');
       calendar.focus();
       await expect(calendar).toHaveFocus();
-      await waitFor(() => expect(isTipOpen(canvasElement)).not.toBeNull());
+      await waitFor(() => expect(isTipOpen(canvasElement)).not.toBeNull(), TIP_WAIT);
       await expect(isTipOpen(canvasElement)).toHaveTextContent('Calendar');
       await real.keyboard('{Escape}');
-      await waitFor(() => expect(isTipOpen(canvasElement)).toBeNull());
+      await waitFor(() => expect(isTipOpen(canvasElement)).toBeNull(), TIP_WAIT);
     });
   },
 };
@@ -1045,7 +1050,7 @@ export const RailWidths: Story = {
         }
 
         await real.hover(calendar);
-        await waitFor(() => expect(isTipOpen(canvasElement)).not.toBeNull(), { timeout: 4000 });
+        await waitFor(() => expect(isTipOpen(canvasElement)).not.toBeNull(), TIP_WAIT);
         const tip = isTipOpen(canvasElement)!;
         await settled(tip);
         const shown = tip.getBoundingClientRect();
@@ -1059,7 +1064,7 @@ export const RailWidths: Story = {
           );
         }
         await real.unhover(calendar);
-        await waitFor(() => expect(isTipOpen(canvasElement)).toBeNull());
+        await waitFor(() => expect(isTipOpen(canvasElement)).toBeNull(), TIP_WAIT);
       }
     });
   },

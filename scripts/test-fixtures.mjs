@@ -742,9 +742,17 @@ async function checkGrid(browser, url) {
 async function checkDatesHtml(origin, path) {
   const problems = [];
   const html = await (await fetch(origin + path)).text();
-  if (!html.includes('value="08:30"')) problems.push('the server HTML lacks the time 08:30');
-  if (!html.includes('value="14/11/2026 14:30"')) {
-    problems.push('the server HTML lacks 14/11/2026 14:30, the meeting in Ho Chi Minh City');
+  // The text of each visible field, by the start tag of the field: the hidden input of a name holds the
+  // value too, and would let a field with no text pass.
+  for (const [label, text] of [
+    ['Start', '08:30'],
+    ['Meeting', '14/11/2026 14:30'],
+  ]) {
+    const tag = startTag(html, new RegExp(`\\saria-label="${label}"`));
+    if (!tag) problems.push(`the server HTML has no field named ${label}`);
+    else if (!tag.includes(`value="${text}"`)) {
+      problems.push(`the ${label} field does not write ${text} in the server HTML`);
+    }
   }
   const local = startTag(html, /\saria-label="Local"/);
   if (!local) problems.push('the server HTML has no field named Local');

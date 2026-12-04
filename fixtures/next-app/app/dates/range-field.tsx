@@ -7,7 +7,7 @@ import { DateRangePicker, dateRangePresets } from 'h2d-glass-ui';
 export function RangeField() {
   return (
     <DateRangePicker
-      aria-label="Period"
+      aria-label="Range"
       startName="from"
       endName="to"
       locale="vi-VN"

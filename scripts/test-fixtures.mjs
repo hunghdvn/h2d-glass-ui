@@ -735,8 +735,8 @@ async function checkGrid(browser, url) {
 
 /**
  * Phase 7: what the server sends for the date and time pickers, before any script has run. The server is in
- * no time zone the page is for: the pickers that name one (\`meeting\`, in Ho Chi Minh City) write the local
- * time already, and the one that names none (\`local\`) is blank until the browser says its zone, while the
+ * no time zone the page is for: the pickers that name one (`meeting`, in Ho Chi Minh City) write the local
+ * time already, and the one that names none (`local`) is blank until the browser says its zone, while the
  * hidden input of each carries the value it will send.
  */
 async function checkDatesHtml(origin, path) {

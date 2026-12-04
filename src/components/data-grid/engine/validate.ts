@@ -1,8 +1,8 @@
 import { isNumber } from '../../../internal/number';
+import { isIsoTime, timeToSeconds } from '../../../internal/time';
 import { devWarn } from '../../../internal/warn';
 import type { DataGridLabels, DataGridValidationRule } from '../types';
 import type { ResolvedColumn } from './columns';
-import { isIsoTime, timeToSeconds } from '../../../internal/time';
 import { isBlank, toFilterKey } from './values';
 
 type Rule<TRow> = DataGridValidationRule<TRow, unknown>;

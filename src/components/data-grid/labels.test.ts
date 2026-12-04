@@ -14,7 +14,7 @@ describe('LABEL_RECORDS', () => {
 });
 
 describe('the controls record', () => {
-  it('keeps the other nine words when the caller gives one', () => {
+  it('keeps the other sixteen words when the caller gives one', () => {
     const { controls } = mergeLabels({ controls: { increase: 'Tăng' } });
     expect(controls.increase).toBe('Tăng');
     expect(Object.keys(controls)).toHaveLength(17);

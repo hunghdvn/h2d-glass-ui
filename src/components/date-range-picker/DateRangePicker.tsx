@@ -452,8 +452,16 @@ export const DateRangePicker = markAsFieldControl(
       onCommit: (date) => commitEnd(i, date),
       textOf,
       read: readEnd(i),
-      // A value that changes brings its text with it, and so does a locale.
-      syncKey: `${ends[i] ?? ''}|${locale}`,
+      // A value that changes brings its text with it. A locale does not: it writes the text on screen
+      // again in its words, typed or not, and keeps what was said of it (`settle`).
+      syncKey: `${ends[i] ?? ''}`,
+      retext: {
+        key: locale,
+        text: (text, was) => {
+          const day = text.trim() === '' ? null : parseDate(text, was);
+          return day === null ? text : formatDate(day, locale);
+        },
+      },
       limits: [min, max, isDateUnavailable, allowsUnavailableInRange, minDays, maxDays],
       messages,
       readOnly,
@@ -513,7 +521,9 @@ export const DateRangePicker = markAsFieldControl(
      * Invariant: at every submit path (Enter in either input, leaving the control, a calendar or preset
      * choice) the hidden inputs and `onValueChange` carry exactly the ordered, judged pair read from
      * the two texts on screen, or nothing is submitted and an input says why. Never a held date behind
-     * text that does not read; never the old date of an end the user emptied.
+     * text that does not read; never the old date of an end the user emptied. A new locale writes the
+     * texts on screen again in its words and keeps every verdict (`retext`), so nothing that `settle`
+     * has not read is submitted.
      *
      * Returns the ends Enter submits, or `null` when it must not submit.
      */

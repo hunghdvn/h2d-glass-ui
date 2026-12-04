@@ -3,7 +3,7 @@ import { useRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useControllableState } from './use-controllable-state';
 import { useTypedEntry } from './use-typed-entry';
-import type { EntryFault, TypedEntry } from './use-typed-entry';
+import type { EntryFault, TypedEntry, UseTypedEntryOptions } from './use-typed-entry';
 
 const textOf = (v: string | null) => (v === null ? '' : v.padStart(3, '0'));
 
@@ -21,6 +21,7 @@ interface HarnessProps {
   equals?: (a: string, b: string) => boolean;
   emptyFault?: () => EntryFault | null;
   readsHeldText?: boolean | undefined;
+  retext?: UseTypedEntryOptions<string>['retext'];
   onEntry?: (entry: TypedEntry<string>) => void;
 }
 
@@ -38,6 +39,7 @@ function Harness({
   equals,
   emptyFault,
   readsHeldText,
+  retext,
   onEntry,
 }: HarnessProps) {
   const [value, setValue, resetValue] = useControllableState<string | null>({
@@ -74,6 +76,7 @@ function Harness({
     equals,
     emptyFault,
     readsHeldText,
+    retext,
     onReset: () => {
       resetValue(defaultValue ?? null);
       onReset?.();
@@ -412,5 +415,36 @@ describe('useTypedEntry', () => {
     expect(out()).toBe('');
     expect(input()).toHaveValue('007');
     expect(onValueChange).not.toHaveBeenCalled();
+  });
+
+  it('rewrites the text through retext when its key changes, and keeps the fault and its message', () => {
+    const announce = vi.fn();
+    const text = (t: string, was: string) => `${was}:${t}`;
+    const { rerender } = render(<Harness announce={announce} retext={{ key: 'a', text }} />);
+    type('x');
+    leave();
+    expect(out()).toBe('Bad');
+    expect(announce).toHaveBeenCalledTimes(1);
+    rerender(<Harness announce={announce} retext={{ key: 'b', text }} />);
+    expect(input()).toHaveValue('a:x');
+    expect(input()).toHaveAttribute('aria-invalid', 'true');
+    expect(input().validationMessage).toBe('Bad');
+    expect(out()).toBe('Bad');
+    // The message was said for this text: leaving it again says nothing new.
+    leave();
+    expect(announce).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets syncKey win when it changes with the retext key', () => {
+    const text = (t: string, was: string) => `${was}:${t}`;
+    const { rerender } = render(<Harness defaultValue="7" retext={{ key: 'a', text }} />);
+    type('x');
+    leave();
+    expect(out()).toBe('Bad');
+    rerender(<Harness defaultValue="7" syncKey="b" retext={{ key: 'b', text }} />);
+    expect(input()).toHaveValue('007');
+    expect(out()).toBe('');
+    expect(input()).not.toHaveAttribute('aria-invalid');
+    expect(input().validationMessage).toBe('');
   });
 });

@@ -445,21 +445,74 @@ describe('DateRangePicker', () => {
         </form>
       );
 
-      it('pairs the date that waited, in order, once a new locale has written the text beside it away', () => {
+      it('keeps the text that does not read and its message when a new locale comes, and writes the date beside it in the new locale', () => {
         const onValueChange = vi.fn();
         const { rerender } = render(picker({ onValueChange }));
         type(start(), '31/11/2026');
         leave(start());
         type(end(), '21/11/2026');
         leave(end());
-        expect(onValueChange).not.toHaveBeenCalled();
-        // The start's text follows the locale: '25/11/2026' again, with no fault, while 21 still waits.
-        rerender(picker({ onValueChange, locale: 'en-GB' }));
-        expect(start()).toHaveValue('25/11/2026');
+        rerender(picker({ onValueChange, locale: 'en-US' }));
+        expect(start()).toHaveValue('31/11/2026');
+        expect(start().validationMessage).toBe('Invalid date');
+        expect(end()).toHaveValue('11/21/2026');
+        expect(document.querySelector('form')!.checkValidity()).toBe(false);
+        // The held 25 is not submitted behind the text that does not read.
         act(() => end().focus());
-        expect(fireEvent.keyDown(end(), { key: 'Enter' })).toBe(true);
+        expect(fireEvent.keyDown(end(), { key: 'Enter' })).toBe(false);
+        type(start(), '11/25/2026');
+        act(() => start().focus());
+        expect(fireEvent.keyDown(start(), { key: 'Enter' })).toBe(true);
         expect(submitted.pop()).toEqual(['2026-11-21', '2026-11-25']);
         expect(onValueChange.mock.calls).toEqual([[['2026-11-21', '2026-11-25']]]);
+      });
+
+      it('keeps a range the rules refused refused when the locale changes', () => {
+        const onValueChange = vi.fn();
+        const props = {
+          maxDays: 7,
+          defaultValue: ['2026-11-17', '2026-11-21'] as CalendarRange,
+          onValueChange,
+        };
+        const { rerender } = render(picker(props));
+        type(start(), '10/11/2026');
+        type(end(), '30/11/2026');
+        leave(end());
+        expect(message()).toBe('This date is not available');
+        rerender(picker({ ...props, locale: 'en-GB' }));
+        expect(start()).toHaveValue('10/11/2026');
+        expect(end()).toHaveValue('30/11/2026');
+        expect(end().validationMessage).toBe('This date is not available');
+        expect(document.querySelector('form')!.checkValidity()).toBe(false);
+        expect(hidden('from').value).toBe('2026-11-17');
+        expect(hidden('to').value).toBe('2026-11-21');
+        expect(onValueChange).not.toHaveBeenCalled();
+      });
+
+      it('keeps an incomplete range said so when the locale changes', () => {
+        const { rerender } = render(picker({}));
+        type(end(), '');
+        leave(end());
+        expect(message()).toBe('Enter both dates');
+        rerender(picker({ locale: 'en-US' }));
+        expect(start()).toHaveValue('11/25/2026');
+        expect(end()).toHaveValue('');
+        expect(end().validationMessage).toBe('Enter both dates');
+        expect(message()).toBe('Enter both dates');
+        expect(document.querySelector('form')!.checkValidity()).toBe(false);
+      });
+
+      it('follows a value and a locale that change in one render', () => {
+        const onValueChange = vi.fn();
+        const { rerender } = render(picker({ value: ['2026-11-25', '2026-11-30'], onValueChange }));
+        type(start(), '31/11/2026');
+        leave(start());
+        expect(message()).toBe('Invalid date');
+        rerender(picker({ value: ['2026-12-01', '2026-12-05'], onValueChange, locale: 'en-US' }));
+        expect(start()).toHaveValue('12/01/2026');
+        expect(end()).toHaveValue('12/05/2026');
+        expect(message()).toBeNull();
+        expect(start().validationMessage).toBe('');
       });
 
       it('pairs the date that waited, in order, after a run of typos on both inputs', () => {

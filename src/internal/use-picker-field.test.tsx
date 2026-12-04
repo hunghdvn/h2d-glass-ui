@@ -3,8 +3,20 @@ import type { ReactElement } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import type { Root } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vitest';
 import { DatePicker } from '../components/date-picker/DatePicker';
+import { DateRangePicker } from '../components/date-range-picker/DateRangePicker';
+import { dateRangePresets } from '../components/date-range-picker/presets';
 import { DateTimePicker } from '../components/date-time-picker/DateTimePicker';
 import { Field } from '../components/field/Field';
 import { TimePicker } from '../components/time-picker/TimePicker';
@@ -300,6 +312,42 @@ describe('usePickerField and PickerFrame', () => {
       act(() => button.click());
       expect(host.querySelector('.flg-time-column-title')!.id).toBe(withH(error, 2));
       expect(host.querySelector('.flg-time-list')!.id).toBe(withH(error, 3));
+    });
+
+    it('keeps the order of the ids of a DateRangePicker (error, popup, start, end, control name, presets)', async () => {
+      // The presets are a column, which has an id, from 768px: a window 1280px wide, as the
+      // `stubWidth` of DateRangePicker.test.tsx makes it.
+      vi.stubGlobal('matchMedia', (query: string) => {
+        const min = /\(min-width:\s*(\d+)px\)/.exec(query);
+        return {
+          matches: min !== null && 1280 >= Number(min[1]),
+          media: query,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        };
+      });
+      onTestFinished(() => {
+        vi.unstubAllGlobals();
+      });
+      const host = await hydrated(
+        <DateRangePicker
+          aria-label="Leave"
+          locale="vi-VN"
+          today="2026-11-14"
+          presets={dateRangePresets()}
+        />,
+      );
+      const start = host.querySelector<HTMLInputElement>('input[data-end="start"]')!;
+      leaveWith(start, 'x');
+      const error = errorIn(host).id;
+      const button = within(host).getByRole('button', { name: 'Choose dates' });
+      expect(button.getAttribute('aria-controls')).toBe(withH(error, 1));
+      expect(start.getAttribute('aria-labelledby')).toBe(`${withH(error, 4)} ${withH(error, 2)}`);
+      expect(host.querySelector('input[data-end="end"]')!.getAttribute('aria-labelledby')).toBe(
+        `${withH(error, 4)} ${withH(error, 3)}`,
+      );
+      act(() => button.click());
+      expect(host.querySelector('.flg-date-range-presets')!.id).toBe(withH(error, 5));
     });
   });
 });

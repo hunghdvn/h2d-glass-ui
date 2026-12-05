@@ -3,6 +3,8 @@ import { expect, userEvent, waitFor } from 'storybook/test';
 import { onClock, STORY_NOW } from '../../../.storybook/clock';
 import { realUserEvent, settled } from '../../../.storybook/real-input';
 import { withViewport } from '../../../.storybook/viewport';
+import { Avatar } from '../avatar/Avatar';
+import { Badge } from '../badge/Badge';
 import { dateRangePresets } from '../date-range-picker/presets';
 import { DataGrid } from './DataGrid';
 import type { DataGridColumn, DataGridFilter, DataGridProps } from './index';
@@ -88,8 +90,30 @@ const writeAt = (value: unknown): string => {
   return `${part.day}/${part.month}/${part.year} ${part.hour}:${part.minute}`;
 };
 
+/** The initials of the avatar before each name (G1 draws them). */
+const INITIALS: Record<string, string> = {
+  'Nguyễn Minh Anh': 'MA',
+  'Trần Quốc Bảo': 'QB',
+  'Lê Thu Hà': 'TH',
+  'Phạm Gia Huy': 'GH',
+  'Võ Ngọc Lan': 'NL',
+};
+
 const COLUMNS: DataGridColumn<Shift>[] = [
-  { field: 'name', caption: 'Nhân viên', rowHeader: true, width: 180 },
+  {
+    field: 'name',
+    caption: 'Nhân viên',
+    rowHeader: true,
+    width: 180,
+    cell: ({ text }) => (
+      <span
+        style={{ display: 'inline-flex', alignItems: 'center', gap: 8, verticalAlign: 'middle' }}
+      >
+        <Avatar size="sm" alt="" fallback={INITIALS[text]} />
+        {text}
+      </span>
+    ),
+  },
   { field: 'day', caption: 'Ngày', dataType: 'date', width: 150 },
   { field: 'in', caption: 'Giờ vào', dataType: 'time', width: 110 },
   { field: 'out', caption: 'Giờ ra', dataType: 'time', width: 110 },
@@ -98,6 +122,9 @@ const COLUMNS: DataGridColumn<Shift>[] = [
     field: 'status',
     caption: 'Trạng thái',
     width: 120,
+    cell: ({ value, text }) => (
+      <Badge variant={value === 'late' ? 'warning' : 'success'}>{text}</Badge>
+    ),
     lookup: {
       items: [
         { value: 'ontime', text: 'Đúng giờ' },
@@ -109,9 +136,21 @@ const COLUMNS: DataGridColumn<Shift>[] = [
   },
 ];
 
+/**
+ * G1 B edits only the times: the name, the day and the status stay as they are drawn (the status a badge), and
+ * the entry and exit times and the datetime have their editors.
+ */
+const READ_ONLY_BESIDES_TIMES: DataGridColumn<Shift>[] = COLUMNS.map((column) =>
+  ['name', 'day', 'status'].includes(String(column.field))
+    ? { ...column, allowEditing: false }
+    : column,
+);
+
 /** One column, the day, for the states of the range cell. */
+// 156px (the grid is 158px, its edges take 2): the only column of a grid is its first and its last, whose cell has 8px of padding on both sides instead of
+// 5px, so 150px would leave the text 6px less than the 150px column of the sheet has.
 const DAY_COLUMN: DataGridColumn<Shift>[] = [
-  { field: 'day', caption: 'Ngày', dataType: 'date', width: 150 },
+  { field: 'day', caption: 'Ngày', dataType: 'date', width: 156 },
 ];
 
 /** The presets of the range of days, in Vietnamese; a constant, so the grid reads the same list every time. */
@@ -395,7 +434,7 @@ const STATES: { label: string; filter: DataGridFilter; days: string[] }[] = [
 export const GridRangeCellStates: Story = {
   tags: ['viewport-1440x720'],
   render: () => (
-    <div style={{ display: 'grid', gap: 12, width: 150 }}>
+    <div style={{ display: 'grid', gap: 12, width: 158 }}>
       {STATES.map(({ label, filter, days }) => (
         <Grid
           key={label}
@@ -424,6 +463,27 @@ export const GridRangeCellStates: Story = {
       await expect(range).toHaveValue('01/11 – 14/11');
       await expect(focused).toHaveValue('01/11 – 14/11');
       await expect(twoYears).toHaveValue('01/12/25 – 14/01/26');
+      // The frame of the cell is as wide as in the 150px column of the sheet (140px, 5px of cell padding), so what
+      // fits there fits here, whatever the font; the grid does not scroll sideways.
+      for (const root of roots) {
+        near(
+          rangeFieldOf(root).closest('.flg-input')!.getBoundingClientRect().width,
+          140,
+          1,
+          'the frame is 140px',
+        );
+        const frame = root.querySelector<HTMLElement>('.flg-data-grid-frame')!;
+        await expect(frame.scrollWidth).toBeLessThanOrEqual(frame.clientWidth);
+      }
+      // The short range fits the column whole, as G1 (d) draws it; the one with two years is cut with an ellipsis.
+      for (const field of [range, focused]) {
+        await expect(field.scrollWidth, '01/11 – 14/11 is not cut').toBeLessThanOrEqual(
+          field.clientWidth,
+        );
+      }
+      await expect(twoYears.scrollWidth, 'two years do not fit').toBeGreaterThan(
+        twoYears.clientWidth,
+      );
       for (let i = 1; i < roots.length; i += 1) {
         near(
           roots[i]!.getBoundingClientRect().top - roots[i - 1]!.getBoundingClientRect().bottom,
@@ -432,8 +492,12 @@ export const GridRangeCellStates: Story = {
           'the grids are 12px apart',
         );
       }
+      // Without trusted keys (the visual harness) the field is focused as a key would: the ring shows.
+      if (!real) {
+        focused.focus({ focusVisible: true } as FocusOptions);
+        return;
+      }
       // Trusted keys: the focus ring is drawn for the keyboard only.
-      if (!real) return;
       const cell = focused.closest<HTMLElement>('td')!;
       cell.focus();
       await real.keyboard('{Enter}');
@@ -457,7 +521,7 @@ export const GridRangeCellStates: Story = {
  */
 export const GridDateTimeEdit: Story = {
   tags: ['viewport-1440x720'],
-  render: () => <Sheet room={440} editing={{ mode: 'row' }} />,
+  render: () => <Sheet room={440} editing={{ mode: 'row' }} columns={READ_ONLY_BESIDES_TIMES} />,
   play: ({ canvasElement }) =>
     atSize(1440, 720, async () => {
       const user = (await realUserEvent()) ?? userEvent;

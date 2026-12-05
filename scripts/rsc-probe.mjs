@@ -152,6 +152,26 @@ const CASES = [
         throw new Error('the filterRow presets did not pass through');
     },
   },
+  // Progress is a client component. valueText is a string, so a Server Component can pass the words of
+  // the value; getValueText is a function and could not cross.
+  {
+    label: 'Progress takes valueText as a string from a Server Component',
+    file: '../dist/index.js',
+    exportName: 'Progress',
+    clients: [{ file: '../dist/components/progress/Progress.js', exportName: 'Progress' }],
+    element: (C) =>
+      createElement(C, {
+        value: 9,
+        max: 12,
+        showValue: true,
+        valueText: 'còn 75%',
+        'aria-label': 'Leave',
+      }),
+    expect: { type: { client: 'Progress' } },
+    check: (tree) => {
+      if (tree.props.valueText !== 'còn 75%') throw new Error('valueText did not pass through');
+    },
+  },
   // The TimePicker is a client component from the package entry. Its props are strings, so a Server
   // Component writes it with a name, a default value and a locale; a function prop
   // (isTimeUnavailable) could not cross.

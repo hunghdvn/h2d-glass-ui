@@ -595,7 +595,7 @@ Icon dùng chung ở `src/internal/icons.tsx`; đường vẽ lấy từ mockup:
 - Progress: có cả `valueText` lẫn `getValueText` (`valueText` thắng).
 - EmptyState: `headingLevel` ngoài 2–6 (dùng 3).
 - DataGrid: `empty` là hàm mà throw (bắt, cảnh báo một lần, dùng nội dung mặc định).
-- Rating: `max` không phải số nguyên ≥ 1 (dùng 5); `precision` khác 1 và 0.5 (dùng 1); `value`/`defaultValue` không hữu hạn (như `null`), ngoài `[precision, max]` (kẹp) hay lệch bước (làm tròn tới bước gần nhất); `valueLabels` khác độ dài `max`; thiếu tên (không có nhãn Field, `aria-label`, `aria-labelledby`; `useRequireName`); `readOnly` cùng `onValueChange` (không bao giờ gọi).
+- Rating: `max` không phải số nguyên ≥ 1 (dùng 5); `precision` khác 1 và 0.5 (dùng 1); `value`/`defaultValue` không hữu hạn (như `null`), ngoài `[0, max]` (kẹp; `0` là chưa chấm, không cảnh báo) hay lệch bước (làm tròn tới bước gần nhất); `valueLabels` khác độ dài `max`; thiếu tên (không có nhãn Field, `aria-label`, `aria-labelledby`; `useRequireName`); `readOnly` cùng `onValueChange` (không bao giờ gọi).
 - DescriptionList: `columns` khác 1, 2, 3 (dùng 1); `DescriptionItem` ngoài `DescriptionList` (`<dt>` ngoài `<dl>` là HTML sai; vẫn render).
 - InlineEdit: thiếu tên (không trong `DescriptionItem`, không `aria-label`/`aria-labelledby`); `editor` `'text'`/`'textarea'` mà `value` không phải chuỗi (hiện `String(value)`, lưu chuỗi); `editor` lạ (dùng `'text'`); `onSave` không phải hàm.
 - Timeline: con không phải `TimelineItem` (bị bỏ); `TimelineItem` ngoài `Timeline`; `time` không phải ngày `YYYY-MM-DD` hay thời điểm ISO có độ lệch (như không có `time`); `timeZone` không phải múi `Intl` biết; `now` không phải thời điểm ISO có độ lệch (như không có).
@@ -806,7 +806,7 @@ type RatingProps = Omit<HTMLAttributes<HTMLDivElement>, 'defaultValue' | 'onChan
 ```
 
 - **Mặc định:** `max={5}`, `precision={1}`, `allowClear={true}`, `size="md"`, `labels={ value: (n, max, word) => word ? \`${n} out of ${max} stars, ${word}\` : \`${n} out of ${max} stars\`, readOnly: (v, max) => \`Rated ${v} out of ${max}\`, noValue: "Not rated" }`. Số trong nhãn là số JavaScript; bản dịch tự viết dấu thập phân (`(v, m) => \`Được đánh giá ${String(v).replace('.', ',')} trên ${m}\``).
-- **Giá trị:** controlled/uncontrolled như spec giai đoạn 3 §3.3 (`value={null}` là controlled chưa chấm). Khi nhập, giá trị là bội của `precision` trong `[precision, max]`; giá trị khác được làm tròn tới bước gần nhất hay kẹp, có `devWarn` (Claude chốt). `onValueChange` chỉ khi người dùng đổi.
+- **Giá trị:** controlled/uncontrolled như spec giai đoạn 3 §3.3 (`value={null}` là controlled chưa chấm). Khi nhập, giá trị là bội của `precision` trong `[precision, max]`; giá trị khác được làm tròn tới bước gần nhất hay kẹp vào `[0, max]`, có `devWarn` (Claude chốt). **`0`, hay giá trị làm tròn thành `0`, là chưa chấm như `null`**, ở cả nhập lẫn chỉ đọc (`labels.noValue`, input ẩn rỗng), và đúng `0` thì không cảnh báo (Claude chốt khi viết Plan A, 2026-12-05: ứng dụng hay lưu `0` cho "chưa chấm", và kẹp `0` thành một sao sẽ hiện một mức không ai chọn). `onValueChange` chỉ khi người dùng đổi.
 - **Cấu trúc nhập (S2):**
 
   ```html

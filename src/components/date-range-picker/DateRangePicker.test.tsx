@@ -1618,6 +1618,21 @@ describe('DateRangePicker', () => {
       );
     });
 
+    it('leaves out an entry that is not a preset, a null among them, with one warning', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const presets = [null, ...dateRangePresets(), { value: ['2026-11-16', '2026-11-22'] }];
+      render(<DRP presets={presets as never} />);
+      expect(warn).not.toHaveBeenCalled();
+      fireEvent.click(button());
+      expect(isOpen()).toBe(true);
+      expect(options().map((o) => o.textContent)).toEqual(
+        dateRangePresets().map((preset) => preset.label),
+      );
+      expect(warn).toHaveBeenCalledExactlyOnceWith(
+        `${WARN_PREFIX} <DateRangePicker> presets has an entry that is not a preset ({ label, value }); it is left out.`,
+      );
+    });
+
     it('reads the presets once per opening, and calls Intl for nothing while the pointer moves', () => {
       const read = vi.fn((): CalendarRange => ['2026-11-01', '2026-11-02']);
       render(<DRP presets={[{ label: 'Two days', value: read }]} />);

@@ -25,7 +25,7 @@ import { todayIn } from '../../../internal/zone';
 import { CalendarView } from '../../calendar/Calendar';
 import type { CalendarRange, PendingStart } from '../../calendar/Calendar';
 import { RangeFrame, RangePopupBody, useRangePopup } from '../../date-range-picker/range-parts';
-import type { RangeRules } from '../../date-range-picker/range-rules';
+import type { PresetsOwner, RangeRules } from '../../date-range-picker/range-rules';
 import type { ResolvedColumn } from '../engine/columns';
 import {
   conditionOf,
@@ -46,6 +46,11 @@ type End = 0 | 1;
 const CALENDAR = <CalendarIcon />;
 // No rule holds a range of a filter back: any two days, in order, can be asked for.
 const RULES: RangeRules = { allowsUnavailableInRange: true };
+// A bad preset warns in the words of the prop the app gave the list in, not as a DateRangePicker it never drew.
+const GRID_PRESETS: PresetsOwner = {
+  list: '<DataGrid> filterRow.datePresets',
+  value: '<DataGrid> filterRow.datePresets has a preset whose value',
+};
 const NO_LIMITS: readonly unknown[] = [];
 // The cell reads its two inputs as one (`settleFilter`) and applies what they say itself, and it submits no
 // form: an entry has nothing to commit, write or reset on its own, and its own blur is not used.
@@ -243,6 +248,7 @@ export function DateRangeFilter<TRow>({ column }: { column: ResolvedColumn<TRow>
     contentRef,
     today: dialog.today,
     presets: datePresets,
+    presetsOwner: GRID_PRESETS,
     weekStartsOn,
     value,
     rules: RULES,

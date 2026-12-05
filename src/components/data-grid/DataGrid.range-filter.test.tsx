@@ -15,6 +15,8 @@ import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { WARN_PREFIX, resetDevWarnings } from '../../internal/warn';
 import type { CalendarRange } from '../calendar/Calendar';
+import { dateRangePresets } from '../date-range-picker/presets';
+import type { DateRangePreset } from '../date-range-picker/presets';
 import { DataGrid } from './DataGrid';
 import type { DataGridColumn, DataGridFilter, DataGridHandle, DataGridProps } from './index';
 
@@ -740,6 +742,58 @@ describe('the calendar and the presets', () => {
     );
     click(field());
     expect(options()).toHaveLength(9);
+  });
+
+  it('leaves out an entry of datePresets that is not a preset, an undefined among them, with one warning', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const cond: boolean | undefined = undefined;
+    const myPreset = { label: 'Quarter 4', value: ['2026-10-01', '2026-12-31'] as CalendarRange };
+    render(
+      <Sheet
+        filterRow={{ datePresets: [cond && myPreset, ...dateRangePresets()] as DateRangePreset[] }}
+      />,
+    );
+    expect(warn).not.toHaveBeenCalled();
+    click(field());
+    expect(isOpen()).toBe(true);
+    expect(options().map((item) => item.textContent)).toEqual(
+      dateRangePresets().map((preset) => preset.label),
+    );
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      `${WARN_PREFIX} <DataGrid> filterRow.datePresets has an entry that is not a preset ({ label, value }); it is left out.`,
+    );
+    fireEvent.click(option('Last 7 days'));
+    expect(field()).toHaveValue('08/11 – 14/11');
+  });
+
+  it('warns for a bad preset in the words of the grid', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    render(
+      <Sheet
+        filterRow={{
+          datePresets: [
+            { label: 'Q4', value: ['2026-12-31', '2026-10-01'] },
+            {
+              label: 'Throws',
+              value: () => {
+                throw new Error('no');
+              },
+            },
+            { label: 'Week', value: ['2026-11-09', '2026-11-15'] },
+          ],
+        }}
+      />,
+    );
+    click(field());
+    expect(options().map((item) => item.textContent)).toEqual(['Week']);
+    expect(warn.mock.calls).toEqual([
+      [
+        `${WARN_PREFIX} <DataGrid> filterRow.datePresets has a preset whose value is not two dates written YYYY-MM-DD, the first not after the second; it is left out.`,
+      ],
+      [
+        `${WARN_PREFIX} <DataGrid> filterRow.datePresets has a preset whose value function threw; it is left out.`,
+      ],
+    ]);
   });
 
   it('gives the presets of a datetime column today in the zone the column shows', () => {

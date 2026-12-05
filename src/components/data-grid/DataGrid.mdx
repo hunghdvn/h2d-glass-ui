@@ -1236,7 +1236,9 @@ for a `datetime` column is today in the zone its cells are shown in, and "this w
 leaves the two months. The values of `dateRangePresets` are functions, so make the list in a client
 component, and keep it the same from one render to the next (a constant, or `useMemo`), since a new
 one draws every part of the grid again. Anything but `false` or an array warns, and the default
-presets are used.
+presets are used. In the array, an entry that is not a preset (`{ label, value }`, such as the
+`undefined` of `cond && preset`), and a preset whose function throws or whose range is not two dates
+in order, are left out, each with a warning that names `filterRow.datePresets`.
 
 ```tsx
 'use client';

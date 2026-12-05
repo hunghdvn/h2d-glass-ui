@@ -27,7 +27,7 @@ import { useWriteOnCommit } from '../../internal/use-write-on-commit';
 import type { CalendarRange, PendingStart } from '../calendar/Calendar';
 import type { DateRangePreset } from './presets';
 import { rangeAllowed, resolvePresets, sameRange } from './range-rules';
-import type { RangeRules, ResolvedPreset } from './range-rules';
+import type { PresetsOwner, RangeRules, ResolvedPreset } from './range-rules';
 
 type InputProps = InputHTMLAttributes<HTMLInputElement> & { ref: Ref<HTMLInputElement> };
 
@@ -87,6 +87,8 @@ export interface RangePopupOptions {
   today: string | null;
   /** Read once per opening, from the render that opened. */
   presets: readonly DateRangePreset[] | undefined;
+  /** Who the warnings of a bad preset name: the DateRangePicker's `presets` when left out. */
+  presetsOwner?: PresetsOwner;
   weekStartsOn: number;
   /** A preset equal to it is selected. */
   value: CalendarRange | null;
@@ -328,6 +330,7 @@ export function useRangePopup({
   contentRef,
   today,
   presets,
+  presetsOwner,
   weekStartsOn,
   value,
   rules,
@@ -361,9 +364,11 @@ export function useRangePopup({
     if (!open || today === null) return;
     const given = presetsRef.current;
     setResolved(
-      given && given.length > 0 ? resolvePresets(given, today, weekStartsOn) : NO_PRESETS,
+      given && given.length > 0
+        ? resolvePresets(given, today, weekStartsOn, presetsOwner)
+        : NO_PRESETS,
     );
-  }, [open, today, weekStartsOn]);
+  }, [open, today, weekStartsOn, presetsOwner]);
   const items = useMemo(
     () =>
       resolved.map(({ label, range }): PresetItem => ({

@@ -30,6 +30,20 @@ function renderTree(node, clients = new Set()) {
   throw new Error(`Unsupported element type: ${String(type)}`);
 }
 
+/** The first node of `tree`, depth first, that `test` accepts; `null` for none. */
+function findNode(node, test) {
+  if (node === null || typeof node !== 'object') return null;
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = findNode(child, test);
+      if (found) return found;
+    }
+    return null;
+  }
+  if (test(node)) return node;
+  return findNode(node.props?.children, test);
+}
+
 /**
  * Plan 2 appends the other server-safe components of spec §6.2. A case that returns a client component
  * lists it in `clients` and expects `type: { client: <export name> }`.
@@ -560,6 +574,67 @@ const CASES = [
       );
     },
     expect: { type: 'ul', className: 'flg-list' },
+  },
+  // Stat has no hook and no 'use client'. It hands the client Progress plain props: valueText is a
+  // string, getValueText never appears. renderLink and a function deltaFormat run here, on the server.
+  {
+    label:
+      'Stat with format, delta, trend, href with renderLink and a progress with valueText hands Progress plain props',
+    file: '../dist/components/stat/Stat.js',
+    exportName: 'Stat',
+    clients: [{ file: '../dist/components/progress/Progress.js', exportName: 'Progress' }],
+    element: (C) =>
+      createElement(C, {
+        label: 'Revenue',
+        value: 1280000000,
+        locale: 'vi-VN',
+        format: { style: 'currency', currency: 'VND', notation: 'compact' },
+        delta: 0.125,
+        trend: [1, 3, 2],
+        href: '/revenue',
+        renderLink: (p) => createElement('a', { ...p, 'data-router': '' }),
+        progress: { value: 9, max: 12, valueText: 'còn 75%' },
+      }),
+    expect: { type: 'div', className: 'flg-stat flg-surface' },
+    check: (tree) => {
+      const bar = findNode(tree, (n) => typeof n.type !== 'string');
+      if (!bar) throw new Error('the client reference of Progress was not returned');
+      const p = bar.props;
+      if (p.valueText !== 'còn 75%') throw new Error('valueText did not pass through');
+      if (p.locale !== 'vi-VN') throw new Error('locale did not pass through');
+      if (p['aria-label'] !== 'Revenue') throw new Error('the bar is not named by the label');
+      if (p.variant !== 'thin') throw new Error('the bar is not thin');
+      if ('getValueText' in p) throw new Error('getValueText was handed to a client component');
+      if (!findNode(tree, (n) => n.props?.['data-router'] === '')) {
+        throw new Error('renderLink was not used');
+      }
+      if (!findNode(tree, (n) => n.type === 'polyline')) throw new Error('no trend line');
+    },
+  },
+  {
+    label: 'Stat loading keeps the link and shows skeletons',
+    file: '../dist/components/stat/Stat.js',
+    exportName: 'Stat',
+    clients: [{ file: '../dist/components/progress/Progress.js', exportName: 'Progress' }],
+    element: (C) =>
+      createElement(C, { label: 'Revenue', value: 1, href: '/revenue', loading: true }),
+    expect: { type: 'div', className: 'flg-stat flg-surface' },
+    check: (tree) => {
+      const shapes = [];
+      const collect = (n) => {
+        if (n === null || typeof n !== 'object') return;
+        if (Array.isArray(n)) return n.forEach(collect);
+        if (n.props?.className === 'flg-skeleton') shapes.push(n.props['data-shape']);
+        collect(n.props?.children);
+      };
+      collect(tree);
+      if (shapes.join() !== 'rect,text') throw new Error(`skeletons: ${shapes.join() || 'none'}`);
+      const link = findNode(tree, (n) => n.type === 'a');
+      if (!link || link.props.href !== '/revenue') throw new Error('the link is gone');
+      if (findNode(tree, (n) => n.type === 'polyline' || typeof n.type !== 'string')) {
+        throw new Error('a line or a client reference while loading');
+      }
+    },
   },
   // The parts of a table that take no hook. The Table itself is a client component, so a table built
   // in a Server Component puts these inside it; they are rendered here as React would, so a hook or

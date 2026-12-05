@@ -242,6 +242,8 @@ export { Stat } from './components/stat';
 export type { StatLabels, StatLinkProps, StatProgress, StatProps } from './components/stat';
 export { EmptyState } from './components/empty-state';
 export type { EmptyStateProps, EmptyStateVariant } from './components/empty-state';
+export { Rating } from './components/rating';
+export type { RatingLabels, RatingProps } from './components/rating';
 export {
   Table,
   TableBody,

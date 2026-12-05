@@ -102,6 +102,7 @@ describe('public API', () => {
       'Progress',
       'Radio',
       'RadioGroup',
+      'Rating',
       'SearchField',
       'SegmentedControl',
       'SegmentedControlItem',

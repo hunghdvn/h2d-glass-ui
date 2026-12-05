@@ -139,7 +139,7 @@ export const Stat = forwardRef<HTMLDivElement, StatProps>(function Stat(
   }
   if ((pressable || renderLink) && !hasLabel) {
     devWarn(
-      '<Stat> href and onSelect need a label: the link or button is the label, stretched over the card. Without one the card is not pressable.',
+      '<Stat> href, onSelect and renderLink need a label: the link or button is the label, stretched over the card. Without one the card is not pressable.',
     );
   }
   if (renderLink && href === undefined) devWarn('<Stat> renderLink has no effect without href.');

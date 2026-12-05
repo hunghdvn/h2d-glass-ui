@@ -214,7 +214,7 @@ describe('Stat', () => {
     expect(document.querySelector('.flg-stat')).not.toHaveAttribute('data-interactive');
     expect(warn).toHaveBeenCalledWith(
       said(
-        '<Stat> href and onSelect need a label: the link or button is the label, stretched over the card. Without one the card is not pressable.',
+        '<Stat> href, onSelect and renderLink need a label: the link or button is the label, stretched over the card. Without one the card is not pressable.',
       ),
     );
   });

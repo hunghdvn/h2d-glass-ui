@@ -62,6 +62,7 @@ export const EmptyState = forwardRef<HTMLDivElement, EmptyStateProps>(function E
       data-variant={variant}
       data-size={size}
       data-tone={tone}
+      data-icon={hasContent(icon) ? undefined : 'none'}
       {...props}
     >
       <div className="flg-empty-state-inner">

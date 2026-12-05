@@ -314,3 +314,33 @@ export const EmptyStateInFlexRow: Story = {
     await expect(state!.offsetWidth).toBe(600);
   },
 };
+
+/** A `row` without an icon has no icon column: the buttons are at the end of the row, or under the words from their left edge. */
+export const EmptyStateRowNoIcon: Story = {
+  tags: ['no-visual'],
+  render: () => (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {[559, 560].map((width) => (
+        <div key={width} style={{ width }} data-width={width}>
+          <EmptyState {...blocks('row').activity} headingLevel={3} icon={false} />
+        </div>
+      ))}
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const rects = (width: number) => {
+      const box = canvasElement.querySelector(`[data-width="${width}"]`)!;
+      return {
+        inner: part(box, '.flg-empty-state-inner').getBoundingClientRect(),
+        text: part(box, '.flg-empty-state-text').getBoundingClientRect(),
+        actions: part(box, '.flg-empty-state-actions').getBoundingClientRect(),
+      };
+    };
+    const wide = rects(560);
+    await expect(wide.actions.top).toBeLessThan(wide.text.bottom);
+    await expect(Math.abs(wide.actions.right - wide.inner.right)).toBeLessThanOrEqual(1);
+    const narrow = rects(559);
+    await expect(narrow.actions.top).toBeGreaterThanOrEqual(narrow.text.bottom);
+    await expect(Math.abs(narrow.actions.left - narrow.text.left)).toBeLessThanOrEqual(1);
+  },
+};

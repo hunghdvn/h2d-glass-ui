@@ -209,7 +209,9 @@ export function separateFileChecks(
  * A selector of a separate component that a later selector of the core could override in styles.css:
  * same layer, same specificity, a property both set with the same importance. Loaded from the split
  * files, the component's rule comes after every rule of the core and wins instead, wherever both
- * match one element. The selectors are given as a page can match them, with classes, types and
+ * match one element. Both rules style the same box: the element, or the same pseudo-element of it (a
+ * rule on `::before` and one on the element, or on `::after`, style two boxes, and their order
+ * decides nothing). The selectors are given as a page can match them, with classes, types and
  * combinators only (no state, attribute or pseudo-element), so that a test of the rendered pages can
  * look for an element both match, whatever state it is in.
  */
@@ -284,6 +286,18 @@ function matchable(selector: Selector): string {
   return `${text}${compound || '*'}`;
 }
 
+/**
+ * The box of its element a selector styles: `''` for the element itself, else its pseudo-elements, a
+ * vendor prefix aside (`::-webkit-input-placeholder` is the box of `::placeholder`). A rule on one box
+ * never overrides a rule on another, whatever their order.
+ */
+function boxOf(selector: Selector): string {
+  return selector
+    .filter((component) => component.type === 'pseudo-element')
+    .map((component) => JSON.stringify({ ...component, vendorPrefix: undefined }))
+    .join('');
+}
+
 function propertyName(declaration: Declaration): string {
   if (declaration.property === 'custom') return declaration.value.name;
   if (declaration.property === 'unparsed') return declaration.value.propertyId.property;
@@ -303,6 +317,7 @@ export function orderRisks(css: string, separate: readonly SeparateCss[] = SEPAR
     moved: boolean;
     specificity: string;
     matchable: string;
+    box: string;
     normal: string[];
     important: string[];
   }
@@ -326,6 +341,7 @@ export function orderRisks(css: string, separate: readonly SeparateCss[] = SEPAR
               moved,
               specificity: specificity(selector).join(),
               matchable: matchable(selector),
+              box: boxOf(selector),
               normal: (declarations ?? []).map(propertyName),
               important: (importantDeclarations ?? []).map(propertyName),
             });
@@ -343,7 +359,7 @@ export function orderRisks(css: string, separate: readonly SeparateCss[] = SEPAR
   for (const moved of entries.filter((entry) => entry.moved)) {
     for (const core of entries) {
       if (core.moved || core.at <= moved.at || core.layer !== moved.layer) continue;
-      if (core.specificity !== moved.specificity) continue;
+      if (core.specificity !== moved.specificity || core.box !== moved.box) continue;
       for (const [mine, theirs] of [
         [moved.normal, core.normal],
         [moved.important, core.important],

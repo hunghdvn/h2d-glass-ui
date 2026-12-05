@@ -26,11 +26,10 @@ import {
 import { CalendarIcon } from '../../internal/icons';
 import { joinIds } from '../../internal/join-ids';
 import { mergeRefs } from '../../internal/merge-refs';
-import { hasModifier, isComposing } from '../../internal/roving';
+import { isComposing } from '../../internal/roving';
 import { useAnnounce } from '../../internal/use-announce';
 import { useControllableState } from '../../internal/use-controllable-state';
 import { useIsoLayoutEffect } from '../../internal/use-iso-layout-effect';
-import { useMediaQuery } from '../../internal/use-media-query';
 import { isOpenKey, usePickerDialog } from '../../internal/use-picker-dialog';
 import { usePopoverState } from '../../internal/use-popover-trigger';
 import { useTypedEntry } from '../../internal/use-typed-entry';
@@ -43,10 +42,9 @@ import { useWriteOnCommit } from '../../internal/use-write-on-commit';
 import { CalendarView } from '../calendar/Calendar';
 import type { CalendarLabels, CalendarRange, PendingStart } from '../calendar/Calendar';
 import type { DateRangePreset } from './presets';
-import { PresetChips, PresetList, RangeFrame } from './range-parts';
-import type { PresetItem } from './range-parts';
-import { checkedDays, rangeAllowed, rangeLock, resolvePresets, sameRange } from './range-rules';
-import type { RangeRules, ResolvedPreset } from './range-rules';
+import { RangeFrame, RangePopupBody, useRangePopup } from './range-parts';
+import { checkedDays, rangeAllowed, rangeLock, sameRange } from './range-rules';
+import type { RangeRules } from './range-rules';
 
 /** The words the DateRangePicker says itself, and the ones of its calendar; translate them with the page. */
 export interface DateRangePickerLabels extends CalendarLabels {
@@ -150,7 +148,6 @@ interface Opening {
 }
 
 const NO_ENDS: Ends = [null, null];
-const NO_PRESETS: readonly ResolvedPreset[] = [];
 const CALENDAR = <CalendarIcon />;
 const NEVER = () => false;
 // The picker writes both hidden inputs itself on Enter, in the order of the range.
@@ -252,9 +249,6 @@ export const DateRangePicker = markAsFieldControl(
     const [opening, setOpening] = useState<Opening | null>(null);
     // The input that has the focus, for the accent bar while the popup is closed.
     const [focused, setFocused] = useState<End | null>(null);
-    // The presets of this opening, and the one the keyboard is on in their column.
-    const [resolved, setResolved] = useState<readonly ResolvedPreset[]>(NO_PRESETS);
-    const [active, setActive] = useState<number | null>(null);
 
     // The ends and the value as handlers must see them: written at each commit, and at once by what
     // changes them, since one task can read twice (both inputs on opening).
@@ -452,8 +446,16 @@ export const DateRangePicker = markAsFieldControl(
       onCommit: (date) => commitEnd(i, date),
       textOf,
       read: readEnd(i),
-      // A value that changes brings its text with it, and so does a locale.
-      syncKey: `${ends[i] ?? ''}|${locale}`,
+      // A value that changes brings its text with it. A locale does not: it writes the text on screen
+      // again in its words, typed or not, and keeps what was said of it (`settle`).
+      syncKey: `${ends[i] ?? ''}`,
+      retext: {
+        key: locale,
+        text: (text, was) => {
+          const day = text.trim() === '' ? null : parseDate(text, was);
+          return day === null ? text : formatDate(day, locale);
+        },
+      },
       limits: [min, max, isDateUnavailable, allowsUnavailableInRange, minDays, maxDays],
       messages,
       readOnly,
@@ -513,7 +515,9 @@ export const DateRangePicker = markAsFieldControl(
      * Invariant: at every submit path (Enter in either input, leaving the control, a calendar or preset
      * choice) the hidden inputs and `onValueChange` carry exactly the ordered, judged pair read from
      * the two texts on screen, or nothing is submitted and an input says why. Never a held date behind
-     * text that does not read; never the old date of an end the user emptied.
+     * text that does not read; never the old date of an end the user emptied. A new locale writes the
+     * texts on screen again in its words and keeps every verdict (`retext`), so nothing that `settle`
+     * has not read is submitted.
      *
      * Returns the ends Enter submits, or `null` when it must not submit.
      */
@@ -630,71 +634,30 @@ export const DateRangePicker = markAsFieldControl(
       beforeOpen,
       today: { given: todayGiven, read: todayIso },
     });
-    // A closed popup keeps nothing of its opening: no start waits, no row, no presets. An opening that
-    // a controlling parent refused leaves none of them either.
+    // A closed popup keeps nothing of its opening: no start waits (nor a row or presets, which
+    // `useRangePopup` drops). An opening that a controlling parent refused leaves none of them either.
     useIsoLayoutEffect(() => {
       if (open) return;
-      focusInPopup.current = false;
       if (pending !== null) setPending(null);
       if (opening !== null) setOpening(null);
-      if (active !== null) setActive(null);
-      if (resolved !== NO_PRESETS) setResolved(NO_PRESETS);
-    }, [open, pending, opening, active, resolved]);
+    }, [open, pending, opening]);
 
-    // The presets are worked out once per opening, from today: the list of the render that opened.
-    const presetsRef = useRef(presets);
-    useWriteOnCommit(() => {
-      presetsRef.current = presets;
-    });
+    // The layout, the presets of this opening, the focus kept through a resize, and Esc that drops a
+    // pressed start. A layout change that removed the part with the focus sends it to the day with the
+    // tab stop, the day it was on when that is still shown (the calendar keeps it in view).
     const today = dialog.today;
-    useIsoLayoutEffect(() => {
-      if (!open || today === null) return;
-      const given = presetsRef.current;
-      setResolved(
-        given && given.length > 0 ? resolvePresets(given, today, weekStartsOn ?? 0) : NO_PRESETS,
-      );
-    }, [open, today, weekStartsOn]);
-    const items = useMemo(
-      () =>
-        resolved.map(({ label, range }): PresetItem => ({
-          label,
-          range,
-          selected: sameRange(range, value),
-          locked: !rangeAllowed(range, rules),
-        })),
-      [resolved, value, rules],
-    );
-
-    // Two months from 640px, with the presets as a column beside them from 768px.
-    const wideMatch = useMediaQuery('(min-width: 768px)', open);
-    const mediumMatch = useMediaQuery('(min-width: 640px)', open);
-    const layout = wideMatch ? 'wide' : mediumMatch ? 'medium' : 'phone';
-    const months = layout === 'phone' ? 1 : 2;
-
-    // Whether the popup has the focus: set as it comes in, cleared when it goes to an element outside
-    // or the popup closes. Focus that goes nowhere leaves it set: the part that had it was removed, or
-    // it was a press Safari does not focus, or another window took it (the element keeps it there).
-    const focusInPopup = useRef(false);
-    const popupBlur = (event: FocusEvent<HTMLDivElement>) => {
-      const to = event.relatedTarget as Node | null;
-      if (to !== null && !contentRef.current?.contains(to)) focusInPopup.current = false;
-      partBlur(event);
-    };
-    // A resize that changes the layout while the popup has the focus replaces the parts that held it
-    // (the months, the presets): the focus goes to the day with the tab stop, the day it was on when
-    // that is still shown (the calendar keeps it in view), as when the popup opened.
-    const seenLayout = useRef(layout);
-    useIsoLayoutEffect(() => {
-      if (seenLayout.current === layout) return;
-      seenLayout.current = layout;
-      const popup = contentRef.current;
-      if (!open || !focusInPopup.current || !popup) return;
-      const active = popup.ownerDocument.activeElement;
-      if (active !== null && active !== popup.ownerDocument.body) return;
-      popup
-        .querySelector<HTMLElement>('button[data-date][tabindex="0"]')
-        ?.focus({ preventScroll: true });
-    }, [layout, open, contentRef]);
+    const popup = useRangePopup({
+      open,
+      contentRef,
+      today,
+      presets,
+      weekStartsOn: weekStartsOn ?? 0,
+      value,
+      rules,
+      pending,
+      onDropPending: () => setPending(null),
+      homeSelector: 'button[data-date][tabindex="0"]',
+    });
 
     const isLocked = useMemo(
       () => (pending === null ? NEVER : rangeLock(rules, pending.date, pending.restart)),
@@ -727,17 +690,8 @@ export const DateRangePicker = markAsFieldControl(
       request(false);
     };
     const applyPreset = (index: number) => {
-      const item = items[index];
+      const item = popup.items[index];
       if (item) chooseRange(item.range);
-    };
-    // Esc while a pressed start waits drops it wherever the focus is in the popup (the presets too, or
-    // the calendar, which takes it first), and the popup stays open: the next Esc closes it. Beside a
-    // start from the value, which the user did not press, Esc is the popup's.
-    const handlePopupKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-      if (event.key !== 'Escape' || hasModifier(event) || event.defaultPrevented) return;
-      if (pending === null || pending.restart) return;
-      event.preventDefault();
-      setPending(null);
     };
 
     // --- The inputs.
@@ -824,12 +778,11 @@ export const DateRangePicker = markAsFieldControl(
     const focusDay = opening?.focus ?? null;
     if (defaultMonth !== undefined && focusDay !== null) {
       const focusMonth = isoMonthOf(focusDay);
-      if (compareMonth(focusMonth, addMonthsToMonth(defaultMonth, months - 1)) > 0) {
-        defaultMonth = addMonthsToMonth(focusMonth, 1 - months);
+      if (compareMonth(focusMonth, addMonthsToMonth(defaultMonth, popup.months - 1)) > 0) {
+        defaultMonth = addMonthsToMonth(focusMonth, 1 - popup.months);
       }
     }
 
-    const hasPresets = items.length > 0;
     const presetsLabel = labels?.presets ?? 'Presets';
     const presetsId = useId();
 
@@ -931,41 +884,20 @@ export const DateRangePicker = markAsFieldControl(
         {endHidden}
         {/* The keys and presses are the calendar's and the presets'; the popup (a dialog, by
             `dialog.popup`) sees the focus come and go, and an Esc that drops a start. */}
-        {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
         <div
           {...dialog.popup}
           aria-label={labels?.dialog ?? 'Choose dates'}
           className="flg-surface flg-date-picker-popup flg-date-range-popup"
-          data-layout={layout}
-          onFocus={() => {
-            focusInPopup.current = true;
-          }}
-          onBlur={popupBlur}
-          onKeyDown={handlePopupKeyDown}
+          {...popup.popupProps(partBlur)}
         >
           {open ? (
-            <>
-              {hasPresets && layout === 'wide' ? (
-                <PresetList
-                  id={presetsId}
-                  label={presetsLabel}
-                  items={items}
-                  active={active}
-                  onActive={setActive}
-                  onChoose={applyPreset}
-                />
-              ) : null}
-              {hasPresets && layout !== 'wide' ? (
-                <PresetChips
-                  label={presetsLabel}
-                  items={items}
-                  onChoose={applyPreset}
-                  rowRef={chipsRef}
-                />
-              ) : null}
-              {hasPresets && layout === 'wide' ? (
-                <div className="flg-divider" data-orientation="vertical" aria-hidden="true" />
-              ) : null}
+            <RangePopupBody
+              popup={popup}
+              presetsId={presetsId}
+              presetsLabel={presetsLabel}
+              chipsRef={chipsRef}
+              onChoosePreset={applyPreset}
+            >
               <CalendarView
                 mode="range"
                 value={value}
@@ -978,7 +910,7 @@ export const DateRangePicker = markAsFieldControl(
                 onComplete={chooseRange}
                 defaultFocus={focusDay ?? undefined}
                 defaultMonth={defaultMonth}
-                numberOfMonths={months}
+                numberOfMonths={popup.months}
                 min={min}
                 max={max}
                 isDateUnavailable={isDateUnavailable}
@@ -987,7 +919,7 @@ export const DateRangePicker = markAsFieldControl(
                 today={today ?? undefined}
                 labels={labels}
               />
-            </>
+            </RangePopupBody>
           ) : null}
         </div>
         {ownError ? (

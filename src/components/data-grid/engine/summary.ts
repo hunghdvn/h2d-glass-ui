@@ -176,7 +176,8 @@ function comparableOf<TRow>(row: TRow, source: ResolvedColumn<TRow>): number | n
   if (
     source.dataType !== 'number' &&
     source.dataType !== 'date' &&
-    source.dataType !== 'datetime'
+    source.dataType !== 'datetime' &&
+    source.dataType !== 'time'
   ) {
     return null;
   }
@@ -345,6 +346,8 @@ export function remoteSummaryText<TRow>(
   // A date or a datetime is read as the cells read it (an ISO string, an epoch number, a `Date`) and
   // written with the column's own options and zone; a value no cell could read is the empty text.
   const { source } = item;
-  if (source.dataType === 'date' || source.dataType === 'datetime') return source.valueText(value);
+  if (source.dataType === 'date' || source.dataType === 'datetime' || source.dataType === 'time') {
+    return source.valueText(value);
+  }
   return source.keyText(value);
 }

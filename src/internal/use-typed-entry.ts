@@ -42,6 +42,13 @@ export interface UseTypedEntryOptions<T> {
    * what the other input says). Without it, that text says the held value, judged or not.
    */
   readsHeldText?: boolean | undefined;
+  /**
+   * Writes the text again when `key` changes and `syncKey` does not (a DateRangePicker's locale):
+   * `text` gets the text on screen and the key it was written under, and its answer is the text on
+   * screen from then on. What was wrong with the text stays, as does a message already said for it.
+   * A `syncKey` that changes in the same render wins: the text is the value's.
+   */
+  retext?: { key: string; text: (text: string, previousKey: string) => string } | undefined;
 }
 
 export interface TypedEntry<T> {
@@ -93,6 +100,7 @@ export function useTypedEntry<T>(options: UseTypedEntryOptions<T>): TypedEntry<T
     equals = Object.is,
     emptyFault,
     readsHeldText = false,
+    retext,
   } = options;
 
   // What is wrong with the text that stays in the input, if anything. The message is made from the
@@ -123,6 +131,23 @@ export function useTypedEntry<T>(options: UseTypedEntryOptions<T>): TypedEntry<T
     setFault(kept);
     // `syncKey` is the key; only a change of the key matters.
   }, [syncKey]);
+  // A new `retext` key alone writes the text on screen again, typed or not, and leaves its verdict as
+  // it was: nothing is read, nothing committed. With a new `syncKey` too, the text is the value's
+  // already (above), written as this render says.
+  const retextSeen = useRef({ key: retext?.key, syncKey });
+  useIsoLayoutEffect(() => {
+    const seen = retextSeen.current;
+    retextSeen.current = { key: retext?.key, syncKey };
+    if (!retext || seen.key === undefined || seen.key === retext.key || seen.syncKey !== syncKey) {
+      return;
+    }
+    const next = retext.text(text, seen.key);
+    if (next === text) return;
+    // A message said for the text is said for the same words: leaving them says nothing new.
+    if (lastFaulty.current === text) lastFaulty.current = next;
+    setText(next);
+    // Only a change of either key matters.
+  }, [retext?.key, syncKey]);
   const latestValue = useRef(value);
   useWriteOnCommit(() => {
     latestValue.current = value;

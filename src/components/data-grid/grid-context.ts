@@ -19,6 +19,7 @@ import type {
   DataGridSelectionMode,
   DataGridSortDirection,
 } from './types';
+import type { DateRangePreset } from '../date-range-picker/presets';
 import type { TableVariant } from '../table/Table';
 
 /** What the rows need to draw their details and open them: the functions `renderDetail` and `rowHasDetail` give. */
@@ -33,8 +34,8 @@ export interface DetailsView<TRow = unknown> {
 
 /**
  * What the parts of one grid share. Internal: nothing of it is exported. It holds no row of the
- * list (`RowsContext`), so a new `data` does not change it, and a row whose own props are the same
- * does not draw again.
+ * list (`RowsContext`), so a new `data` does not change it (unless it changes which time columns hold
+ * seconds), and a row whose own props are the same does not draw again.
  */
 export interface GridContextValue<TRow = unknown> {
   /** The columns of the keyboard, the column of boxes first when there is one; no indent column. */
@@ -70,8 +71,24 @@ export interface GridContextValue<TRow = unknown> {
   variant: TableVariant;
   /** The grid's `locale`: the filter row reads and writes its numbers and days by it. */
   locale: string;
+  /**
+   * The day the weeks of every calendar of the grid start on (the editors', the filter cells'): the grid's
+   * `weekStartsOn`, checked, so 0 when it is no whole number from 0 to 6.
+   */
+  weekStartsOn: 0 | 1 | 2 | 3 | 4 | 5 | 6;
   /** Whether the heading has a filter row under the titles: its rows count on from two heading rows. */
   filterRow: boolean;
+  /**
+   * The presets of a range of days in the filter row (`filterRow.datePresets`, checked): the nine of
+   * `dateRangePresets()` when left out or not usable, none for `false`, else the app's list.
+   */
+  datePresets: readonly DateRangePreset[];
+  /**
+   * The ids of the time columns that hold seconds (`secondsColumns`: a value in `data` is written with them):
+   * their filter cell, the two ends of their `between` and their editor read and write seconds. The same list
+   * while it names the same columns, so a new `data` changes this context only when it changes them.
+   */
+  secondsColumns: readonly string[];
   /** Whether the titles have a funnel (`headerFilter`), for the columns that allow one. */
   headerFilter: boolean;
   /** Whether the grid is virtual: its rows say their place in the list with `aria-rowindex`. */

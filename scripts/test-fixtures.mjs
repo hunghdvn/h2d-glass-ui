@@ -22,6 +22,8 @@ const APPS = {
     shellPath: '/shell.html#/projects/mobile',
     // The data grid alone, as a third entry.
     gridPath: '/grid.html',
+    // The date and time pickers in a form, as a fourth entry.
+    datesPath: '/dates.html',
     // Vite listens on one address of the host it is given. Inside the Playwright container CI uses,
     // `localhost` also names ::1, and Vite listened there while the check below never reached it,
     // so the host is an address. Next.js listens on every interface, so `localhost` is fine there.
@@ -49,6 +51,8 @@ const APPS = {
     shellPath: '/shell/projects/mobile',
     // The route of the data grid: a Server Component that hands plain data to a Client Component.
     gridPath: '/grid',
+    // The route of the date and time pickers: a Server Component with a Client Component form.
+    datesPath: '/dates',
     servers: [
       {
         mode: 'production',
@@ -716,7 +720,7 @@ async function checkGrid(browser, url) {
       const chunks = [];
       for await (const chunk of await file.createReadStream()) chunks.push(chunk);
       const text = Buffer.concat(chunks).toString('utf8');
-      const heading = '\uFEFFOrder,Customer,Order date,Status,Channel,Qty,Total\r\n';
+      const heading = '\uFEFFOrder,Customer,Order date,Pickup,Updated,Status,Channel,Qty,Total\r\n';
       if (!text.startsWith(heading)) {
         problems.push(`the CSV starts with ${JSON.stringify(text.slice(0, 80))}`);
       }
@@ -726,6 +730,154 @@ async function checkGrid(browser, url) {
     note(error instanceof Error ? error.message.split('\n')[0] : error);
   }
   await page.close();
+  return problems;
+}
+
+/**
+ * Phase 7: what the server sends for the date and time pickers, before any script has run. The server is in
+ * no time zone the page is for: the pickers that name one (`meeting`, in Ho Chi Minh City) write the local
+ * time already, and the one that names none (`local`) is blank until the browser says its zone, while the
+ * hidden input of each carries the value it will send.
+ */
+async function checkDatesHtml(origin, path) {
+  const problems = [];
+  const html = await (await fetch(origin + path)).text();
+  // The text of each visible field, by the start tag of the field: the hidden input of a name holds the
+  // value too, and would let a field with no text pass.
+  for (const [label, text] of [
+    ['Start', '08:30'],
+    ['Meeting', '14/11/2026 14:30'],
+  ]) {
+    const tag = startTag(html, new RegExp(`\\saria-label="${label}"`));
+    if (!tag) problems.push(`the server HTML has no field named ${label}`);
+    else if (!tag.includes(`value="${text}"`)) {
+      problems.push(`the ${label} field does not write ${text} in the server HTML`);
+    }
+  }
+  const local = startTag(html, /\saria-label="Local"/);
+  if (!local) problems.push('the server HTML has no field named Local');
+  else if (!/\svalue=""/.test(local))
+    problems.push('the Local field is not blank in the server HTML');
+  const hidden = startTag(html, /\sname="local"/);
+  if (!hidden?.includes('value="2026-11-14T07:30:00.000Z"')) {
+    problems.push('the hidden input named local lacks 2026-11-14T07:30:00.000Z in the server HTML');
+  }
+  return problems;
+}
+
+/**
+ * Phase 7: the date and time pickers in a real browser, in Ho Chi Minh City. The picker with no zone
+ * writes the browser's once mounted, a form sends what each picker holds, and the console says nothing
+ * from the load to the end (the hydration warnings included).
+ */
+async function checkDates(browser, url) {
+  const problems = [];
+  const context = await browser.newContext({ timezoneId: 'Asia/Ho_Chi_Minh' });
+  const page = await context.newPage();
+  listenForProblems(page, problems);
+  try {
+    await page.goto(url);
+    await page.locator('[data-hydrated]').waitFor({ timeout: 60_000 });
+    await page.waitForLoadState('networkidle');
+    const local = page.locator('input[aria-label="Local"]');
+    await waitUntil(
+      page,
+      'the Local field to write 14/11/2026 14:30',
+      () => document.querySelector('input[aria-label="Local"]')?.value === '14/11/2026 14:30',
+    ).catch(async (error) =>
+      problems.push(`${error.message}, it has ${JSON.stringify(await local.inputValue())}`),
+    );
+    await page.getByRole('button', { name: 'Send' }).click();
+    const sent = await page.locator('[data-form]').evaluate(async (output) => {
+      for (let i = 0; i < 50 && !output.textContent; i += 1) {
+        await new Promise((done) => setTimeout(done, 100));
+      }
+      return output.textContent ?? '';
+    });
+    const lines = sent.split('\n');
+    for (const wanted of [
+      'start=08:30',
+      'meeting=2026-11-14T07:30:00.000Z',
+      'local=2026-11-14T07:30:00.000Z',
+      'from=2026-11-01',
+      'to=2026-11-14',
+      'period=2026-10',
+    ]) {
+      if (!lines.includes(wanted))
+        problems.push('the form sent ' + JSON.stringify(sent) + ', lacking ' + wanted);
+    }
+  } catch (error) {
+    problems.push(error instanceof Error ? error.message.split('\n')[0] : String(error));
+  }
+  await context.close();
+  return problems;
+}
+
+/**
+ * Phase 7: the time and datetime columns of the data grid. The range filter of Order date takes a preset
+ * (the clock is fixed at 14 November 2026), and a datetime typed in the grid's zone is written back as the
+ * UTC string the row held the kind of.
+ */
+async function checkGridDates(browser, url) {
+  const problems = [];
+  const context = await browser.newContext({ timezoneId: 'Asia/Ho_Chi_Minh' });
+  const page = await context.newPage();
+  listenForProblems(page, problems);
+  const note = (error) => problems.push(error instanceof Error ? error.message : String(error));
+  try {
+    await page.clock.setFixedTime(new Date('2026-11-14T05:00:00Z'));
+    await page.goto(url);
+    await page.locator('[data-hydrated]').waitFor({ timeout: 60_000 });
+    await page.waitForLoadState('networkidle');
+    const grid = page.getByRole('treegrid', { name: 'Orders' });
+    await grid.waitFor({ timeout: 15_000 });
+
+    // The operator of Order date is Between: its cell becomes the field of a range.
+    const pageInfo = () => page.locator('.flg-data-grid-page-info').textContent();
+    const before = await pageInfo();
+    const cell = grid
+      .locator('th, td')
+      .filter({ has: page.getByRole('textbox', { name: 'Filter Order date', exact: true }) });
+    await cell.getByRole('button', { name: /^Operator: / }).click();
+    await page.getByRole('menuitemradio', { name: 'Between' }).click();
+    // A press on the field opens the popup of the range, and a preset applies and closes it.
+    await page.getByRole('combobox', { name: 'Filter Order date' }).click();
+    await page.getByRole('option', { name: 'Last 7 days' }).click();
+    await waitUntil(
+      page,
+      'the pager to change after the preset',
+      (was) => document.querySelector('.flg-data-grid-page-info')?.textContent !== was,
+      before,
+    ).catch(note);
+    // The 10th, the last day of the orders, is in the 7 days up to the 14th; the 1st is not.
+    const text = (await grid.textContent()) ?? '';
+    if (!text.includes('DH-1028')) problems.push('the rows of the last 7 days lack DH-1028');
+    if (text.includes('DH-1001')) problems.push('the rows of the last 7 days have DH-1001');
+
+    // Row mode: Edit, a new time of the day in the grid's zone, ✓, and the saved change holds the UTC string.
+    const edit = grid.getByRole('button', { name: /^Edit DH-/ }).first();
+    const order = ((await edit.getAttribute('aria-label')) ?? '').slice('Edit '.length);
+    await grid.getByRole('row').filter({ hasText: order }).first().hover();
+    await edit.click();
+    await grid
+      .locator('tr[data-editing]')
+      .getByRole('textbox', { name: 'Updated', exact: true })
+      .fill('14/11/2026 09:00');
+    await page.getByRole('button', { name: 'Save ' + order }).click();
+    await waitUntil(page, 'the saved change to name the new time in UTC', () =>
+      document
+        .querySelector('[data-last-saved]')
+        ?.textContent?.includes('"updated":"2026-11-14T02:00:00.000Z"'),
+    ).catch(async () =>
+      problems.push(
+        'data-last-saved says ' +
+          JSON.stringify(await page.locator('[data-last-saved]').textContent()),
+      ),
+    );
+  } catch (error) {
+    note(error instanceof Error ? error.message.split('\n')[0] : error);
+  }
+  await context.close();
   return problems;
 }
 
@@ -995,6 +1147,13 @@ async function testApp(name, browser) {
         ...(await checkGrid(browser, origin + app.gridPath)),
       ];
       for (const problem of gridProblems) problems.push(`${label} grid: ${problem}`);
+      // Phase 7: the date and time pickers and the grid's time columns.
+      const datesProblems = [
+        ...(app.serverRendered ? await checkDatesHtml(origin, app.datesPath) : []),
+        ...(await checkDates(browser, origin + app.datesPath)),
+        ...(await checkGridDates(browser, origin + app.gridPath)),
+      ];
+      for (const problem of datesProblems) problems.push(label + ' dates: ' + problem);
       if (server.mode === 'production') {
         for (const problem of await checkTreeShaking(browser, origin, app)) {
           problems.push(`${label} tree-shaking: ${problem}`);

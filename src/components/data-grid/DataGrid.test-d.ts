@@ -1,6 +1,8 @@
 import { createRef } from 'react';
 import type { ComponentProps, ReactElement, ReactNode } from 'react';
 import { expectTypeOf, test } from 'vitest';
+import { dateRangePresets } from '../date-range-picker';
+import type { DateRangePreset } from '../date-range-picker';
 import { DataGrid } from './DataGrid';
 import { dataGridColumn } from './data-grid-column';
 import type {
@@ -139,7 +141,22 @@ test('the header filter: its props, the list of a column in server mode, and its
 });
 
 test('the filter row: its prop, the default of allowFiltering, and its labels', () => {
-  expectTypeOf<DataGridProps<Order>['filterRow']>().toEqualTypeOf<boolean | undefined>();
+  expectTypeOf<DataGridProps<Order>['filterRow']>().toEqualTypeOf<
+    boolean | { datePresets?: false | readonly DateRangePreset[] } | undefined
+  >();
+  const presets: DataGridProps<Order> = {
+    data: [],
+    rowKey: 'id',
+    columns: [],
+    filterRow: { datePresets: dateRangePresets() },
+  };
+  void presets;
+  // @ts-expect-error the presets are false or a list: true is no value of datePresets
+  const wrongPresets: DataGridProps<Order>['filterRow'] = { datePresets: true };
+  void wrongPresets;
+  expectTypeOf<DataGridLabels['filterRangeName']>().toEqualTypeOf<
+    (caption: string, from: string | null, to: string | null) => string
+  >();
   expectTypeOf<DataGridProps<Order>['allowFiltering']>().toEqualTypeOf<boolean | undefined>();
   expectTypeOf<DataGridLabels['filterCell']>().toEqualTypeOf<(caption: string) => string>();
   expectTypeOf<DataGridLabels['operator']>().toEqualTypeOf<(name: string) => string>();
@@ -505,7 +522,7 @@ test('the filter panel: its prop, and the labels of its sentence', () => {
   void wrong;
 });
 
-test('the names frozen for 0.5.0: the summary type, the controls words and one Cancel', () => {
+test('the names frozen since 0.5.0: the summary type, the controls words and one Cancel', () => {
   expectTypeOf<DataGridProps<Order>['summary']>().toEqualTypeOf<
     DataGridSummary<Order> | undefined
   >();
@@ -518,6 +535,13 @@ test('the names frozen for 0.5.0: the summary type, the controls words and one C
     | 'chooseDate'
     | 'invalidDate'
     | 'unavailableDate'
+    | 'chooseTime'
+    | 'invalidTime'
+    | 'unavailableTime'
+    | 'chooseDateTime'
+    | 'chooseDates'
+    | 'presets'
+    | 'time'
     | 'previousMonth'
     | 'nextMonth'
     | 'increase'
@@ -534,6 +558,12 @@ test('the names frozen for 0.5.0: the summary type, the controls words and one C
   // @ts-expect-error the Cancel of the delete dialog, the form and the popup is `cancel`
   type OldCancel = DataGridLabels['cancelButton'];
   expectTypeOf<OldCancel>().toBeAny();
+});
+
+test('weekStartsOn is a day of the week, 0 (Sunday) to 6', () => {
+  expectTypeOf<DataGridProps<Order>['weekStartsOn']>().toEqualTypeOf<
+    0 | 1 | 2 | 3 | 4 | 5 | 6 | undefined
+  >();
 });
 
 test('the CSV export: csvExport takes a boolean or options, exportCsv takes options and download and gives a string', () => {

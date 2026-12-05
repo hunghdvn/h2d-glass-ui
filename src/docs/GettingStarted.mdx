@@ -185,6 +185,67 @@ export function BookingForm() {
 `FormData` then holds `guests`, `checkin` (an ISO date, or an empty string with no date), `budget`
 and `city`. A TagInput adds one entry per tag under the same `name`, and a range Slider adds two.
 
+## Dates and times
+
+The pickers hold strings, never a `Date`, so a value does not move with the machine that reads it and
+the server and the browser agree. A DataGrid `date` or `datetime` column may also hold a `Date` or,
+for a `datetime`, a number of milliseconds; an edit writes back the type the row held, and a blank
+cell gets the ISO string. What each control and column holds:
+
+| Control or column                   | Value                                                                                                   |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `DatePicker`, `date` column         | A day, `'2026-11-14'` (`YYYY-MM-DD`)                                                                    |
+| `TimePicker`, `time` column         | A time of day, `'14:30'` (`HH:mm`), or `'14:30:15'`                                                     |
+| `DateTimePicker`, `datetime` column | An instant, an ISO 8601 UTC string `'2026-11-14T07:30:00.000Z'`; a column may hold a `Date` or a number |
+| `DateRangePicker`                   | Two days, `[from, to]`, each `YYYY-MM-DD`                                                               |
+| `MonthPicker`                       | A month, `'2026-11'` (`YYYY-MM`)                                                                        |
+
+A `time` is a time on a wall clock, with no date and no zone, and the hour is two digits (`'08:30'`,
+not `'8:30'`). A `DateTimePicker` is an instant: it shows it in a zone, and the value stays the same
+instant whatever zone it is shown in. A `datetime` column of the DataGrid is shown in the grid's
+`timeZone`, `'UTC'` when left out, and an ISO string it reads must carry an offset.
+
+**Time zones and a server.** A DateTimePicker with no `timeZone` uses the zone of the device, which a
+server does not know. Until the page is in the browser its input is empty and its calendar button
+opens nothing, and then the text appears; the hidden input that a form submits has the value from the
+first HTML on, so nothing is lost. Pass `timeZone` (from a cookie or a profile) when the page is
+rendered on a server: the server then writes the text itself. The DataGrid takes the same prop.
+
+**What people type.** The text is written in the order of the `locale`, `'en-US'` when left out, so the
+server and the browser write the same text: `dd/mm/yyyy` in `vi-VN` and `mm/dd/yyyy` in `en-US`. The
+digits are Latin whatever the locale, and the calendar is Gregorian, so a picker can always read back
+the text it wrote.
+
+**Tests and demos.** Pass `today` (an ISO day) to a calendar or a picker, and to the presets of a
+DateRangePicker, so a screenshot or an assertion does not change with the day it runs. The DataGrid
+takes no `today`: give its columns days that do not depend on the clock.
+
+**Weeks.** The library does not guess the first day of the week from the `locale`: every calendar starts
+on Sunday. Set `weekStartsOn={1}` for a locale whose week starts on Monday; the DataGrid takes the same
+prop for the calendars of its filters and editors.
+
+```tsx
+'use client';
+
+import { DateRangePicker, DateTimePicker, Field, TimePicker } from 'h2d-glass-ui';
+
+export function Shift() {
+  return (
+    <form action="/shifts" method="post">
+      <Field label="Starts">
+        <DateTimePicker name="starts" locale="vi-VN" timeZone="Asia/Ho_Chi_Minh" weekStartsOn={1} />
+      </Field>
+      <Field label="Break at">
+        <TimePicker name="breakAt" locale="vi-VN" />
+      </Field>
+      <Field label="Period">
+        <DateRangePicker startName="from" endName="to" locale="vi-VN" weekStartsOn={1} />
+      </Field>
+    </form>
+  );
+}
+```
+
 ## Loading states
 
 A page that waits has three jobs: keep its shape, tell a screen reader, and say how long when it

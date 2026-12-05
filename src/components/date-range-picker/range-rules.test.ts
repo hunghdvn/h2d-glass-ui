@@ -11,6 +11,7 @@ import {
   sameRange,
   type RangeRules,
 } from './range-rules';
+import type { DateRangePreset } from './presets';
 
 const base: RangeRules = { allowsUnavailableInRange: false };
 const holidays =
@@ -270,6 +271,56 @@ describe('resolvePresets, checkedDays', () => {
       [`${WARN_PREFIX} <DateRangePicker> a preset's value function threw; it is left out.`],
       [
         `${WARN_PREFIX} <DateRangePicker> a preset's value is not two dates written YYYY-MM-DD, the first not after the second; it is left out.`,
+      ],
+    ]);
+  });
+
+  it('leaves out an entry that is not a preset with one warning, in the words of the component that owns the list', () => {
+    const entries = [
+      undefined,
+      null,
+      5,
+      'Q4',
+      ['2026-10-01', '2026-12-31'],
+      { value: ['2026-10-01', '2026-12-31'] },
+      { label: 4, value: ['2026-10-01', '2026-12-31'] },
+      { label: 'Q4', value: ['2026-10-01', '2026-12-31'] },
+    ] as unknown as DateRangePreset[];
+    expect(resolvePresets(entries, '2026-11-14', 1)).toEqual([
+      { label: 'Q4', range: ['2026-10-01', '2026-12-31'] },
+    ]);
+    expect(warn.mock.calls).toEqual([
+      [
+        `${WARN_PREFIX} <DateRangePicker> presets has an entry that is not a preset ({ label, value }); it is left out.`,
+      ],
+    ]);
+
+    warn.mockClear();
+    const grid = {
+      list: '<DataGrid> filterRow.datePresets',
+      value: '<DataGrid> filterRow.datePresets has a preset whose value',
+    };
+    const bad = [
+      null,
+      { label: 'Nothing', value: () => undefined },
+      {
+        label: 'Throws',
+        value: () => {
+          throw new Error('no');
+        },
+      },
+      { label: 'Q4', value: ['2026-12-31', '2026-10-01'] },
+    ] as unknown as DateRangePreset[];
+    expect(resolvePresets(bad, '2026-11-14', 1, grid)).toEqual([]);
+    expect(warn.mock.calls).toEqual([
+      [
+        `${WARN_PREFIX} <DataGrid> filterRow.datePresets has an entry that is not a preset ({ label, value }); it is left out.`,
+      ],
+      [
+        `${WARN_PREFIX} <DataGrid> filterRow.datePresets has a preset whose value is not two dates written YYYY-MM-DD, the first not after the second; it is left out.`,
+      ],
+      [
+        `${WARN_PREFIX} <DataGrid> filterRow.datePresets has a preset whose value function threw; it is left out.`,
       ],
     ]);
   });

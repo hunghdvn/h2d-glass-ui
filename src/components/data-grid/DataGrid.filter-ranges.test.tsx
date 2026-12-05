@@ -123,6 +123,9 @@ const inPopover = (role: string, name: string) =>
   within(popover()).getByRole(role, { name, hidden: true });
 const editor = (name: string) => inPopover('textbox', name) as HTMLInputElement;
 const button = (name: string) => inPopover('button', name);
+// An end in the popup of the range field of a date column (`DateRangeFilter`), which is not the popover.
+const dateEnd = (end: 'start' | 'end') =>
+  document.querySelector<HTMLInputElement>(`.flg-data-grid-range-popup input[data-end="${end}"]`)!;
 const advance = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
 const lastFilter = (spy: ReturnType<typeof vi.fn>) => spy.mock.calls.at(-1)?.[0];
 const type = (element: HTMLElement, text: string) =>
@@ -554,7 +557,7 @@ describe('the range of between', () => {
     expect(onFilterChange).not.toHaveBeenCalled();
   });
 
-  it('starts each opening from the filter as it is, and one popover serves every column', () => {
+  it('starts each opening from the filter as it is, and a range of dates opens its own popup, not the popover', () => {
     render(
       <Orders
         defaultFilter={{
@@ -570,19 +573,19 @@ describe('the range of between', () => {
     expect(editor('From')).toHaveValue('12');
     expect(editor('To')).toHaveValue('21');
     fireEvent.click(button('Cancel'));
-    const dates = screen.getByRole('combobox', { name: 'Filter Placed' });
-    expect(dates).toHaveValue('11/05/2026 – 11/06/2026');
+    // The range of a date is a field and a popup of its own (DataGrid.range-filter.test.tsx): the popover
+    // of the grid stays with the numbers.
+    const dates = screen.getByRole('combobox', {
+      name: 'Filter Placed, November 5, 2026 to November 6, 2026',
+    });
     click(dates);
     expect(popovers()).toHaveLength(1);
-    expect(popover()).toHaveAttribute('aria-label', 'Filter Placed');
-    // The ends of a date are pickers.
-    expect(within(popover()).getAllByRole('textbox', { hidden: true })).toHaveLength(2);
-    expect(
-      within(popover()).getAllByRole('button', { name: 'Choose date', hidden: true }),
-    ).toHaveLength(2);
+    expect(showing.has(popover())).toBe(false);
+    expect(dateEnd('start')).toHaveValue('11/05/2026');
+    expect(dateEnd('end')).toHaveValue('11/06/2026');
   });
 
-  it('applies the days of a range of dates', () => {
+  it('applies the days of a range of dates typed in the popup of their field', () => {
     const onFilterChange = vi.fn();
     render(
       <Orders
@@ -591,10 +594,8 @@ describe('the range of between', () => {
       />,
     );
     click(screen.getByRole('combobox', { name: 'Filter Placed' }));
-    type(editor('From'), '11/05/2026');
-    press(editor('From'), 'Enter');
-    leave(editor('From'));
-    fireEvent.click(button('OK'));
+    type(dateEnd('start'), '11/05/2026');
+    press(dateEnd('start'), 'Enter');
     expect(lastFilter(onFilterChange)).toEqual({
       columns: { placed: { operator: 'between', value: ['2026-11-05', null] } },
     });
@@ -870,38 +871,41 @@ describe('the range popover when the feature that opened it goes off', () => {
   });
 });
 
-// One rule for a field whose text cannot be read: the range editor refuses it (as it does for a number), and
-// the date cell drops its condition for it, as the number cell does.
+// One rule for a field whose text cannot be read: the popup of a range of dates refuses it (as the range editor
+// does for a number), and the date cell drops its condition for it, as the number cell does.
 describe('a date whose text is no date', () => {
   const placedRange = () => screen.getByRole('combobox', { name: 'Filter Placed' });
+  const rangePopup = () => document.querySelector<HTMLElement>('.flg-data-grid-range-popup')!;
   const between = { columns: { placed: { operator: 'between' as const } } };
 
-  it('is refused by OK in a range: the popover stays open, the focus is on that end, nothing applies', async () => {
+  it('is refused when an end of a range is left in its popup: the popup stays open, that end says why, nothing applies', async () => {
     const onFilterChange = vi.fn();
     render(<Orders defaultFilter={between} onFilterChange={onFilterChange} />);
     click(placedRange());
-    type(editor('From'), '11/05/2026');
-    leave(editor('From'));
-    type(editor('To'), 'not a day');
-    leave(editor('To'));
+    type(dateEnd('start'), '11/05/2026');
+    type(dateEnd('end'), 'not a day');
+    act(() => dateEnd('end').focus());
+    act(() =>
+      within(rangePopup()).getByRole('button', { name: 'Previous month', hidden: true }).focus(),
+    );
     await aTaskLater();
-    fireEvent.click(button('OK'));
-    await aTaskLater();
-    expect(showing.has(popover())).toBe(true);
-    expect(editor('To')).toHaveFocus();
+    expect(showing.has(rangePopup())).toBe(true);
+    expect(dateEnd('end')).toHaveAttribute('aria-invalid', 'true');
+    expect(dateEnd('start')).toHaveValue('11/05/2026');
     expect(onFilterChange).not.toHaveBeenCalled();
   });
 
-  it('is refused by Enter in that end, which keeps the popover open and the focus on it', async () => {
+  it('is refused by Enter in that end, which keeps the popup open and the focus on it', async () => {
     const onFilterChange = vi.fn();
     render(<Orders defaultFilter={between} onFilterChange={onFilterChange} />);
     click(placedRange());
-    act(() => editor('From').focus());
-    type(editor('From'), 'not a day');
-    press(editor('From'), 'Enter');
+    act(() => dateEnd('start').focus());
+    type(dateEnd('start'), 'not a day');
+    expect(press(dateEnd('start'), 'Enter')).toBe(true);
     await aTaskLater();
-    expect(showing.has(popover())).toBe(true);
-    expect(editor('From')).toHaveFocus();
+    expect(showing.has(rangePopup())).toBe(true);
+    expect(dateEnd('start')).toHaveFocus();
+    expect(dateEnd('start')).toHaveAttribute('aria-invalid', 'true');
     expect(onFilterChange).not.toHaveBeenCalled();
   });
 

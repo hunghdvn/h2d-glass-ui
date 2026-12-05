@@ -117,29 +117,59 @@ export interface ResolvedPreset {
 }
 
 /**
- * The presets with their ranges for today, in order. One whose function throws, or whose range is not
- * two dates in order, is left out with a warning.
+ * Who the warnings of `resolvePresets` name: the component the app rendered, and the list it gave, in the words
+ * that start each warning.
+ */
+export interface PresetsOwner {
+  /** The list: `<DateRangePicker> presets`. */
+  list: string;
+  /** The value of one of its presets: `<DateRangePicker> a preset's value`. */
+  value: string;
+}
+
+/** The presets of a DateRangePicker (`presets`). */
+const PICKER_PRESETS: PresetsOwner = {
+  list: '<DateRangePicker> presets',
+  value: "<DateRangePicker> a preset's value",
+};
+
+/**
+ * The presets with their ranges for today, in order. An entry that is not a preset (no object with a string
+ * `label`: a `null`, an `undefined`), and a preset whose function throws or whose range is not two dates in
+ * order, is left out with a warning that names `owner` (a DateRangePicker's `presets` when left out).
  */
 export function resolvePresets(
   presets: readonly DateRangePreset[],
   today: string,
   weekStartsOn: number,
+  owner: PresetsOwner = PICKER_PRESETS,
 ): ResolvedPreset[] {
   const resolved: ResolvedPreset[] = [];
-  for (const { label, value } of presets) {
-    // Typed as a range or a function, but written by hand, often in plain JavaScript: checked as unknown.
+  // Typed as presets, but written by hand, often in plain JavaScript (`[cond && preset, …]`): checked as unknown.
+  for (const entry of presets as readonly unknown[]) {
+    if (
+      typeof entry !== 'object' ||
+      entry === null ||
+      typeof (entry as { label?: unknown }).label !== 'string'
+    ) {
+      devWarn(
+        `${owner.list} has an entry that is not a preset ({ label, value }); it is left out.`,
+      );
+      continue;
+    }
+    const { label, value } = entry as DateRangePreset;
     let range: unknown = value;
     if (typeof value === 'function') {
       try {
         range = value(today, { weekStartsOn });
       } catch {
-        devWarn("<DateRangePicker> a preset's value function threw; it is left out.");
+        devWarn(`${owner.value} function threw; it is left out.`);
         continue;
       }
     }
     if (!isRange(range)) {
       devWarn(
-        "<DateRangePicker> a preset's value is not two dates written YYYY-MM-DD, the first not after the second; it is left out.",
+        `${owner.value} is not two dates written YYYY-MM-DD, the first not after the second; it is left out.`,
       );
       continue;
     }

@@ -330,14 +330,19 @@ describe('the editors of a row', () => {
     expect(input('Price').value).toMatch(/10/);
   });
 
-  it('lets a column with no editor type of its own, a datetime, show its text', () => {
+  it('shows a datetime column with allowEditing false as its text', () => {
     render(
       <Orders
         data={[{ ...ORDERS[0]!, at: 0 } as Order]}
         columns={[
           COLUMNS[0]!,
           COLUMNS[1]!,
-          { field: 'at' as keyof Order & string, caption: 'At', dataType: 'datetime' },
+          {
+            field: 'at' as keyof Order & string,
+            caption: 'At',
+            dataType: 'datetime',
+            allowEditing: false,
+          },
         ]}
       />,
     );

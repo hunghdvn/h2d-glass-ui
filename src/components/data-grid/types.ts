@@ -1,11 +1,12 @@
 import type { HTMLAttributes, ReactNode } from 'react';
+import type { DateRangePreset } from '../date-range-picker/presets';
 import type { DialogSize } from '../dialog/Dialog';
 import type { TableVariant } from '../table/Table';
 
 /** What a row is known by: a string or a number, as the `key` of a React element. */
 export type DataGridKey = string | number;
 
-export type DataGridDataType = 'string' | 'number' | 'date' | 'datetime' | 'boolean';
+export type DataGridDataType = 'string' | 'number' | 'date' | 'datetime' | 'time' | 'boolean';
 
 export type DataGridSortDirection = 'asc' | 'desc';
 
@@ -70,7 +71,7 @@ export interface DataGridSummary<TRow> {
 /**
  * What a filter condition does with a value. The row of filters offers the ones of the column's type:
  * a string column `contains` (the default), `notContains`, `startsWith`, `endsWith`, `=` and `<>`; a
- * number, a date or a datetime `=` (the default), `<>`, `<`, `>`, `<=`, `>=` and `between`; a
+ * number, a date, a datetime or a time `=` (the default), `<>`, `<`, `>`, `<=`, `>=` and `between`; a
  * boolean or a column with a lookup only `=`.
  */
 export type DataGridFilterOperator =
@@ -448,7 +449,7 @@ export interface DataGridColumnBase<TRow, V> {
    */
   validationRules?: readonly DataGridValidationRule<TRow, V>[];
   /**
-   * The editor of the column, in the place of the one its type has (a `datetime` column has none of its own).
+   * The editor of the column, in the place of the one its type has.
    * It is given `setValue`, `commit` and `cancel`; the element it returns keeps its own handlers. An `editor` that
    * throws is caught: the grid warns once and draws the editor of the column's type in its place. A value that
    * is an object or an array is compared with the saved one by identity, so an editor that builds an equal copy
@@ -474,7 +475,7 @@ export interface DataGridColumnBase<TRow, V> {
  */
 export type DataGridValidationRule<TRow, V> =
   | { type: 'required'; message?: string }
-  /** A number between `min` and `max`, or a day (`min` and `max` are ISO days: 'YYYY-MM-DD'). */
+  /** A number between `min` and `max`, a day (`'YYYY-MM-DD'`) or a time (`'HH:mm'`, `'HH:mm:ss'`). */
   | { type: 'range'; min?: number | string; max?: number | string; message?: string }
   | { type: 'stringLength'; min?: number; max?: number; message?: string }
   | { type: 'pattern'; pattern: RegExp; message?: string }
@@ -599,8 +600,17 @@ export interface DataGridLabels {
   noMatches: string;
   /** The button of that empty grid, which clears the search and every condition. */
   clearFilter: string;
-  /** The name of the cell of the filter row (its input or its Select) of a column. */
+  /**
+   * The name of the cell of the filter row (its input or its Select) of a column, and of the popup of a range
+   * of days.
+   */
   filterCell(caption: string): string;
+  /**
+   * The name of the field of a range of days (`between` of a date or datetime column) that has an end: each
+   * end is the whole day in the grid's locale ("November 14, 2026"), `null` for an open end. A field with no
+   * end is named by `filterCell`.
+   */
+  filterRangeName(caption: string, from: string | null, to: string | null): string;
   /** The name of the button of a filter cell that opens the menu of operators; `name` is the operator's, in `operators`. */
   operator(name: string): string;
   /** The words of the operators, in the button of a filter cell and in its menu. */
@@ -617,7 +627,7 @@ export interface DataGridLabels {
   all: string;
   /** The placeholder of the cell of a range (`between`), which opens the editor of its two ends. */
   between: string;
-  /** The name of the first end of a range, in the editor of `between`. */
+  /** The name of the first end of a range, in the editor of `between` and in the popup of a range of days. */
   from: string;
   /** The name of the second end of a range. */
   to: string;
@@ -830,17 +840,31 @@ export interface DataGridLabels {
   };
   /**
    * The words of the controls the grid draws, which each take words of their own: the DatePickers of the cell
-   * editor, of the filter cell and of the `between` editor, the NumberInput and the Combobox of the editor, and
-   * the SearchFields of the toolbar and of the header filter. The defaults are the controls' own. Merged one level
-   * deep, as `operators`.
+   * editor and of the filter cell, the range of days of the filter cell, the TimePickers, the DateTimePicker, the
+   * NumberInput and the Combobox of the editor, and the SearchFields of the toolbar and of the header filter. The
+   * defaults are the controls' own. Merged one level deep, as `operators`.
    */
   controls: {
     /** The name of the calendar button of a date field, and of its calendar's dialog. */
     chooseDate: string;
-    /** What a date field says of text that is no date. */
+    /** What a date field, a date and time field and a range of days say of text that is no date. */
     invalidDate: string;
-    /** What a date field says of a date outside its `min` and `max`. */
+    /** What a date field, and a date and time field, says of a date outside its `min` and `max`. */
     unavailableDate: string;
+    /** The name of the clock button of a time field, and of its list of times. */
+    chooseTime: string;
+    /** What a time field says of text that is no time. */
+    invalidTime: string;
+    /** What a time field says of a time outside its `min` and `max`. */
+    unavailableTime: string;
+    /** The name of the calendar button of a date and time field (a `datetime` editor), and of its popup. */
+    chooseDateTime: string;
+    /** The name of the calendar button of a range of days (`between` of a date or datetime column). */
+    chooseDates: string;
+    /** The name of the presets of a range of days: their column, or their row of chips on a narrow screen. */
+    presets: string;
+    /** The title and the name of the column of times in the popup of a date and time field. */
+    time: string;
     /** The name of the calendar's button that shows the month before. */
     previousMonth: string;
     /** The name of the calendar's button that shows the month after. */
@@ -965,6 +989,8 @@ export type DataGridProps<TRow> = Omit<
   locale?: string;
   /** The zone a `datetime` column is shown in; `'UTC'` when left out. */
   timeZone?: string;
+  /** The day the weeks of the grid's calendars start on, 0 (Sunday) to 6; 0 when left out. */
+  weekStartsOn?: 0 | 1 | 2 | 3 | 4 | 5 | 6;
   /**
    * The height of the whole grid: a number of pixels or any CSS length. With a height the rows
    * scroll under a heading that stays in place; without one the grid is as tall as its rows.
@@ -1223,15 +1249,22 @@ export type DataGridProps<TRow> = Omit<
    */
   searchPanel?: boolean | { placeholder?: string };
   /**
-   * Adds a row under the titles with a cell for each column that filters (`false` when left out; any value
-   * that is not `true` is `false`): an input with the operator's button for a string, an input for a
-   * number (read by the grid's `locale`), a DatePicker for a `date` and a `datetime`, a Select for a
-   * boolean and for a lookup, and for `between` a read-only range field that opens a popover with the two
-   * ends. What is typed becomes the column's condition in `filter.columns` 400 ms after the last key, at
-   * once for Enter and when the input is left; a choice of a Select, a day or an operator is at once. A
-   * column whose `allowFiltering` is `false` has an empty cell.
+   * Adds a row under the titles with a cell for each column that filters (`false` when left out; `true` and
+   * an object turn it on, any other value is `false`): an input with the operator's button for a string, an
+   * input for a number (read by the grid's `locale`), a DatePicker for a `date` and a `datetime`, a Select for
+   * a boolean and for a lookup, and for `between` a read-only range field: of numbers and times it opens a
+   * popover with the two ends; of days it says the range short ("01/11 – 14/11") and opens a popup with the
+   * two ends typed, two months and the presets. What is typed becomes the column's condition in
+   * `filter.columns` 400 ms after the last key, at once for Enter and when the input is left; a choice of a
+   * Select, a day, a range of days or an operator is at once. A column whose `allowFiltering` is `false` has
+   * an empty cell.
+   *
+   * `datePresets` are the presets of a range of days: `dateRangePresets()`, the nine of a DateRangePicker,
+   * when left out; `false` for none; or a list of your own, worked out from today in the zone the column
+   * shows each time the popup opens. Keep the list the same from one render to the next (made once, outside
+   * the component, or in a `useMemo`): a new one draws every part of the grid again.
    */
-  filterRow?: boolean;
+  filterRow?: boolean | { datePresets?: false | readonly DateRangePreset[] };
   /**
    * The default of `allowFiltering` of every column; a column's own wins. `true` when left out. It is
    * about the cell of the filter row: a condition in the filter state filters either way.

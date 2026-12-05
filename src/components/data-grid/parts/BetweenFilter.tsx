@@ -11,9 +11,9 @@ import { useFilterPopoverView } from '../hooks/use-filter-popover';
 import { OperatorButton } from './OperatorButton';
 
 /**
- * The cell of a number or a day whose operator is `between` (spec phase 6 §4.3 F1 "Trong khoảng", outside
+ * The cell of a number or a time whose operator is `between` (spec phase 6 §4.3 F1 "Trong khoảng", outside
  * the mockup): a read-only field that says the range (`rangeText`: `labels.range` for two ends, "≥ 5" or
- * "≤ 31/10/2026" for one, each end written as the column writes it), or the placeholder `labels.between`
+ * "≤ 17:00" for one, each end written as the column writes it), or the placeholder `labels.between`
  * while there is none. A press, or Enter, opens the one filter popover of the grid, where the two ends are
  * edited; a second press on the field of the open popover closes it and does not open it again
  * (`useTriggerPress`). The field is the popover's opener, the element it gives the focus back to, so it is a
@@ -42,7 +42,11 @@ export function BetweenFilter<TRow>({ column }: { column: ResolvedColumn<TRow> }
       size="sm"
       readOnly
       role="combobox"
-      className={column.dataType === 'number' ? 'flg-data-grid-filter-number' : undefined}
+      className={
+        column.dataType === 'number' || column.dataType === 'time'
+          ? 'flg-data-grid-filter-number'
+          : undefined
+      }
       aria-label={labels.filterCell(column.caption)}
       aria-haspopup="dialog"
       aria-expanded={open}

@@ -2,6 +2,7 @@ import { Canvas, Meta } from '@storybook/addon-docs/blocks';
 import { Kbd } from '../kbd';
 import * as Stories from './DataGrid.stories';
 import * as GroupingStories from './DataGridGrouping.stories';
+import * as DatesStories from './DataGridDates.stories';
 
 <Meta of={Stories} />
 
@@ -117,7 +118,7 @@ const tax = dataGridColumn<Order>()({
 | Column field           | Does                                                                                                   |
 | ---------------------- | ------------------------------------------------------------------------------------------------------ |
 | `caption`              | The title of the column; the id when left out                                                          |
-| `dataType`             | `'string'` (default), `'number'`, `'date'`, `'datetime'` or `'boolean'`; see below                     |
+| `dataType`             | `'string'` (default), `'number'`, `'date'`, `'datetime'`, `'time'` or `'boolean'`; see below           |
 | `format`               | Intl options for the type, or a function `(value, row) => string`                                      |
 | `cell`                 | A function of `{ row, rowKey, value, text, column, selected, highlight }` that returns the content     |
 | `align`                | `'start'`, `'center'` or `'end'`; by the type when left out                                            |
@@ -158,6 +159,7 @@ row of the first twenty has warns once, which is how a misspelt field shows.
 | `'number'`   | the end    | `Intl.NumberFormat` for the locale; `format` gives its options            |
 | `'date'`     | the start  | The calendar day, `11/05/2026` in `en-US` and `05/11/2026` in `vi-VN`     |
 | `'datetime'` | the start  | The date and the time, short, in `timeZone`                               |
+| `'time'`     | the end    | The time of day, by the `locale` and its hour cycle; seconds when written |
 | `'boolean'`  | the centre | A check for `true`, nothing for `false`; both have their words, hidden    |
 
 A value the type does not accept (a string in a number column) is shown as nothing, and a warning
@@ -184,6 +186,37 @@ server and in the browser. It is shown in the grid's `timeZone`, `'UTC'` when le
 reason. Pass the zone of the person (from a cookie or a profile) to show their hours; an invalid
 zone is `'UTC'` with a warning. A `timeZone` in the column's own `format` options wins over the
 grid's for that column, and the day the filters read is the day in that zone: what the cell shows.
+
+### Times
+
+A `time` column is a time of day with no date and no zone, as in `TimePicker`: a string written
+`'HH:mm'` or `'HH:mm:ss'`, with the hour from `00` to `23` and two digits in each part, and nothing
+else. It takes no `Date` and no number. `'08:30'` and `'08:30:00'` are one time: they are equal when
+the grid compares, filters and groups. A value that is no time, `'8:30'` included, is shown as
+nothing and warns once.
+
+The cell writes the time by the grid's `locale` and the hour cycle of that locale (`8:30 AM` in
+`en-US`, `08:30` in `vi-VN`), with seconds only for a value that was written with them, and aligns it
+to the end. `format` is Intl options for a time. They write it on a fixed day in UTC, so a `timeZone`
+among them is not used: a time of day has no zone. Name `hour` and `minute` among them (or give
+`timeStyle`): options with no part of a time, such as `{ hourCycle: 'h23' }` alone, write that fixed
+day (`1/1/2026`) and no time.
+
+The column **holds seconds** when any of its values in `data` is written with them (`'08:30:15'`):
+then its filter cell, the two ends of its `between` and its editor read and write seconds. A column
+of `'HH:mm'` values reads and writes minutes, and a typed second is dropped; a filter cell or a
+`between` whose condition has seconds shows them.
+
+- **Filter.** It has the operators of a number or a day: `=`, `<>`, `<`, `>`, `<=`, `>=` and
+  `between`. They compare by the second, and a blank cell meets only `<>`. A `between` whose From
+  is after its To is a range across midnight: `['22:00', '06:00']` keeps 23:00 and 02:00, and both
+  ends. See The filter row.
+- **Totals.** `min` and `max` give the earliest and the latest, written as a cell writes them.
+  `sum` and `avg` are not for a time.
+- **Rules.** A `range` rule takes times in `min` and `max`, and checks by the second.
+- **CSV.** `'formatted'` writes the text of the cell, and `'raw'` the string as it was written
+  (`14:30:00`).
+- **Editing.** A TimePicker; see What is edited.
 
 ### `cell` and `format`
 
@@ -236,6 +269,9 @@ value is the same, so labels of words alone cost nothing.
 `renderDetail` and `rowHasDetail` are read by every row too (see Master-detail), so a new function
 on every render draws every row again, and the grid warns after three renders in a row with a new one:
 write them outside the component or in `useCallback`.
+
+`filterRow={{ datePresets }}` is read by every part of the filter row, so a list made on every render
+draws them again: make it once (`dateRangePresets` outside the component, or in `useMemo`).
 
 `summary` is kept the same way, by value: an object written in the JSX with the same items costs
 nothing, and a `type` or a `format` that is a function counts by identity. A `summary` whose
@@ -1016,8 +1052,8 @@ conditions that are joined by "and": the one of its filter row (`operator` and `
 of its header filter (`values`, and `exclude` to keep the rows that are not in them).
 `enabled: false` puts the conditions of the columns aside and keeps the search. A value is what JSON
 holds: a string for text, a number, an ISO day `YYYY-MM-DD` for a `date` and for a `datetime` (its
-day in the zone its cells are shown in), a boolean, the value of an item of a lookup, and
-`[from, to]` for `between`.
+day in the zone its cells are shown in), an ISO time `HH:mm` or `HH:mm:ss` for a `time`, a boolean,
+the value of an item of a lookup, and `[from, to]` for `between`.
 
 **What is ignored.** A filter is shown as it is given. A condition of a column the grid does not
 have, an operator the column does not offer and a value it cannot read filter nothing and stay in
@@ -1060,7 +1096,10 @@ rows found are `totalCount`, said once for each change, 500 ms after the rows th
 have come: the first render after the change where `loading` is not `true` and either `data` is
 another array or the grid was loading in between. So a grid says the count when its `loading` ends,
 or when new rows come, whichever is first. Keep `data` the same array until your rows come, or it
-is taken for them.
+is taken for them. A `between` of a `time` column whose From is after its To is a range across
+midnight, so your server reads `['22:00', '06:00']` as from 22:00 or until 06:00. The pickers of a
+`time` column take seconds when a value of `data` has them, and `data` is the page, so a page
+without seconds edits to the minute.
 
 ## The filter row
 
@@ -1068,7 +1107,7 @@ is taken for them.
 the heading, so it sticks with the titles, and it is a row of the grid for the keyboard (see
 Keyboard). A column whose `allowFiltering` is `false` (the grid's `allowFiltering` is the default)
 has an empty cell there, and so has the column of boxes. Any value of `filterRow` other than `true`
-is `false`.
+and an object is `false`; the object is `{ datePresets }`, see A range of days below.
 
 ```tsx
 <DataGrid data={orders} rowKey="id" columns={columns} caption="Orders" filterRow />
@@ -1095,6 +1134,12 @@ column had goes (once, and only if it was there), while the text stays as typed.
 invalid and the field is described by the picker's error, which is visually hidden in a filter cell so
 that the filter row does not grow.
 
+A column of times (`time`) has a [TimePicker](?path=/docs/components-timepicker--docs) in the same
+way: the button of its operator is its `startContent`, its own clock button opens the list, and the
+grid's `locale` writes the time. A time applies when it is chosen in the list, and when the typed text
+is left or Enter is pressed, with the operator the user chose; emptying the text takes the value away,
+and text that is no time is treated as text that is no day is.
+
 **When a condition applies.** What is typed in an input becomes the condition of the column 400 ms
 after the last key; while an input method composes nothing is sent, and the 400 ms start when the
 composition ends. Enter applies it at once (unless an input method is composing), and so does
@@ -1120,30 +1165,133 @@ order of its type, and the first of those is the default. The words come from `l
 record that you may give in part: the operators you leave out keep their English words), the name of
 the button from `labels.operator(name)` ("Operator: Contains").
 
-**Numbers and days.** They offer `=` (the default), `<>`, `<`, `>`, `<=`, `>=` and `between`. A
+**Numbers, days and times.** They offer `=` (the default), `<>`, `<`, `>`, `<=`, `>=` and `between`. A
 value does not move from one operator to another, except across `between`: a range is two ends and
 not one value, so going to it or from it leaves the cell with no value, and its operator.
 
-**A range.** With `between` the cell is a read-only field that says the range: with both ends,
-`labels.range(from, to)`, each end written as the column writes it; with one end only, `≥` or `≤`
-and that end (`≥ 5`, `≤ 31/10/2026`, the words of `labels.panelOperators`); `labels.between` when
+**A range of numbers or times.** With `between` the cell is a read-only field that says the range: with
+both ends, `labels.range(from, to)`, each end written as the column writes it; with one end only, `≥`
+or `≤` and that end (`≥ 5`, `≤ 17:00`, the words of `labels.panelOperators`); `labels.between` when
 there is none. A press on it, or Enter, opens the one popover of the grid under it: two fields,
-named `labels.from` and `labels.to`, with a number input or a DatePicker, and `labels.cancel` and
+named `labels.from` and `labels.to`, with a number input or a TimePicker, and `labels.cancel` and
 `labels.ok`. It starts from the ends the condition holds. OK, or Enter in a field, applies
 `[from, to]` (`[from, null]` for an open end; both empty is no value) and closes it; a number or a
-day that cannot be read keeps it open, with the focus on that field. Ends that are read are applied
-as typed, an inverted range too: `[21, 12]` shows as "21 – 12", and no row matches. Cancel, Esc and
-a press elsewhere close it and change nothing. Tab past OK and Shift+Tab before the first field
-close it the same way and give the focus back to the field. The popover is the glass popover of the
-library with its arrow, a `dialog` named `labels.filterCell(caption)`, drawn after the table (one
-for the whole grid) and only while it is open; its keys and its presses are not the grid's, and
-opening it scrolls neither the page nor the frame. It closes when the operator of its column stops
-being `between` by a change from outside (`clearFilter()`, a controlled parent), and the focus goes
-to the cell's operator button.
+time that cannot be read keeps it open, with the focus on that field. Ends that are read are applied
+as typed, an inverted range of numbers too: `[21, 12]` shows as "21 – 12", and no row matches. Times
+are applied as typed too, and a From after its To is a range across midnight: `['22:00', '06:00']`
+shows as "22:00 – 06:00" and keeps the times from 22:00 on and those up to 06:00. Cancel, Esc and a
+press elsewhere close it and change nothing. Tab past OK and Shift+Tab before
+the first field close it the same way and give the focus back to the field. The popover is the glass
+popover of the library with its arrow, a `dialog` named `labels.filterCell(caption)`, drawn after the
+table (one for the whole grid) and only while it is open; its keys and its presses are not the grid's,
+and opening it scrolls neither the page nor the frame. It closes when the operator of its column
+stops being `between` by a change from outside (`clearFilter()`, a controlled parent), and the focus
+goes to the cell's operator button.
+
+<Canvas of={DatesStories.GridTimeBetween} />
+
+**A range of days.** A `date` or a `datetime` column with `between` has a cell of its own, as a
+DateRangePicker has a field, and its range is applied at once, with no OK (the popup has none). It is
+a read-only field after the button of the operator, with a calendar button at its end. The field is
+one stop of Tab beside the operator, and the calendar button is out of the Tab order: a press opens
+the popup, and so do Enter (with or without Ctrl, Alt or ⌘) and Alt+↓ on the field. In widget mode
+Enter on the cell goes to the field, as for every filter cell.
+
+- **The text.** The field says the range short: each end in the locale's short form, with no year
+  when both ends are in the current year (`01/11 – 14/11` in `vi-VN`), and with the last two digits
+  of the year on both when an end is in another year (`01/12/25 – 14/01/26`). One end is written
+  beside the dash (`01/11 –`); `labels.between` is the placeholder when there is none. The current
+  year is read once the grid has mounted, so the server and the first render in the browser write the
+  year in full, and the field drops it after.
+- **The name.** The text is short, so the name of the field is not: `labels.filterRangeName(caption,
+from, to)`, each end a whole day in the grid's `locale` (`Filter Placed, 1 November 2026 to 14
+November 2026` in `en-GB`; `en-US` writes "November 1, 2026"). One end gives `Filter Placed, from
+…` or `Filter Placed, until …`, and none gives `labels.filterCell(caption)`.
+- **The popup.** It has the focus on From. It holds two inputs, From and To, named `labels.from` and
+  `labels.to`, typed in the grid's `locale`; a calendar of two months (one on a phone); and the
+  presets. The layout is the DateRangePicker's, by the width of the window: from 768px, two months with
+  the presets in a column on their left; from 640px to 767px, two months with the presets as a row of
+  chips above them; under 640px, one month with the chips above it.
+- **What applies.** An end that is typed applies when its input is left for another part of the
+  popup, and the popup stays open; Enter in an input applies both and closes it. Two days in the wrong
+  order swap. An end that is no day keeps its text and its message, and nothing is applied; Enter
+  keeps the popup open. The first press of the calendar writes From and waits, and the second press
+  applies the range and closes the popup; so does a preset. An open end is allowed (`[from, null]`),
+  and two empty inputs take the value away and keep the operator. A range equal to the condition calls
+  nothing.
+- **What drops.** A press outside the popup, Esc, and Tab past its last control or Shift+Tab before
+  its first one close it, and the focus goes back to the field. Text that was typed and not applied
+  is dropped, and the next opening starts from the condition. Esc with a start pressed in the calendar
+  drops that start first, and the next Esc closes.
+- **A change from outside** (a controlled `filter`, `clearFilter()`) is shown by the field and by the
+  inputs. When the operator stops being `between`, the popup goes with the cell, and the focus goes to
+  the operator's button.
+
+<Canvas of={DatesStories.GridDateTimeFilters} />
+
+<Canvas of={DatesStories.GridRangeCellStates} />
+
+**The presets.** The popup lists the nine of `dateRangePresets()` (today, yesterday, the last 7 and
+30 days, this week, this month, last month, this quarter and this year), counted from today, which
+for a `datetime` column is today in the zone its cells are shown in, and "this week" starts on
+`weekStartsOn`. `filterRow={{ datePresets }}` gives your own: a list made by `dateRangePresets(labels)`
+(translated, or a few of them) or of presets you write. `datePresets: false` takes them away and
+leaves the two months. The values of `dateRangePresets` are functions, so make the list in a client
+component, and keep it the same from one render to the next (a constant, or `useMemo`), since a new
+one draws every part of the grid again. Anything but `false` or an array warns, and the default
+presets are used. In the array, an entry that is not a preset (`{ label, value }`, such as the
+`undefined` of `cond && preset`), and a preset whose function throws or whose range is not two dates
+in order, are left out, each with a warning that names `filterRow.datePresets`.
+
+```tsx
+'use client';
+
+import { DataGrid, dateRangePresets } from 'h2d-glass-ui';
+import type { DataGridColumn } from 'h2d-glass-ui';
+
+const presets = dateRangePresets({
+  today: 'Hôm nay',
+  yesterday: 'Hôm qua',
+  last7Days: '7 ngày qua',
+  last30Days: '30 ngày qua',
+  thisWeek: 'Tuần này',
+  thisMonth: 'Tháng này',
+  lastMonth: 'Tháng trước',
+  thisQuarter: 'Quý này',
+  thisYear: 'Năm nay',
+});
+
+export function Shifts({ shifts, columns }: { shifts: Shift[]; columns: DataGridColumn<Shift>[] }) {
+  return (
+    <DataGrid
+      data={shifts}
+      rowKey="id"
+      columns={columns}
+      caption="Ca làm"
+      locale="vi-VN"
+      weekStartsOn={1}
+      filterRow={{ datePresets: presets }}
+    />
+  );
+}
+```
+
+`weekStartsOn` also starts the weeks of the calendar of the date filter cell, of the range popup and
+of the editors of a `date` and a `datetime`.
+
+**Changed in 0.6.0.** A range of days used to open the popover a range of numbers opens, with two
+DatePickers, From and To, and OK and Cancel. It is the field and the popup above now, so an end
+applies as soon as its input is left, with no OK, and two days typed in the wrong order swap (they
+used to be applied as typed, and no row matched). The nine presets show by default, in English even
+in a grid whose labels are translated: give `filterRow={{ datePresets: dateRangePresets({ … }) }}`
+with your words, or `datePresets: false` to take them away. And the name of the field carries the
+range once one is set ("Filter Placed, November 5, 2026 to November 6, 2026"), so a query by
+`labels.filterCell(caption)` alone, such as `getByRole('combobox', { name: 'Filter Placed' })`,
+finds it only while it holds no range.
 
 **The keys.** The filter row is a row between the titles and the rows: ↑ from the first row goes to
 it, and then to the titles. A cell holds the focus itself, and Enter or F2 goes into its input, its
-DatePicker or its Select, not into the operator; Tab goes round the controls of the cell, and Esc or
+DatePicker, its TimePicker, its Select or the field of a range, not into the operator; Tab goes round the controls of the cell, and Esc or
 F2 comes back. The keys of a column (Enter to sort, resizing, moving, the menu) are the keys of its
 title alone. In a virtual grid the titles are row 1, the filter row row 2 and the first row of data
 row 3.
@@ -1478,8 +1626,8 @@ up (`type`):
 - `'count'` is the number of rows, always a whole number.
 - `'sum'` and `'avg'` read the finite numbers of the item's `field` (the column's own when
   `field` is left out) and skip the rest. The sum of nothing is 0, the average of nothing is blank.
-- `'min'` and `'max'` read the numbers, dates and datetimes of `field` and are blank for a column
-  of any other type. They are written as the cell of the row that holds the value is written.
+- `'min'` and `'max'` read the numbers, dates, datetimes and times of `field` and are blank for a
+  column of any other type. They are written as the cell of the row that holds the value is written.
 - A function of the rows is called once for the rows and its result is shown, written as a string.
 
 `label` says the words before the value; without it the grid says its own word for the type
@@ -1967,7 +2115,7 @@ while the save is pending), at the end of the Dialog's footer.
 
 `allowEditing` of a column (`true` when left out, or a function `(row) => boolean`) says which cells. A cell is
 shown as text, in the row being edited too, when its column says no, when it computes its value and has no
-`setValue`, when it is a `datetime` with no `editor`, and when it is a `multiline` string column in the modes that edit
+`setValue`, and when it is a `multiline` string column in the modes that edit
 in the cell (the Textarea is the one of the form and of the popup). The grid warns once for a computed column that asks to be
 edited (`allowEditing`) and has no `setValue`, and for a `multiline` that is not on a string column.
 
@@ -1981,14 +2129,30 @@ for each cell when a row is drawn. A function of yours that throws (`allowUpdati
 The editor of a column is chosen by its type, and is named by the column's caption (`sm` in a `compact` grid,
 `md` elsewhere):
 
-| Column          | Editor                                                                                                        |
-| --------------- | ------------------------------------------------------------------------------------------------------------- |
-| `string`        | `Input`                                                                                                       |
-| `number`        | `NumberInput`, in the grid's `locale` and by the column's Intl `format` options                               |
-| `date`          | `DatePicker`; a `Date` in the row is saved as a `Date` at the UTC midnight of the day, a string as an ISO day |
-| `boolean`       | `Checkbox`, in the middle of the cell                                                                         |
-| with a `lookup` | `Select` up to 20 items, `Combobox` above; `lookup.searchable` is `true` or `false` to force one              |
-| `datetime`      | none: give the column an `editor`                                                                             |
+| Column          | Editor                                                                                                            |
+| --------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `string`        | `Input`                                                                                                           |
+| `number`        | `NumberInput`, in the grid's `locale` and by the column's Intl `format` options                                   |
+| `date`          | `DatePicker`; a `Date` in the row is saved as a `Date` at the UTC midnight of the day, a string as an ISO day     |
+| `boolean`       | `Checkbox`, in the middle of the cell                                                                             |
+| with a `lookup` | `Select` up to 20 items, `Combobox` above; `lookup.searchable` is `true` or `false` to force one                  |
+| `time`          | `TimePicker`, in the grid's `locale`; seconds if the saved value or its column has them (see Times), else `HH:mm` |
+| `datetime`      | `DateTimePicker`, in the zone the column shows; written back as the type the row held (see below)                 |
+
+A `datetime` is edited in the zone its cells are shown in (the grid's `timeZone`, or the one in the
+column's own `format` options), so the editor shows the hour the cell shows, and the instant it writes
+is the instant of that hour. The value goes back to the row as the type the row held: a `Date` as a
+`Date`, a number of milliseconds as a number, and a string as an ISO string in UTC (`toISOString`'s
+form, `2026-11-05T02:30:00.000Z`); a blank cell that is given a value gets the ISO string. A `time`
+goes back as the string `'HH:mm'` or `'HH:mm:ss'` that the picker writes. `weekStartsOn` starts the
+weeks of the calendars of the `date` and `datetime` editors.
+
+**Changed in 0.6.0.** A `datetime` column used to have no editor: it was shown as text unless it had an
+`editor` of your own. It has one now, so with `editing` on, a `datetime` cell can be edited. Set
+`allowEditing: false` on a column that should stay as it was, a column's own `editor` still wins, and a
+computed column with no `setValue` is still text.
+
+<Canvas of={DatesStories.GridDateTimeEdit} />
 
 A column's own `editor(ctx)` replaces the default. It is given `{ row, value, setValue, commit,
 cancel, invalid, errorId, saving, mode, size, autoFocus, label }`; `setValue` takes the value as the
@@ -2037,14 +2201,14 @@ grouped or on another page); it falls to the row at the same index when the row 
 A column's `validationRules` is a list of rules, run in order; the first that fails gives the message and the
 rest do not run. Every rule but `required` passes a blank value.
 
-| Rule           | Fails when                                                                            |
-| -------------- | ------------------------------------------------------------------------------------- |
-| `required`     | the value is blank (empty text, no number, no date)                                   |
-| `range`        | a number, or an ISO day, is outside `min` and `max` (either may be left out)          |
-| `stringLength` | the text is shorter than `min` or longer than `max` characters                        |
-| `pattern`      | the text does not match the `RegExp`                                                  |
-| `email`        | the text is not one `@` with a dot after it (loose on purpose)                        |
-| `custom`       | `validate(value, row)` returns a text (the message) or `false` (the rule's `message`) |
+| Rule           | Fails when                                                                                                             |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `required`     | the value is blank (empty text, no number, no date)                                                                    |
+| `range`        | a number, an ISO day or a time is outside `min` and `max` (either may be left out); not checked on a `datetime` column |
+| `stringLength` | the text is shorter than `min` or longer than `max` characters                                                         |
+| `pattern`      | the text does not match the `RegExp`                                                                                   |
+| `email`        | the text is not one `@` with a dot after it (loose on purpose)                                                         |
+| `custom`       | `validate(value, row)` returns a text (the message) or `false` (the rule's `message`)                                  |
 
 A rule's own `message` wins; otherwise the words are `labels.validation`, a record merged one level deep
 (`required(caption)`, `range(caption, min, max)`, `stringLength`, `pattern`, `email`). A `custom` rule that
@@ -2394,14 +2558,19 @@ control (see Cells that hold controls).
 | <Kbd keys="tab" /> <Kbd keys="shift+tab" />                                     | the row being edited                                         | Goes through the editors, ✓ and ✕, and out of the grid; the other keys of an editor are its own                                                                                                                         |
 | <Kbd keys="enter" /> or <Kbd keys="f2" />                                       | a cell that holds controls                                   | Goes into the cell: the first of its controls has the focus (widget mode)                                                                                                                                               |
 | <Kbd keys="enter" />                                                            | a cell that holds none                                       | Calls `onRowActivate(row, key)`                                                                                                                                                                                         |
-| <Kbd keys="enter" /> or <Kbd keys="f2" />                                       | a cell of the filter row                                     | Goes into its input, its DatePicker or its Select (see The filter row); a printable key does nothing                                                                                                                    |
-| <Kbd keys="enter" />                                                            | the field of a range                                         | Opens the popover of its two ends under it (see The filter row)                                                                                                                                                         |
+| <Kbd keys="enter" /> or <Kbd keys="f2" />                                       | a cell of the filter row                                     | Goes into its input, its DatePicker, its TimePicker, its Select or the field of a range (see The filter row); a printable key does nothing                                                                              |
+| <Kbd keys="down" /> or <Kbd keys="up" />                                        | the input of a time cell                                     | Opens the list of times, and then moves through it; the keys of the list are the TimePicker's. <Kbd keys="esc" /> closes the list first, and then clears the text and applies that                                      |
+| <Kbd keys="enter" />                                                            | the field of a range of numbers or times                     | Opens the popover of its two ends under it (see The filter row)                                                                                                                                                         |
 | <Kbd keys="enter" />                                                            | the funnel of a title                                        | Opens the header filter under it (see The header filter)                                                                                                                                                                |
 | <Kbd keys="down" />                                                             | the search field of the header filter                        | Goes down into the list, to its one stop                                                                                                                                                                                |
 | <Kbd keys="up" /> <Kbd keys="down" /> <Kbd keys="home" /> <Kbd keys="end" />    | the list of the header filter                                | Moves among its boxes; Space checks one, Enter is OK                                                                                                                                                                    |
-| <Kbd keys="enter" />                                                            | a field of the popover of a range                            | Applies the range and closes it (on a button, presses it)                                                                                                                                                               |
-| <Kbd keys="esc" />                                                              | the popover of a range                                       | Closes it and changes nothing; the focus goes back to the field                                                                                                                                                         |
+| <Kbd keys="enter" />                                                            | a field of the popover of a range of numbers or times        | Applies the range and closes it (on a button, presses it)                                                                                                                                                               |
+| <Kbd keys="esc" />                                                              | the popover of a range of numbers or times                   | Closes it and changes nothing; the focus goes back to the field                                                                                                                                                         |
 | <Kbd keys="tab" /> <Kbd keys="shift+tab" />                                     | the last and the first control of that popover               | Closes it as Esc does, and the focus goes back to the field                                                                                                                                                             |
+| <Kbd keys="enter" /> or <Kbd keys="alt+down" />                                 | the field of a range of days                                 | Opens its popup with the focus on From; Enter with Ctrl, Alt or ⌘ opens it too (see The filter row)                                                                                                                     |
+| <Kbd keys="enter" />                                                            | an input of the popup of a range of days                     | Applies both ends and closes the popup, the focus on the field; text that is no day keeps it open                                                                                                                       |
+| <Kbd keys="esc" />                                                              | the popup of a range of days                                 | Drops a start pressed in the calendar; the next one closes it, drops what was typed and not applied, and the focus goes back to the field                                                                               |
+| <Kbd keys="tab" /> <Kbd keys="shift+tab" />                                     | the last and the first control of that popup                 | Closes it as Esc does, and the focus goes back to the field                                                                                                                                                             |
 | <Kbd keys="tab" /> <Kbd keys="shift+tab" />                                     | a control of a cell                                          | Goes round the controls of the cell                                                                                                                                                                                     |
 | <Kbd keys="esc" /> or <Kbd keys="f2" />                                         | a control of a cell                                          | Goes back to the cell                                                                                                                                                                                                   |
 
@@ -2463,87 +2632,93 @@ has a `tabindex`, and the cell is the stop.
 
 ## Props
 
-| Prop                     | Type                                                                                                         | Default      | Does                                                                                      |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------ | ------------ | ----------------------------------------------------------------------------------------- |
-| `data`                   | `readonly TRow[]`                                                                                            |              | The rows                                                                                  |
-| `rowKey`                 | `keyof TRow` or `(row) => string \| number`                                                                  |              | What a row is known by                                                                    |
-| `columns`                | `readonly DataGridColumn<TRow>[]`                                                                            |              | The columns; a stable array                                                               |
-| `caption`                | `ReactNode`                                                                                                  |              | The title and the name                                                                    |
-| `description`            | `ReactNode`                                                                                                  |              | What the grid is about                                                                    |
-| `captionAs`              | `'h2'` to `'h6'` or `'div'`                                                                                  | `'h3'`       | The element of the caption                                                                |
-| `toolbar`                | `false \| (items) => ReactNode`                                                                              |              | `false` keeps the caption only; a function places the items                               |
-| `variant`                | `'lined' \| 'striped' \| 'minimal'`                                                                          | `'lined'`    | The look of a Table                                                                       |
-| `density`                | `'compact' \| 'standard' \| 'comfortable'`                                                                   | `'standard'` | The height of a row                                                                       |
-| `rowHeight`              | `number`                                                                                                     |              | The height of a row in pixels, over the table's                                           |
-| `locale`                 | `string`                                                                                                     | `'en-US'`    | The language of numbers and dates (see below)                                             |
-| `timeZone`               | `string`                                                                                                     | `'UTC'`      | The zone a `datetime` is shown in                                                         |
-| `height`                 | `number \| string`                                                                                           |              | The height of the grid; with it the heading sticks                                        |
-| `scrolling`              | `'standard' \| 'virtual'`                                                                                    | `'standard'` | `'virtual'` draws only the rows near the view                                             |
-| `loading`                | `boolean`                                                                                                    | `false`      | Skeleton rows with no row, a layer over the rows                                          |
-| `rowClassName`           | `(row) => string \| undefined`                                                                               |              | A class for a row; a stable function                                                      |
-| `allowSorting`           | `boolean`                                                                                                    | `true`       | The default of every column's `allowSorting`                                              |
-| `allowResizing`          | `boolean`                                                                                                    | `true`       | The default of every column's `allowResizing`                                             |
-| `allowReordering`        | `boolean`                                                                                                    | `true`       | The default of every column's `allowReordering`                                           |
-| `allowPinning`           | `boolean`                                                                                                    | `true`       | The default of every column's `allowPinning`                                              |
-| `allowHiding`            | `boolean`                                                                                                    | `true`       | The default of every column's `allowHiding`                                               |
-| `sortMode`               | `'single' \| 'multiple'`                                                                                     | `'multiple'` | Whether a press with a modifier adds a level                                              |
-| `sort`                   | `readonly DataGridSortItem[]`                                                                                |              | The sort, in order (controlled)                                                           |
-| `defaultSort`            | `readonly DataGridSortItem[]`                                                                                |              | The sort at first                                                                         |
-| `onSortChange`           | `(sort) => void`                                                                                             |              | Called with the sort a press asks for                                                     |
-| `filter`                 | `DataGridFilter`                                                                                             |              | The search and the conditions of the columns (controlled)                                 |
-| `defaultFilter`          | `DataGridFilter`                                                                                             |              | The filter at first                                                                       |
-| `onFilterChange`         | `(filter) => void`                                                                                           |              | Called with the filter a change asks for                                                  |
-| `paging`                 | `false \| { pageSize?, pageSizes? }`                                                                         | see above    | A page's size at first, and the sizes offered                                             |
-| `page`                   | `DataGridPage`                                                                                               |              | The page, from 0 (controlled)                                                             |
-| `defaultPage`            | `DataGridPage`                                                                                               |              | The page at first                                                                         |
-| `onPageChange`           | `(page) => void`                                                                                             |              | Called with the page that is asked for                                                    |
-| `onStateChange`          | `(state, changed) => void`                                                                                   |              | The whole state and the part that changed, after any callback of a part of it             |
-| `onRowActivate`          | `(row, key) => void`                                                                                         |              | Called by Enter or a double press on a row                                                |
-| `rowReorder`             | `boolean`                                                                                                    | `false`      | A column of handles that moves rows; see Reordering rows                                  |
-| `onRowReorder`           | `(from, to, position) => void`                                                                               |              | Called once for each move: the row `from` goes `'before'` or `'after'` the row `to`       |
-| `initNewRow`             | `() => Partial<TRow>`                                                                                        |              | The fields a new row starts with, read when a row is added; see Adding rows               |
-| `editing`                | `{ mode, allowAdding, allowUpdating, allowDeleting, confirmDelete, newRowPosition, startEditAction, popup }` |              | Turns on editing, a column of buttons; see Editing                                        |
-| `onSaving`               | `(changes) => void \| Promise<void>`                                                                         |              | Called when the user saves, one change for each row; a Promise is waited for              |
-| `selectionMode`          | `'none' \| 'single' \| 'multiple'`                                                                           | `'none'`     | Whether rows can be chosen, and how many                                                  |
-| `selectAllMode`          | `'page' \| 'all'`                                                                                            | `'page'`     | What the box in the title chooses                                                         |
-| `selectOnRowClick`       | `boolean`                                                                                                    | see above    | Whether a press on a row chooses it                                                       |
-| `selectedKeys`           | `readonly (string \| number)[]`                                                                              |              | The chosen rows (controlled)                                                              |
-| `defaultSelectedKeys`    | `readonly (string \| number)[]`                                                                              |              | The chosen rows at first                                                                  |
-| `onSelectedKeysChange`   | `(keys) => void`                                                                                             |              | Called with the keys a press asks for                                                     |
-| `remote`                 | `boolean`                                                                                                    | `false`      | Server mode: `data` is the page                                                           |
-| `totalCount`             | `number`                                                                                                     |              | The rows there are in all, in server mode                                                 |
-| `columnLayout`           | `DataGridColumnLayout`                                                                                       |              | The layout of the columns (controlled)                                                    |
-| `defaultColumnLayout`    | `Partial<DataGridColumnLayout>`                                                                              |              | Parts of the layout at first                                                              |
-| `onColumnLayoutChange`   | `(layout) => void`                                                                                           |              | Called with the layout a person asks for                                                  |
-| `columnChooser`          | `boolean`                                                                                                    | `false`      | A toolbar button that shows and hides the columns                                         |
-| `csvExport`              | `boolean \| DataGridCsvOptions`                                                                              | `false`      | A toolbar button that downloads the rows as CSV; see CSV export                           |
-| `searchPanel`            | `boolean \| { placeholder?: string }`                                                                        | `false`      | A search field in the toolbar; see Search                                                 |
-| `groupPanel`             | `boolean`                                                                                                    | `false`      | A tray of chips in the toolbar, and a way to drag a title in; see The group panel         |
-| `filterRow`              | `boolean`                                                                                                    | `false`      | A row of filter cells under the titles; see The filter row                                |
-| `allowFiltering`         | `boolean`                                                                                                    | `true`       | The default of every column's `allowFiltering`                                            |
-| `headerFilter`           | `boolean`                                                                                                    | `false`      | A funnel on the titles that list the values; see The header filter                        |
-| `allowHeaderFiltering`   | `boolean`                                                                                                    | `true`       | The default of every column's `allowHeaderFiltering`                                      |
-| `filterPanel`            | `boolean`                                                                                                    | `false`      | A bar that says the conditions, with Clear and Apply; see The filter panel                |
-| `grouping`               | `readonly DataGridGroupItem[]`                                                                               |              | The levels of the grouping (controlled); see Grouping                                     |
-| `defaultGrouping`        | `readonly DataGridGroupItem[]`                                                                               |              | The grouping at first                                                                     |
-| `onGroupingChange`       | `(grouping) => void`                                                                                         |              | Called with the grouping a person asks for                                                |
-| `expandedGroups`         | `DataGridExpandedGroups`                                                                                     |              | Which groups are open (controlled)                                                        |
-| `defaultExpandedGroups`  | `DataGridExpandedGroups`                                                                                     |              | Which groups are open at first; wins over `autoExpandAll`                                 |
-| `onExpandedGroupsChange` | `(expanded) => void`                                                                                         |              | Called with the groups that are open after a press                                        |
-| `autoExpandAll`          | `boolean`                                                                                                    | `true`       | Whether the groups start open; read once                                                  |
-| `allowGrouping`          | `boolean`                                                                                                    | `true`       | The default of every column's `allowGrouping`                                             |
-| `renderDetail`           | `(row) => ReactNode`                                                                                         |              | The detail of a row, which a button opens under it; a stable function; see Master-detail  |
-| `rowHasDetail`           | `(row) => boolean`                                                                                           |              | Whether a row has a detail; every row has one when left out                               |
-| `expandedRows`           | `readonly (string \| number)[]`                                                                              |              | The rows whose detail is open (controlled)                                                |
-| `defaultExpandedRows`    | `readonly (string \| number)[]`                                                                              |              | The rows whose detail is open at first                                                    |
-| `onExpandedRowsChange`   | `(keys) => void`                                                                                             |              | Called with the keys of the open details after a press                                    |
-| `summary`                | `DataGridSummary<TRow>`                                                                                      |              | The totals of the footer and of the group rows; a stable value; see Totals                |
-| `totalSummary`           | `Record<string, unknown>`                                                                                    |              | Server mode: the values of the footer's totals, by the id of each item                    |
-| `labels`                 | `DataGridLabelsInput`                                                                                        |              | The words the grid says; its five records (see Labels) may be given in part, word by word |
+| Prop                     | Type                                                                                                         | Default      | Does                                                                                                         |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------ | ------------ | ------------------------------------------------------------------------------------------------------------ |
+| `data`                   | `readonly TRow[]`                                                                                            |              | The rows                                                                                                     |
+| `rowKey`                 | `keyof TRow` or `(row) => string \| number`                                                                  |              | What a row is known by                                                                                       |
+| `columns`                | `readonly DataGridColumn<TRow>[]`                                                                            |              | The columns; a stable array                                                                                  |
+| `caption`                | `ReactNode`                                                                                                  |              | The title and the name                                                                                       |
+| `description`            | `ReactNode`                                                                                                  |              | What the grid is about                                                                                       |
+| `captionAs`              | `'h2'` to `'h6'` or `'div'`                                                                                  | `'h3'`       | The element of the caption                                                                                   |
+| `toolbar`                | `false \| (items) => ReactNode`                                                                              |              | `false` keeps the caption only; a function places the items                                                  |
+| `variant`                | `'lined' \| 'striped' \| 'minimal'`                                                                          | `'lined'`    | The look of a Table                                                                                          |
+| `density`                | `'compact' \| 'standard' \| 'comfortable'`                                                                   | `'standard'` | The height of a row                                                                                          |
+| `rowHeight`              | `number`                                                                                                     |              | The height of a row in pixels, over the table's                                                              |
+| `locale`                 | `string`                                                                                                     | `'en-US'`    | The language of numbers and dates (see below)                                                                |
+| `timeZone`               | `string`                                                                                                     | `'UTC'`      | The zone a `datetime` is shown in                                                                            |
+| `weekStartsOn`           | `0` to `6`                                                                                                   | `0`          | The day the weeks of the grid's calendars start on, 0 being Sunday (see below)                               |
+| `height`                 | `number \| string`                                                                                           |              | The height of the grid; with it the heading sticks                                                           |
+| `scrolling`              | `'standard' \| 'virtual'`                                                                                    | `'standard'` | `'virtual'` draws only the rows near the view                                                                |
+| `loading`                | `boolean`                                                                                                    | `false`      | Skeleton rows with no row, a layer over the rows                                                             |
+| `rowClassName`           | `(row) => string \| undefined`                                                                               |              | A class for a row; a stable function                                                                         |
+| `allowSorting`           | `boolean`                                                                                                    | `true`       | The default of every column's `allowSorting`                                                                 |
+| `allowResizing`          | `boolean`                                                                                                    | `true`       | The default of every column's `allowResizing`                                                                |
+| `allowReordering`        | `boolean`                                                                                                    | `true`       | The default of every column's `allowReordering`                                                              |
+| `allowPinning`           | `boolean`                                                                                                    | `true`       | The default of every column's `allowPinning`                                                                 |
+| `allowHiding`            | `boolean`                                                                                                    | `true`       | The default of every column's `allowHiding`                                                                  |
+| `sortMode`               | `'single' \| 'multiple'`                                                                                     | `'multiple'` | Whether a press with a modifier adds a level                                                                 |
+| `sort`                   | `readonly DataGridSortItem[]`                                                                                |              | The sort, in order (controlled)                                                                              |
+| `defaultSort`            | `readonly DataGridSortItem[]`                                                                                |              | The sort at first                                                                                            |
+| `onSortChange`           | `(sort) => void`                                                                                             |              | Called with the sort a press asks for                                                                        |
+| `filter`                 | `DataGridFilter`                                                                                             |              | The search and the conditions of the columns (controlled)                                                    |
+| `defaultFilter`          | `DataGridFilter`                                                                                             |              | The filter at first                                                                                          |
+| `onFilterChange`         | `(filter) => void`                                                                                           |              | Called with the filter a change asks for                                                                     |
+| `paging`                 | `false \| { pageSize?, pageSizes? }`                                                                         | see above    | A page's size at first, and the sizes offered                                                                |
+| `page`                   | `DataGridPage`                                                                                               |              | The page, from 0 (controlled)                                                                                |
+| `defaultPage`            | `DataGridPage`                                                                                               |              | The page at first                                                                                            |
+| `onPageChange`           | `(page) => void`                                                                                             |              | Called with the page that is asked for                                                                       |
+| `onStateChange`          | `(state, changed) => void`                                                                                   |              | The whole state and the part that changed, after any callback of a part of it                                |
+| `onRowActivate`          | `(row, key) => void`                                                                                         |              | Called by Enter or a double press on a row                                                                   |
+| `rowReorder`             | `boolean`                                                                                                    | `false`      | A column of handles that moves rows; see Reordering rows                                                     |
+| `onRowReorder`           | `(from, to, position) => void`                                                                               |              | Called once for each move: the row `from` goes `'before'` or `'after'` the row `to`                          |
+| `initNewRow`             | `() => Partial<TRow>`                                                                                        |              | The fields a new row starts with, read when a row is added; see Adding rows                                  |
+| `editing`                | `{ mode, allowAdding, allowUpdating, allowDeleting, confirmDelete, newRowPosition, startEditAction, popup }` |              | Turns on editing, a column of buttons; see Editing                                                           |
+| `onSaving`               | `(changes) => void \| Promise<void>`                                                                         |              | Called when the user saves, one change for each row; a Promise is waited for                                 |
+| `selectionMode`          | `'none' \| 'single' \| 'multiple'`                                                                           | `'none'`     | Whether rows can be chosen, and how many                                                                     |
+| `selectAllMode`          | `'page' \| 'all'`                                                                                            | `'page'`     | What the box in the title chooses                                                                            |
+| `selectOnRowClick`       | `boolean`                                                                                                    | see above    | Whether a press on a row chooses it                                                                          |
+| `selectedKeys`           | `readonly (string \| number)[]`                                                                              |              | The chosen rows (controlled)                                                                                 |
+| `defaultSelectedKeys`    | `readonly (string \| number)[]`                                                                              |              | The chosen rows at first                                                                                     |
+| `onSelectedKeysChange`   | `(keys) => void`                                                                                             |              | Called with the keys a press asks for                                                                        |
+| `remote`                 | `boolean`                                                                                                    | `false`      | Server mode: `data` is the page                                                                              |
+| `totalCount`             | `number`                                                                                                     |              | The rows there are in all, in server mode                                                                    |
+| `columnLayout`           | `DataGridColumnLayout`                                                                                       |              | The layout of the columns (controlled)                                                                       |
+| `defaultColumnLayout`    | `Partial<DataGridColumnLayout>`                                                                              |              | Parts of the layout at first                                                                                 |
+| `onColumnLayoutChange`   | `(layout) => void`                                                                                           |              | Called with the layout a person asks for                                                                     |
+| `columnChooser`          | `boolean`                                                                                                    | `false`      | A toolbar button that shows and hides the columns                                                            |
+| `csvExport`              | `boolean \| DataGridCsvOptions`                                                                              | `false`      | A toolbar button that downloads the rows as CSV; see CSV export                                              |
+| `searchPanel`            | `boolean \| { placeholder?: string }`                                                                        | `false`      | A search field in the toolbar; see Search                                                                    |
+| `groupPanel`             | `boolean`                                                                                                    | `false`      | A tray of chips in the toolbar, and a way to drag a title in; see The group panel                            |
+| `filterRow`              | `boolean \| { datePresets }`                                                                                 | `false`      | A row of filter cells under the titles; `datePresets` are the presets of a range of days; see The filter row |
+| `allowFiltering`         | `boolean`                                                                                                    | `true`       | The default of every column's `allowFiltering`                                                               |
+| `headerFilter`           | `boolean`                                                                                                    | `false`      | A funnel on the titles that list the values; see The header filter                                           |
+| `allowHeaderFiltering`   | `boolean`                                                                                                    | `true`       | The default of every column's `allowHeaderFiltering`                                                         |
+| `filterPanel`            | `boolean`                                                                                                    | `false`      | A bar that says the conditions, with Clear and Apply; see The filter panel                                   |
+| `grouping`               | `readonly DataGridGroupItem[]`                                                                               |              | The levels of the grouping (controlled); see Grouping                                                        |
+| `defaultGrouping`        | `readonly DataGridGroupItem[]`                                                                               |              | The grouping at first                                                                                        |
+| `onGroupingChange`       | `(grouping) => void`                                                                                         |              | Called with the grouping a person asks for                                                                   |
+| `expandedGroups`         | `DataGridExpandedGroups`                                                                                     |              | Which groups are open (controlled)                                                                           |
+| `defaultExpandedGroups`  | `DataGridExpandedGroups`                                                                                     |              | Which groups are open at first; wins over `autoExpandAll`                                                    |
+| `onExpandedGroupsChange` | `(expanded) => void`                                                                                         |              | Called with the groups that are open after a press                                                           |
+| `autoExpandAll`          | `boolean`                                                                                                    | `true`       | Whether the groups start open; read once                                                                     |
+| `allowGrouping`          | `boolean`                                                                                                    | `true`       | The default of every column's `allowGrouping`                                                                |
+| `renderDetail`           | `(row) => ReactNode`                                                                                         |              | The detail of a row, which a button opens under it; a stable function; see Master-detail                     |
+| `rowHasDetail`           | `(row) => boolean`                                                                                           |              | Whether a row has a detail; every row has one when left out                                                  |
+| `expandedRows`           | `readonly (string \| number)[]`                                                                              |              | The rows whose detail is open (controlled)                                                                   |
+| `defaultExpandedRows`    | `readonly (string \| number)[]`                                                                              |              | The rows whose detail is open at first                                                                       |
+| `onExpandedRowsChange`   | `(keys) => void`                                                                                             |              | Called with the keys of the open details after a press                                                       |
+| `summary`                | `DataGridSummary<TRow>`                                                                                      |              | The totals of the footer and of the group rows; a stable value; see Totals                                   |
+| `totalSummary`           | `Record<string, unknown>`                                                                                    |              | Server mode: the values of the footer's totals, by the id of each item                                       |
+| `labels`                 | `DataGridLabelsInput`                                                                                        |              | The words the grid says; its five records (see Labels) may be given in part, word by word                    |
 
 The default `locale` is `'en-US'` and not the language of the browser, so that the HTML from the
 server and the first render in the browser say the same. Pass the person's language. Anything that
 is not a `variant`, a `density` or a `captionAs` is the default.
+
+`weekStartsOn` is the day the weeks of the grid's calendars start on: the date cell of the filter row, the
+range of days and its "This week" preset, and the editors of a `date` and a `datetime`. The grid does
+not guess it from the `locale`, so pass `1` for a locale whose week starts on Monday. A value that is no
+whole number from 0 to 6 is 0, with a warning.
 
 `className`, `style`, `id`, `hidden`, `dir`, `lang`, `data-*` and the event handlers go to the root
 element, which is a `div`; a `style` of yours is kept, with the grid's custom property and `height`
@@ -2619,6 +2794,7 @@ row) must translate these too, or the panel speaks English beside a row that doe
 | `clearFilter`                                       | `Clear filter`                                               | The button of that grid, which clears the filter                                                  |
 | `announceRowsFound`                                 | `12 rows`                                                    | What is said after a change of the filter: `(count)`, "No rows" and "1 row"                       |
 | `filterCell`                                        | `Filter Customer`                                            | The name of the cell of the filter row: `(caption)`                                               |
+| `filterRangeName`                                   | `Filter Placed, 1 November 2026 to 14 November 2026`         | The name of the field of a range of days: `(caption, from, to)`, each end a whole day or `null`   |
 | `operator`                                          | `Operator: Contains`                                         | The name of the operator's button: `(name)`, the name of the operator                             |
 | `operators`                                         | `Contains`, `Equals`, `Starts with`…                         | The words of the eleven operators, by operator; a record given in part is merged                  |
 | `all`                                               | `(All)`                                                      | The placeholder and the first item of a Select of the filter row                                  |
@@ -2711,9 +2887,17 @@ default is the control's own, so nothing changes until you pass them:
 | `noResults`                  | `No results`                   | What the list of a Combobox editor says when no choice matches                  |
 | `results`                    | `1 result`, `3 results`        | What a Combobox editor announces after the text changed: `(count)`              |
 | `clearSearch`                | `Clear search`                 | The name of the clear button of the toolbar's search and of the header filter's |
+| `chooseTime`                 | `Choose time`                  | The name of the clock button of a time field, and of its list                   |
+| `invalidTime`                | `Invalid time`                 | What a time field says of text that is no time                                  |
+| `unavailableTime`            | `This time is not available`   | What a time field says of a time outside its `min` and `max`                    |
+| `chooseDateTime`             | `Choose date and time`         | The name of the button of a date and time editor, and of its popup              |
+| `time`                       | `Time`                         | The title and the name of the column of times in that popup                     |
+| `chooseDates`                | `Choose dates`                 | The name of the calendar button of a range of days                              |
+| `presets`                    | `Presets`                      | The name of the presets in the popup of a range of days                         |
 
-They reach the DatePickers of the cell editor, the filter cell and the range popover, the NumberInput and the
-Combobox of the editors, and the two search fields. A record given in part keeps the words it leaves out:
+They reach the DatePickers of the cell editor and the filter cell, the TimePickers of the filter cell, the range
+popover and the editor, the DateTimePicker of the editor, the range of days of the filter cell, the NumberInput and
+the Combobox of the editors, and the two search fields. A record given in part keeps the words it leaves out:
 `labels={{ controls: { increase: 'Tăng' } }}` changes one name.
 
 ## Do and don't
@@ -2722,6 +2906,8 @@ Combobox of the editors, and the two search fields. A record given in part keeps
 - Do keep `columns`, `rowClassName` and the functions of `labels` in constants, `useMemo` or
   `useCallback`.
 - Do pass `locale` (and `timeZone` for a `datetime`) that the server and the browser both know.
+- Do pass `weekStartsOn` when your weeks start on Monday: the calendars of the grid start on Sunday
+  otherwise.
 - Do put the columns and the grid in a client component when the page is a Server Component.
 - Do put a link, a button or a field of a cell in a `cell`, and not a tab stop of your own: the grid
   keeps one stop, and takes the controls of a cell out of the Tab order.
@@ -2751,5 +2937,7 @@ Combobox of the editors, and the two search fields. A record given in part keeps
 - Don't turn `escapeFormulas` off for a file that a spreadsheet will open: a name that starts with
   `=` becomes a formula there.
 - Don't write a `datetime` without an offset, or a `date` that is not `YYYY-MM-DD`.
+- Don't write a time without its leading zero (`'8:30'`): it is no time, and the cell is blank. Write
+  `'08:30'`.
 - Don't count on a text being fully visible in a cell: a long one is cut. Give the column room, or
   show the whole text in a `cell`.

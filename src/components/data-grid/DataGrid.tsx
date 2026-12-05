@@ -20,11 +20,14 @@ import { useAnnounce } from '../../internal/use-announce';
 import { useRequireName } from '../../internal/use-require-name';
 import { useIsoLayoutEffect } from '../../internal/use-iso-layout-effect';
 import { useWriteOnCommit } from '../../internal/use-write-on-commit';
+import { dateRangePresets } from '../date-range-picker/presets';
+import type { DateRangePreset } from '../date-range-picker/presets';
 import { useHeadHeight } from '../table/use-head-height';
 import { hasMenu } from './engine/column-menu';
 import { isPlaceColumn } from './engine/columns';
 import type { ResolvedColumn } from './engine/columns';
 import { drawsActions, formColumns, hasFormFields, readOfRow } from './engine/edit';
+import { secondsColumns as findSecondsColumns } from './engine/editor-values';
 import { EMPTY_FILTER } from './engine/filter';
 import { fallbackPage } from './engine/page';
 import { createPipeline } from './engine/pipeline';
@@ -52,7 +55,7 @@ import { sameLabels, useDetailPropsWarning, useRowPropsWarning } from './hooks/u
 import { useFootHeight } from './hooks/use-foot-height';
 import { useGridKeyboard } from './hooks/use-grid-keyboard';
 import { ALL_OPEN, useGridState } from './hooks/use-grid-state';
-import { useKept } from './hooks/use-kept';
+import { sameMembers, useKept } from './hooks/use-kept';
 import { sameCsvExport, useCsvExport } from './hooks/use-csv-export';
 import { useResolvedColumns, useShownColumns } from './hooks/use-grid-columns';
 import { useGridFilter } from './hooks/use-grid-filter';
@@ -135,6 +138,12 @@ const ALL_CLOSED: DataGridExpandedGroups = { allExpanded: false, except: [] };
 // A server grid with no `totalSummary`: every total is blank.
 const EMPTY_TOTALS: Readonly<Record<string, unknown>> = {};
 const NO_LAYOUT: DataGridColumnLayout = { order: [], widths: {}, hidden: [], pinned: {} };
+// The days a week of the calendars can start on, Sunday first.
+const WEEK_DAYS = [0, 1, 2, 3, 4, 5, 6] as const;
+// The presets of a range of days when `filterRow` names none: the nine of a DateRangePicker, made once, so
+// the grid's context stays the same from render to render.
+const DEFAULT_DATE_PRESETS: readonly DateRangePreset[] = dateRangePresets();
+const NO_DATE_PRESETS: readonly DateRangePreset[] = [];
 // The rows of the first window of a virtual grid whose height is a length, which has no pixels to
 // divide before it is measured (the server draws the same).
 const FIRST_ROWS_OF_A_LENGTH = 20;
@@ -158,6 +167,7 @@ function DataGridImpl<TRow>(
     rowHeight,
     locale = 'en-US',
     timeZone = 'UTC',
+    weekStartsOn: weekStartsOnProp,
     height,
     scrolling,
     loading: loadingProp,
@@ -279,6 +289,8 @@ function DataGridImpl<TRow>(
     editingConfig.confirmDelete !== false;
   const variant = resolveVariant(variantProp);
   const density = resolveDensity(densityProp);
+  // Every calendar of the grid starts its weeks on this day; a value that is no day of the week is Sunday.
+  const weekStartsOn = WEEK_DAYS.find((day) => day === weekStartsOnProp) ?? 0;
   // Labels written in the JSX are a new object on every render. The one of an earlier render is kept
   // while each of its values is the same, so labels of strings draw no row again and a press draws
   // only the rows it changes; new functions in them are new labels, which warn (spec phase 6 §5).
@@ -469,8 +481,27 @@ function DataGridImpl<TRow>(
   const askedForAll = selectionMode === 'multiple' && selectAllModeProp === 'all';
   const selectAllMode = askedForAll && !remote ? 'all' : 'page';
   const allIsPage = askedForAll && remote;
-  // The filter row is there for `true` and no other value.
-  const filterRow = filterRowProp === true;
+  // The filter row is there for `true` and for an object, whose `datePresets` it reads, and no other value.
+  const filterRowOptions =
+    typeof filterRowProp === 'object' && filterRowProp !== null && !Array.isArray(filterRowProp)
+      ? filterRowProp
+      : undefined;
+  const filterRow = filterRowProp === true || filterRowOptions !== undefined;
+  // The presets of a range of days: none for `false`, the app's list, else (left out, or a value that is
+  // neither) the default ones.
+  const datePresetsGiven: unknown = filterRowOptions?.datePresets;
+  const datePresetsIsValid =
+    datePresetsGiven === undefined || datePresetsGiven === false || Array.isArray(datePresetsGiven);
+  const datePresets =
+    datePresetsGiven === false
+      ? NO_DATE_PRESETS
+      : Array.isArray(datePresetsGiven)
+        ? (datePresetsGiven as readonly DateRangePreset[])
+        : DEFAULT_DATE_PRESETS;
+  // The time columns whose data holds a time written with seconds: their pickers read and write seconds. Worked
+  // out once per data and columns, and kept while it names the same columns, so the context stays the same.
+  const secondsFound = useMemo(() => findSecondsColumns(resolved, data), [resolved, data]);
+  const secondsColumns = useKept(secondsFound, sameMembers);
   // The funnels are there for `true` and no other value.
   const headerFilter = headerFilterProp === true;
   // The panel is there for `true` and no other value.
@@ -488,6 +519,8 @@ function DataGridImpl<TRow>(
   usePropWarnings({
     normalized: warnings,
     rowHeightIsValid,
+    weekStartsOnIsValid: weekStartsOnProp === undefined || weekStartsOnProp === weekStartsOn,
+    datePresetsIsValid,
     allIsPage,
     virtualNeedsHeight,
     virtualNotRemote,
@@ -1013,8 +1046,11 @@ function DataGridImpl<TRow>(
     controlLabels,
     variant,
     locale,
+    weekStartsOn,
     virtual,
     filterRow,
+    datePresets,
+    secondsColumns,
     headerFilter,
     skeletonRows,
     textOf,

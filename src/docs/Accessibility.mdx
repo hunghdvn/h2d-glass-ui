@@ -314,7 +314,24 @@ person who uses a screen reader or a keyboard should expect, and what has been c
   form and the popup by their visible labels. A field that is refused has `aria-invalid` and is
   described by the message, which is hidden text in its cell; the same words open in a tooltip for
   the eye. A save that finds fields that fail puts the focus on the first of them. A custom
-  `editor` is given `invalid` and `errorId` to do the same.
+  `editor` is given `invalid` and `errorId` to do the same. The editor of a `time` column is a
+  TimePicker and the editor of a `datetime` column is a DateTimePicker, so each is read as it is
+  on its own page, named by the column: the TimePicker's input is a combobox with a listbox of
+  times, which its button opens too; the DateTimePicker's input is a plain text field (`textbox`,
+  not a combobox), beside a button that opens a dialog (`aria-haspopup="dialog"`).
+- **Times and dates in the filter row.** The cell of a `time` column is the combobox of a TimePicker,
+  named `labels.filterCell(caption)` like the other cells. The cell of a range of days is a
+  read-only combobox that opens a dialog, and is one stop of Tab beside the button of its operator;
+  its calendar button is out of the Tab order and hidden from a screen reader (`aria-hidden`), since
+  the field does what it does. The text of the field is short (`01/11 – 14/11`), so its name is the
+  whole range, `labels.filterRangeName`: "Filter Placed, 1 November 2026 to 14 November 2026" with
+  `locale="en-GB"` (`en-US` writes "November 1, 2026"), "Filter Placed, from …" or "Filter Placed,
+  until …" for one end. Its popup is a dialog named by the column (`labels.filterCell`), and its two
+  inputs are named `labels.from` and `labels.to`. A fault of an input ("Invalid date") is the
+  description of both and is said through the field's own live region, in its cell, so it is read
+  while the focus is inside the popup. Enter or Alt+↓ opens it with the focus on From, Esc and Tab past its edge close it and
+  give the focus back to the field. The key table is the [Keyboard](?path=/docs/components-datagrid--docs#keyboard)
+  section.
 - **Every drag has a path for the keyboard and the menus.** Nothing the grid does by dragging is
   only a drag (WCAG 2.5.7): a column is resized with Alt+Shift+Left and
   Alt+Shift+Right and moved with mod+Shift+Left and mod+Shift+Right, and the menu of its title
@@ -344,7 +361,7 @@ phase's test plan are manual, and each is **not checked yet**:
 - the place of a row in a virtual grid ("row 5,000 of 10,002");
 - the live sentences above: a sort, the rows found after a filter, a save;
 - the name and the error of an editor, through `aria-describedby`;
-- a popup, the popover of a filter and the menu of a column;
+- a popup, the popover of a filter, the popup of a range of days (its name, its two inputs and a fault said in it) and the menu of a column;
 - that NVDA goes into focus mode when it reaches the grid;
 - how Kbd is read ("Command plus K", "Control plus K") and that the movable Dialog reads as any
   other dialog (see Keys and A movable Dialog above).

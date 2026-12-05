@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { isNumber, isPositive } from '../../../internal/number';
 import { isIsoDate } from '../../../internal/date';
+import { hourCycleOf, isIsoTime } from '../../../internal/time';
 import { devWarn, isProduction } from '../../../internal/warn';
 import type {
   DataGridCellContext,
@@ -71,6 +72,12 @@ export interface ResolvedColumn<TRow> {
    */
   filterKey(row: TRow): unknown;
   /**
+   * The zone the day and the clock of a value are read in: for a `datetime` column the zone its cells are
+   * shown in (the one its own Intl options name, once checked, else the grid's `timeZone`); for any other
+   * column the grid's. Its editor and its filter read the day in it.
+   */
+  readonly dayZone: string;
+  /**
    * A filter key as the column writes it, for a value that no row holds (a condition's value that
    * the rows do not have): the lookup's text, the formatted number or day, `Yes` or `No`.
    */
@@ -128,7 +135,14 @@ export interface ResolveOptions {
 const DEFAULT_MIN_WIDTH = 60;
 const FIELD_CHECK_ROWS = 20;
 const ALIGNS = ['start', 'center', 'end'] as const;
-const DATA_TYPES: readonly DataGridDataType[] = ['string', 'number', 'date', 'datetime', 'boolean'];
+const DATA_TYPES: readonly DataGridDataType[] = [
+  'string',
+  'number',
+  'date',
+  'datetime',
+  'time',
+  'boolean',
+];
 
 // The type's operators, narrowed by what the column asks, in the type's order. A request that leaves
 // none keeps all, with a warning that holds no value. A column with one operator (a boolean, a lookup)
@@ -211,6 +225,7 @@ const SAMPLES: Partial<Record<DataGridDataType, unknown>> = {
   number: 1,
   date: '2000-01-01',
   datetime: 0,
+  time: '00:00',
 };
 
 // `numberFormat` and `dateTimeFormat` throw on options they do not accept and do not remember the
@@ -305,6 +320,9 @@ export function resolveColumns<TRow>(
     const shownZone = (intl as Intl.DateTimeFormatOptions | undefined)?.timeZone;
     const dayZone = dataType === 'datetime' && typeof shownZone === 'string' ? shownZone : timeZone;
 
+    // The hour cycle of a time column's locale, read once for the column, not once for each cell.
+    const hourCycle = dataType === 'time' && !intl ? hourCycleOf(locale) : undefined;
+
     let width: number | undefined;
     if (column.width !== undefined) {
       if (isPositive(column.width)) width = column.width;
@@ -332,9 +350,11 @@ export function resolveColumns<TRow>(
         ? 'start'
         : dataType === 'number'
           ? 'end'
-          : dataType === 'boolean'
-            ? 'center'
-            : 'start');
+          : dataType === 'time'
+            ? 'end'
+            : dataType === 'boolean'
+              ? 'center'
+              : 'start');
     const caption = typeof column.caption === 'string' ? column.caption : id;
     const sortValue = column.sortValue;
 
@@ -349,7 +369,7 @@ export function resolveColumns<TRow>(
         return text === null || text === undefined ? '' : String(text);
       }
       if (lookup) return lookup.get(raw) ?? '';
-      return formatValue(raw, dataType, { locale, timeZone, yes, no, options: intl });
+      return formatValue(raw, dataType, { locale, timeZone, yes, no, options: intl, hourCycle });
     };
     resolved.push({
       id,
@@ -390,6 +410,7 @@ export function resolveColumns<TRow>(
       ),
       choices: lookup && [...lookup].map(([key, text]) => ({ value: key, text })),
       headerValues: readHeaderValues(column.headerFilter),
+      dayZone,
       filterKey(row) {
         const raw = value(row);
         if (isBlank(raw)) return null;
@@ -404,7 +425,7 @@ export function resolveColumns<TRow>(
       valueText(raw) {
         if (isBlank(raw)) return '';
         if (lookup) return lookup.get(raw) ?? '';
-        return formatValue(raw, dataType, { locale, timeZone, yes, no, options: intl });
+        return formatValue(raw, dataType, { locale, timeZone, yes, no, options: intl, hourCycle });
       },
       keyText(key) {
         if (key === null || key === undefined) return '';
@@ -412,6 +433,9 @@ export function resolveColumns<TRow>(
         if (dataType === 'boolean' && typeof key === 'boolean') return key ? yes : no;
         if (dataType === 'number' && isNumber(key)) {
           return formatValue(key, 'number', { locale, timeZone, yes, no, options: intl });
+        }
+        if (dataType === 'time' && isIsoTime(key)) {
+          return formatValue(key, 'time', { locale, timeZone, yes, no, options: intl, hourCycle });
         }
         if ((dataType === 'date' || dataType === 'datetime') && isIsoDate(key)) {
           // A datetime is listed by its day: the Intl options of the column are for the instant.
@@ -493,6 +517,8 @@ export function selectColumn<TRow>(): ResolvedColumn<TRow> {
     operators: [],
     choices: undefined,
     headerValues: undefined,
+    // It holds no value, so no zone reads one: the grid's default stands in.
+    dayZone: 'UTC',
     filterKey: () => null,
     keyText: () => '',
     valueText: () => '',

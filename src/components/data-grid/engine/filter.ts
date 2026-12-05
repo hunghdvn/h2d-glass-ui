@@ -1,6 +1,7 @@
-import { isIsoDate } from '../../../internal/date';
+import { formatDate, formatShortDate, isIsoDate } from '../../../internal/date';
 import { collator, numberFormat } from '../../../internal/intl';
 import { isNumber, parseNumber } from '../../../internal/number';
+import { isIsoTime, timeToSeconds } from '../../../internal/time';
 import { containsFolded, foldText } from '../../../internal/text-fold';
 import type {
   DataGridColumnFilter,
@@ -108,6 +109,8 @@ function isUsable<TRow>(
     case 'date':
     case 'datetime':
       return between ? hasEnd(value, isIsoDate) : isIsoDate(value);
+    case 'time':
+      return between ? hasEnd(value, isIsoTime) : isIsoTime(value);
   }
 }
 
@@ -181,6 +184,21 @@ export function isFiltering<TRow>(
 
 type RowTest<TRow> = (row: TRow) => boolean;
 
+// The ends of a `between` value of a time column as seconds; an end that is no time stays open (`null`).
+function seconds(value: unknown): [number | null, number | null] {
+  const [from, to]: unknown[] = Array.isArray(value) ? value : [];
+  return [isIsoTime(from) ? timeToSeconds(from) : null, isIsoTime(to) ? timeToSeconds(to) : null];
+}
+
+// `[from, to]` of a time column as the test of a time in seconds, both ends included. A From after its To is a
+// range across midnight: a time from From on, or up to To. An open end is open, as in `range`.
+function timeRange(value: unknown): (key: number) => boolean {
+  const ends = seconds(value);
+  const [from, to] = ends;
+  if (from !== null && to !== null && from > to) return (key) => key >= from || key <= to;
+  return range(ends, isNumber);
+}
+
 // A comparison of the key of a row with the value, by each ordered operator.
 function ordered<T extends number | string>(
   operator: DataGridFilterOperator,
@@ -231,7 +249,8 @@ export function rangeEnds<TRow>(
   column: ResolvedColumn<TRow>,
   value: unknown,
 ): [number | string | undefined, number | string | undefined] {
-  return column.dataType === 'number' ? endsOf(value, isNumber) : endsOf(value, isIsoDate);
+  if (column.dataType === 'number') return endsOf(value, isNumber);
+  return endsOf(value, column.dataType === 'time' ? isIsoTime : isIsoDate);
 }
 
 // The test of a row condition, made once for a whole list: the query folded, the number and the days
@@ -276,6 +295,19 @@ function rowTest<TRow>(
     };
   }
 
+  // A time is compared by its seconds, so 08:30 and 08:30:00 are one. A key that is no time meets none. A
+  // `between` whose From is after its To is a range across midnight (`timeRange`).
+  if (column.dataType === 'time') {
+    const test =
+      operator === 'between'
+        ? timeRange(value)
+        : ordered(operator, timeToSeconds(value as string))!;
+    return (row) => {
+      const key = read.key(row, column);
+      return isIsoTime(key) ? test(timeToSeconds(key)) : operator === '<>';
+    };
+  }
+
   // A date and a datetime: ISO days, which compare as text. A key that is no day (the text a `format`
   // function writes for a value the type cannot read) meets no day, as a blank does not.
   const test =
@@ -305,8 +337,8 @@ function headerTest<TRow>(
 /**
  * Whether the row passes the row condition of its column: strings on the column's text, folded
  * (`contains`, `notContains`, `startsWith`, `endsWith`, `=`, `<>`); numbers on the number; dates and
- * datetimes on their calendar day; `between` includes both ends, and an end that is blank is open;
- * a lookup and a boolean `=` on the value. A blank cell passes `<>` and `notContains` and nothing else.
+ * datetimes on their calendar day; `between` includes both ends, and an end that is blank is open (for
+ * times, a From after its To is a range across midnight); a lookup and a boolean `=` on the value. A blank cell passes `<>` and `notContains` and nothing else.
  * A condition that does not filter (`rowConditionFilters`) passes every row.
  */
 export function matchesRow<TRow>(
@@ -674,6 +706,46 @@ export function rangeText<TRow>(
   if (from !== undefined) return `${labels.panelOperators['>=']} ${column.keyText(from)}`;
   if (to !== undefined) return `${labels.panelOperators['<=']} ${column.keyText(to)}`;
   return '';
+}
+
+/**
+ * A range of days as its field in the filter row says it, in little room: each end short (`formatShortDate`),
+ * with no year when both are in `todayYear`, else with the two last digits of the year on both ("01/11 – 14/11",
+ * "01/12/25 – 14/01/26"); with the year while today is not known (`null`: on the server and as the page
+ * hydrates). One end is written beside the dash of `range` ("01/11 –", "– 14/11"); `''` for none.
+ */
+export function shortRangeText(
+  from: string | null,
+  to: string | null,
+  locale: string,
+  todayYear: number | null,
+  range: (from: string, to: string) => string,
+): string {
+  if (from === null && to === null) return '';
+  const inYear = (day: string | null) => day === null || Number(day.slice(0, 4)) === todayYear;
+  const withYear = todayYear === null || !inYear(from) || !inYear(to);
+  const short = (day: string | null) =>
+    day === null ? '' : formatShortDate(day, locale, withYear);
+  return range(short(from), short(to)).trim();
+}
+
+/** The whole day of an end of a range, as its name says it: "November 14, 2026". */
+const WHOLE_DAY: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'long', year: 'numeric' };
+
+/**
+ * The name of the field of a range of days: `labels.filterRangeName` with each end a whole day in the locale
+ * (`null` for an open end), or `labels.filterCell` for a field with no end.
+ */
+export function rangeName(
+  caption: string,
+  from: string | null,
+  to: string | null,
+  locale: string,
+  labels: Pick<DataGridLabels, 'filterRangeName' | 'filterCell'>,
+): string {
+  if (from === null && to === null) return labels.filterCell(caption);
+  const whole = (day: string | null) => (day === null ? null : formatDate(day, locale, WHOLE_DAY));
+  return labels.filterRangeName(caption, whole(from), whole(to));
 }
 
 /** One condition of the filter panel's sentence: the column and the words after its caption. */

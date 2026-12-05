@@ -110,9 +110,9 @@ test('dataGridColumn keeps the value type of a computed column', () => {
   expectTypeOf(columns).toBeArray();
 });
 
-test('dataType accepts the five types and rejects anything else', () => {
+test('dataType accepts the six types and rejects anything else', () => {
   expectTypeOf<DataGridDataType>().toEqualTypeOf<
-    'string' | 'number' | 'date' | 'datetime' | 'boolean'
+    'string' | 'number' | 'date' | 'datetime' | 'time' | 'boolean'
   >();
   // @ts-expect-error not a type of the grid
   const money: DataGridColumn<Order> = { field: 'total', dataType: 'money' };

@@ -204,12 +204,17 @@ export const Rating = markAsFieldGroup(
 
     // A press on another level checks its radio and changes the value through `onChange`. A
     // browser sends no press to a disabled radio; the check keeps a click sent by a script out too.
+    // Either change drops the preview, so the stars show it at once (an arrow key, or a clear with
+    // the pointer still over the star); the next move of the pointer brings the preview back.
     const choose = (step: number) => {
-      if (!disabled) setValue(step);
+      if (disabled) return;
+      setPreview(null);
+      setValue(step);
     };
     // A press on the chosen level clears it: its radio was already checked, so it has no `onChange`.
     const clear = (step: number): boolean => {
       if (!allowClear || disabled || step !== current) return false;
+      setPreview(null);
       setValue(null);
       return true;
     };

@@ -195,6 +195,33 @@ describe('Rating', () => {
     expect(fills()).toEqual([0, 0, 0, 0, 0]);
   });
 
+  it('shows a clear by the pointer at once: the preview of the star under it goes', () => {
+    render(<Rating aria-label="x" defaultValue={4} valueLabels={WORDS} />);
+    stubStars(28);
+    fireEvent.pointerMove(star(3), { pointerType: 'mouse', clientX: 84 + 14 });
+    expect(star(3)).toHaveAttribute('data-hovered');
+    fireEvent.click(radio('4 out of 5 stars, Tốt'));
+    expect(radios().some((r) => r.checked)).toBe(false);
+    expect(fills()).toEqual([0, 0, 0, 0, 0]);
+    expect(document.querySelector('.flg-rating-label')).toBeNull();
+    expect(document.querySelector('[data-hovered]')).toBeNull();
+    // The next move over the stars brings the preview back.
+    fireEvent.pointerMove(star(1), { pointerType: 'mouse', clientX: 28 + 14 });
+    expect(fills()).toEqual([1, 1, 0, 0, 0]);
+    expect(document.querySelector('.flg-rating-label')).toHaveTextContent('Tạm');
+  });
+
+  it('shows a level chosen away from the pointer at once, as an arrow key does', () => {
+    render(<Rating aria-label="x" defaultValue={4} valueLabels={WORDS} />);
+    stubStars(28);
+    fireEvent.pointerMove(star(1), { pointerType: 'mouse', clientX: 28 + 14 });
+    expect(fills()).toEqual([1, 1, 0, 0, 0]);
+    fireEvent.click(radio('5 out of 5 stars, Rất tốt'));
+    expect(fills()).toEqual([1, 1, 1, 1, 1]);
+    expect(document.querySelector('.flg-rating-label')).toHaveTextContent('Rất tốt');
+    expect(document.querySelector('[data-hovered]')).toBeNull();
+  });
+
   it('keeps the chosen level on a second press with allowClear={false}', () => {
     const onValueChange = vi.fn();
     render(

@@ -193,7 +193,7 @@
     color: var(--flg-danger);
   }
   /* Without an icon the first column is the words, so the grid loses its first track. */
-  .flg-empty-state[data-variant='row'][data-icon='none'] .flg-empty-state-inner {
+  .flg-empty-state[data-variant='row'][data-no-icon] .flg-empty-state-inner {
     grid-template-columns: minmax(0, 1fr) auto;
   }
   @container flg-empty-state (width < 560px) {
@@ -205,10 +205,10 @@
       grid-column: 2;
       margin-top: 8px;
     }
-    .flg-empty-state[data-variant='row'][data-icon='none'] .flg-empty-state-inner {
+    .flg-empty-state[data-variant='row'][data-no-icon] .flg-empty-state-inner {
       grid-template-columns: minmax(0, 1fr);
     }
-    .flg-empty-state[data-variant='row'][data-icon='none'] .flg-empty-state-actions {
+    .flg-empty-state[data-variant='row'][data-no-icon] .flg-empty-state-actions {
       grid-column: 1;
     }
   }

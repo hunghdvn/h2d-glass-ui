@@ -1,6 +1,7 @@
 import { clsx } from 'clsx';
 import { forwardRef } from 'react';
 import type { HTMLAttributes, ReactNode } from 'react';
+import { dataAttr } from '../../internal/data-attr';
 import { hasContent } from '../../internal/has-content';
 import { InboxIcon } from '../../internal/icons';
 import { devWarn } from '../../internal/warn';
@@ -62,7 +63,7 @@ export const EmptyState = forwardRef<HTMLDivElement, EmptyStateProps>(function E
       data-variant={variant}
       data-size={size}
       data-tone={tone}
-      data-icon={hasContent(icon) ? undefined : 'none'}
+      data-no-icon={dataAttr(!hasContent(icon))}
       {...props}
     >
       <div className="flg-empty-state-inner">

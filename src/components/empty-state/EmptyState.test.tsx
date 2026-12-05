@@ -89,8 +89,10 @@ describe('EmptyState', () => {
     const box = container.querySelector('.flg-empty-state-icon')!;
     expect(box.querySelector('svg[data-mine]')).not.toBeNull();
     expect(box.querySelector('path')).toBeNull();
+    expect(container.firstElementChild).not.toHaveAttribute('data-no-icon');
     rerender(<EmptyState title="x" icon={null} />);
     expect(container.querySelector('.flg-empty-state-icon')).toBeNull();
+    expect(container.firstElementChild).toHaveAttribute('data-no-icon', '');
   });
 
   it('writes variant, size and tone as data attributes', () => {

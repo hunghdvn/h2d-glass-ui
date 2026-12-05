@@ -430,6 +430,7 @@ export function useEditing<TRow>(options: EditingOptions<TRow>): Editing<TRow> {
     removal,
     current,
     inserts,
+    firstRows,
     draft,
     publish,
     setSaving,

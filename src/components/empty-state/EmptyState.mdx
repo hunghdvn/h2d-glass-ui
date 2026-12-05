@@ -1,0 +1,102 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './EmptyState.stories';
+
+<Meta of={Stories} />
+
+# EmptyState
+
+What a block says when it has nothing to show yet: an icon, a title, a line of why, and the buttons
+that fix it. Use it for a Card with no activity, a page with no customers, or a load that failed. It
+needs no hook, so a Server Component can write it.
+
+```tsx
+import { Button, EmptyState } from 'h2d-glass-ui';
+
+<EmptyState
+  title="Chưa có hoạt động nào"
+  description="Ghi chú, cuộc gọi và email với khách hàng sẽ hiện ở đây."
+  actions={<Button>Thêm ghi chú</Button>}
+/>;
+```
+
+<Canvas of={Stories.EmptyStateDisc} />
+
+## Props
+
+| Prop           | Type                    | Default     | Does                                                                     |
+| -------------- | ----------------------- | ----------- | ------------------------------------------------------------------------ |
+| `title`        | `ReactNode`             | required    | What is empty, as a real heading                                         |
+| `description`  | `ReactNode`             | none        | A line of why, and what to do. Left out when it has no content           |
+| `icon`         | `ReactNode \| false`    | `InboxIcon` | The icon in the disc or the tile. `false` or `null` leaves it out        |
+| `actions`      | `ReactNode`             | none        | Your own buttons. Left out when it has no content                        |
+| `size`         | `'sm' \| 'md' \| 'lg'`  | `'md'`      | `sm` for a cell or a low card, `md` for a block, `lg` for a whole page   |
+| `tone`         | `'neutral' \| 'danger'` | `'neutral'` | `danger` colours the icon and the ring, for a load that failed           |
+| `variant`      | `'disc' \| 'row'`       | `'disc'`    | `disc` is centred, with the icon in a glass disc; `row` is a compact row |
+| `headingLevel` | `2 \| 3 \| 4 \| 5 \| 6` | `3`         | The level of the title                                                   |
+
+`ref`, `className`, `style` and the other attributes of a `div` go to the root.
+
+## Two variants
+
+`disc` is the default: everything is centred, and the icon sits in a disc of glass with a pale ring
+around it. `row` is compact and left-aligned: a tile, the words, and the buttons at the end of the row.
+It takes the room of a line of text more than of a screen, so it suits a low card or a cell.
+
+A `row` follows its own width: when the block is less than 560px wide, measured on the
+EmptyState itself and not on the window, the buttons go under the words, in the second column.
+
+<Canvas of={Stories.EmptyStateRow} />
+
+## Sizes
+
+`sm` fits a cell or a card that is not tall, `md` fits a block in a Card, and `lg` is for a whole page,
+with a larger disc and a title of 20px.
+
+## A load that failed
+
+`tone="danger"` colours the icon and its ring; the words say what went wrong, and a button tries again.
+EmptyState sets no `role="alert"`: whether the failure should be announced is the app's choice.
+
+```tsx
+<EmptyState
+  tone="danger"
+  icon={<CloudOffIcon />}
+  title="Không tải được dữ liệu"
+  description="Kiểm tra kết nối rồi thử lại."
+  actions={<Button variant="secondary">Thử lại</Button>}
+/>
+```
+
+## The heading
+
+The title is a heading, `h3` by default. A page that is one EmptyState (`lg`) keeps `h3`, or takes
+`h2`. Inside a Card that has a `CardTitle` (an `h3`) use `headingLevel={4}`, so the levels do not skip.
+There is no `asChild`: the level is the one thing to change.
+
+## Icon
+
+The default icon is `InboxIcon`. Pass your own with `icon`; it is hidden from screen readers, since the
+title says the same thing. `icon={false}` leaves it out, and so does `null`: the block then has no icon box.
+
+## In a DataGrid
+
+A DataGrid draws its own empty state, and its `empty` prop takes an EmptyState of `size="sm"` in its
+place. See "Empty state" on the DataGrid page.
+
+## Accessibility
+
+- It is not a live region and has no `role`. When it appears after something the user did, such as a
+  filter, the app says so in its own live region; a DataGrid announces its row count as before.
+- The icon and the disc are `aria-hidden`; the title and the line below it are text.
+- The description is the muted text colour, which is below 4.5:1 in dark; with
+  `prefers-contrast: more` it meets AA (see the Accessibility page).
+- In forced colours the disc and the tile lose their glass and ring and have a line in the text
+  colour; the danger tone is told by the words.
+
+## Do and don't
+
+- Do say what is empty in the title, and what to do next in the description or the buttons.
+- Do pass `headingLevel={4}` inside a Card that has a `CardTitle`.
+- Do put the app's own buttons in `actions`; a "try again" needs a handler, which is yours.
+- Don't use it for a short list that is not empty; it is for the case with nothing to show.
+- Don't put the one thing the page is for only in the icon; the title says it.

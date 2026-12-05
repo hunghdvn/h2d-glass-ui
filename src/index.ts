@@ -240,6 +240,8 @@ export { List, ListItem } from './components/list';
 export type { ListItemLinkProps, ListItemProps, ListProps, ListVariant } from './components/list';
 export { Stat } from './components/stat';
 export type { StatLabels, StatLinkProps, StatProgress, StatProps } from './components/stat';
+export { EmptyState } from './components/empty-state';
+export type { EmptyStateProps, EmptyStateVariant } from './components/empty-state';
 export {
   Table,
   TableBody,

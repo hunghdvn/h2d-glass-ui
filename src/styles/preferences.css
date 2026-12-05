@@ -947,6 +947,14 @@
     .flg-stat-trend > polyline {
       stroke: CanvasText;
     }
+    /* The disc and the tile of an EmptyState lose their glass, ring and wash; they have a line in the
+       text colour, and the icon is in it too. The danger tone is in the words (spec phase 8 §4.5). */
+    .flg-empty-state-icon {
+      background: none;
+      box-shadow: none;
+      border: 1px solid CanvasText;
+      color: CanvasText;
+    }
     /* The edge of a `lined` Table and its rules are in the text colour; the bands of its heading and
        footer, and the wash of the rows, are dropped by the system (spec phase 4 §4.5). */
     .flg-table-frame[data-variant='lined'],

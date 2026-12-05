@@ -68,6 +68,7 @@ describe('public API', () => {
       'DropdownMenu',
       'DropdownMenuContent',
       'DropdownMenuTrigger',
+      'EmptyState',
       'Field',
       'FileUpload',
       'IconButton',

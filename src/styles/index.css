@@ -47,6 +47,7 @@
 @import './components/stepper.css';
 @import './components/list.css';
 @import './components/stat.css';
+@import './components/empty-state.css';
 @import './components/table.css';
 @import './components/nav.css';
 @import './components/search-field.css';

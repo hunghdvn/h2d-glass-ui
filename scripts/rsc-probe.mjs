@@ -636,6 +636,24 @@ const CASES = [
       }
     },
   },
+  // EmptyState has no hook and no 'use client'; both variants are written on the server.
+  ...['disc', 'row'].map((variant) => ({
+    label: `EmptyState ${variant} with headingLevel 4`,
+    file: '../dist/components/empty-state/EmptyState.js',
+    exportName: 'EmptyState',
+    element: (C) =>
+      createElement(C, {
+        variant,
+        title: 'Nothing yet',
+        description: 'd',
+        actions: createElement('a', { href: '/new' }, 'New'),
+        headingLevel: 4,
+      }),
+    expect: { type: 'div', className: 'flg-empty-state' },
+    check: (tree) => {
+      if (!findNode(tree, (node) => node.type === 'h4')) throw new Error('the title is not an h4');
+    },
+  })),
   // The parts of a table that take no hook. The Table itself is a client component, so a table built
   // in a Server Component puts these inside it; they are rendered here as React would, so a hook or
   // a context in any of them fails. A sort without `onSort` is the form a server can write.

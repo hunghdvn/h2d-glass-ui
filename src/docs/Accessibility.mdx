@@ -213,6 +213,18 @@ when a change is announced.
   on the page
   [Examples/App shell](?path=/docs/examples-app-shell--docs#what-a-screen-reader-is-told).
 
+## The blocks of a record page
+
+- **Stat reads the label, the number, then the change in words.** The change is told as text
+  ("Up 12.5%"), not by the arrow or the colour; the sparkline is hidden from screen readers. A Stat
+  that can be pressed is one link (or button) named by its label.
+- **EmptyState has a real heading.** The title is a heading of the level you give (`headingLevel`),
+  so it is found by the heading keys. It is not a live region: nothing is announced when it appears.
+- **Rating is a native radio group.** The arrow keys move and choose, and Space clears the choice.
+  Read-only, it is an image with a name. An `aria-label` of yours replaces that name (use
+  `labels.readOnly` to translate the built-in one). WebKit does not wrap the arrow keys at the ends
+  of the row. The outline of an empty star is row 46 of the contrast table below.
+
 ## Keys
 
 - **Kbd reads symbol names.** A combination drawn with symbols is read by the names of the keys,
@@ -263,6 +275,9 @@ person who uses a screen reader or a keyboard should expect, and what has been c
   `aria-describedby`. A grid with none of the three warns in development, so give it one.
   `aria-multiselectable` is set when many rows can be chosen, and `aria-busy` while the grid loads
   or saves.
+- **An empty cell with content is one place of the keyboard.** When `empty` gives the grid content
+  to show, that cell is a place of the keyboard like the cell of a detail row: Enter or F2 goes in,
+  Tab cycles inside it, Esc or F2 comes out.
 - **Headings.** Every title is a `th scope="col"`, and the column with `rowHeader` is a
   `th scope="row"`, so a screen reader that moves across a row says the title and the row's
   heading. The title of the sorted column carries `aria-sort`; with a sort of several levels only

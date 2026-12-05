@@ -1,5 +1,11 @@
 import type { ReactNode } from 'react';
 import { describe, expectTypeOf, it } from 'vitest';
+import { EmptyState as EmptyStateFromRoot } from '../../index';
+import type {
+  EmptyStateProps as RootEmptyStateProps,
+  EmptyStateVariant as RootEmptyStateVariant,
+} from '../../index';
+import { EmptyState } from './EmptyState';
 import type { EmptyStateProps, EmptyStateVariant } from './EmptyState';
 
 describe('EmptyState types', () => {
@@ -20,5 +26,11 @@ describe('EmptyState types', () => {
     // @ts-expect-error a tone is neutral or danger
     const tone: EmptyStateProps = { title: 'x', tone: 'accent' };
     void [level, tone];
+  });
+
+  it('the package root exports the component and its types', () => {
+    expectTypeOf(EmptyState).toEqualTypeOf(EmptyStateFromRoot);
+    expectTypeOf<RootEmptyStateProps>().toEqualTypeOf<EmptyStateProps>();
+    expectTypeOf<RootEmptyStateVariant>().toEqualTypeOf<EmptyStateVariant>();
   });
 });

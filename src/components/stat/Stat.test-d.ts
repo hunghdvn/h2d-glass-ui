@@ -1,6 +1,14 @@
 import type { MouseEvent, ReactElement, ReactNode } from 'react';
 import { describe, expectTypeOf, it } from 'vitest';
-import type { StatLinkProps, StatProgress, StatProps } from './Stat';
+import { Stat as StatFromRoot } from '../../index';
+import type {
+  StatLabels as RootStatLabels,
+  StatLinkProps as RootStatLinkProps,
+  StatProgress as RootStatProgress,
+  StatProps as RootStatProps,
+} from '../../index';
+import { Stat } from './Stat';
+import type { StatLabels, StatLinkProps, StatProgress, StatProps } from './Stat';
 
 describe('Stat types', () => {
   it('types its props', () => {
@@ -23,5 +31,13 @@ describe('Stat types', () => {
     void bad;
     expectTypeOf<StatLinkProps['href']>().toEqualTypeOf<string>();
     expectTypeOf<StatLinkProps['className']>().toEqualTypeOf<string>();
+  });
+
+  it('the package root exports the component and its types', () => {
+    expectTypeOf(Stat).toEqualTypeOf(StatFromRoot);
+    expectTypeOf<RootStatProps>().toEqualTypeOf<StatProps>();
+    expectTypeOf<RootStatLabels>().toEqualTypeOf<StatLabels>();
+    expectTypeOf<RootStatProgress>().toEqualTypeOf<StatProgress>();
+    expectTypeOf<RootStatLinkProps>().toEqualTypeOf<StatLinkProps>();
   });
 });

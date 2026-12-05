@@ -55,9 +55,16 @@ Recomputed on every theme root, so a nested theme uses its own blur and accent g
 
 <TokenTable columns={{ value: derivedTokens }} />
 
+`--flg-rating-empty` is the outline of an empty star of a Rating: the muted text colour at 70%, and
+the solid muted text colour with more contrast.
+
 ## Base tokens
 
 <TokenTable columns={{ value: baseTokens }} />
+
+The type scale ends with `--flg-text-lg` (1.25rem: the title of a large EmptyState, the number of a
+small Stat) and `--flg-text-2xl` (1.75rem: the number of a Stat). `xl` is left free for a size
+between them.
 
 ## Higher-contrast overrides
 

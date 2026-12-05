@@ -1,4 +1,7 @@
 import { describe, expectTypeOf, it } from 'vitest';
+import { Rating as RatingFromRoot } from '../../index';
+import type { RatingLabels as RootRatingLabels, RatingProps as RootRatingProps } from '../../index';
+import { Rating } from './Rating';
 import type { RatingLabels, RatingProps } from './Rating';
 
 describe('Rating types', () => {
@@ -21,5 +24,11 @@ describe('Rating types', () => {
     expectTypeOf<RatingLabels['value']>().toEqualTypeOf<
       (n: number, max: number, valueLabel?: string) => string
     >();
+  });
+
+  it('the package root exports the component and its types', () => {
+    expectTypeOf(Rating).toEqualTypeOf(RatingFromRoot);
+    expectTypeOf<RootRatingProps>().toEqualTypeOf<RatingProps>();
+    expectTypeOf<RootRatingLabels>().toEqualTypeOf<RatingLabels>();
   });
 });

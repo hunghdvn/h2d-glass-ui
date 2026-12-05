@@ -654,6 +654,17 @@ const CASES = [
       if (!findNode(tree, (node) => node.type === 'h4')) throw new Error('the title is not an h4');
     },
   })),
+  {
+    label: 'Rating is a client component: a Server Component hands it its props',
+    file: '../dist/index.js',
+    exportName: 'Rating',
+    clients: [{ file: '../dist/components/rating/Rating.js', exportName: 'Rating' }],
+    element: (C) => createElement(C, { readOnly: true, value: 4.3, name: 'avg' }),
+    expect: { type: { client: 'Rating' } },
+    check: (tree) => {
+      if (tree.props.value !== 4.3) throw new Error(`value: ${tree.props.value}`);
+    },
+  },
   // The parts of a table that take no hook. The Table itself is a client component, so a table built
   // in a Server Component puts these inside it; they are rendered here as React would, so a hook or
   // a context in any of them fails. A sort without `onSort` is the form a server can write.

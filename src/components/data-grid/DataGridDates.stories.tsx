@@ -342,8 +342,18 @@ function colourOf(inside: Element, colour: string) {
  * The frame of the focus on the cell of an editor: 2px in the accent and the halo (phase 6 look E2), with the
  * outline that is the sign under `prefers-contrast: more`. Its popup is in the top layer, which Chromium and WebKit
  * do not count inside the cell for `:focus-within`, so the cell draws the frame while the focus is there as well.
+ * Forced colours (a mode the visual harness shoots) drop the shadows: the outline in `Highlight` is the sign there.
  */
 async function drawsFocusFrame(cell: HTMLElement, accent: string, what: string) {
+  if (matchMedia('(forced-colors: active)').matches) {
+    const highlight = colourOf(cell.closest('.flg-data-grid')!, 'Highlight');
+    await waitFor(() => {
+      const frame = getComputedStyle(cell);
+      expect(frame.outlineStyle, `${what}: the outline`).toBe('solid');
+      expect(frame.outlineColor, `${what}: the outline`).toBe(highlight);
+    }, RENDER_UPDATE);
+    return;
+  }
   await waitFor(() => {
     const frame = getComputedStyle(cell);
     expect(frame.boxShadow, what).not.toBe('none');
@@ -588,10 +598,17 @@ export const GridDateTimeEdit: Story = {
       await expect(list.querySelectorAll('[aria-selected="true"]')).toHaveLength(0);
       const keyboardRow = timeOptionOf(list, '08:30');
       await expect(keyboardRow).toHaveAttribute('data-highlighted');
-      await waitFor(
-        () => expect(getComputedStyle(keyboardRow).boxShadow).not.toBe('none'),
-        RENDER_UPDATE,
-      );
+      // The keyboard row draws the ring of the focus: its shadow, which `prefers-contrast: more` (a mode the visual
+      // harness shoots) turns off, the outline in the colour of the focus being the sign there.
+      await waitFor(() => {
+        const ring = getComputedStyle(keyboardRow);
+        expect(ring.outlineStyle, 'the outline of the keyboard row').toBe('solid');
+        if (matchMedia('(prefers-contrast: more)').matches) {
+          expect(ring.outlineColor, 'the outline of the keyboard row').not.toBe('rgba(0, 0, 0, 0)');
+        } else {
+          expect(ring.boxShadow, 'the ring of the keyboard row').not.toBe('none');
+        }
+      }, RENDER_UPDATE);
       await drawsFocusFrame(
         editor.closest('td')!,
         colourOf(root, 'var(--flg-accent-solid)'),
@@ -1072,11 +1089,7 @@ export const EditorPopupFrame: Story = {
         });
         try {
           await waitFor(() => expect(matchMedia('(forced-colors: active)').matches).toBe(true));
-          const highlight = colourOf(root, 'Highlight');
-          await waitFor(
-            () => expect(getComputedStyle(cell).outlineColor, 'the outline').toBe(highlight),
-            RENDER_UPDATE,
-          );
+          await drawsFocusFrame(cell, accent, 'the cell of the DatePicker editor, forced colours');
           await expect(dayOf(popup, '2026-11-14')).toHaveFocus();
         } finally {
           await session.send('Emulation.setEmulatedMedia', { features: [] });

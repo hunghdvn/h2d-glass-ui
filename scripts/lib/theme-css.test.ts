@@ -109,6 +109,12 @@ describe('theme values', () => {
     expect(values.contrastMore.shared['column-resize-line']).toBe('var(--flg-text-muted)');
   });
 
+  it('keeps the type scale with lg and 2xl, and leaves xl free (spec phase 8 §4.2)', () => {
+    expect(values.baseTokens['text-lg']).toBe('1.25rem');
+    expect(values.baseTokens['text-2xl']).toBe('1.75rem');
+    expect(values.baseTokens['text-xl']).toBeUndefined();
+  });
+
   it('defines the same token names for light and dark', () => {
     expect(Object.keys(values.themes.dark).sort()).toEqual(Object.keys(values.themes.light).sort());
   });
@@ -125,6 +131,14 @@ describe('buildThemeCss', () => {
 
   it('produces valid CSS', () => {
     expect(() => parses(css)).not.toThrow();
+  });
+
+  it('keeps the outline of an empty star of a Rating as approved (mockup S2), solid with more contrast', () => {
+    expect(values.derivedTokens['rating-empty']).toBe(
+      'color-mix(in srgb, var(--flg-text-muted) 70%, transparent)',
+    );
+    expect(values.contrastMore.shared['rating-empty']).toBe('var(--flg-text-muted)');
+    expect(css).toContain('--flg-rating-empty: var(--flg-text-muted);');
   });
 
   it('wraps tokens, themes and preferences in the flg layers', () => {

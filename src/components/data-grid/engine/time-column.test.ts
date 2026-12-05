@@ -207,6 +207,31 @@ describe('a time column', () => {
     expect(rangeText(time!, ['08:30', null], DEFAULT_LABELS)).toBe('≥ 08:30');
   });
 
+  it('reads a between whose From is after its To as a range across midnight, ends included', () => {
+    const night: Shift[] = [
+      { id: 1, in: '23:00' },
+      { id: 2, in: '02:00' },
+      { id: 3, in: '22:00' },
+      { id: 4, in: '06:00:00' },
+      { id: 5, in: '12:00' },
+      { id: 6, in: '21:59:59' },
+      { id: 7, in: '06:00:01' },
+      { id: 8, in: null },
+    ];
+    const kept = (value: unknown) =>
+      ids(
+        filterRows(night, cols, { columns: { in: { operator: 'between', value } } } as never, read),
+      );
+    expect(kept(['22:00', '06:00'])).toEqual([1, 2, 3, 4]);
+    expect(kept(['22:00:00', '06:00:00'])).toEqual([1, 2, 3, 4]);
+    // A From before its To, and an open end, are as they were.
+    expect(kept(['08:00', '17:00'])).toEqual([5]);
+    expect(kept(['22:00', null])).toEqual([1, 3]);
+    expect(kept([null, '06:00'])).toEqual([2, 4]);
+    expect(kept(['06:00', '06:00'])).toEqual([4]);
+    expect(rangeText(time!, ['22:00', '06:00'], DEFAULT_LABELS)).toBe('22:00 – 06:00');
+  });
+
   it("totals min and max as the cells write them, and a server's as a cell would", () => {
     const { items } = resolveSummaryItems(
       [

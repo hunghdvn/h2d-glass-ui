@@ -208,7 +208,9 @@ of `'HH:mm'` values reads and writes minutes, and a typed second is dropped; a f
 `between` whose condition has seconds shows them.
 
 - **Filter.** It has the operators of a number or a day: `=`, `<>`, `<`, `>`, `<=`, `>=` and
-  `between`. They compare by the second, and a blank cell meets only `<>`. See The filter row.
+  `between`. They compare by the second, and a blank cell meets only `<>`. A `between` whose From
+  is after its To is a range across midnight: `['22:00', '06:00']` keeps 23:00 and 02:00, and both
+  ends. See The filter row.
 - **Totals.** `min` and `max` give the earliest and the latest, written as a cell writes them.
   `sum` and `avg` are not for a time.
 - **Rules.** A `range` rule takes times in `min` and `max`, and checks by the second.
@@ -1172,9 +1174,10 @@ named `labels.from` and `labels.to`, with a number input or a TimePicker, and `l
 `labels.ok`. It starts from the ends the condition holds. OK, or Enter in a field, applies
 `[from, to]` (`[from, null]` for an open end; both empty is no value) and closes it; a number or a
 time that cannot be read keeps it open, with the focus on that field. Ends that are read are applied
-as typed, an inverted range of numbers too: `[21, 12]` shows as "21 – 12", and no row matches. Two
-times in the wrong order swap when OK is pressed, as a person who typed the later one first meant a
-range. Cancel, Esc and a press elsewhere close it and change nothing. Tab past OK and Shift+Tab before
+as typed, an inverted range of numbers too: `[21, 12]` shows as "21 – 12", and no row matches. Times
+are applied as typed too, and a From after its To is a range across midnight: `['22:00', '06:00']`
+shows as "22:00 – 06:00" and keeps the times from 22:00 on and those up to 06:00. Cancel, Esc and a
+press elsewhere close it and change nothing. Tab past OK and Shift+Tab before
 the first field close it the same way and give the focus back to the field. The popover is the glass
 popover of the library with its arrow, a `dialog` named `labels.filterCell(caption)`, drawn after the
 table (one for the whole grid) and only while it is open; its keys and its presses are not the grid's,

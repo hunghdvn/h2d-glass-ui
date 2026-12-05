@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { compareTime, isIsoTime } from '../../../internal/time';
 import { useWriteOnCommit } from '../../../internal/use-write-on-commit';
 import { Field } from '../../field/Field';
 import { Input } from '../../input/Input';
@@ -37,8 +36,8 @@ const endOf = (text: End, numeric: boolean, locale: string): number | string | n
  * text cannot be read, a number that is no number or text that is no time (the picker says so itself, by
  * `aria-invalid` on its input), cannot be applied: OK answers `false`, so the popover stays open with the
  * focus on that field. Ends that are read are applied as typed, an inverted range of numbers too (`[21, 12]`):
- * the cell says it and the grid shows that no row matches; an inverted range of times is put the right way
- * round, as a user who typed the later one first meant it.
+ * the cell says it and the grid shows that no row matches. A range of times whose From is after its To is a
+ * range across midnight (`['22:00', '06:00']`), which the filter reads as such.
  */
 export function BetweenEditor<TRow>({
   column,
@@ -50,7 +49,6 @@ export function BetweenEditor<TRow>({
   const { labels, controlLabels, locale, secondsColumns } = useGridContext<TRow>();
   const { filter, apply } = useFilterView();
   const numeric = column.dataType === 'number';
-  const clock = column.dataType === 'time';
   const [start, finish] = rangeEnds(column, conditionOf(filter, column.id)?.value);
   // Both times read and write seconds when the column holds them or an end of the condition has them.
   const seconds = secondsColumns.includes(column.id) || hasSeconds(start) || hasSeconds(finish);
@@ -76,10 +74,6 @@ export function BetweenEditor<TRow>({
         return false;
       }
       const open = ends.every((end) => end === undefined);
-      const [first, last] = ends;
-      if (clock && isIsoTime(first) && isIsoTime(last) && compareTime(first, last) > 0) {
-        ends.reverse();
-      }
       apply(
         withRowCondition(
           filter,

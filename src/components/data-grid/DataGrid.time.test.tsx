@@ -304,7 +304,7 @@ describe('the range of a time', () => {
     expect(filterCell()).toHaveValue('≥ 08:00');
   });
 
-  it('edits the ends with two TimePickers named From and To, and swaps them on OK', () => {
+  it('edits the ends with two TimePickers named From and To, and applies them as typed on OK', () => {
     const onFilterChange = vi.fn();
     render(<Shifts defaultFilter={between()} onFilterChange={onFilterChange} />);
     click(filterCell());
@@ -314,10 +314,43 @@ describe('the range of a time', () => {
     type(inPopover('combobox', 'To'), '08:00');
     leave(inPopover('combobox', 'To'));
     fireEvent.click(button('OK'));
+    // A From after its To is a range across midnight, not a slip: it is not swapped.
     expect(lastFilter(onFilterChange)).toEqual({
-      columns: { in: { operator: 'between', value: ['08:00', '17:00'] } },
+      columns: { in: { operator: 'between', value: ['17:00', '08:00'] } },
     });
-    expect(filterCell()).toHaveValue('08:00 – 17:00');
+    expect(filterCell()).toHaveValue('17:00 – 08:00');
+  });
+
+  it('keeps a range across midnight as typed, on OK and on Enter in an end, and shows the night rows', async () => {
+    const night: Shift[] = [
+      { id: 'N-1', in: '23:00' },
+      { id: 'N-2', in: '02:00' },
+      { id: 'N-3', in: '12:00' },
+      { id: 'N-4', in: '22:00' },
+      { id: 'N-5', in: '06:00' },
+    ];
+    const onFilterChange = vi.fn();
+    render(<Shifts data={night} defaultFilter={between()} onFilterChange={onFilterChange} />);
+    click(filterCell());
+    type(inPopover('combobox', 'From'), '22:00');
+    leave(inPopover('combobox', 'From'));
+    type(inPopover('combobox', 'To'), '06:00');
+    leave(inPopover('combobox', 'To'));
+    fireEvent.click(button('OK'));
+    expect(lastFilter(onFilterChange)).toEqual(between(['22:00', '06:00']));
+    expect(filterCell()).toHaveValue('22:00 – 06:00');
+    expect(ids()).toEqual(['N-1', 'N-2', 'N-4', 'N-5']);
+
+    click(filterCell());
+    expect(inPopover('combobox', 'From')).toHaveValue('22:00');
+    expect(inPopover('combobox', 'To')).toHaveValue('06:00');
+    type(inPopover('combobox', 'To'), '05:00');
+    press(inPopover('combobox', 'To'), 'Enter');
+    await aTaskLater();
+    expect(showing.has(popover())).toBe(false);
+    expect(lastFilter(onFilterChange)).toEqual(between(['22:00', '05:00']));
+    expect(filterCell()).toHaveValue('22:00 – 05:00');
+    expect(ids()).toEqual(['N-1', 'N-2', 'N-4']);
   });
 
   it('refuses an end that is no time on OK, with the focus on it', () => {

@@ -190,6 +190,15 @@ function seconds(value: unknown): [number | null, number | null] {
   return [isIsoTime(from) ? timeToSeconds(from) : null, isIsoTime(to) ? timeToSeconds(to) : null];
 }
 
+// `[from, to]` of a time column as the test of a time in seconds, both ends included. A From after its To is a
+// range across midnight: a time from From on, or up to To. An open end is open, as in `range`.
+function timeRange(value: unknown): (key: number) => boolean {
+  const ends = seconds(value);
+  const [from, to] = ends;
+  if (from !== null && to !== null && from > to) return (key) => key >= from || key <= to;
+  return range(ends, isNumber);
+}
+
 // A comparison of the key of a row with the value, by each ordered operator.
 function ordered<T extends number | string>(
   operator: DataGridFilterOperator,
@@ -286,11 +295,12 @@ function rowTest<TRow>(
     };
   }
 
-  // A time is compared by its seconds, so 08:30 and 08:30:00 are one. A key that is no time meets none.
+  // A time is compared by its seconds, so 08:30 and 08:30:00 are one. A key that is no time meets none. A
+  // `between` whose From is after its To is a range across midnight (`timeRange`).
   if (column.dataType === 'time') {
     const test =
       operator === 'between'
-        ? range(seconds(value), isNumber)
+        ? timeRange(value)
         : ordered(operator, timeToSeconds(value as string))!;
     return (row) => {
       const key = read.key(row, column);
@@ -327,8 +337,8 @@ function headerTest<TRow>(
 /**
  * Whether the row passes the row condition of its column: strings on the column's text, folded
  * (`contains`, `notContains`, `startsWith`, `endsWith`, `=`, `<>`); numbers on the number; dates and
- * datetimes on their calendar day; `between` includes both ends, and an end that is blank is open;
- * a lookup and a boolean `=` on the value. A blank cell passes `<>` and `notContains` and nothing else.
+ * datetimes on their calendar day; `between` includes both ends, and an end that is blank is open (for
+ * times, a From after its To is a range across midnight); a lookup and a boolean `=` on the value. A blank cell passes `<>` and `notContains` and nothing else.
  * A condition that does not filter (`rowConditionFilters`) passes every row.
  */
 export function matchesRow<TRow>(

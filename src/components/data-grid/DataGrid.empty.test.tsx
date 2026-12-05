@@ -225,6 +225,14 @@ describe.each<[DataGridEmptyReason, Partial<DataGridProps<Order>>]>([
     expect(stops()).toEqual([cell()]);
   });
 
+  it('cancels Space on the cell holding the content, or the page scrolls', () => {
+    render(<Orders {...props} empty={CONTROLS} />);
+    act(() => cell().focus());
+    expect(press(cell(), ' ')).toBe(true);
+    expect(document.activeElement).toBe(cell());
+    expect(stops()).toEqual([cell()]);
+  });
+
   it('makes the cell the place when a button in it is pressed, and the button keeps the focus', () => {
     render(<Orders {...props} empty={CONTROLS} />);
     act(() => head('Qty').focus());

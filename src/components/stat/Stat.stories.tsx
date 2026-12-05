@@ -275,7 +275,12 @@ export const StatPressAnywhere: Story = {
           onSelect={onPressCard}
           data-testid="button-card"
         />
-        <Stat {...cards.deals} href="#stat-revenue" data-testid="link-card" />
+        <Stat
+          {...cards.deals}
+          progress={cards.leave.progress}
+          href="#stat-revenue"
+          data-testid="link-card"
+        />
         <Stat
           {...cards.leaving}
           href="#stat-router"
@@ -324,6 +329,9 @@ export const StatPressAnywhere: Story = {
     try {
       await pressOn(linkCard, linkCard.querySelector('.flg-stat-comparison')!);
       await waitFor(() => expect(followed).toEqual([true]));
+      // The bar is a part of the card too: a press on it follows the link, not nothing.
+      await pressOn(linkCard, linkCard.querySelector('.flg-progress-track')!);
+      await waitFor(() => expect(followed).toEqual([true, true]));
     } finally {
       window.removeEventListener('click', guard);
     }

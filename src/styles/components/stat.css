@@ -132,6 +132,11 @@
   .flg-stat-foot > .flg-progress {
     flex: 1;
   }
+  /* The track is positioned and would paint over the stretched label, so a press on the bar of a card that
+     can be pressed would do nothing: the bar lets it through to the label. */
+  .flg-stat[data-interactive] .flg-progress {
+    pointer-events: none;
+  }
   .flg-stat-delta {
     --flg-stat-tone: var(--flg-text-muted);
     display: inline-flex;

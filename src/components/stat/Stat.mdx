@@ -93,6 +93,8 @@ label. With a change in the card the bar takes a row of its own below it.
 With `loading` the number, the change and the line give way to placeholders, and the card is
 `aria-busy`. The label, the icon and the link stay, so a card that leads somewhere still does.
 
+<Canvas of={Stories.StatStates} />
+
 ## A card that leads somewhere
 
 `href` makes the label a link, and the whole card a place to press: the link is stretched over it, so
@@ -106,6 +108,8 @@ does not fit.
 
 A Stat inside a Card has no glass of its own: `surface={false}` drops it, the padding and the shadow,
 so that the Card is the only block of glass.
+
+<Canvas of={Stories.StatOptions} />
 
 ## A row of cards
 
@@ -140,10 +144,9 @@ container, not of the window:
 
 A Stat has no hook, so a Server Component writes it. `renderLink` and a `deltaFormat` function run on
 the server, so the function stays on the server and nothing crosses to the client but the markup. The
-bar is a client component that gets only plain props: pass `valueText`, not a function.
-
-<Canvas of={Stories.StatStates} />
-<Canvas of={Stories.StatOptions} />
+bar is a client component that gets only plain props: pass `valueText`, not a function. `onSelect` is
+a function too, so a Server Component page uses `href` (with a `renderLink` from a client module if
+needed); `onSelect` needs a Client Component.
 
 ## Accessibility
 
@@ -164,6 +167,7 @@ bar is a client component that gets only plain props: pass `valueText`, not a fu
 - Do give the card a `label` that names the number on its own: "Open deals", not "Deals".
 - Do pass `goodDirection="down"` for a number that is better when it is smaller.
 - Do write the unit in the `format` or the `suffix`, so the number is not a bare digit.
-- Don't put a button or a link inside a Stat that has an `href` or an `onSelect`: the card is already one.
+- Don't put a button or a link inside a Stat that has an `href` or an `onSelect`: the card is already
+  one.
 - Don't use colour alone to say that a change is good; the words and the arrow are there for that.
 - Don't use `trend` as a chart: it has no scale and no points to read.

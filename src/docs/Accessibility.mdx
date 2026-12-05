@@ -220,10 +220,11 @@ when a change is announced.
   that can be pressed is one link (or button) named by its label.
 - **EmptyState has a real heading.** The title is a heading of the level you give (`headingLevel`),
   so it is found by the heading keys. It is not a live region: nothing is announced when it appears.
-- **Rating is a native radio group.** The arrow keys move and choose, and Space clears the choice.
-  Read-only, it is an image with a name. An `aria-label` of yours replaces that name (use
+- **Rating is a native radio group.** The arrow keys move and choose; Space on the chosen star
+  clears it, and on another star chooses that star. Read-only, it is an image named by its value ("Rated
+  4.3 out of 5" by default). An `aria-label` of yours replaces that name (use
   `labels.readOnly` to translate the built-in one). WebKit does not wrap the arrow keys at the ends
-  of the row. The outline of an empty star is row 46 of the contrast table below.
+  of the row. The outline of an empty star is row 46 of the contrast table above.
 
 ## Keys
 

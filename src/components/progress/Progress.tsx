@@ -123,8 +123,8 @@ export const Progress = forwardRef<HTMLDivElement, ProgressProps>(function Progr
   useRequireName({ 'aria-label': props['aria-label'], 'aria-labelledby': labelledBy }, 'Progress');
 
   // The percent is only worked out when it is the text: with `valueText` or `getValueText` the
-  // `locale` is not read. It is rounded down, so the text never says 100% before the bar is full. `toPercent` comes
-  // first, so a value such as 0.57 of 1 is not floored to 56 by floating-point noise.
+  // `locale` is not read. It is rounded down, so the text never says 100% before the bar is full.
+  // `toPercent` comes first, so a value such as 0.57 of 1 is not floored to 56 by floating-point noise.
   const percentText = () =>
     numberFormat(locale, { style: 'percent', maximumFractionDigits: 0 }).format(
       Math.floor(toPercent(clamped / max)) / 100,

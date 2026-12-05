@@ -29,7 +29,7 @@ const D = {
   2: {
     description:
       'Focus ring on Button, IconButton, Checkbox, Radio and Switch, on the button of a Stepper ' +
-      'step, on a row of a List, on a Stat that can be pressed, on the sort button and the scroll frame of a Table, on the sort button, the button of a column menu, the funnel of a header filter, the button of the column chooser, the export button, the pager buttons, ' +
+      'step, on a row of a List, on a Stat that can be pressed, on the star of a Rating that has the keyboard focus, on the sort button and the scroll frame of a Table, on the sort button, the button of a column menu, the funnel of a header filter, the button of the column chooser, the export button, the pager buttons, ' +
       'the operator button of a filter cell, the "Clear filter" button of an empty grid, the button and the switch of the filter panel, ' +
       'the buttons of the chips of the group panel, the detail toggle and the handle of a row, ' +
       'the buttons of the column of actions of a DataGrid (Edit, Delete, Undo, Save and Cancel) and of its save bar ' +
@@ -55,7 +55,7 @@ const D = {
   5: {
     description:
       'Accent fill of checked states (checkbox, radio dot, switch on), the bar under the ' +
-      'selected underline tab and the bar of a done step in a Stepper `bars`, and the chosen month of a MonthPicker, against the surface',
+      'selected underline tab and the bar of a done step in a Stepper `bars`, and the chosen month of a MonthPicker, and the filled stars of a Rating, against the surface',
     criterion: '1.4.11',
   },
   6: {
@@ -198,7 +198,7 @@ const D = {
     description:
       'Accent text on the surface: the value of a Progress `glow`, the "Step N" line of a ' +
       'done or current step in a Stepper `bars`, and the label of the group of a Nav `pill` that ' +
-      'holds the current page, and the "Mark all as read" button of the notifications recipe',
+      'holds the current page, and the "Mark all as read" button of the notifications recipe, and the word of the level of a Rating',
     criterion: '1.4.3',
   },
   30: {
@@ -288,6 +288,11 @@ const D = {
       'A DataGrid row marked for deletion, struck through: the muted text and the text of a Badge ' +
       'on the red wash (`--flg-highlight-danger-bg`)',
     criterion: '1.4.3',
+  },
+  46: {
+    description:
+      'The outline of an empty star of a Rating (the muted text at 70%) against the surface and against the glass inside the star',
+    criterion: '1.4.11',
   },
 } as const satisfies Record<number, ExceptionRowInfo>;
 
@@ -384,4 +389,6 @@ export const KNOWN_EXCEPTIONS: readonly KnownException[] = [
   { row: 43, theme: 'dark', check: 'grid-deleted-text', recorded: 3.16, ...D[43] },
   { row: 43, theme: 'light', check: 'grid-deleted-badge', recorded: 2.71, ...D[43] },
   { row: 43, theme: 'dark', check: 'grid-deleted-badge', recorded: 2.83, ...D[43] },
+  { row: 46, theme: 'light', check: 'rating-empty-star', recorded: 2.88, ...D[46] },
+  { row: 46, theme: 'dark', check: 'rating-empty-star', recorded: 2.62, ...D[46] },
 ];

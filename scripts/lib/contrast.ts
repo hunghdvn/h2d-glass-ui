@@ -76,6 +76,7 @@ export const CHECKS = {
   'stepper-ring': 3,
   'stepper-current-number': 4.5,
   'stepper-done-mark': 3,
+  'rating-empty-star': 3,
   'current-edge': 3,
   'table-row-text': 4.5,
   'table-hover-badge': 4.5,
@@ -773,6 +774,13 @@ export function measure(
       'accent-text-on-surface': onSurface('accent-text'),
       // The ring of a step not reached yet, against the surface.
       'stepper-ring': paintOnSurface('stepper-ring'),
+      // The outline of an empty star of a Rating, against the surface and against the glass inside the star.
+      'rating-empty-star': Math.min(
+        paintOnSurface('rating-empty'),
+        ...paintStops(resolveToken(t, 'rating-empty')).map((stop) =>
+          contrastRatio(composite(stop, control), control),
+        ),
+      ),
       'stepper-current-number': stepperNumber,
       'stepper-done-mark': stepperDone,
       // The accent line on the accent wash: the edge of the current dot of a `compact` Stepper (and

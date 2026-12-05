@@ -25,7 +25,10 @@ import type { RatingPrecision } from './rating-steps';
 export interface RatingLabels {
   /** The name of the radio of level `n`; `valueLabel` is the word of that level when there is one. */
   value: (n: number, max: number, valueLabel?: string) => string;
-  /** The name of a read-only Rating. */
+  /**
+   * The name of a read-only Rating, built from its value. A caller's own `aria-label` replaces it, so
+   * to translate the name, pass this and leave `aria-label` out.
+   */
   readOnly: (value: number, max: number) => string;
   /** The name of a read-only Rating that has no value. */
   noValue: string;
@@ -42,7 +45,10 @@ export type RatingProps = Omit<HTMLAttributes<HTMLDivElement>, 'defaultValue' | 
   max?: number;
   /** The step of a level the user chooses: a whole star or a half. Default 1. */
   precision?: RatingPrecision;
-  /** Shows the value as an image with a name ("Rated 4.3 out of 5"), not as radios. */
+  /**
+   * Shows the value as an image with a name ("Rated 4.3 out of 5"), not as radios. An `aria-label` of
+   * your own replaces that name; to translate it, use `labels.readOnly` instead.
+   */
   readOnly?: boolean;
   disabled?: boolean;
   /** A second press on the chosen level (or Space on it) clears it to `null`. Default `true`. */
@@ -59,7 +65,10 @@ export type RatingProps = Omit<HTMLAttributes<HTMLDivElement>, 'defaultValue' | 
   form?: string;
   required?: boolean;
   invalid?: boolean;
-  /** Default English words; any of them can be replaced. */
+  /**
+   * Default English words; any of them can be replaced. `readOnly` and `noValue` name a read-only
+   * Rating; an `aria-label` you pass takes their place.
+   */
   labels?: Partial<RatingLabels>;
 };
 

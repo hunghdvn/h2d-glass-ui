@@ -955,6 +955,45 @@
       border: 1px solid CanvasText;
       color: CanvasText;
     }
+    /* A Rating: the outline of a star is in the text colour with the canvas inside, and its fill, which
+       opts out of colour adjustment to keep `Highlight`, is cut as usual; the glow is dropped. Invalid
+       keeps the same line (the words of the Field tell it), and disabled is `GrayText` throughout. The
+       star that has the keyboard focus keeps the outline in `Highlight` and loses its inner ring and
+       glow (spec phase 8 §4.5). */
+    .flg-rating-shape > path {
+      fill: Canvas;
+      stroke: CanvasText;
+    }
+    .flg-rating-star {
+      filter: none;
+    }
+    .flg-rating-star::after {
+      forced-color-adjust: none;
+      background: Highlight;
+    }
+    .flg-rating-star[data-icon] > .flg-rating-shape {
+      color: CanvasText;
+    }
+    .flg-rating-star[data-icon] > .flg-rating-shape[data-fill] {
+      color: Highlight;
+    }
+    .flg-rating[data-disabled] .flg-rating-shape > path {
+      stroke: GrayText;
+    }
+    .flg-rating[data-disabled] .flg-rating-star::after {
+      background: GrayText;
+    }
+    .flg-rating[data-disabled] .flg-rating-star[data-icon] > .flg-rating-shape,
+    .flg-rating[data-disabled] .flg-rating-star[data-icon] > .flg-rating-shape[data-fill] {
+      color: GrayText;
+    }
+    .flg-rating-label {
+      color: CanvasText;
+    }
+    .flg-rating-star:has(> .flg-rating-input:focus-visible) {
+      outline: 2px solid Highlight;
+      box-shadow: none;
+    }
     /* The edge of a `lined` Table and its rules are in the text colour; the bands of its heading and
        footer, and the wash of the rows, are dropped by the system (spec phase 4 §4.5). */
     .flg-table-frame[data-variant='lined'],

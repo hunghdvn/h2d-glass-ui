@@ -218,6 +218,20 @@ export const Rating = markAsFieldGroup(
       setValue(null);
       return true;
     };
+    // A browser moves the choice with an arrow key by clicking the radio it moves to, once the
+    // keydown has gone through the page. That click can land on the chosen level (from a radio that
+    // is not chosen, in Chromium, Firefox and WebKit; in Firefox on a group of one star too), and is
+    // no second press. It comes before any other task, so the keydown marks the task it runs in.
+    const arrowing = useRef(false);
+    const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>, step: number) => {
+      // Space on the chosen level is its second press; on another, the browser's.
+      if (event.key === ' ' && clear(step)) event.preventDefault();
+      if (!event.key.startsWith('Arrow')) return;
+      arrowing.current = true;
+      setTimeout(() => {
+        arrowing.current = false;
+      }, 0);
+    };
     const handlePointerMove = (event: PointerEvent<HTMLSpanElement>) => {
       if (event.pointerType === 'touch' || disabled) return;
       const star = (event.target as Element).closest('.flg-rating-star');
@@ -274,11 +288,10 @@ export const Rating = markAsFieldGroup(
                   data-half={perStar === 2 ? (part === 0 ? 'start' : 'end') : undefined}
                   aria-label={words.value(step, max, wordOf(step))}
                   onChange={() => choose(step)}
-                  onClick={() => clear(step)}
-                  onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
-                    // Space on the chosen level is its second press; on another, the browser's.
-                    if (event.key === ' ' && clear(step)) event.preventDefault();
+                  onClick={() => {
+                    if (!arrowing.current) clear(step);
                   }}
+                  onKeyDown={(event) => handleKeyDown(event, step)}
                 />
               ))}
         </span>

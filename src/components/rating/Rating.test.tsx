@@ -246,6 +246,33 @@ describe('Rating', () => {
     expect(press(radio('2 out of 5 stars'), ' ')).toBe(false);
   });
 
+  it('is not cleared by the click an arrow key sends to the chosen level', async () => {
+    // A browser moves the choice of a radio group with the arrow keys by clicking the radio it
+    // moves to, once the keydown has gone through the page. Measured: from a radio that is not
+    // chosen onto the chosen one (Chromium, Firefox, WebKit), and in Firefox on a group of one star.
+    const arrowClicks = (key: string, from: HTMLElement, onto: HTMLElement) => {
+      const click = () => onto.click();
+      document.addEventListener('keydown', click, { once: true });
+      press(from, key);
+    };
+    const onValueChange = vi.fn();
+    render(<Rating aria-label="x" defaultValue={5} onValueChange={onValueChange} />);
+    act(() => radio('4 out of 5 stars').focus());
+    arrowClicks('ArrowRight', radio('4 out of 5 stars'), radio('5 out of 5 stars'));
+    expect(onValueChange).not.toHaveBeenCalled();
+    expect(radio('5 out of 5 stars')).toBeChecked();
+    arrowClicks('ArrowDown', radio('5 out of 5 stars'), radio('5 out of 5 stars'));
+    expect(onValueChange).not.toHaveBeenCalled();
+    // A press after the key is a press again.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    fireEvent.click(radio('5 out of 5 stars'));
+    expect(onValueChange).toHaveBeenCalledExactlyOnceWith(null);
+    // The click of an arrow key onto a level that is not chosen still chooses it.
+    arrowClicks('ArrowRight', radio('5 out of 5 stars'), radio('1 out of 5 stars'));
+    expect(onValueChange).toHaveBeenLastCalledWith(1);
+    expect(radio('1 out of 5 stars')).toBeChecked();
+  });
+
   it('asks a controlled parent and shows what it holds', () => {
     const onValueChange = vi.fn();
     const { rerender } = render(<Rating aria-label="x" value={2} onValueChange={onValueChange} />);

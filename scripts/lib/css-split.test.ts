@@ -252,4 +252,37 @@ describe('orderRisks', () => {
       },
     ]);
   });
+
+  it('ignores a rule on a pseudo-element against a rule on the element', () => {
+    // The cell of the grid and the band of a Calendar cell (its ::before) are two boxes.
+    expect(
+      risks(
+        '.flg-data-grid-table :is(td,th)[data-changed]{background:none}.flg-calendar-cell[data-range]::before{background:none}',
+      ),
+    ).toEqual([]);
+    expect(
+      risks('.flg-data-grid-cell::before{color:red}.flg-table-cell[data-x]{color:blue}'),
+    ).toEqual([]);
+  });
+
+  it('ignores a rule on ::before against a rule on ::after', () => {
+    expect(
+      risks('.flg-data-grid-cell::before{color:red}.flg-table-cell::after{color:blue}'),
+    ).toEqual([]);
+  });
+
+  it('pairs rules on the same pseudo-element, however it is written', () => {
+    expect(
+      risks(
+        '.flg-data-grid-cell[data-x]:before{background:red}.flg-calendar-cell[data-range]::before{background:blue}',
+      ),
+    ).toEqual([
+      { property: 'background', moved: '.flg-data-grid-cell', core: '.flg-calendar-cell' },
+    ]);
+    expect(
+      risks(
+        '.flg-data-grid-filter::placeholder{color:red}.flg-input::-webkit-input-placeholder{color:blue}',
+      ),
+    ).toEqual([{ property: 'color', moved: '.flg-data-grid-filter', core: '.flg-input' }]);
+  });
 });

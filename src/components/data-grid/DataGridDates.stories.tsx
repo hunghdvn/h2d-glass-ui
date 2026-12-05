@@ -325,6 +325,33 @@ const timeOptionOf = (root: ParentNode, slot: string) =>
   root.querySelector<HTMLElement>(`[data-time="${slot}"]`)!;
 const editedRow = (root: HTMLElement) => root.querySelector<HTMLElement>('tr[data-editing]');
 
+/**
+ * A colour (a token of the theme, a system colour) as it is inside an element, written as `getComputedStyle` writes
+ * a colour.
+ */
+function colourOf(inside: Element, colour: string) {
+  const probe = document.createElement('i');
+  probe.style.color = colour;
+  inside.append(probe);
+  const computed = getComputedStyle(probe).color;
+  probe.remove();
+  return computed;
+}
+
+/**
+ * The frame of the focus on the cell of an editor: 2px in the accent and the halo (phase 6 look E2), with the
+ * outline that is the sign under `prefers-contrast: more`. Its popup is in the top layer, which Chromium and WebKit
+ * do not count inside the cell for `:focus-within`, so the cell draws the frame while the focus is there as well.
+ */
+async function drawsFocusFrame(cell: HTMLElement, accent: string, what: string) {
+  await waitFor(() => {
+    const frame = getComputedStyle(cell);
+    expect(frame.boxShadow, what).not.toBe('none');
+    expect(frame.boxShadow, what).toContain(accent);
+  }, RENDER_UPDATE);
+  await expect(getComputedStyle(cell).outlineStyle, `${what}: the outline`).toBe('solid');
+}
+
 /** Opens the range popup of the date column with a press on its field. */
 async function openRange(
   user: NonNullable<Awaited<ReturnType<typeof realUserEvent>>> | typeof userEvent,
@@ -503,11 +530,7 @@ export const GridRangeCellStates: Story = {
       await real.keyboard('{Enter}');
       await waitFor(() => expect(focused.matches(':focus-visible')).toBe(true), RENDER_UPDATE);
       // The frame draws its ring and the accent border as its transition runs, so they are waited for.
-      const probe = document.createElement('i');
-      probe.style.color = 'var(--flg-accent-solid)';
-      focused.closest('.flg-data-grid')!.append(probe);
-      const accent = getComputedStyle(probe).color;
-      probe.remove();
+      const accent = colourOf(focused.closest('.flg-data-grid')!, 'var(--flg-accent-solid)');
       const frame = getComputedStyle(focused.closest('.flg-input')!);
       await waitFor(() => expect(frame.boxShadow, 'the ring').not.toBe('none'), RENDER_UPDATE);
       await waitFor(() => expect(frame.borderColor, 'the border').toBe(accent), RENDER_UPDATE);
@@ -517,14 +540,15 @@ export const GridRangeCellStates: Story = {
 /**
  * G1 B: a row being edited, the datetime of the row in a DateTimePicker with its popup open on the day of the
  * value and the focus moved on to the column of times, which has 08:30 under the keyboard (the value is 08:31,
- * and no row of the column is that).
+ * and no row of the column is that). The cell of the editor has the frame of the focus.
  */
 export const GridDateTimeEdit: Story = {
   tags: ['viewport-1440x720'],
   render: () => <Sheet room={440} editing={{ mode: 'row' }} columns={READ_ONLY_BESIDES_TIMES} />,
   play: ({ canvasElement }) =>
     atSize(1440, 720, async () => {
-      const user = (await realUserEvent()) ?? userEvent;
+      const real = await realUserEvent();
+      const user = real ?? userEvent;
       const root = gridsIn(canvasElement)[0]!;
       const edit = root.querySelector<HTMLButtonElement>(
         'button[aria-label="Edit Nguyễn Minh Anh"]',
@@ -552,9 +576,11 @@ export const GridDateTimeEdit: Story = {
       const popup = root.querySelector<HTMLElement>('.flg-date-time-picker-popup')!;
       await waitFor(() => expect(isShown(popup), 'the popup is open').toBe(true), RENDER_UPDATE);
       await waitFor(() => expect(dayOf(popup, '2026-11-14')).toHaveFocus(), RENDER_UPDATE);
-      // Tab goes from the grid of days to the column of times.
-      await user.tab();
+      // Tab goes from the grid of days to the column of times. Without trusted keys (the visual harness) the focus is
+      // put there as the key puts it.
       const list = popup.querySelector<HTMLElement>('.flg-time-column > .flg-time-list')!;
+      if (real) await real.tab();
+      else list.focus({ focusVisible: true } as FocusOptions);
       await waitFor(() => expect(list).toHaveFocus(), RENDER_UPDATE);
       await settled(popup);
       await expect(dayOf(popup, '2026-11-14').closest('td')).toHaveAttribute('data-chosen');
@@ -565,6 +591,11 @@ export const GridDateTimeEdit: Story = {
       await waitFor(
         () => expect(getComputedStyle(keyboardRow).boxShadow).not.toBe('none'),
         RENDER_UPDATE,
+      );
+      await drawsFocusFrame(
+        editor.closest('td')!,
+        colourOf(root, 'var(--flg-accent-solid)'),
+        'the cell of the DateTimePicker editor',
       );
       await endsInsideTheStage(canvasElement, popup);
     }),
@@ -992,6 +1023,94 @@ export const FocusRings: Story = {
       // An editor has no frame of its own: its cell draws the ring (the frame of 2px in the accent).
       await ringShows(editor.closest('td')!, 'the cell of the DateTimePicker editor');
       await expect(getComputedStyle(editor.closest('.flg-input')!).boxShadow).toBe('none');
+    }),
+};
+
+/** The day is required, so a day emptied and left is refused. */
+const REQUIRED_DAY: DataGridColumn<Shift>[] = COLUMNS.map((column) =>
+  column.field === 'day' ? { ...column, validationRules: [{ type: 'required' as const }] } : column,
+);
+
+/**
+ * The frame of the focus on the cell of the DatePicker editor of a date column while the focus is in its calendar
+ * (the DateTimePicker's is in GridDateTimeEdit), and its outline in forced colours; a refused day keeps its frame
+ * in danger there, with the outline of the focus.
+ */
+export const EditorPopupFrame: Story = {
+  tags: ['no-visual'],
+  render: () => <Sheet room={431} editing={{ mode: 'row' }} columns={REQUIRED_DAY} />,
+  play: ({ canvasElement }) =>
+    atSize(1280, 720, async () => {
+      const real = await realUserEvent();
+      if (!real) return;
+      const root = gridsIn(canvasElement)[0]!;
+      const accent = colourOf(root, 'var(--flg-accent-solid)');
+      const danger = colourOf(root, 'var(--flg-danger)');
+      await real.click(
+        root.querySelector<HTMLButtonElement>('button[aria-label="Edit Nguyễn Minh Anh"]')!,
+      );
+      await waitFor(() => expect(editedRow(root)).not.toBeNull(), RENDER_UPDATE);
+      const opener = editedRow(root)!.querySelector<HTMLButtonElement>(
+        'button[aria-label="Chọn ngày"]',
+      )!;
+      const cell = opener.closest('td')!;
+      const field = cell.querySelector<HTMLInputElement>('input')!;
+      const popup = cell.querySelector<HTMLElement>('.flg-date-picker-popup')!;
+
+      // The calendar opens with the focus on the day of the value.
+      await real.click(opener);
+      await waitFor(() => expect(isShown(popup)).toBe(true), RENDER_UPDATE);
+      await waitFor(() => expect(dayOf(popup, '2026-11-14')).toHaveFocus(), RENDER_UPDATE);
+      await drawsFocusFrame(cell, accent, 'the cell of the DatePicker editor');
+      // Forced colours (emulated, in Chromium only): the frame is a shadow, which the mode drops, and the outline in
+      // `Highlight` is the sign, with the focus in the calendar as well.
+      const { cdp, server } = await import('vitest/browser');
+      if (server.browser === 'chromium') {
+        const session = cdp();
+        await session.send('Emulation.setEmulatedMedia', {
+          features: [{ name: 'forced-colors', value: 'active' }],
+        });
+        try {
+          await waitFor(() => expect(matchMedia('(forced-colors: active)').matches).toBe(true));
+          const highlight = colourOf(root, 'Highlight');
+          await waitFor(
+            () => expect(getComputedStyle(cell).outlineColor, 'the outline').toBe(highlight),
+            RENDER_UPDATE,
+          );
+          await expect(dayOf(popup, '2026-11-14')).toHaveFocus();
+        } finally {
+          await session.send('Emulation.setEmulatedMedia', { features: [] });
+        }
+      }
+      await real.keyboard('{Escape}');
+      await waitFor(() => expect(isShown(popup)).toBe(false), RENDER_UPDATE);
+      await waitFor(() => expect(field).toHaveFocus(), RENDER_UPDATE);
+
+      // Emptied and left (Tab passes the button of the calendar, then leaves the cell), the day is refused; with the
+      // focus in its calendar again, the frame is the danger's.
+      await real.fill(field, '');
+      await real.tab();
+      await expect(opener).toHaveFocus();
+      await real.tab();
+      await waitFor(
+        () => expect(cell.contains(document.activeElement), 'the focus left the cell').toBe(false),
+        RENDER_UPDATE,
+      );
+      await waitFor(
+        () => expect(cell.hasAttribute('data-invalid'), 'the day is refused').toBe(true),
+        RENDER_UPDATE,
+      );
+      await real.click(opener);
+      await waitFor(() => expect(isShown(popup)).toBe(true), RENDER_UPDATE);
+      await waitFor(
+        () =>
+          expect(popup.contains(document.activeElement), 'the focus is in the calendar').toBe(true),
+        RENDER_UPDATE,
+      );
+      const frame = getComputedStyle(cell);
+      await expect(frame.boxShadow, 'the frame in danger').toContain(danger);
+      await expect(frame.boxShadow, 'no frame in the accent').not.toContain(accent);
+      await expect(frame.outlineStyle, 'the outline of the focus').toBe('solid');
     }),
 };
 

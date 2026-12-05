@@ -6,7 +6,7 @@ import type { DataGridKey } from '../types';
 
 /**
  * Where the keyboard is in the grid: a column title, a cell of the filter row, a cell of a data row or a
- * group row, or the empty cell of a grid whose filter keeps no row, said by what they are and not by where
+ * group row, or the empty cell when it is a place (filtered, or holding `empty` content), said by what they are and not by where
  * they are drawn (a row's kind and key, and a column id), so a sort, a page, a window or a filter row that
  * comes or goes does not lose the place. A body place holds the keys of the groups its row is inside (for a
  * group row, the groups above it): when its row goes because one of them closed, the place goes to the
@@ -57,8 +57,8 @@ export const isRowOf = (
 /**
  * The active cell as places in the drawn grid: `row` counts the heading rows up from the body (-1 the last
  * heading row, the filter row when there is one, else the titles; -2 the titles when there is a filter row:
- * `isTitlePlace` and `isFilterPlace` say which), else it is an index of `rows`; a grid with no row whose
- * filter is the reason has the one place 0 in its body, its empty cell. The row of the footer is the place
+ * `isTitlePlace` and `isFilterPlace` say which), else it is an index of `rows`; a grid with no row whose empty cell is a place (filtered, or holding `empty` content) has the
+ * one place 0 in its body, its empty cell. The row of the footer is the place
  * just past the last row of the list: `rows.length`.
  */
 export interface ActivePlace {
@@ -100,9 +100,8 @@ export function samePosition(a: Position, b: Position): boolean {
 
 /**
  * The place the position has now. A row that is gone leaves the place at the same index, as far as
- * the rows reach, and at the title of its column when none is left, or at the empty cell when the
- * grid is empty because of its filter (`emptyCell`: the button that clears it is the one place of
- * the body); a column that is gone leaves it at the column now at the index it had, as far as the
+ * the rows reach, and at the title of its column when none is left, or at the empty cell when it is
+ * a place (`emptyCell`: filtered, or holding `empty` content; it is the one place of the body); a column that is gone leaves it at the column now at the index it had, as far as the
  * columns reach (spec phase 6 §3.6). A place in the titles stays in them when a filter row comes or
  * goes, and one in the filter row, when it goes, is the title of its column (`headRows` is how many
  * heading rows there are). Nothing chosen yet is the first cell of the first row, or the empty

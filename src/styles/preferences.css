@@ -1189,8 +1189,8 @@
       outline-offset: -2px;
       box-shadow: none;
     }
-    /* The empty cell that holds the content of `empty` and has the focus: the same sign (spec
-       phase 8 §4.5). Not the cell of a grid whose filter keeps no row (`data-home`), whose button
+    /* The empty cell that holds the content of `empty` and has the focus: the same sign (plan A,
+       Claude chốt 3: a keyboard place shows its focus). Not the cell of a grid whose filter keeps no row (`data-home`), whose button
        has the focus. */
     .flg-data-grid-table .flg-data-grid-empty-cell:not([data-home]):focus-visible {
       outline: 2px solid CanvasText;

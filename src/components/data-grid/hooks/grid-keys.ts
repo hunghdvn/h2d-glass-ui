@@ -32,7 +32,7 @@ export interface KeyEnv<TRow> {
   headRows: number;
   /** The place past the last row, where the footer of totals is; `null` with no footer place. */
   footerAt: number | null;
-  /** Whether the grid has no row because of its filter, so its body is the one empty cell. */
+  /** Whether the empty cell is a place (the grid has no row because of its filter, or `empty` holds content). */
   emptyCell: boolean;
   /** The scroll frame, read when a page key asks how many rows fit. */
   frameRef: RefObject<HTMLElement | null>;

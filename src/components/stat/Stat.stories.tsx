@@ -257,6 +257,8 @@ export const StatOptions: Story = {
   },
 };
 
+const onPressCard = fn();
+
 /**
  * A press anywhere on a card that can be pressed is a press of its label, which is stretched over it:
  * on the number or the line with a button, on the comparison with a link, on the number with a
@@ -267,7 +269,12 @@ export const StatPressAnywhere: Story = {
   render: () => {
     return (
       <div style={grid(3, 16, 1280)}>
-        <Stat {...cards.revenue} href={undefined} onSelect={fn()} data-testid="button-card" />
+        <Stat
+          {...cards.revenue}
+          href={undefined}
+          onSelect={onPressCard}
+          data-testid="button-card"
+        />
         <Stat {...cards.deals} href="#stat-revenue" data-testid="link-card" />
         <Stat
           {...cards.leaving}
@@ -284,8 +291,7 @@ export const StatPressAnywhere: Story = {
     const real = await realUserEvent();
     if (!real) return;
     const buttonCard = canvas.getByTestId('button-card');
-    let presses = 0;
-    buttonCard.querySelector('.flg-stat-label')!.addEventListener('click', () => (presses += 1));
+    onPressCard.mockClear();
     // A press is made on the card at the offset of the part, so that the card is what Playwright
     // aims at; what lies under that point is the label, stretched over the card.
     const pressOn = async (card: HTMLElement, part: Element) => {
@@ -302,7 +308,7 @@ export const StatPressAnywhere: Story = {
     for (const part of ['.flg-stat-value', '.flg-stat-trend']) {
       await pressOn(buttonCard, buttonCard.querySelector(part)!);
     }
-    await waitFor(() => expect(presses).toBe(2));
+    await waitFor(() => expect(onPressCard).toHaveBeenCalledTimes(2));
 
     const linkCard = canvas.getByTestId('link-card');
     // The browser is not left to follow the fragment, which would move this page under the runner:

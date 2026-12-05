@@ -8,6 +8,7 @@ import { dataGridColumn } from './data-grid-column';
 import type {
   DataGridColumnLayout,
   DataGridCsvOptions,
+  DataGridEmptyReason,
   DataGridFilter,
   DataGridHandle,
   DataGridKey,
@@ -592,4 +593,16 @@ test('the CSV export: csvExport takes a boolean or options, exportCsv takes opti
   // @ts-expect-error download is for the call of exportCsv: the prop does not take it
   const download: DataGridCsvOptions = { download: true };
   void download;
+});
+
+test('empty is a node or a function of the reason and clear, and the reason is one of two', () => {
+  expectTypeOf<DataGridProps<Order>['empty']>().toEqualTypeOf<
+    ReactNode | ((reason: DataGridEmptyReason, clear: () => void) => ReactNode) | undefined
+  >();
+  expectTypeOf<DataGridEmptyReason>().toEqualTypeOf<'noData' | 'noMatches'>();
+  const either: DataGridProps<Order>['empty'] = (reason) => (reason === 'noData' ? 'x' : null);
+  void either;
+  // @ts-expect-error the reason is noData or noMatches
+  const other: DataGridProps<Order>['empty'] = (reason: 'other') => reason;
+  void other;
 });

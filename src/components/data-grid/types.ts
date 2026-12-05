@@ -951,6 +951,12 @@ export interface DataGridToolbarItems {
   addButton: ReactNode;
 }
 
+/**
+ * Why a grid that does not load has no row: `'noMatches'` when its filter keeps back every row (the
+ * search or a condition, in server mode too), else `'noData'`.
+ */
+export type DataGridEmptyReason = 'noData' | 'noMatches';
+
 // The root always has children of its own, so `children` and `dangerouslySetInnerHTML` (which may
 // not go with children) are not props; nor is `onChange`, because the grid has no single value: each part of
 // its state has its own `on…Change`, and `onStateChange` gives them all.
@@ -1009,6 +1015,14 @@ export type DataGridProps<TRow> = Omit<
    * and the grid says `labels.loading` once. `false` when left out.
    */
   loading?: boolean;
+  /**
+   * What an empty grid shows instead of its words: a node for both reasons, or a function of the
+   * reason and of `clear`, which clears the search and every condition. A function that returns
+   * nothing (null, undefined, false, '', an empty array) leaves that reason to the grid. With
+   * content of yours the empty cell is a place of the keyboard: Enter or F2 goes into its controls,
+   * Esc or F2 comes back.
+   */
+  empty?: ReactNode | ((reason: DataGridEmptyReason, clear: () => void) => ReactNode);
   /**
    * A class for a data row. A new row (it holds only what `initNewRow()` gave and the ones typed) is given too: a
    * throw on it is caught, with one warning, and the row has no class.

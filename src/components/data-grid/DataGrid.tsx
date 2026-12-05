@@ -34,6 +34,7 @@ import { createPipeline } from './engine/pipeline';
 import { headRowCount } from './grid-dom';
 import { createTextCache } from './engine/values';
 import { EditContext, EditMarksContext, EditViewContext } from './edit-context';
+import { emptyContentOf } from './empty-content';
 import { FilterContext } from './filter-context';
 import {
   ActiveContext,
@@ -171,6 +172,7 @@ function DataGridImpl<TRow>(
     height,
     scrolling,
     loading: loadingProp,
+    empty,
     rowClassName,
     allowSorting = true,
     allowResizing = true,
@@ -676,6 +678,12 @@ function DataGridImpl<TRow>(
     say: labels.announceRowsFound,
     announce,
   });
+  // What `empty` draws for the reason the grid is empty, `undefined` for the grid's own cell. Not
+  // asked while the grid loads: the skeleton rows stand there then.
+  const emptyContent =
+    placeholder === 'empty'
+      ? emptyContentOf(empty, filtering ? 'noMatches' : 'noData', clearFilter)
+      : undefined;
 
   const selection = useSelection({
     mode: selectionMode,
@@ -839,7 +847,10 @@ function DataGridImpl<TRow>(
     frameRef,
     columns: columnsShown,
     rows,
-    emptyCell: placeholder === 'empty' && filtering,
+    // The empty cell is a place when the filter is the reason (for its button), and when it holds
+    // what `empty` draws.
+    emptyCell: placeholder === 'empty' && (filtering || emptyContent !== undefined),
+    emptyControls: emptyContent !== undefined,
     filterRow,
     details: hasDetails,
     footer: hasFooter,
@@ -1025,8 +1036,8 @@ function DataGridImpl<TRow>(
 
   const activates = onRowActivate !== undefined;
   const rowsShown = useMemo<RowsContextValue<TRow>>(
-    () => ({ rows, rowReactKeys, placeholder }),
-    [rows, rowReactKeys, placeholder],
+    () => ({ rows, rowReactKeys, placeholder, emptyContent }),
+    [rows, rowReactKeys, placeholder, emptyContent],
   );
   const context = useGridContextValue({
     columns: columnsShown,

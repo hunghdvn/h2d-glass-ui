@@ -336,6 +336,7 @@ export type {
   DataGridEditMode,
   DataGridEditing,
   DataGridEditorContext,
+  DataGridEmptyReason,
   DataGridExpandedGroups,
   DataGridFieldColumn,
   DataGridFilter,

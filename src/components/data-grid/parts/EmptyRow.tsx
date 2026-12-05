@@ -1,4 +1,5 @@
 import { useContext } from 'react';
+import type { ReactNode } from 'react';
 import { FunnelXIcon } from '../../../internal/icons';
 import { Button } from '../../button/Button';
 import { useFilterView } from '../filter-context';
@@ -16,12 +17,33 @@ import { ActiveContext, useGridContext } from '../grid-context';
  * the cell's one control: the cell is a place of the grid (the one of the body, reached by ↓ from the
  * titles), and its `data-home` makes the button what has the focus, as the box of a cell of the
  * column of boxes does. The button is the Tab stop while that place is the active one.
+ *
+ * With `content` (what `empty` draws for the reason, spec phase 8 §6.3) the cell holds it instead
+ * of the words, the ring and the button, in the same box marked `data-custom` (which takes off the
+ * padding, the weight and the centring of the words). The cell is then the one place of the body,
+ * for either reason, and is the Tab stop itself, as the cell of a detail is: it has no `data-home`,
+ * and Enter or F2 goes into its controls, which the grid takes out of the Tab order.
  */
-export function EmptyRow() {
+export function EmptyRow({ content }: { content?: ReactNode }) {
   const { layoutColumns, filler, labels } = useGridContext();
   const { filtering, clear } = useFilterView();
   const active = useContext(ActiveContext);
   const span = layoutColumns.length + (filler ? 1 : 0);
+  if (content !== undefined) {
+    return (
+      <tr className="flg-data-grid-empty">
+        <td
+          className="flg-data-grid-empty-cell"
+          colSpan={span}
+          tabIndex={active?.row === 0 ? 0 : -1}
+        >
+          <div className="flg-data-grid-empty-content" data-custom="">
+            {content}
+          </div>
+        </td>
+      </tr>
+    );
+  }
   if (!filtering) {
     return (
       <tr className="flg-data-grid-empty">

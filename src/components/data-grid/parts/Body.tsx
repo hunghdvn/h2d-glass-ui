@@ -35,12 +35,12 @@ import { SkeletonRows } from './SkeletonRows';
  * the grid scrolls it through `link.scrollToIndex`, and hears from `link.drawn` that it moved.
  *
  * With no row there is no data to draw: the skeleton rows of a grid that loads, or the one row of
- * an empty grid, which say so in the place of the rows.
+ * an empty grid, which say so in the place of the rows, or hold what `empty` draws.
  */
 export function Body() {
   const { variant, layoutColumns, filler, virtual, filterRow, rowReorder } = useGridContext();
   const draggedRow = useDraggedRow(rowReorder?.view);
-  const { rows, rowReactKeys, placeholder } = useContext(RowsContext);
+  const { rows, rowReactKeys, placeholder, emptyContent } = useContext(RowsContext);
   const { chosen } = useContext(SelectionViewContext);
   const active = useContext(ActiveContext);
   const edited = useContext(EditViewContext);
@@ -160,7 +160,7 @@ export function Body() {
   if (placeholder !== null) {
     return (
       <tbody ref={bodyRef} className="flg-table-body">
-        {placeholder === 'skeleton' ? <SkeletonRows /> : <EmptyRow />}
+        {placeholder === 'skeleton' ? <SkeletonRows /> : <EmptyRow content={emptyContent} />}
       </tbody>
     );
   }

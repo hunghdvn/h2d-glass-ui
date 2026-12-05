@@ -1150,6 +1150,14 @@
       outline-offset: -2px;
       box-shadow: none;
     }
+    /* The empty cell that holds the content of `empty` and has the focus: the same sign (spec
+       phase 8 §4.5). Not the cell of a grid whose filter keeps no row (`data-home`), whose button
+       has the focus. */
+    .flg-data-grid-table .flg-data-grid-empty-cell:not([data-home]):focus-visible {
+      outline: 2px solid CanvasText;
+      outline-offset: -2px;
+      box-shadow: none;
+    }
     /* The editor that has the focus in a DataGrid (spec phase 6 §4.5): its frame is an inner shadow, which
        this mode drops, so the outline is the sign, in `Highlight` and drawn inside the cell; the lines at
        the sides of the editors of a row are shadows too and go, and the fields of the editors keep a border

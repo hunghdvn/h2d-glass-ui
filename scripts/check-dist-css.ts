@@ -474,6 +474,11 @@ const requirements: Array<[string, string, boolean]> = [
       SHIPPED_CLASSES.filter((name) => separateOf(name) === entry),
     ).map(([label, ok]): [string, string, boolean] => [entry.file, label, ok]),
   ),
+  [
+    'data-grid.css',
+    'ships the box of the content of empty',
+    /\.flg-data-grid-empty-content\[data-custom\]/.test(read('data-grid.css')),
+  ],
 ];
 const failed = requirements.filter(([, , ok]) => !ok);
 for (const [file, label, ok] of requirements)

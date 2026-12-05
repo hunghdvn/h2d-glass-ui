@@ -213,12 +213,18 @@ export interface RowsContextValue<TRow = unknown> {
    * words of an empty grid when it does not, `null` when there are rows.
    */
   placeholder: 'skeleton' | 'empty' | null;
+  /**
+   * What `empty` draws in the place of the words of an empty grid, for the reason it is empty;
+   * `undefined` when the grid draws its own cell (no `empty`, nothing for that reason, or rows).
+   */
+  emptyContent: ReactNode | undefined;
 }
 
 export const RowsContext = createContext<RowsContextValue>({
   rows: [],
   rowReactKeys: [],
   placeholder: 'empty',
+  emptyContent: undefined,
 });
 
 const NONE_CHOSEN: SelectionView = {

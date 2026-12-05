@@ -15,6 +15,7 @@ export type {
   DataGridEditing,
   DataGridPopup,
   DataGridEditorContext,
+  DataGridEmptyReason,
   DataGridExpandedGroups,
   DataGridFieldColumn,
   DataGridFilter,

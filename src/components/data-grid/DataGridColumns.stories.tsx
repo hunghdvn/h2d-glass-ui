@@ -1224,7 +1224,9 @@ export const ScrollingBesideAPinnedZone: Story = {
     move(title, 'pointerdown', 0);
     move(document, 'pointermove', target() - start.x);
     await waitFor(() => expect(frame.scrollLeft).toBeGreaterThan(0), SCROLL_EVENT);
-    await expect(dragLine(root)).not.toBeNull();
+    // The line is drawn by the render that the frame's `scroll` event brings, which can come after
+    // `scrollLeft` already reads the new position (Linux WebKit in CI, main after PR #57).
+    await waitFor(() => expect(dragLine(root)).not.toBeNull(), SCROLL_EVENT);
     move(document, 'pointerup', target() - start.x);
     await frames();
   },

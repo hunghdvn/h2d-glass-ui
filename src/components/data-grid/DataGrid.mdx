@@ -1096,7 +1096,10 @@ rows found are `totalCount`, said once for each change, 500 ms after the rows th
 have come: the first render after the change where `loading` is not `true` and either `data` is
 another array or the grid was loading in between. So a grid says the count when its `loading` ends,
 or when new rows come, whichever is first. Keep `data` the same array until your rows come, or it
-is taken for them.
+is taken for them. A `between` of a `time` column whose From is after its To is a range across
+midnight, so your server reads `['22:00', '06:00']` as from 22:00 or until 06:00. The pickers of a
+`time` column take seconds when a value of `data` has them, and `data` is the page, so a page
+without seconds edits to the minute.
 
 ## The filter row
 

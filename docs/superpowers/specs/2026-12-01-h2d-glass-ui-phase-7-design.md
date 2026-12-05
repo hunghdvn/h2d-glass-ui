@@ -908,7 +908,7 @@ controls: {
 | Căn | `end` mặc định, chữ số đều, như cột số (điểm 10) |
 | Toán tử | `ORDERED` (`=`, `<>`, `<`, `>`, `<=`, `>=`, `between`), như ngày |
 | Hàng lọc | TimePicker `sm` với nút toán tử (`startContent`), chữ viết từ phải (§4.3); giờ chọn hay gõ được áp dụng như ô lọc ngày (chọn trong danh sách: ngay; gõ: khi Enter và khi rời ô; lời báo khi gõ sai như ô lọc ngày) |
-| `between` | Ô "Trong khoảng" có sẵn (`BetweenFilter`: ô chỉ đọc "08:00 – 17:00", "≥ 08:00") mở popover có sẵn của grid với hai `Field` "From", "To", mỗi cái một TimePicker `sm` thay cho DatePicker, cùng Huỷ / OK như giai đoạn 6. Hai đầu ngược thì đổi chỗ khi OK, như ngày |
+| `between` | Ô "Trong khoảng" có sẵn (`BetweenFilter`: ô chỉ đọc "08:00 – 17:00", "≥ 08:00") mở popover có sẵn của grid với hai `Field` "From", "To", mỗi cái một TimePicker `sm` thay cho DatePicker, cùng Huỷ / OK như giai đoạn 6. Từ sau Đến là khoảng qua nửa đêm, áp dụng như đã gõ: `['22:00', '06:00']` giữ các giờ từ 22:00 hay tới 06:00 (chủ dự án chốt khi review PR #59, 2026-12-05; trước đó: hai đầu ngược đổi chỗ khi OK) |
 | Lọc ở header | Danh sách giá trị khác nhau như mọi kiểu: khoá `canonicalTime`, chữ đã định dạng, sắp theo giờ |
 | Tìm kiếm | Trên chữ đã định dạng, như mọi cột |
 | Nhóm | Khoá `canonicalTime`, chữ đã định dạng, thứ tự theo giờ |

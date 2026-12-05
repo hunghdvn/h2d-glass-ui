@@ -152,7 +152,7 @@ the input with the focus: the start, or the end once there is a start.
 `presets` are ready-made ranges, each a `label` and a `value`: a range, or a function from today (and
 `weekStartsOn`) to a range. A function is worked out each time the popup opens, from `today` (the prop,
 else the clock), so "Last 7 days" is always the last seven days. An entry that is not a preset (an
-object with a string `label`, so not the `null` of `cond && preset`), a preset whose function throws,
+object with a string `label`, so not the `false` or `undefined` that `cond && preset` leaves), a preset whose function throws,
 and one whose range is not two dates in order, are left out, with a warning in development.
 
 `dateRangePresets(labels?)` gives nine, each a whole period: today, yesterday, the last 7 and the last 30

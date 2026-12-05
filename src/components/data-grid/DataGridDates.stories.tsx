@@ -362,6 +362,22 @@ async function drawsFocusFrame(cell: HTMLElement, accent: string, what: string) 
   await expect(getComputedStyle(cell).outlineStyle, `${what}: the outline`).toBe('solid');
 }
 
+/**
+ * The ring of the focus on a frame or a row: the shadow of `--flg-focus-ring`, with the outline in the colour of the
+ * focus. `prefers-contrast: more` turns the shadow off and forced colours drop it (two modes the visual harness
+ * shoots): there the outline, which has a colour, is the sign. Waited for, as the ring fades in.
+ */
+async function drawsRing(element: Element, what: string) {
+  const outlineOnly =
+    matchMedia('(prefers-contrast: more)').matches || matchMedia('(forced-colors: active)').matches;
+  await waitFor(() => {
+    const ring = getComputedStyle(element);
+    expect(ring.outlineStyle, `${what}: the outline`).toBe('solid');
+    if (outlineOnly) expect(ring.outlineColor, `${what}: the outline`).not.toBe('rgba(0, 0, 0, 0)');
+    else expect(ring.boxShadow, `${what}: the ring`).not.toBe('none');
+  }, RENDER_UPDATE);
+}
+
 /** Opens the range popup of the date column with a press on its field. */
 async function openRange(
   user: NonNullable<Awaited<ReturnType<typeof realUserEvent>>> | typeof userEvent,
@@ -435,7 +451,7 @@ export const GridDateTimeFilters: Story = {
       ).toHaveTextContent('Thứ Hai');
       // The focus is in From, which draws the ring of its frame.
       await expect(fromOf(popup)).toHaveFocus();
-      await waitFor(() => expect(getComputedStyle(ends).boxShadow).not.toBe('none'), RENDER_UPDATE);
+      await drawsRing(ends, 'the From and To frame');
       await endsInsideTheStage(canvasElement, popup);
     }),
 };
@@ -598,17 +614,7 @@ export const GridDateTimeEdit: Story = {
       await expect(list.querySelectorAll('[aria-selected="true"]')).toHaveLength(0);
       const keyboardRow = timeOptionOf(list, '08:30');
       await expect(keyboardRow).toHaveAttribute('data-highlighted');
-      // The keyboard row draws the ring of the focus: its shadow, which `prefers-contrast: more` (a mode the visual
-      // harness shoots) turns off, the outline in the colour of the focus being the sign there.
-      await waitFor(() => {
-        const ring = getComputedStyle(keyboardRow);
-        expect(ring.outlineStyle, 'the outline of the keyboard row').toBe('solid');
-        if (matchMedia('(prefers-contrast: more)').matches) {
-          expect(ring.outlineColor, 'the outline of the keyboard row').not.toBe('rgba(0, 0, 0, 0)');
-        } else {
-          expect(ring.boxShadow, 'the ring of the keyboard row').not.toBe('none');
-        }
-      }, RENDER_UPDATE);
+      await drawsRing(keyboardRow, 'the keyboard row');
       await drawsFocusFrame(
         editor.closest('td')!,
         colourOf(root, 'var(--flg-accent-solid)'),

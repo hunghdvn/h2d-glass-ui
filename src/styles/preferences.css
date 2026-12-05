@@ -1141,8 +1141,10 @@
       box-shadow: none;
     }
     /* The form row's cell holds editors too (`data-editor`) but is no editor: the three rules that follow leave it out, or
-       the whole card would have the frame of a field. */
-    .flg-data-grid-table :is(td, th)[data-editor]:not(.flg-data-grid-form-cell):focus-within {
+       the whole card would have the frame of a field. The focus in the popup of an editor, which is in the top layer,
+       counts as the focus of its cell, as in the default look (`:has(:focus)`, as specific as `:focus-within`). */
+    .flg-data-grid-table
+      :is(td, th)[data-editor]:not(.flg-data-grid-form-cell):is(:focus-within, :has(:focus)) {
       outline: 2px solid Highlight;
       outline-offset: -2px;
       box-shadow: none;

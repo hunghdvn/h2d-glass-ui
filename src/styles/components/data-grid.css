@@ -1859,8 +1859,13 @@
   }
   /* The editor that has the focus: its cell has the frame of 2px in the accent and the halo of 18% around it,
      inside the cell (no clip of the frame cuts it). The outline is transparent in the default theme and is
-     the sign under `prefers-contrast: more`, where the token has a colour. */
-  .flg-data-grid-table :is(td, th)[data-editor]:not(.flg-data-grid-form-cell):focus-within {
+     the sign under `prefers-contrast: more`, where the token has a colour. The focus may be in the popup of
+     the editor (the calendar or the column of times of a DatePicker or a DateTimePicker): the popup is in the
+     top layer, and Chromium and WebKit do not count it for the `:focus-within` of the cell, so `:has(:focus)`
+     does. The two are in one `:is()`, which is as specific as `:focus-within` alone: the rule stays as
+     specific as the side lines above, which it follows, and the refused frame below, which follows it. */
+  .flg-data-grid-table
+    :is(td, th)[data-editor]:not(.flg-data-grid-form-cell):is(:focus-within, :has(:focus)) {
     outline: 2px solid var(--flg-focus-outline-color);
     outline-offset: -2px;
     box-shadow:

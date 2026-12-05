@@ -132,6 +132,13 @@
       > .flg-list-item[data-interactive]:not([data-current]):hover::before {
       background: none;
     }
+    /* A Stat that can be pressed keeps its lift and its shadow under the pointer but not the hover
+       background, as a `cards` List: its chip would fall below 4.5:1 on it (spec phase 8 §4.4). */
+    @media (hover: hover) {
+      .flg-stat.flg-surface[data-interactive]:hover::before {
+        background: none;
+      }
+    }
     /* A row of a Table does not change its background under the pointer, and a chosen row has no
        wash: a Badge on either would fall below 4.5:1 (spec phase 4 §4.4), and the pointer is only a
        second sign. A chosen row has a frame of 2px in the solid accent instead, drawn with inner
@@ -925,6 +932,20 @@
       > .flg-list-item:has(> .flg-list-item-main > .flg-list-item-title:focus-visible) {
       outline: 2px solid CanvasText;
       outline-offset: 2px;
+    }
+    /* A Stat is a card by `.flg-surface`, whose glass is dropped above; the hover layer goes too, the
+       chip has a frame of its own, and the line of the trend is in the text colour. The ring of focus
+       is the outline of the general rule. */
+    .flg-stat::before {
+      background: none;
+    }
+    .flg-stat-delta {
+      background: none;
+      border: 1px solid CanvasText;
+      color: CanvasText;
+    }
+    .flg-stat-trend > polyline {
+      stroke: CanvasText;
     }
     /* The edge of a `lined` Table and its rules are in the text colour; the bands of its heading and
        footer, and the wash of the rows, are dropped by the system (spec phase 4 §4.5). */

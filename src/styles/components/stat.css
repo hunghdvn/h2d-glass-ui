@@ -1,0 +1,232 @@
+/* Stat (spec phase 8 §4.3 Stat (K1), mockup K1): a card with one number that matters. The position,
+   the rounding, the shadow and the glass come from `.flg-surface`; this file writes the inside. */
+@layer flg.components {
+  .flg-stat {
+    /* Also written here for `surface={false}`, where there is no `.flg-surface` to give it. */
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    box-sizing: border-box;
+    min-width: 0;
+    padding: 16px;
+    color: var(--flg-text);
+    font-family: var(--flg-font-sans);
+    transition:
+      box-shadow var(--flg-duration-fast) var(--flg-ease),
+      translate var(--flg-duration-fast) var(--flg-ease);
+  }
+  /* The hover background goes on this layer, behind the content and inside the rounding. */
+  .flg-stat::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+  .flg-stat-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    color: var(--flg-text-muted);
+  }
+  .flg-stat-icon {
+    display: inline-flex;
+    flex: none;
+  }
+  .flg-stat-icon > svg {
+    width: 16px;
+    height: 16px;
+  }
+  .flg-stat-label {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--flg-text-muted);
+    font-size: var(--flg-text-sm);
+    font-weight: var(--flg-weight-medium);
+    line-height: 1.3;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  a.flg-stat-label {
+    text-decoration: none;
+    outline: none;
+  }
+  button.flg-stat-label {
+    appearance: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: inherit;
+    text-align: start;
+    cursor: pointer;
+    outline: none;
+  }
+  /* The link or button is stretched over the card. It is placed against `.flg-stat`, so the
+     `overflow: hidden` of the label does not cut it. */
+  :is(a, button).flg-stat-label::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: var(--flg-radius-lg);
+  }
+  .flg-stat[data-interactive] {
+    cursor: pointer;
+  }
+  .flg-stat-mid {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 32px;
+  }
+  .flg-stat-value {
+    color: var(--flg-text);
+    font-size: var(--flg-text-2xl);
+    font-weight: var(--flg-weight-semibold);
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .flg-stat-suffix {
+    color: var(--flg-text-muted);
+    font-size: var(--flg-text-md);
+    font-weight: var(--flg-weight-medium);
+    letter-spacing: 0;
+  }
+  .flg-stat-trend {
+    display: block;
+    flex: none;
+    width: 84px;
+    height: 30px;
+    margin-bottom: 3px;
+    overflow: visible;
+  }
+  .flg-stat-trend > polyline {
+    fill: none;
+    stroke: var(--flg-accent-solid);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+  }
+  .flg-stat[data-trend='good'] > .flg-stat-mid > .flg-stat-trend > polyline {
+    stroke: var(--flg-success);
+  }
+  .flg-stat[data-trend='bad'] > .flg-stat-mid > .flg-stat-trend > polyline {
+    stroke: var(--flg-danger);
+  }
+  .flg-stat-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    min-height: 22px;
+  }
+  .flg-stat-foot > .flg-progress {
+    flex: 1;
+  }
+  .flg-stat-delta {
+    --flg-stat-tone: var(--flg-text-muted);
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 3px;
+    padding: 3px 8px 3px 6px;
+    border-radius: var(--flg-radius-full);
+    background: color-mix(in srgb, var(--flg-stat-tone) var(--flg-status-bg-alpha), transparent);
+    color: var(--flg-stat-tone);
+    font-size: var(--flg-text-xs);
+    font-weight: var(--flg-weight-semibold);
+    line-height: 1.3;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .flg-stat-delta > svg {
+    width: 12px;
+    height: 12px;
+    stroke-width: 2.6;
+  }
+  .flg-stat-delta[data-trend='good'] {
+    --flg-stat-tone: var(--flg-success);
+  }
+  .flg-stat-delta[data-trend='bad'] {
+    --flg-stat-tone: var(--flg-danger);
+  }
+  /* No change, or no side that is good: the chip of a neutral Badge. */
+  .flg-stat-delta[data-trend='neutral'] {
+    background: var(--flg-control-track);
+    color: var(--flg-text);
+  }
+  .flg-stat-comparison {
+    min-width: 0;
+    color: var(--flg-text-muted);
+    font-size: var(--flg-text-xs);
+    line-height: 1.4;
+  }
+  .flg-stat .flg-progress-label {
+    color: var(--flg-text-muted);
+    font-size: var(--flg-text-xs);
+  }
+  .flg-stat .flg-progress-value {
+    font-size: var(--flg-text-xs);
+  }
+  .flg-stat .flg-progress-head {
+    min-height: 16px;
+  }
+  @media (hover: hover) {
+    .flg-stat.flg-surface[data-interactive]:hover {
+      translate: 0 -1px;
+      box-shadow: var(--flg-glass-shadow), var(--flg-list-card-shadow-hover);
+    }
+    .flg-stat.flg-surface[data-interactive]:hover::before {
+      background: var(--flg-list-card-hover-bg);
+    }
+    .flg-stat[data-surface='false'][data-interactive]:hover .flg-stat-label {
+      text-decoration: underline;
+    }
+  }
+  /* After the hover rule and as specific as it (the class is written twice, since the :has() counts
+     less than the hover rule above), so a card that is both under the pointer and focused shows
+     the ring. */
+  .flg-stat.flg-stat:has(.flg-stat-label:focus-visible) {
+    z-index: 1;
+    outline: 2px solid var(--flg-focus-outline-color);
+    outline-offset: 2px;
+    box-shadow: var(--flg-focus-ring);
+  }
+  .flg-stat[data-size='sm'] {
+    gap: 6px;
+    padding: 12px;
+  }
+  .flg-stat[data-size='sm'] .flg-stat-value {
+    font-size: var(--flg-text-lg);
+    line-height: 1.2;
+  }
+  .flg-stat[data-size='sm'] .flg-stat-mid {
+    min-height: 26px;
+  }
+  .flg-stat[data-size='sm'] .flg-stat-trend {
+    width: 64px;
+    height: 24px;
+    margin-bottom: 2px;
+  }
+  .flg-stat[data-size='sm'] .flg-stat-icon > svg {
+    width: 14px;
+    height: 14px;
+  }
+  /* In a Card, with no glass of its own. After `sm`, so it wins the padding. */
+  .flg-stat[data-surface='false'] {
+    padding: 0;
+    border-radius: var(--flg-radius-md);
+  }
+  .flg-stat[data-surface='false'] :is(a, button).flg-stat-label::after {
+    border-radius: var(--flg-radius-md);
+  }
+}

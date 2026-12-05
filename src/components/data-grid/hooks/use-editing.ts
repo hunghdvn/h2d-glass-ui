@@ -196,8 +196,9 @@ function shownOfChange<TRow>(change: Exclude<PendingChange<TRow>, { type: 'inser
  * row as it stands with what was typed. `raw` says whether the value is as the row holds it (a custom editor's) or
  * what a default editor holds, which `fromEditorValue` turns into the row's, as the type `saved` (the row as it
  * was saved) holds: a draft whose editor was cleared holds a blank, which says no type (spec §6.3: the data does
- * not change type). A blank saved value leaves the type to the draft. `undefined` when a throwing `setValue` set
- * nothing.
+ * not change type). A blank saved value leaves the type to `first` (the row `initNewRow()` gave, a new row only), then
+ * to the draft. A new row's type is the one `initNewRow()` gave, since its saved row is the insert's data, which a
+ * clear has blanked. `undefined` when a throwing `setValue` set nothing.
  */
 function nextDraft<TRow>(
   column: ResolvedColumn<TRow>,
@@ -206,11 +207,18 @@ function nextDraft<TRow>(
   row: TRow,
   typed: Partial<TRow>,
   saved: TRow = row,
+  first?: Partial<TRow>,
 ): Partial<TRow> | undefined {
   const whole = { ...row, ...typed };
   const converted = raw
     ? value
-    : fromEditorValue(column, value, isBlank(column.value(saved)) ? whole : saved);
+    : fromEditorValue(
+        column,
+        value,
+        [saved, first as TRow | undefined, whole].find(
+          (one) => one !== undefined && !isBlank(column.value(one)),
+        ) ?? whole,
+      );
   const given = column.column;
   const field = given.field;
   const compute = 'setValue' in given ? given.setValue : undefined;
@@ -342,6 +350,8 @@ export function useEditing<TRow>(options: EditingOptions<TRow>): Editing<TRow> {
   // with: a row whose fields are still those has been given nothing.
   const inserts = useRef<Map<DataGridKey, Insert<TRow>>>(new Map());
   const firstData = useRef<WeakSet<object>>(new WeakSet());
+  /** What `initNewRow()` gave each new row, by key: its saved row is the insert's data, which a clear has blanked. */
+  const firstRows = useRef(new Map<DataGridKey, Partial<TRow>>());
   const nextNew = useRef(1);
   useWriteOnCommit(() => {
     latest.current = {
@@ -445,6 +455,7 @@ export function useEditing<TRow>(options: EditingOptions<TRow>): Editing<TRow> {
     sentBatch.current = null;
     setSending(NO_KEYS);
     inserts.current = new Map();
+    firstRows.current.clear();
     current.current = null;
     draft.set(null);
     setTarget(null);
@@ -860,6 +871,7 @@ export function useEditing<TRow>(options: EditingOptions<TRow>): Editing<TRow> {
         const change = inserts.current.get(key) ?? listed;
         if (firstData.current.has(change.data) || typeof now.onSaving !== 'function') {
           inserts.current.delete(key);
+          firstRows.current.delete(key);
           publish(heldUpdates());
           continue;
         }
@@ -969,6 +981,7 @@ export function useEditing<TRow>(options: EditingOptions<TRow>): Editing<TRow> {
         const table = now.tableRef.current;
         const focused = table !== null && table.contains(document.activeElement);
         inserts.current.delete(key);
+        firstRows.current.delete(key);
         publish(heldUpdates());
         now.announce(now.labels.announceRowDeleted);
         if (focused) setRestore((n) => n + 1);
@@ -1052,6 +1065,7 @@ export function useEditing<TRow>(options: EditingOptions<TRow>): Editing<TRow> {
         devWarn('<DataGrid> a row of data has a key that the grid gives to new rows (flg-new-N).');
       firstData.current.add(init);
       inserts.current.set(key, { type: 'insert', key, data: init });
+      firstRows.current.set(key, init);
       publish(heldUpdates());
       const row = init as TRow;
       const cellwise = editsCells(now.editing.mode);
@@ -1236,7 +1250,8 @@ export function useEditing<TRow>(options: EditingOptions<TRow>): Editing<TRow> {
       const row = edited.column === null ? saved : shownOf(edited.key);
       const column = now.resolved.find((one) => one.id === columnId);
       if (row === undefined || !column) return;
-      const next = nextDraft(column, value, raw, row, typed, saved ?? row);
+      const first = inserts.current.has(edited.key) ? firstRows.current.get(edited.key) : undefined;
+      const next = nextDraft(column, value, raw, row, typed, saved ?? row, first);
       if (next) draft.set(next);
     },
     [draft, rowOf, shownOf],
@@ -1296,7 +1311,10 @@ export function useEditing<TRow>(options: EditingOptions<TRow>): Editing<TRow> {
   // new row any more: the app brings it in `data`.
   const settle = useCallback(
     (sent: Changes<TRow>): void => {
-      for (const key of sent.keys()) inserts.current.delete(key);
+      for (const key of sent.keys()) {
+        inserts.current.delete(key);
+        firstRows.current.delete(key);
+      }
       publish(settleChanges(heldUpdates(), sent, latest.current.resolved));
     },
     [heldUpdates, publish],
@@ -1335,6 +1353,7 @@ export function useEditing<TRow>(options: EditingOptions<TRow>): Editing<TRow> {
           if (typeof now.onSaving !== 'function') {
             // Nothing can be sent: the changes are dropped, as a save of a row is, and the grid has warned.
             inserts.current = new Map();
+            firstRows.current.clear();
             publish(new Map());
             resolve(true);
             return;
@@ -1369,6 +1388,7 @@ export function useEditing<TRow>(options: EditingOptions<TRow>): Editing<TRow> {
           // A change that differs in nothing from the saved rows has nothing to send.
           if (sending.length === 0) {
             inserts.current = new Map();
+            firstRows.current.clear();
             publish(new Map());
             resolve(true);
             return;
@@ -1533,6 +1553,7 @@ export function useEditing<TRow>(options: EditingOptions<TRow>): Editing<TRow> {
       setSaveError(null);
       if (!fresh) return;
       inserts.current = new Map();
+      firstRows.current.clear();
       publish(heldUpdates());
     } else {
       focusCell();

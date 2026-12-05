@@ -325,6 +325,36 @@ describe('the type the row held, through a clear (spec §6.3: the data does not 
     expect(at).toBeInstanceOf(Date);
     expect((at as Date).getTime()).toBe(Date.parse('2026-11-14T08:00:00Z'));
   });
+
+  const newRowAt = (given: Date | null) => {
+    const onSaving = vi.fn();
+    render(
+      <Log
+        editing={{ mode: 'batch', allowAdding: true }}
+        initNewRow={() => ({ id: 'L-2', at: given })}
+        onSaving={onSaving}
+      />,
+    );
+    click(screen.getByRole('button', { name: 'Add row' }));
+    type(editor(), '');
+    leave(editor());
+    click(table().querySelector<HTMLElement>('tr[data-new]')!.children[1] as HTMLElement);
+    type(editor(), '14/11/2026 15:00');
+    leave(editor());
+    click(screen.getByRole('button', { name: 'Save changes' }));
+    return sent(onSaving).find((change) => change.type === 'insert')!;
+  };
+
+  it('writes a datetime that initNewRow gave as a Date back as a Date, on a new row of batch mode cleared in one edit and set in the next', () => {
+    const inserted = newRowAt(new Date('2026-11-14T07:30:00Z'));
+    expect(inserted.data.at).toBeInstanceOf(Date);
+    expect((inserted.data.at as Date).getTime()).toBe(Date.parse('2026-11-14T08:00:00Z'));
+  });
+
+  it('writes an ISO string for a new row whose initNewRow gave the cell nothing, as before', () => {
+    const inserted = newRowAt(null);
+    expect(inserted.data.at).toBe('2026-11-14T08:00:00.000Z');
+  });
 });
 
 describe('weekStartsOn', () => {

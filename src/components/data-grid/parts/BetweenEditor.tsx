@@ -5,6 +5,7 @@ import { Field } from '../../field/Field';
 import { Input } from '../../input/Input';
 import { TimePicker } from '../../time-picker/TimePicker';
 import type { ResolvedColumn } from '../engine/columns';
+import { hasSeconds } from '../engine/editor-values';
 import {
   conditionOf,
   formatFilterNumber,
@@ -46,11 +47,13 @@ export function BetweenEditor<TRow>({
   column: ResolvedColumn<TRow>;
   applyRef: ApplyRef;
 }) {
-  const { labels, controlLabels, locale } = useGridContext<TRow>();
+  const { labels, controlLabels, locale, secondsColumns } = useGridContext<TRow>();
   const { filter, apply } = useFilterView();
   const numeric = column.dataType === 'number';
   const clock = column.dataType === 'time';
   const [start, finish] = rangeEnds(column, conditionOf(filter, column.id)?.value);
+  // Both times read and write seconds when the column holds them or an end of the condition has them.
+  const seconds = secondsColumns.includes(column.id) || hasSeconds(start) || hasSeconds(finish);
   const shown = (end: number | string | undefined): End =>
     typeof end === 'number' ? formatFilterNumber(end, locale) : (end ?? '');
   const [from, setFrom] = useState<End>(() => shown(start));
@@ -123,6 +126,7 @@ export function BetweenEditor<TRow>({
               className="flg-data-grid-time"
               locale={locale}
               labels={controlLabels.time}
+              precision={seconds ? 'second' : 'minute'}
               value={text === '' ? null : text}
               onValueChange={(next) => set(next ?? '')}
             />

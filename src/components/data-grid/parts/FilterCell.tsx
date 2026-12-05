@@ -12,6 +12,7 @@ import { Select, SelectItem } from '../../select/Select';
 import { TimePicker } from '../../time-picker/TimePicker';
 import { isDataColumn } from '../engine/columns';
 import type { ResolvedColumn } from '../engine/columns';
+import { hasSeconds } from '../engine/editor-values';
 import type { PinPlace } from '../engine/layout';
 import type { DataGridFilter } from '../types';
 import {
@@ -314,12 +315,14 @@ function DateFilter<TRow>({ column }: { column: ResolvedColumn<TRow> }) {
  * The TimePicker of a time column (spec phase 7 Plan D): the clock button is the picker's own, the operator's
  * button its start content. A time typed (when the text is left or Enter is pressed) or chosen in the list
  * applies at once, with the operator the user chose; emptying the text takes the value away. The time is held
- * as the picker writes it, `HH:mm` or `HH:mm:ss`; the grid's locale writes it. The rest is
+ * as the picker writes it, `HH:mm` or `HH:mm:ss`; the grid's locale writes it. It reads and writes seconds when
+ * the column holds them (`secondsColumns`) or the condition's time has them, else minutes. The rest is
  * `usePickedCondition`'s.
  */
 function TimeFilter<TRow>({ column }: { column: ResolvedColumn<TRow> }) {
-  const { labels, controlLabels, locale } = useGridContext<TRow>();
+  const { labels, controlLabels, locale, secondsColumns } = useGridContext<TRow>();
   const { key, ref, ...picked } = usePickedCondition(column, isIsoTime);
+  const seconds = secondsColumns.includes(column.id) || hasSeconds(picked.value);
   return (
     <TimePicker
       key={key}
@@ -329,6 +332,7 @@ function TimeFilter<TRow>({ column }: { column: ResolvedColumn<TRow> }) {
       className="flg-data-grid-time"
       locale={locale}
       labels={controlLabels.time}
+      precision={seconds ? 'second' : 'minute'}
       aria-label={labels.filterCell(column.caption)}
       startContent={<OperatorButton column={column} />}
     />

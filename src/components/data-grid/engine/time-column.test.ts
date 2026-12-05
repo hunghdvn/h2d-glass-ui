@@ -12,6 +12,7 @@ import {
   editorKind,
   editorPrecision,
   fromEditorValue,
+  secondsColumns,
   toEditorValue,
 } from './editor-values';
 import { distinctValues, filterRows, rangeText, searchRows } from './filter';
@@ -255,6 +256,44 @@ describe('a time column', () => {
     expect(editorPrecision(column, at('08:30:15'))).toBe('second');
     expect(editorPrecision(column, at('08:30'))).toBe('minute');
     expect(editorPrecision(column, at(null))).toBe('minute');
+  });
+
+  it('finds the time columns that hold seconds, reading each up to its first, and gives their editors seconds', () => {
+    const read = vi.fn((row: Shift) => row.in);
+    // A string column whose text looks like a time is not a time column: it is not read.
+    const note = vi.fn((row: Shift) => `${row.in ?? '08:30'}:00`);
+    const columns = resolveColumns<Shift>(
+      [
+        { id: 'in', caption: 'In', dataType: 'time', value: read },
+        { field: 'id', caption: 'Id', dataType: 'number' },
+        { id: 'note', caption: 'Note', value: note },
+      ] as DataGridColumn<Shift>[],
+      options('vi-VN'),
+    );
+    const rows: Shift[] = [
+      { id: 1, in: '08:30' },
+      { id: 2, in: '08:30:15' },
+      { id: 3, in: '09:00:30' },
+    ];
+    expect(secondsColumns(columns, rows)).toEqual(['in']);
+    // The first value with seconds ends the reading of its column.
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(note).not.toHaveBeenCalled();
+    expect(
+      secondsColumns(columns, [
+        { id: 1, in: '08:30' },
+        { id: 2, in: null },
+      ]),
+    ).toEqual([]);
+    expect(secondsColumns(columns, [])).toEqual([]);
+    expect(secondsColumns(cols, ROWS)).toEqual(['in']);
+
+    const column = columns[0]!;
+    const at = (value: string | null) => ({ id: 1, in: value });
+    expect(editorPrecision(column, at(null), true)).toBe('second');
+    expect(editorPrecision(column, at('08:30'), true)).toBe('second');
+    expect(editorPrecision(column, at('08:30'), false)).toBe('minute');
+    expect(editorPrecision(column, at('08:30:15'), false)).toBe('second');
   });
 
   it('lists a time a header condition names but no row holds among the others by its time', () => {

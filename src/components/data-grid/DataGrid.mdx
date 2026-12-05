@@ -202,6 +202,11 @@ among them is not used: a time of day has no zone. Name `hour` and `minute` amon
 `timeStyle`): options with no part of a time, such as `{ hourCycle: 'h23' }` alone, write that fixed
 day (`1/1/2026`) and no time.
 
+The column **holds seconds** when any of its values in `data` is written with them (`'08:30:15'`):
+then its filter cell, the two ends of its `between` and its editor read and write seconds. A column
+of `'HH:mm'` values reads and writes minutes, and a typed second is dropped; a filter cell or a
+`between` whose condition has seconds shows them.
+
 - **Filter.** It has the operators of a number or a day: `=`, `<>`, `<`, `>`, `<=`, `>=` and
   `between`. They compare by the second, and a blank cell meets only `<>`. See The filter row.
 - **Totals.** `min` and `max` give the earliest and the latest, written as a cell writes them.
@@ -2123,7 +2128,7 @@ The editor of a column is chosen by its type, and is named by the column's capti
 | `date`          | `DatePicker`; a `Date` in the row is saved as a `Date` at the UTC midnight of the day, a string as an ISO day     |
 | `boolean`       | `Checkbox`, in the middle of the cell                                                                             |
 | with a `lookup` | `Select` up to 20 items, `Combobox` above; `lookup.searchable` is `true` or `false` to force one                  |
-| `time`          | `TimePicker`, in the grid's `locale`; with seconds when the saved value has them, else `HH:mm` (a blank cell too) |
+| `time`          | `TimePicker`, in the grid's `locale`; seconds if the saved value or its column has them (see Times), else `HH:mm` |
 | `datetime`      | `DateTimePicker`, in the zone the column shows; written back as the type the row held (see below)                 |
 
 A `datetime` is edited in the zone its cells are shown in (the grid's `timeZone`, or the one in the

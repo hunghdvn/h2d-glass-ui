@@ -45,10 +45,12 @@ interface Shift {
   in: string | null;
 }
 
+// A column of HH:mm: its pickers read and write minutes. One value with seconds would make it a column that holds
+// seconds, whose pickers all take them (see "a time column that holds seconds").
 const SHIFTS: Shift[] = [
   { id: 'S-1', in: '08:30' },
   { id: 'S-2', in: '08:47' },
-  { id: 'S-3', in: '08:15:00' },
+  { id: 'S-3', in: '08:15' },
   { id: 'S-4', in: '09:05' },
 ];
 
@@ -333,6 +335,113 @@ describe('the range of a time', () => {
   });
 });
 
+describe('the precision of the pickers of a time column', () => {
+  // HH:mm:ss among HH:mm: the column holds seconds, so each of its pickers reads and writes them.
+  const SECONDS: Shift[] = [
+    { id: 'S-1', in: '08:30:15' },
+    { id: 'S-2', in: '08:30' },
+    { id: 'S-3', in: '09:00:30' },
+    { id: 'S-4', in: '09:05' },
+  ];
+  const between = (value?: [string | null, string | null]): DataGridFilter => ({
+    columns: { in: { operator: 'between', ...(value ? { value } : {}) } },
+  });
+  const editor = () => within(table()).getByRole('combobox', { name: 'In' }) as HTMLInputElement;
+  const pressButton = (name: string) => act(() => screen.getByRole('button', { name }).click());
+  const setEnds = (from: string, to: string) => {
+    type(inPopover('combobox', 'From'), from);
+    leave(inPopover('combobox', 'From'));
+    type(inPopover('combobox', 'To'), to);
+    leave(inPopover('combobox', 'To'));
+  };
+
+  it('filters a column that holds seconds to the second in its cell', () => {
+    const onFilterChange = vi.fn();
+    render(<Shifts data={SECONDS} onFilterChange={onFilterChange} />);
+    type(filterCell(), '08:30:15');
+    press(filterCell(), 'Enter');
+    expect(lastFilter(onFilterChange)).toEqual({ columns: { in: { value: '08:30:15' } } });
+    expect(filterCell()).toHaveValue('08:30:15');
+    expect(ids()).toEqual(['S-1']);
+  });
+
+  it('takes seconds in both ends of between in a column that holds them', () => {
+    const onFilterChange = vi.fn();
+    render(<Shifts data={SECONDS} defaultFilter={between()} onFilterChange={onFilterChange} />);
+    click(filterCell());
+    setEnds('08:00:00', '09:00:59');
+    fireEvent.click(button('OK'));
+    expect(lastFilter(onFilterChange)).toEqual(between(['08:00:00', '09:00:59']));
+    expect(ids()).toEqual(['S-1', 'S-2', 'S-3']);
+  });
+
+  it('shows a condition with seconds set from outside with its seconds, in a column of HH:mm too', () => {
+    render(<Shifts defaultFilter={{ columns: { in: { value: '08:30:15' } } }} />);
+    expect(filterCell()).toHaveValue('08:30:15');
+  });
+
+  it('shows the ends of a between with seconds set from outside with their seconds, in a column of HH:mm too', () => {
+    render(<Shifts defaultFilter={between(['08:00:15', '09:00'])} />);
+    click(filterCell());
+    expect(inPopover('combobox', 'From')).toHaveValue('08:00:15');
+    expect(inPopover('combobox', 'To')).toHaveValue('09:00:00');
+  });
+
+  it('edits a new row, and a row saved as HH:mm, to the second in a column that holds seconds', () => {
+    const onSaving = vi.fn();
+    render(
+      <Shifts data={SECONDS} editing={{ mode: 'row', allowAdding: true }} onSaving={onSaving} />,
+    );
+    click(screen.getByRole('button', { name: 'Add row' }));
+    type(editor(), '08:30:15');
+    leave(editor());
+    expect(editor()).toHaveValue('08:30:15');
+    pressButton('Save (new)');
+    expect(onSaving.mock.calls[0]![0]).toMatchObject([
+      { type: 'insert', data: { in: '08:30:15' } },
+    ]);
+    onSaving.mockClear();
+    pressButton('Edit S-2');
+    expect(editor()).toHaveValue('08:30:00');
+    type(editor(), '08:31:05');
+    leave(editor());
+    pressButton('Save S-2');
+    expect(onSaving.mock.calls[0]![0]).toMatchObject([
+      { type: 'update', data: { in: '08:31:05' } },
+    ]);
+  });
+
+  it('keeps minutes everywhere in a column of HH:mm: its cell, both ends of between and the editor', () => {
+    const onFilterChange = vi.fn();
+    const onSaving = vi.fn();
+    render(
+      <Shifts
+        onFilterChange={onFilterChange}
+        editing={{ mode: 'row', allowAdding: true }}
+        onSaving={onSaving}
+      />,
+    );
+    click(screen.getByRole('button', { name: 'Add row' }));
+    type(editor(), '08:30:15');
+    leave(editor());
+    expect(editor()).toHaveValue('08:30');
+    pressButton('Save (new)');
+    expect(onSaving.mock.calls[0]![0]).toMatchObject([{ type: 'insert', data: { in: '08:30' } }]);
+
+    type(filterCell(), '08:30:15');
+    press(filterCell(), 'Enter');
+    expect(lastFilter(onFilterChange)).toEqual({ columns: { in: { value: '08:30' } } });
+    expect(filterCell()).toHaveValue('08:30');
+
+    chooseOperator('Equals', 'Between');
+    click(filterCell());
+    setEnds('08:00:15', '09:00:59');
+    expect(inPopover('combobox', 'From')).toHaveValue('08:00');
+    fireEvent.click(button('OK'));
+    expect(lastFilter(onFilterChange)).toEqual(between(['08:00', '09:00']));
+  });
+});
+
 describe.each(['row', 'cell', 'batch'] as const)('editing a time in %s mode', (mode) => {
   const edited = () => table().querySelector<HTMLTableRowElement>('tr[data-editing]');
   const editor = () => within(table()).getByRole('combobox', { name: 'In' }) as HTMLInputElement;
@@ -360,7 +469,7 @@ describe.each(['row', 'cell', 'batch'] as const)('editing a time in %s mode', (m
     expect(sent(onSaving)).toMatchObject([{ type: 'update', data: { in: '09:05' } }]);
   });
 
-  it('keeps the seconds of a value written with them, and writes HH:mm into a blank cell', () => {
+  it('keeps the seconds of a value written with them, and takes seconds in a blank cell of that column', () => {
     const onSaving = vi.fn();
     const data: Shift[] = [
       { id: 'S-1', in: '08:30:15' },
@@ -377,7 +486,8 @@ describe.each(['row', 'cell', 'batch'] as const)('editing a time in %s mode', (m
     start('S-2');
     type(editor(), '9');
     save();
-    expect(sent(onSaving)).toMatchObject([{ data: { in: '09:00' } }]);
+    // The column holds seconds (S-1 has them), so its blank cell is edited to the second too.
+    expect(sent(onSaving)).toMatchObject([{ data: { in: '09:00:00' } }]);
   });
 });
 
@@ -386,7 +496,8 @@ describe('editing a time, in the modes that differ', () => {
 
   it('records no change for 08:15 typed over 08:15:00 (batch)', () => {
     const onSaving = vi.fn();
-    render(<Shifts editing={{ mode: 'batch' }} onSaving={onSaving} />);
+    const data = SHIFTS.map((shift) => (shift.id === 'S-3' ? { ...shift, in: '08:15:00' } : shift));
+    render(<Shifts data={data} editing={{ mode: 'batch' }} onSaving={onSaving} />);
     click(rowOf('S-3').children[1] as HTMLElement);
     type(editor(), '08:15');
     leave(editor());

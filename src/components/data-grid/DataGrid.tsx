@@ -27,6 +27,7 @@ import { hasMenu } from './engine/column-menu';
 import { isPlaceColumn } from './engine/columns';
 import type { ResolvedColumn } from './engine/columns';
 import { drawsActions, formColumns, hasFormFields, readOfRow } from './engine/edit';
+import { secondsColumns as findSecondsColumns } from './engine/editor-values';
 import { EMPTY_FILTER } from './engine/filter';
 import { fallbackPage } from './engine/page';
 import { createPipeline } from './engine/pipeline';
@@ -54,7 +55,7 @@ import { sameLabels, useDetailPropsWarning, useRowPropsWarning } from './hooks/u
 import { useFootHeight } from './hooks/use-foot-height';
 import { useGridKeyboard } from './hooks/use-grid-keyboard';
 import { ALL_OPEN, useGridState } from './hooks/use-grid-state';
-import { useKept } from './hooks/use-kept';
+import { sameMembers, useKept } from './hooks/use-kept';
 import { sameCsvExport, useCsvExport } from './hooks/use-csv-export';
 import { useResolvedColumns, useShownColumns } from './hooks/use-grid-columns';
 import { useGridFilter } from './hooks/use-grid-filter';
@@ -497,6 +498,10 @@ function DataGridImpl<TRow>(
       : Array.isArray(datePresetsGiven)
         ? (datePresetsGiven as readonly DateRangePreset[])
         : DEFAULT_DATE_PRESETS;
+  // The time columns whose data holds a time written with seconds: their pickers read and write seconds. Worked
+  // out once per data and columns, and kept while it names the same columns, so the context stays the same.
+  const secondsFound = useMemo(() => findSecondsColumns(resolved, data), [resolved, data]);
+  const secondsColumns = useKept(secondsFound, sameMembers);
   // The funnels are there for `true` and no other value.
   const headerFilter = headerFilterProp === true;
   // The panel is there for `true` and no other value.
@@ -1045,6 +1050,7 @@ function DataGridImpl<TRow>(
     virtual,
     filterRow,
     datePresets,
+    secondsColumns,
     headerFilter,
     skeletonRows,
     textOf,

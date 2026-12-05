@@ -117,14 +117,36 @@ export function fromEditorValue<TRow>(
   return editorValue ?? null;
 }
 
+/** Whether a value is a time written with seconds, `HH:mm:ss`. */
+export function hasSeconds(value: unknown): boolean {
+  return isIsoTime(value) && value.length === 8;
+}
+
+/**
+ * The ids of the time columns that hold seconds: some value of the column in `data` is a time written with
+ * seconds. Only time columns are read, each up to its first such value. Their pickers (the filter cell, the two
+ * ends of `between`, the editor) read and write seconds.
+ */
+export function secondsColumns<TRow>(
+  columns: readonly ResolvedColumn<TRow>[],
+  data: readonly TRow[],
+): string[] {
+  return columns
+    .filter(
+      (column) => column.dataType === 'time' && data.some((row) => hasSeconds(column.value(row))),
+    )
+    .map((column) => column.id);
+}
+
 /**
  * The precision a time editor shows: `'second'` when the value the row has saved is a time written with seconds,
- * else `'minute'`. It follows the saved value, not the draft, so the editor does not change while it is typed in.
+ * or when the column holds seconds (`columnHasSeconds`, from `secondsColumns`), else `'minute'`. It follows the
+ * saved values, not the draft, so the editor does not change while it is typed in.
  */
 export function editorPrecision<TRow>(
   column: ResolvedColumn<TRow>,
   row: TRow,
+  columnHasSeconds = false,
 ): 'minute' | 'second' {
-  const value = column.value(row);
-  return isIsoTime(value) && value.length === 8 ? 'second' : 'minute';
+  return columnHasSeconds || hasSeconds(column.value(row)) ? 'second' : 'minute';
 }

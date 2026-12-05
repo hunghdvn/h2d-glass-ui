@@ -93,7 +93,7 @@ function DefaultEditor<TRow>({
   errorId,
   labelled = false,
 }: EditorProps<TRow>) {
-  const { locale, weekStartsOn, controlLabels } = useGridContext<TRow>();
+  const { locale, weekStartsOn, controlLabels, secondsColumns } = useGridContext<TRow>();
   const kind = editorKind(column);
   const value = useDraftValue(edit.draft, row, (held) =>
     readOfRow(row, () => toEditorValue(column, held), blankEditorValue(column)),
@@ -174,7 +174,7 @@ function DefaultEditor<TRow>({
           className="flg-data-grid-time"
           locale={locale}
           labels={controlLabels.time}
-          precision={editorPrecision(column, row)}
+          precision={editorPrecision(column, row, secondsColumns.includes(column.id))}
           value={value as string | null}
           readOnly={saving}
           onValueChange={set}

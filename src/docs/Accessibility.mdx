@@ -316,7 +316,9 @@ person who uses a screen reader or a keyboard should expect, and what has been c
   the eye. A save that finds fields that fail puts the focus on the first of them. A custom
   `editor` is given `invalid` and `errorId` to do the same. The editor of a `time` column is a
   TimePicker and the editor of a `datetime` column is a DateTimePicker, so each is read as it is
-  on its own page: a combobox with its button and its list or dialog, named by the column.
+  on its own page, named by the column: the TimePicker's input is a combobox with a listbox of
+  times, which its button opens too; the DateTimePicker's input is a plain text field (`textbox`,
+  not a combobox), beside a button that opens a dialog (`aria-haspopup="dialog"`).
 - **Times and dates in the filter row.** The cell of a `time` column is the combobox of a TimePicker,
   named `labels.filterCell(caption)` like the other cells. The cell of a range of days is a
   read-only combobox that opens a dialog, and is one stop of Tab beside the button of its operator;

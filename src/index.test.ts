@@ -112,6 +112,7 @@ describe('public API', () => {
       'SkeletonText',
       'Slider',
       'Spinner',
+      'Stat',
       'Step',
       'Stepper',
       'Surface',

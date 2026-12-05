@@ -238,6 +238,8 @@ export { Step, Stepper } from './components/stepper';
 export type { StepProps, StepperLabels, StepperProps, StepperVariant } from './components/stepper';
 export { List, ListItem } from './components/list';
 export type { ListItemLinkProps, ListItemProps, ListProps, ListVariant } from './components/list';
+export { Stat } from './components/stat';
+export type { StatLabels, StatLinkProps, StatProgress, StatProps } from './components/stat';
 export {
   Table,
   TableBody,

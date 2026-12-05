@@ -516,8 +516,9 @@ export const GridRangeCellStates: Story = {
       await expect(range).toHaveValue('01/11 – 14/11');
       await expect(focused).toHaveValue('01/11 – 14/11');
       await expect(twoYears).toHaveValue('01/12/25 – 14/01/26');
-      // The frame of the cell is as wide as in the 150px column of the sheet (140px, 5px of cell padding), so what
-      // fits there fits here, whatever the font; the grid does not scroll sideways.
+      // The frame of the cell is as wide as in the 150px column of the sheet (140px, 5px of cell padding); the grid
+      // does not scroll sideways. Whether a range fits the field whole depends on the font, so it is not asserted
+      // (the ellipsis of the field is, in GridDateTimeFilters).
       for (const root of roots) {
         near(
           rangeFieldOf(root).closest('.flg-input')!.getBoundingClientRect().width,
@@ -528,15 +529,6 @@ export const GridRangeCellStates: Story = {
         const frame = root.querySelector<HTMLElement>('.flg-data-grid-frame')!;
         await expect(frame.scrollWidth).toBeLessThanOrEqual(frame.clientWidth);
       }
-      // The short range fits the column whole, as G1 (d) draws it; the one with two years is cut with an ellipsis.
-      for (const field of [range, focused]) {
-        await expect(field.scrollWidth, '01/11 – 14/11 is not cut').toBeLessThanOrEqual(
-          field.clientWidth,
-        );
-      }
-      await expect(twoYears.scrollWidth, 'two years do not fit').toBeGreaterThan(
-        twoYears.clientWidth,
-      );
       for (let i = 1; i < roots.length; i += 1) {
         near(
           roots[i]!.getBoundingClientRect().top - roots[i - 1]!.getBoundingClientRect().bottom,

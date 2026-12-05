@@ -1202,6 +1202,19 @@ export const ClockHelper: Story = {
       await expect(new Date(0) instanceof Date).toBe(true);
       await expect(early instanceof Date, 'a Date made before the clock was set').toBe(true);
       await expect(globalThis.Date).not.toBe(Real);
+      // A subclass made while the clock is on is built as itself, at the fixed time when given nothing.
+      class Shift extends Date {
+        hour(): number {
+          return this.getUTCHours();
+        }
+      }
+      const shift = new Shift();
+      await expect(shift instanceof Shift, 'new Sub() is a Sub').toBe(true);
+      await expect(shift instanceof Date).toBe(true);
+      await expect(shift.getTime(), 'new Sub() is at the fixed time').toBe(STORY_NOW);
+      await expect(shift.hour()).toBe(12);
+      await expect(new Shift(0).getTime()).toBe(0);
+      await expect(Reflect.construct(Date, [0], Shift) instanceof Shift).toBe(true);
       undo();
       await expect(globalThis.Date, 'the cleanup puts the real Date back').toBe(Real);
       await expect(Date.now()).not.toBe(STORY_NOW);

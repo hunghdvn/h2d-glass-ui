@@ -11,7 +11,8 @@ export const STORY_NOW = Date.UTC(2026, 10, 14, 12);
  * A `beforeEach` for a story: swaps `globalThis.Date` for a `Proxy` of the real one that reads `at` when it is
  * asked for the time (`new Date()`, `Date()` and `Date.now()`) and is the real `Date` in every other way, so
  * `x instanceof Date` holds for every date, also for one made before the clock was set. A subclass would make
- * it false for those. It returns the cleanup that puts the real `Date` back. The timers stay real: a story
+ * it false for those. A class that extends `Date` while the clock is on is built as itself (`newTarget`), at
+ * `at` when given nothing. It returns the cleanup that puts the real `Date` back. The timers stay real: a story
  * still waits for its animations.
  *
  * ```ts
@@ -22,8 +23,8 @@ export function onClock(at: number = STORY_NOW): () => () => void {
   return () => {
     const real = globalThis.Date;
     const fake = new Proxy(real, {
-      construct: (target, args: unknown[]) =>
-        args.length === 0 ? new target(at) : Reflect.construct(target, args),
+      construct: (target, args: unknown[], newTarget) =>
+        Reflect.construct(target, args.length === 0 ? [at] : args, newTarget),
       apply: () => new real(at).toString(),
       get: (target, property) =>
         property === 'now' ? () => at : Reflect.get(target, property, target),

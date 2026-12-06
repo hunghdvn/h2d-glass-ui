@@ -115,6 +115,29 @@ describe('formatDelta', () => {
       });
     }
   });
+  // R4
+  it.each([
+    ['en-US', '0%', '+0.1%'],
+    ['vi-VN', '0%', '+0,1%'],
+  ] as const)('is neutral when the change rounds to zero (%s)', (locale, zero, tenth) => {
+    for (const delta of [0.0004, -0.0001]) {
+      expect(formatDelta(delta, locale, undefined, 'up')).toEqual({
+        sign: '',
+        amount: zero,
+        trend: 'neutral',
+        arrow: null,
+      });
+    }
+    expect(formatDelta(0.0005, locale, undefined, 'up')).toEqual({
+      sign: '+',
+      amount: tenth.slice(1),
+      trend: 'good',
+      arrow: 'up',
+    });
+  });
+  it('keeps the raw sign for a function deltaFormat, which cannot be checked', () => {
+    expect(formatDelta(0.0004, 'en-US', () => '0', 'up')).toMatchObject({ sign: '+', arrow: 'up' });
+  });
   it.each([
     [0.1, 'up', 'good'],
     [-0.1, 'up', 'bad'],

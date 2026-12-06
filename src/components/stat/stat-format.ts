@@ -66,6 +66,8 @@ export function formatDelta(
 ): StatDelta {
   const magnitude = Math.abs(delta);
   let amount: string;
+  // A change that is written as zero is no change: no sign, no arrow, neutral.
+  let none = delta === 0;
   if (typeof deltaFormat === 'function') {
     try {
       amount = deltaFormat(magnitude, locale);
@@ -74,17 +76,16 @@ export function formatDelta(
       amount = numberFormat(locale).format(magnitude);
     }
   } else {
-    amount = write(
-      magnitude,
-      locale,
-      deltaFormat ?? DEFAULT_DELTA_FORMAT,
-      '<Stat> deltaFormat is not a set of options Intl.NumberFormat takes; the change is written with none.',
-    );
+    const refused =
+      '<Stat> deltaFormat is not a set of options Intl.NumberFormat takes; the change is written with none.';
+    const options = deltaFormat ?? DEFAULT_DELTA_FORMAT;
+    amount = write(magnitude, locale, options, refused);
+    none = none || amount === write(0, locale, options, refused);
   }
-  const up = delta > 0;
-  const down = delta < 0;
+  const up = !none && delta > 0;
+  const down = !none && delta < 0;
   const trend: StatTrend =
-    delta === 0 || goodDirection === 'none'
+    none || goodDirection === 'none'
       ? 'neutral'
       : up === (goodDirection === 'up')
         ? 'good'

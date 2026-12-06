@@ -261,8 +261,9 @@ export const RatingPointerPreview: Story = {
     // The word of 3.5 is the word of the fourth star.
     await expect(labelOf(root)).toBe('Tốt');
     await expect(fillOf(starsOf(root)[2]!)).toBe('1');
-    // The word keeps the room of the longest one, so the star under the pointer stays where it was.
-    await expect(fourth.getBoundingClientRect().left).toBe(left);
+    // The word keeps the room of the longest one, so the star under the pointer stays where it was
+    // (within a rounding of the layout: WebKit on Linux moves it by a thousandth of a pixel).
+    await expect(Math.abs(fourth.getBoundingClientRect().left - left)).toBeLessThan(0.5);
 
     await real.hover(fourth, { position: at(0.75) });
     await waitFor(() => expect(fillOf(starsOf(root)[3]!)).toBe('1'));

@@ -27,7 +27,8 @@ export interface RatingLabels {
   value: (n: number, max: number, valueLabel?: string) => string;
   /**
    * The name of a read-only Rating, built from its value. A caller's own `aria-label` replaces it, so
-   * to translate the name, pass this and leave `aria-label` out.
+   * to translate the name, pass this and leave `aria-label` out. The default writes the value rounded
+   * to at most one decimal; yours gets the raw value.
    */
   readOnly: (value: number, max: number) => string;
   /** The name of a read-only Rating that has no value. */
@@ -75,7 +76,8 @@ export type RatingProps = Omit<HTMLAttributes<HTMLDivElement>, 'defaultValue' | 
 const DEFAULT_LABELS: RatingLabels = {
   value: (n, max, word) =>
     word ? `${n} out of ${max} stars, ${word}` : `${n} out of ${max} stars`,
-  readOnly: (v, max) => `Rated ${v} out of ${max}`,
+  // An average has every digit of a division; the picture reads the one decimal it draws.
+  readOnly: (v, max) => `Rated ${Math.round(v * 10) / 10} out of ${max}`,
   noValue: 'Not rated',
 };
 

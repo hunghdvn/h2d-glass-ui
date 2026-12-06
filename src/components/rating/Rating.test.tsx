@@ -495,6 +495,17 @@ describe('Rating', () => {
     expect(screen.getByRole('img', { name: 'Được đánh giá 4,3 trên 5' })).toBeInTheDocument();
   });
 
+  it('reads an average with at most one decimal, and hands a caller the raw value', () => {
+    const { container, rerender } = render(<Rating readOnly value={13 / 3} name="avg" />);
+    expect(screen.getByRole('img', { name: 'Rated 4.3 out of 5' })).toBeInTheDocument();
+    expect(container.querySelector('input[type="hidden"]')).toHaveValue(String(13 / 3));
+    rerender(<Rating readOnly value={4} name="avg" />);
+    expect(screen.getByRole('img', { name: 'Rated 4 out of 5' })).toBeInTheDocument();
+    const readOnly = vi.fn((v: number, m: number) => `${v} of ${m}`);
+    rerender(<Rating readOnly value={13 / 3} name="avg" labels={{ readOnly }} />);
+    expect(readOnly).toHaveBeenCalledWith(13 / 3, 5);
+  });
+
   it('is no control of a Field while read-only: no labelledby, no describedby, no word, no preview', () => {
     const warn = silence();
     render(

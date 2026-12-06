@@ -402,7 +402,7 @@ Trong mục này "kính" là các khai báo của `.flg-surface` (nền tint, vi
   - Sao có phần tô (`--flg-rating-fill > 0`): `filter: drop-shadow(0 2px 4px color-mix(in srgb, var(--flg-accent-solid) 45%, transparent))` (S2).
   - Sao dưới con trỏ (S2 (c)): `transform: scale(1.15)`.
   - Focus bàn phím (S2 (d), radio của sao khớp `:focus-visible`): ô sao `z-index: 1`, `outline: 2px solid var(--flg-focus-outline-color); outline-offset: 1px; box-shadow: var(--flg-focus-ring), inset 0 0 0 1.5px var(--flg-accent-solid)`.
-- **Chữ mức** (`.mk-rt-lbl` + S2): `--flg-text-sm` đậm `--flg-weight-semibold`, màu `--flg-accent-text`, cả ba cỡ (ngoài mockup cho `sm`, `lg`).
+- **Chữ mức** (`.mk-rt-lbl` + S2): `--flg-text-sm` đậm `--flg-weight-semibold`, màu `--flg-accent-text`, cả ba cỡ (ngoài mockup cho `sm`, `lg`). Có `valueLabels` thì mọi chữ mức nằm chồng trong một ô (`.flg-rating-word`), chữ không hiện vẫn giữ chỗ (`visibility: hidden`), nên Rating luôn rộng bằng chữ dài nhất và sao không dịch khi chữ đổi; đặt giữa một hộp, sao sẽ dịch dưới con trỏ nếu không giữ chỗ (Claude chốt sau khi CI WebKit bắt được, 2026-12-06).
 - **Lỗi** (`data-invalid`, S2 (h)): viền sao trống `--flg-danger`; trạng thái lỗi do chữ lỗi của Field mang (điểm Rating 3).
 - **Tắt** (S2 (g)): cả gốc `opacity: .5`, `cursor: not-allowed`. **Chỉ đọc** (S2 (f)): `cursor: default`, không phóng khi trỏ.
 - **`icon` riêng** (ngoài mockup; Claude chốt): icon vẽ hai lần trong ô sao: lớp trống `color: var(--flg-rating-empty)`, lớp tô `color: var(--flg-accent-solid)` cắt như trên. Icon nên vẽ bằng `currentColor`.

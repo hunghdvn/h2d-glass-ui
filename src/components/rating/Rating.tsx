@@ -357,9 +357,21 @@ export const Rating = markAsFieldGroup(
           >
             {stars}
           </span>
-          {word ? (
-            <span className="flg-rating-label" aria-hidden="true">
-              {word}
+          {valueLabels !== undefined && valueLabels.length > 0 ? (
+            // Every word keeps its room in one cell, unseen, under the word shown: the cell is as
+            // wide as the longest word, so the stars do not move when the word changes (in the
+            // middle of a box they would move under the pointer).
+            <span className="flg-rating-word" aria-hidden="true">
+              {valueLabels.map((one, index) => (
+                <span key={index} className="flg-rating-word-room">
+                  {one}
+                </span>
+              ))}
+              {word ? (
+                <span className="flg-rating-label" aria-hidden="true">
+                  {word}
+                </span>
+              ) : null}
             </span>
           ) : null}
         </FieldContext.Provider>

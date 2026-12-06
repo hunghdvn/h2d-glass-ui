@@ -115,10 +115,26 @@
       inset 0 0 0 1.5px var(--flg-accent-solid);
   }
 
-  .flg-rating-label {
-    color: var(--flg-accent-text);
+  /* The words of the levels share one cell: the one shown over the others, which keep their room
+     unseen. The cell is as wide as the longest word, so the stars stay put as the word changes. */
+  .flg-rating-word {
+    display: grid;
+    justify-items: start;
+  }
+  .flg-rating-word > * {
+    grid-area: 1 / 1;
+  }
+  .flg-rating-word-room {
+    visibility: hidden;
+  }
+  .flg-rating-label,
+  .flg-rating-word-room {
     font-size: var(--flg-text-sm);
     font-weight: var(--flg-weight-semibold);
+    white-space: nowrap;
+  }
+  .flg-rating-label {
+    color: var(--flg-accent-text);
   }
 
   .flg-rating[data-invalid] .flg-rating-shape > path {

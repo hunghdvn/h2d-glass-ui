@@ -219,6 +219,8 @@ const SHIPPED_CLASSES = [
   'flg-rating-shape',
   'flg-rating-input',
   'flg-rating-label',
+  'flg-rating-word',
+  'flg-rating-word-room',
   'flg-table-frame',
   'flg-table',
   'flg-table-caption',

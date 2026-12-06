@@ -145,8 +145,14 @@ container, not of the window:
 A Stat has no hook, so a Server Component writes it. `renderLink` and a `deltaFormat` function run on
 the server, so the function stays on the server and nothing crosses to the client but the markup. The
 bar is a client component that gets only plain props: pass `valueText`, not a function. `onSelect` is
-a function too, so a Server Component page uses `href` (with a `renderLink` from a client module if
-needed); `onSelect` needs a Client Component.
+a function too, so a Server Component page uses `href`; `onSelect` needs a Client Component.
+
+Stat calls `renderLink` while it renders, on the server. So on a Server Component page `renderLink` must
+be a plain function written in (or imported into) the server module, not one exported from a
+`'use client'` file, which a Server Component can only reference and not call. It returns the client
+link element, such as the `Link` of Next.js: `(props) => <Link {...props} />`. The RSC probe
+(`scripts/rsc-probe.mjs`) checks this case: it renders a Stat with an `href` and a plain `renderLink`
+that returns an element, and fails when that element is not in the tree.
 
 ## Accessibility
 

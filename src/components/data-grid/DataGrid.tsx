@@ -116,6 +116,7 @@ import { SearchContext } from './search-context';
 import type {
   DataGridColumn,
   DataGridColumnLayout,
+  DataGridEmptyReason,
   DataGridExpandedGroups,
   DataGridHandle,
   DataGridKey,
@@ -680,10 +681,11 @@ function DataGridImpl<TRow>(
   });
   // What `empty` draws for the reason the grid is empty, `undefined` for the grid's own cell. Not
   // asked while the grid loads: the skeleton rows stand there then.
-  const emptyContent =
-    placeholder === 'empty'
-      ? emptyContentOf(empty, filtering ? 'noMatches' : 'noData', clearFilter)
-      : undefined;
+  const emptyReason: DataGridEmptyReason = filtering ? 'noMatches' : 'noData';
+  const emptyContent = useMemo(
+    () => (placeholder === 'empty' ? emptyContentOf(empty, emptyReason, clearFilter) : undefined),
+    [placeholder, empty, emptyReason, clearFilter],
+  );
 
   const selection = useSelection({
     mode: selectionMode,

@@ -72,6 +72,15 @@ const press = (element: HTMLElement, key: string, init: KeyboardEventInit = {}):
 const cell = () => grid().querySelector<HTMLElement>('.flg-data-grid-empty-cell')!;
 
 describe('the content of empty', () => {
+  it('does not ask a function of empty again for a render that changes nothing it reads', () => {
+    const empty = vi.fn(() => <p>Nothing</p>);
+    const { rerender } = render(<Orders data={[]} empty={empty} />);
+    const asked = empty.mock.calls.length;
+    expect(asked).toBeGreaterThan(0);
+    rerender(<Orders data={[]} empty={empty} />);
+    expect(empty).toHaveBeenCalledTimes(asked);
+  });
+
   it('draws a node of empty in place of the words of both reasons, in a box marked data-custom', () => {
     const { unmount } = render(<Orders data={[]} empty={<p>Nothing yet</p>} />);
     expect(cell().innerHTML).toBe(

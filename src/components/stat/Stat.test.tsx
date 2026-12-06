@@ -20,11 +20,9 @@ const K1 = {
 };
 
 let warn: ReturnType<typeof vi.spyOn>;
-let consoleError: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   resetDevWarnings();
   warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-  consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -326,6 +324,7 @@ describe('Stat', () => {
   });
 
   it('hydrates the HTML of the server with no mismatch', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     const element: ReactElement = (
       <Stat {...K1} href="/revenue" progress={{ value: 9, max: 12, valueText: 'còn 75%' }} />
     );
@@ -339,5 +338,6 @@ describe('Stat', () => {
     expect(consoleError).not.toHaveBeenCalled();
     act(() => root!.unmount());
     host.remove();
+    consoleError.mockRestore();
   });
 });

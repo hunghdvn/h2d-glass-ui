@@ -85,8 +85,8 @@ readers. Say the same thing in words, in `comparison`, when it matters.
 `progress` adds a thin bar: how far a number is from its limit. Its `label` is the words on the left
 and its `valueText` the words on the right, which are also what screen readers hear ("còn 75%").
 `valueText` is a string, so a Server Component can pass it; without it the bar shows a percent in the
-`locale`. When the card has a string `label` and the bar has none, the bar is named by the card's
-label. With a change in the card the bar takes a row of its own below it.
+`locale`. When the card has a text `label` (a string or a number) and the bar has none, the bar is named
+by the card's label. When the card's label is not plain text, give `progress.label`. With a change in the card the bar takes a row of its own below it.
 
 ## Loading
 

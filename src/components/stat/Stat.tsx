@@ -194,7 +194,15 @@ export const Stat = forwardRef<HTMLDivElement, StatProps>(function Stat(
         label={bar.label}
         locale={locale}
         valueText={bar.valueText}
-        aria-label={typeof label === 'string' && !hasContent(bar.label) ? label : undefined}
+        aria-label={
+          hasContent(bar.label)
+            ? undefined
+            : typeof label === 'string'
+              ? label
+              : typeof label === 'number'
+                ? String(label)
+                : undefined
+        }
       />
     );
   const comparisonElement = hasContent(comparison) ? (

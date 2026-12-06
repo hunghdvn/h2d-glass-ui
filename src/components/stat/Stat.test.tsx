@@ -139,6 +139,20 @@ describe('Stat', () => {
     expect(bar).not.toHaveAttribute('aria-label');
   });
 
+  it('names the bar from a number label, and from progress.label when the label is a node', () => {
+    const { unmount } = render(<Stat label={42} value={9} progress={{ value: 9, max: 12 }} />);
+    expect(screen.getByRole('progressbar', { name: '42' })).toBeInTheDocument();
+    unmount();
+    render(
+      <Stat
+        label={<em>Leave</em>}
+        value={9}
+        progress={{ value: 9, max: 12, label: 'Leave used' }}
+      />,
+    );
+    expect(screen.getByRole('progressbar', { name: 'Leave used' })).toBeInTheDocument();
+  });
+
   it('puts the bar on a row of its own after the foot when there is a delta too', () => {
     render(<Stat label="Leave" value={9} delta={-0.1} progress={{ value: 9, max: 12 }} />);
     const bar = screen.getByRole('progressbar');

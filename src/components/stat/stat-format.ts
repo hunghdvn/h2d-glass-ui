@@ -78,18 +78,15 @@ export function formatDelta(
   } else {
     const refused =
       '<Stat> deltaFormat is not a set of options Intl.NumberFormat takes; the change is written with none.';
-    const options = deltaFormat ?? DEFAULT_DELTA_FORMAT;
+    // The library writes the sign, so Intl is not left to write a second one.
+    const options = { ...(deltaFormat ?? DEFAULT_DELTA_FORMAT), signDisplay: 'never' } as const;
     amount = write(magnitude, locale, options, refused);
     none = none || amount === write(0, locale, options, refused);
   }
   const up = !none && delta > 0;
   const down = !none && delta < 0;
   const trend: StatTrend =
-    none || goodDirection === 'none'
-      ? 'neutral'
-      : up === (goodDirection === 'up')
-        ? 'good'
-        : 'bad';
+    none || goodDirection === 'none' ? 'neutral' : up === (goodDirection === 'up') ? 'good' : 'bad';
   return {
     sign: up ? '+' : down ? '\u2212' : '',
     amount,

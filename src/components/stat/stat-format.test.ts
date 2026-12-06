@@ -115,6 +115,23 @@ describe('formatDelta', () => {
       });
     }
   });
+  // R5
+  it('ignores signDisplay of the options: the library writes the sign', () => {
+    expect(
+      formatDelta(
+        0.125,
+        'en-US',
+        { style: 'percent', maximumFractionDigits: 1, signDisplay: 'always' },
+        'up',
+      ),
+    ).toEqual({ sign: '+', amount: '12.5%', trend: 'good', arrow: 'up' });
+    expect(formatDelta(-3, 'en-US', { signDisplay: 'always' }, 'up')).toEqual({
+      sign: '−',
+      amount: '3',
+      trend: 'bad',
+      arrow: 'down',
+    });
+  });
   // R4
   it.each([
     ['en-US', '0%', '+0.1%'],

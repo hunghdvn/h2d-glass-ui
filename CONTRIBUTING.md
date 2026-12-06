@@ -45,8 +45,15 @@ from it (`scripts/lib/css-split.ts`). For a new specialised component:
 
 Screenshots are compared in a pinned Linux container, because glass renders differently on each
 operating system. To create or update baselines, run the "Update visual baselines" workflow on your
-branch; it commits the new images. With Docker installed you can also run `pnpm test:visual:update`
-locally. Never commit screenshots taken outside the container.
+branch; it commits the new images. It shoots every story and writes only the images that are missing
+or differ, which takes about 15 minutes. To shoot only some stories, pass their ids, joined by `|`:
+
+```sh
+gh workflow run visual-update.yml --ref <branch> -f stories="components-rating--rating-sizes|components-stat--stat-row"
+```
+
+The pull request's `visual` check still compares every image. With Docker installed you can also run
+`pnpm test:visual:update` locally. Never commit screenshots taken outside the container.
 
 CI runs the story tests and the fixtures in the same image, which already holds the browsers. When
 you upgrade Playwright, change the image tag to the new version everywhere it appears: `ci.yml`

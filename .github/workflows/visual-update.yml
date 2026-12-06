@@ -2,6 +2,14 @@ name: Update visual baselines
 
 on:
   workflow_dispatch:
+    inputs:
+      stories:
+        description: >-
+          Story ids to shoot, joined by | (a pattern on the test title, such as
+          components-rating--rating-sizes). Empty: every story.
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: write
@@ -22,8 +30,11 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build-storybook
-      # The @css-split tests compare stylesheets and have no baselines to write.
-      - run: pnpm test:visual:ci --update-snapshots --grep-invert @css-split
+      # The @css-split tests compare stylesheets and have no baselines to write. The input reaches the
+      # shell through the environment, never spliced into the script.
+      - run: pnpm test:visual:ci --update-snapshots --grep-invert @css-split ${STORIES:+--grep "$STORIES"}
+        env:
+          STORIES: ${{ inputs.stories }}
       - name: Commit updated baselines
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"

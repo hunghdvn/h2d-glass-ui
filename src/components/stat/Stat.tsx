@@ -59,9 +59,10 @@ export type StatProps = Omit<HTMLAttributes<HTMLDivElement>, 'children' | 'onSel
   /** The change, a number: `0.125` is "+12.5%" by default. Not shown while `loading`. */
   delta?: number;
   /**
-   * Writes the size of the change: `Intl` options, or a function. The sign is written by the library, so
-   * `signDisplay` is ignored. With options, a change that is written as zero (`0.0004` as a percent) is no change: no sign, no
-   * arrow, neutral. A function keeps the raw sign, because what it writes cannot be checked.
+   * Writes the size of the change: `Intl` options, or a function. The sign is written by the library,
+   * so `signDisplay` is ignored. With options, a change that is written as zero (`0.0004` as a percent)
+   * is no change: no sign, no arrow, neutral. A function keeps the raw sign, because what it writes
+   * cannot be checked.
    */
   deltaFormat?: StatDeltaFormat;
   /** Which way is good news. `'none'` makes every change neutral. Default `'up'`. */

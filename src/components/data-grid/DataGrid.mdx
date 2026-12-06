@@ -2362,8 +2362,9 @@ Filtering). Content of your own goes in with `empty` (see Empty state).
 reasons, or a function `(reason, clear)`, which draws what it returns for the reason the grid is
 empty. `reason` is `'noMatches'` whenever the filter is active (a search or a condition that applies,
 in server mode too), even when the data itself is empty, as the grid's own cell says, and `'noData'`
-otherwise. A function that must tell the two apart can look at the data it passed. `clear` is what the grid's own "Clear
-filter" does: it clears the search and every condition, through `onFilterChange` as any change does.
+otherwise. A function that must tell the two apart can look at the data it passed. `clear` is what
+the grid's own "Clear filter" does: it clears the search and every condition, through
+`onFilterChange` as any change does.
 It is not asked while the grid loads: the skeleton rows stand there then.
 
 ```tsx
@@ -2403,9 +2404,9 @@ cell, with one warning in development.
 
 Your content keeps the box of the words, which sticks to the left edge of the frame and is as wide as
 what it shows, but the grid takes off its padding of 26px, its semibold weight and its centring: the
-content brings its own, as an EmptyState of `size="sm"` does. Plain content takes the grid's text size, as
-its rows do (smaller when the density is `compact`); an EmptyState sets its own. Give the EmptyState the `headingLevel`
-of its place in the page: `4` under the grid's `caption`, which is an `h3`. A button in it that
+content brings its own, as an EmptyState of `size="sm"` does. Plain content takes the grid's text
+size, as its rows do (smaller when the density is `compact`); an EmptyState sets its own. Give the
+EmptyState the `headingLevel` of its place in the page: `4` under the grid's `caption`, which is an `h3`. A button in it that
 clears the filter calls `clear`.
 
 With your content in it, the empty cell is a place of the keyboard, for either reason: the one place

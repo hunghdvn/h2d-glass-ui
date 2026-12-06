@@ -115,7 +115,6 @@ describe('formatDelta', () => {
       });
     }
   });
-  // R5
   it('ignores signDisplay of the options: the library writes the sign', () => {
     expect(
       formatDelta(
@@ -132,7 +131,6 @@ describe('formatDelta', () => {
       arrow: 'down',
     });
   });
-  // R4
   it.each([
     ['en-US', '0%', '+0.1%'],
     ['vi-VN', '0%', '+0,1%'],

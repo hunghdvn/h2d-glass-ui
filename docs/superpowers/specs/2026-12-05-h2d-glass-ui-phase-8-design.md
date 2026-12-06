@@ -905,8 +905,8 @@ interface InlineEditEditorProps<T> {
   disabled: boolean;
   autoFocus: true;
   size: 'sm';
+  /** Tên luôn đến qua id (mục, prop, hay span ẩn chứa `aria-label` của InlineEdit); không có khi InlineEdit không tên (đã cảnh báo). */
   'aria-labelledby'?: string;
-  'aria-label'?: string;
   'aria-describedby': string;
 }
 type InlineEditProps<T = string> = Omit<

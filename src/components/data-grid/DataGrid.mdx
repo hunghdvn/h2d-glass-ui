@@ -2360,8 +2360,9 @@ Filtering). Content of your own goes in with `empty` (see Empty state).
 
 `empty` puts your content in the place of the words of an empty grid: a node, drawn for both
 reasons, or a function `(reason, clear)`, which draws what it returns for the reason the grid is
-empty. `reason` is `'noMatches'` when the grid is empty because of its filter (the search or a
-condition, in server mode too), and `'noData'` otherwise. `clear` is what the grid's own "Clear
+empty. `reason` is `'noMatches'` whenever the filter is active (a search or a condition that applies,
+in server mode too), even when the data itself is empty, as the grid's own cell says, and `'noData'`
+otherwise. A function that must tell the two apart can look at the data it passed. `clear` is what the grid's own "Clear
 filter" does: it clears the search and every condition, through `onFilterChange` as any change does.
 It is not asked while the grid loads: the skeleton rows stand there then.
 

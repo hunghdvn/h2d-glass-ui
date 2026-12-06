@@ -952,8 +952,9 @@ export interface DataGridToolbarItems {
 }
 
 /**
- * Why a grid that does not load has no row: `'noMatches'` when its filter keeps back every row (the
- * search or a condition, in server mode too), else `'noData'`.
+ * Why a grid that does not load has no row: `'noMatches'` whenever its filter is active (a search or a
+ * condition that applies, in server mode too), even when the data itself is empty, as the grid's own
+ * cell says; `'noData'` otherwise.
  */
 export type DataGridEmptyReason = 'noData' | 'noMatches';
 

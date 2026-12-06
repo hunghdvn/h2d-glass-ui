@@ -570,11 +570,16 @@
   }
   /* An empty grid that draws the app's content (`empty`, N1 (b) and N2 (b) of phase 8): the same
      box, sticky and as wide as what the frame shows, with none of the padding, the weight and the
-     centring of the words. The content (an EmptyState `sm` in the mockup) has its own. */
+     centring of the words, and with the usual word breaking of text (the words break anywhere, plain
+     content does not). Plain content takes the text size of the grid's cells, as its rows do (the
+     table's own: small, extra small when compact), so it reads like them; an EmptyState (`sm` in the
+     mockup) sets its own sizes, its padding and its alignment. */
   .flg-data-grid-empty-content[data-custom] {
     padding: 0;
+    font-size: inherit;
     font-weight: var(--flg-weight-regular);
     text-align: start;
+    overflow-wrap: normal;
   }
   /* Its cell is a place of the keyboard, as the cell of a detail is, and has the frame of a cell
      that has the focus (G1): 2px of the solid accent inside it. Not the cell of an empty grid whose

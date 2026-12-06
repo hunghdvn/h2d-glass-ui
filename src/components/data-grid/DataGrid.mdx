@@ -2403,7 +2403,8 @@ cell, with one warning in development.
 
 Your content keeps the box of the words, which sticks to the left edge of the frame and is as wide as
 what it shows, but the grid takes off its padding of 26px, its semibold weight and its centring: the
-content brings its own, as an EmptyState of `size="sm"` does. Give the EmptyState the `headingLevel`
+content brings its own, as an EmptyState of `size="sm"` does. Plain content takes the grid's text size, as
+its rows do (smaller when the density is `compact`); an EmptyState sets its own. Give the EmptyState the `headingLevel`
 of its place in the page: `4` under the grid's `caption`, which is an `h3`. A button in it that
 clears the filter calls `clear`.
 

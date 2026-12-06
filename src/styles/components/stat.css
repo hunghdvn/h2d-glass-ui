@@ -133,8 +133,12 @@
     flex: 1;
   }
   /* The track is positioned and would paint over the stretched label, so a press on the bar of a card that
-     can be pressed would do nothing: the bar lets it through to the label. */
+     can be pressed would do nothing: the bar lets it through to the label. The same goes for a skeleton:
+     the opacity of its pulse gives it a stacking context above the stretched link. */
   .flg-stat[data-interactive] .flg-progress {
+    pointer-events: none;
+  }
+  .flg-stat[data-interactive] .flg-skeleton {
     pointer-events: none;
   }
   .flg-stat-delta {

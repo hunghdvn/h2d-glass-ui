@@ -289,6 +289,14 @@ export const StatPressAnywhere: Story = {
           renderLink={(props) => <a {...props} data-router="" />}
           data-testid="router-card"
         />
+        <Stat
+          {...cards.deals}
+          loading
+          href="#stat-revenue"
+          // eslint-disable-next-line jsx-a11y/anchor-has-content
+          renderLink={(props) => <a {...props} data-loading-router="" />}
+          data-testid="loading-card"
+        />
       </div>
     );
   },
@@ -346,6 +354,21 @@ export const StatPressAnywhere: Story = {
     });
     await pressOn(routerCard, routerCard.querySelector('.flg-stat-value')!);
     await waitFor(() => expect(routed).toBe(1));
+
+    // A card that is loading can still be pressed: the skeletons let the press through to the link.
+    const loadingCard = canvas.getByTestId('loading-card');
+    const loadingLink = loadingCard.querySelector<HTMLElement>('[data-loading-router]')!;
+    let loadingRouted = 0;
+    loadingLink.addEventListener('click', (event) => {
+      event.preventDefault();
+      loadingRouted += 1;
+    });
+    const skeletons = loadingCard.querySelectorAll('.flg-skeleton');
+    await expect(skeletons).toHaveLength(2);
+    for (const [index, skeleton] of Array.from(skeletons).entries()) {
+      await pressOn(loadingCard, skeleton);
+      await waitFor(() => expect(loadingRouted).toBe(index + 1));
+    }
   },
 };
 

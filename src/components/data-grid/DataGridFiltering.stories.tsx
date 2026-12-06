@@ -12,10 +12,14 @@ import {
 import type { Sale } from '../../../.storybook/data-grid-orders';
 import { onPlatform } from '../../../.storybook/platform';
 import { realUserEvent, settled } from '../../../.storybook/real-input';
+import { FunnelXIcon } from '../../internal/icons';
 import { foldText } from '../../internal/text-fold';
 import { Avatar } from '../avatar/Avatar';
 import { Badge } from '../badge/Badge';
+import { Button } from '../button/Button';
 import { Card } from '../card/Card';
+import { EmptyState } from '../empty-state/EmptyState';
+import type { EmptyStateVariant } from '../empty-state/EmptyState';
 import { DataGrid } from './DataGrid';
 import type { DataGridCellContext, DataGridColumn, DataGridFilter, DataGridProps } from './index';
 
@@ -2532,5 +2536,218 @@ export const GridFilterEmpty: Story = {
       'Customer contains ‘công ty’ and Qty > 500',
     );
     await noTitleIsCut(root);
+  },
+};
+
+interface Deal {
+  id: string;
+  name: string;
+  customer: string;
+  stage: string;
+  value: number;
+}
+
+/** Five open deals, none of them for Bình Minh. */
+const DEALS: readonly Deal[] = [
+  {
+    id: 'D-201',
+    name: 'Gia hạn bảo trì 2027',
+    customer: 'Công ty TNHH An Phát',
+    stage: 'Đàm phán',
+    value: 180000000,
+  },
+  {
+    id: 'D-202',
+    name: 'CRM chi nhánh Đà Nẵng',
+    customer: 'Công ty CP Hoà Bình',
+    stage: 'Đề xuất',
+    value: 420000000,
+  },
+  {
+    id: 'D-203',
+    name: 'Thêm 50 giấy phép',
+    customer: 'Công ty TNHH Sao Mai',
+    stage: 'Chốt',
+    value: 95000000,
+  },
+  {
+    id: 'D-204',
+    name: 'Tư vấn chuyển đổi số',
+    customer: 'Tập đoàn Hưng Thịnh',
+    stage: 'Tiếp cận',
+    value: 260000000,
+  },
+  {
+    id: 'D-205',
+    name: 'Đào tạo nhân sự quý 1',
+    customer: 'Công ty CP Minh Long',
+    stage: 'Đề xuất',
+    value: 60000000,
+  },
+];
+
+/** The columns of N1 (b) and N2 (b): Deal 220, Khách hàng 180, Giai đoạn 120, Giá trị 150. */
+const DEAL_COLUMNS: DataGridColumn<Deal>[] = [
+  { field: 'name', caption: 'Deal', rowHeader: true, width: 220 },
+  { field: 'customer', caption: 'Khách hàng', width: 180 },
+  { field: 'stage', caption: 'Giai đoạn', width: 120 },
+  { field: 'value', caption: 'Giá trị', dataType: 'number', width: 150 },
+];
+
+/** The condition of the filter row of N1 (b) and N2 (b), which keeps no deal. */
+const BINH_MINH: DataGridFilter = {
+  columns: { customer: { operator: 'contains', value: 'Bình Minh' } },
+};
+
+/**
+ * The grid of N1 (b) and N2 (b): "Deal đang mở" in a Card of 792px, its filter row keeping no
+ * deal, and `empty` drawing an EmptyState `sm` of the variant, with the button that clears the
+ * filter; a grid with no deal at all would say "Chưa có deal nào".
+ */
+const DealCard = ({ variant }: { variant: EmptyStateVariant }) => (
+  <Card style={{ width: 792, boxSizing: 'border-box' }}>
+    <DataGrid
+      data={DEALS}
+      rowKey="id"
+      columns={DEAL_COLUMNS}
+      caption="Deal đang mở"
+      variant="lined"
+      locale="vi-VN"
+      paging={false}
+      filterRow
+      defaultFilter={BINH_MINH}
+      empty={(reason, clear) =>
+        reason === 'noMatches' ? (
+          <EmptyState
+            variant={variant}
+            size="sm"
+            headingLevel={4}
+            icon={<FunnelXIcon />}
+            title="Không có kết quả phù hợp"
+            description="Thử bỏ bớt điều kiện lọc."
+            actions={
+              <Button variant="secondary" size="sm" onClick={clear}>
+                Xoá bộ lọc
+              </Button>
+            }
+          />
+        ) : (
+          <EmptyState variant={variant} size="sm" headingLevel={4} title="Chưa có deal nào" />
+        )
+      }
+    />
+  </Card>
+);
+
+/**
+ * N1 (b) and N2 (b) (spec phase 8 §4.3, "DataGrid empty"): the grid's own words of an empty grid
+ * are replaced by the app's EmptyState `sm`, a glass disc above and a compact row below, in the
+ * sticky box of the empty cell, which keeps its width (what the frame shows) and takes off its
+ * padding, its weight and its centring. Nothing of the grid's own cell is drawn: no ring, no words,
+ * no button of its own.
+ */
+export const DataGridEmpty: Story = {
+  tags: ['viewport-1440x900'],
+  render: () => (
+    <div style={{ display: 'grid', gap: 20, width: 792 }}>
+      <DealCard variant="disc" />
+      <DealCard variant="row" />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const grids = Array.from(canvasElement.querySelectorAll<HTMLElement>('.flg-data-grid'));
+    await expect(grids).toHaveLength(2);
+    for (const [at, root] of grids.entries()) {
+      const which = at === 0 ? 'disc' : 'row';
+      await expect(dataRowsOf(root), which).toHaveLength(0);
+      const content = root.querySelector<HTMLElement>('.flg-data-grid-empty-content[data-custom]')!;
+      await expect(content, which).not.toBeNull();
+      const box = getComputedStyle(content);
+      await expect(box.paddingTop, which).toBe('0px');
+      await expect(box.fontWeight, which).toBe('400');
+      await expect(box.textAlign, which).toBe('start');
+      await expect(root.querySelector('.flg-data-grid-empty-title'), which).toBeNull();
+      await expect(content.querySelector('.flg-empty-state'), which).toHaveAttribute(
+        'data-variant',
+        which,
+      );
+      const heading = content.querySelector('h4')!;
+      await expect(heading, which).toHaveTextContent('Không có kết quả phù hợp');
+      await expect(within(content).getByRole('button')).toHaveTextContent('Xoá bộ lọc');
+      await expect(filterCellOf(root, 'Khách hàng').querySelector('input'), which).toHaveValue(
+        'Bình Minh',
+      );
+      // The box is as wide as what the frame shows, which the grid measures and writes.
+      const frame = root.querySelector<HTMLElement>('.flg-data-grid-frame')!;
+      const room = parseFloat(frame.style.getPropertyValue('--flg-data-grid-frame-width'));
+      near(content.getBoundingClientRect().width, room, 1, `${which}: the box against the frame`);
+    }
+  },
+};
+
+/**
+ * The keyboard in the empty cell that holds the content of `empty` (spec phase 8 §6.3), with real keys:
+ * the cell is the one place of the body and the one Tab stop of the grid, reached by ↓ (from the title,
+ * through the filter row) and drawn with the frame of a cell that has the focus; Enter goes into its
+ * button, Tab stays in the cell, Esc comes back, and Space on the button clears the filter, after
+ * which the rows are back. Without trusted input (the Storybook UI) the keys are skipped.
+ */
+export const EmptyCellKeys: Story = {
+  tags: ['no-visual'],
+  render: () => (
+    <div style={{ display: 'grid', gap: 16, width: 792 }}>
+      <DealCard variant="row" />
+      <button type="button">After the grid</button>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const root = canvasElement.querySelector<HTMLElement>('.flg-data-grid')!;
+    const table = root.querySelector<HTMLTableElement>('table[role="grid"]')!;
+    const cell = () => table.querySelector<HTMLElement>('.flg-data-grid-empty-cell')!;
+    const clear = () => within(cell()).getByRole('button', { name: 'Xoá bộ lọc' });
+    await expect(Array.from(table.querySelectorAll('[tabindex="0"]'))).toEqual([cell()]);
+    await expect(clear()).toHaveAttribute('tabindex', '-1');
+
+    const real = await realUserEvent();
+    if (!real) return;
+    // From the title of Khách hàng, ↓ goes to its filter cell and ↓ again to the empty cell, which has
+    // the focus and draws it.
+    const customer = titleOf(root, 'Khách hàng');
+    await real.click(customer);
+    await expect(customer).toHaveFocus();
+    await real.keyboard('{ArrowDown}');
+    await expect(filterCellOf(root, 'Khách hàng')).toHaveFocus();
+    await real.keyboard('{ArrowDown}');
+    await expect(cell()).toHaveFocus();
+    await expect(cell().matches(':focus-visible'), 'the cell is :focus-visible').toBe(true);
+    await expect(getComputedStyle(cell()).outlineStyle).toBe('solid');
+
+    // Enter goes into the button; Tab stays in the cell, on its one control; Esc comes back.
+    await real.keyboard('{Enter}');
+    await expect(clear()).toHaveFocus();
+    await real.tab();
+    await expect(clear()).toHaveFocus();
+    await real.keyboard('{Escape}');
+    await expect(cell()).toHaveFocus();
+
+    // The cell is the grid's one stop: Tab leaves the grid, Shift+Tab comes back to the cell.
+    await real.tab();
+    await expect(
+      table.contains(document.activeElement),
+      `focus is on ${document.activeElement?.outerHTML.slice(0, 160)}`,
+    ).toBe(false);
+    await real.tab({ shift: true });
+    await expect(cell()).toHaveFocus();
+
+    // Enter, then Space on the button: the filter is cleared and the deals are back.
+    await real.keyboard('{Enter}');
+    await expect(clear()).toHaveFocus();
+    await real.keyboard(' ');
+    await waitFor(
+      () => expect(dataRowsOf(root), 'the deals are back').toHaveLength(DEALS.length),
+      RENDER_UPDATE,
+    );
+    await expect(root.querySelector('.flg-data-grid-empty')).toBeNull();
+    await expect(filterCellOf(root, 'Khách hàng').querySelector('input')).toHaveValue('');
   },
 };

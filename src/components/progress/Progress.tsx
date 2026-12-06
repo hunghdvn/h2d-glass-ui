@@ -34,6 +34,11 @@ export type ProgressProps = Omit<HTMLAttributes<HTMLDivElement>, 'role' | 'child
   label?: ReactNode;
   /** Shows the value as text, by default a percent. Default false. */
   showValue?: boolean;
+  /**
+   * The text of the value, shown with `showValue` and read by screen readers, such as "75% left". A
+   * string, so a Server Component can pass it; it wins over `getValueText`.
+   */
+  valueText?: string;
   /** Writes the value, for the text shown and for screen readers, such as "3 of 8 files". */
   getValueText?: (value: number, max: number) => string;
   /** The language of the percent. Default `'en-US'`. */
@@ -67,6 +72,7 @@ export const Progress = forwardRef<HTMLDivElement, ProgressProps>(function Progr
     max: maxProp = 100,
     label,
     showValue = false,
+    valueText: valueTextProp,
     getValueText,
     locale = 'en-US',
     status = 'default',
@@ -93,6 +99,8 @@ export const Progress = forwardRef<HTMLDivElement, ProgressProps>(function Progr
   // estimate of the total) would otherwise be a new message, and a new warning, on every render.
   const notFinite = typeof value === 'number' && !determinate ? String(value) : null;
   const clampedValue = determinate && clamped !== value;
+  // An empty string gives nothing, so it is not a conflict either.
+  const bothTexts = Boolean(valueTextProp) && getValueText !== undefined;
   useEffect(() => {
     if (!maxValid) {
       devWarn(`Progress: max must be a positive finite number, not ${String(maxProp)}; using 100.`);
@@ -103,7 +111,9 @@ export const Progress = forwardRef<HTMLDivElement, ProgressProps>(function Progr
       );
     }
     if (clampedValue) devWarn('Progress: a value outside 0 to `max` is clamped.');
-  }, [maxValid, maxProp, notFinite, clampedValue]);
+    if (bothTexts)
+      devWarn('Progress: valueText and getValueText are both given; valueText is used.');
+  }, [maxValid, maxProp, notFinite, clampedValue, bothTexts]);
 
   const named = hasContent(label);
   // The attribute of the caller wins. `aria-label` is not set beside `aria-labelledby`, which would
@@ -112,24 +122,20 @@ export const Progress = forwardRef<HTMLDivElement, ProgressProps>(function Progr
     props['aria-labelledby'] ?? (named && props['aria-label'] === undefined ? labelId : undefined);
   useRequireName({ 'aria-label': props['aria-label'], 'aria-labelledby': labelledBy }, 'Progress');
 
-  // The percent is only worked out when it is the text: with `getValueText` the `locale` is not
-  // read. It is rounded down, so the text never says 100% before the bar is full. `toPercent` comes
-  // first, so a value such as 0.57 of 1 is not floored to 56 by floating-point noise.
+  // The percent is only worked out when it is the text: with `valueText` or `getValueText` the
+  // `locale` is not read. It is rounded down, so the text never says 100% before the bar is full.
+  // `toPercent` comes first, so a value such as 0.57 of 1 is not floored to 56 by floating-point noise.
   const percentText = () =>
     numberFormat(locale, { style: 'percent', maximumFractionDigits: 0 }).format(
       Math.floor(toPercent(clamped / max)) / 100,
     );
-  const valueText = determinate ? (getValueText?.(clamped, max) ?? percentText()) : '';
+  const text = determinate ? valueTextProp || (getValueText?.(clamped, max) ?? percentText()) : '';
   // The name of the status: none for the default status, or for one this version does not know.
   const statusName = status === 'default' ? undefined : words[status];
   // With a known value the text is always given: the percent that is shown is rounded down, so it
   // differs from `aria-valuenow` even when `max` is 100. A progressbar has no ARIA for an error, so
   // the status goes in the text of the value.
-  const ariaValueText = determinate
-    ? statusName
-      ? `${valueText}, ${statusName}`
-      : valueText
-    : undefined;
+  const ariaValueText = determinate ? (statusName ? `${text}, ${statusName}` : text) : undefined;
 
   // An indeterminate bar has no value text to carry its status, and `aria-valuetext` stays unset
   // while the amount is unknown, so the status is the description of the bar.
@@ -163,7 +169,7 @@ export const Progress = forwardRef<HTMLDivElement, ProgressProps>(function Progr
   const cell = hasCell ? (
     <span className="flg-progress-value" aria-hidden="true">
       {icon}
-      {showText ? valueText : null}
+      {showText ? text : null}
     </span>
   ) : null;
 

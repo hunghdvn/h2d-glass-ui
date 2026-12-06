@@ -92,6 +92,7 @@ function setup(onSaving: (changes: DataGridChange<Order>[]) => unknown) {
       removal,
       current,
       inserts: { current: new Map() },
+      firstRows: { current: new Map() },
       draft,
       ...spies,
     }),

@@ -45,6 +45,8 @@ export interface CellQueueOptions<TRow> {
   removal: MutableRefObject<boolean>;
   current: MutableRefObject<Started | null>;
   inserts: MutableRefObject<Map<DataGridKey, Insert<TRow>>>;
+  /** What a new row first held, dropped with the new row. */
+  firstRows: MutableRefObject<Map<DataGridKey, Partial<TRow>>>;
   draft: ExternalStore<Partial<TRow>>;
   /** Shows the changes held over the rows (`updates`; the new rows are added by the edit state). */
   publish(updates: ReadonlyMap<DataGridKey, PendingChange<TRow>>): void;
@@ -115,7 +117,7 @@ const isThenable = (value: unknown): value is PromiseLike<void> =>
  * tested alone.
  */
 export function useCellQueue<TRow>(options: CellQueueOptions<TRow>): CellQueue<TRow> {
-  const { latest, session, pending, removal, current, inserts, draft } = options;
+  const { latest, session, pending, removal, current, inserts, firstRows, draft } = options;
   const { publish, setSaving, setSending, setSaveError, setTarget, setErrors, markFault } = options;
   // The commits that wait their turn, the first of them being the one that is sent or pending.
   const queue = useRef<Commit<TRow>[]>([]);
@@ -235,7 +237,10 @@ export function useCellQueue<TRow>(options: CellQueueOptions<TRow>): CellQueue<T
         queue.current.shift();
         syncSending();
         // A new row that was sent is no new row any more: the app brings it in `data`.
-        if (item.insert) inserts.current.delete(item.key);
+        if (item.insert) {
+          inserts.current.delete(item.key);
+          firstRows.current.delete(item.key);
+        }
         hold();
         run();
       };
@@ -278,7 +283,7 @@ export function useCellQueue<TRow>(options: CellQueueOptions<TRow>): CellQueue<T
         },
       );
     },
-    [latest, session, pending, removal, inserts, hold, refuse, syncSending, setSaving],
+    [latest, session, pending, removal, inserts, firstRows, hold, refuse, syncSending, setSaving],
   );
 
   return useMemo(

@@ -1,0 +1,180 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './Stat.stories';
+
+<Meta of={Stories} />
+
+# Stat
+
+A card with one number that matters: what it counts, how it changed since before, a small line of
+how it got here, and a bar of how far it is. Put four of them in a row at the top of a dashboard, or
+one in a Card of a record. It needs no hook, so a Server Component can write it.
+
+```tsx
+import { Stat } from 'h2d-glass-ui';
+
+<Stat
+  label="Doanh thu tháng 11"
+  value="1,28 tỷ ₫"
+  delta={0.125}
+  comparison="so với tháng 10"
+  trend={[920, 980, 950, 1040, 1100, 1070, 1180, 1280]}
+  locale="vi-VN"
+/>;
+```
+
+<Canvas of={Stories.StatRow} />
+
+## Props
+
+| Prop            | Type                                                    | Default   | Does                                                                                                |
+| --------------- | ------------------------------------------------------- | --------- | --------------------------------------------------------------------------------------------------- |
+| `label`         | `ReactNode`                                             | required  | The name of the number. With `href` or `onSelect` it is the link or button, stretched over the card |
+| `value`         | `ReactNode`                                             | required  | A number is written with `Intl.NumberFormat(locale, format)`; a string or a node is shown as it is  |
+| `format`        | `Intl.NumberFormatOptions`                              | none      | How a number `value` is written (currency, percent, compact)                                        |
+| `locale`        | `string`                                                | `'en-US'` | The language of the numbers, of the change and of the bar                                           |
+| `suffix`        | `ReactNode`                                             | none      | Small text after the number ("/ 12 days")                                                           |
+| `delta`         | `number`                                                | none      | The change: `0.125` is "+12.5%". Not shown while `loading`                                          |
+| `deltaFormat`   | `Intl.NumberFormatOptions \| (delta, locale) => string` | percent   | How the size of the change is written. The sign is written by the library                           |
+| `goodDirection` | `'up' \| 'down' \| 'none'`                              | `'up'`    | Which way is good news. `'none'` makes every change neutral                                         |
+| `comparison`    | `ReactNode`                                             | none      | What the change is against ("vs. October")                                                          |
+| `icon`          | `ReactNode`                                             | none      | An icon before the label; hidden from screen readers                                                |
+| `trend`         | `readonly number[]`                                     | none      | The numbers of the small line beside the value. Not shown while `loading`                           |
+| `progress`      | `{ value, max?, label?, valueText? }`                   | none      | A bar of how far it is. `valueText` is a string, so a Server Component can pass it                  |
+| `loading`       | `boolean`                                               | `false`   | Shows placeholders for the number and the change; sets `aria-busy`                                  |
+| `href`          | `string`                                                | none      | Makes the label a link, and the card something to press                                             |
+| `renderLink`    | `(props) => ReactElement`                               | none      | Renders the link, for a router's `Link`. Pass every prop on. Needs `href`                           |
+| `onSelect`      | `(event) => void`                                       | none      | Makes the label a button. The `href` wins if there is one                                           |
+| `surface`       | `boolean`                                               | `true`    | Whether the card is a block of glass. `false` for a Stat inside a Card                              |
+| `size`          | `'sm' \| 'md'`                                          | `'md'`    | `sm` is a smaller card with a smaller number                                                        |
+| `labels`        | `Partial<{ increase, decrease, unchanged, noValue }>`   | English   | The hidden words of the change ("Up 12.5%"), and the text of an empty value                         |
+
+`ref`, `className`, `style` and the other attributes of a `div` go to the card.
+
+## Numbers and `format`
+
+A number `value` is written with `Intl`, in the `locale`: `value={1280000}` with
+`format={{ style: 'currency', currency: 'VND' }}` and `locale="vi-VN"` is "1.280.000 ₫". A string
+is shown as it is, which is how you write `"1,28 tỷ ₫"`, the way people say it.
+
+`Intl` can shorten a number for you: `{ style: 'currency', currency: 'VND', notation: 'compact' }`
+writes "1,28 T ₫" in `vi-VN`. With `compactDisplay: 'long'` and a `suffix` of your own you get the
+words, "1,28 tỷ". A `value` of `0` is "0", not an empty value.
+
+## The change
+
+`delta` is a ratio by default: `0.125` is "+12.5%". Pass `deltaFormat` as `Intl` options to write an
+absolute change (`deltaFormat={{}}` makes `-3` "−3"), or as a function when the words are yours: a function that returns "0,4 điểm" for
+`0.4` writes "+0,4 điểm". The
+library writes the "+" and the "−" itself, and a change of zero is "No change" with no sign and no
+arrow.
+
+A rise is not always good: `goodDirection="down"` makes a fall green and a rise red, which is what a
+rate of people leaving wants. `goodDirection="none"` makes the chip neutral, with its arrow.
+
+The chip shows "+12.5%" to the eye, and screen readers hear words instead, "Up 12.5%", from
+`labels.increase`, `labels.decrease` and `labels.unchanged`. Translate them with `labels`.
+
+## Trend
+
+`trend` draws a small line of the numbers, in the colour of the news (the accent when there is no
+`delta`). It only hints at where the number is heading; it has no axis, and it is hidden from screen
+readers. Say the same thing in words, in `comparison`, when it matters.
+
+## Progress
+
+`progress` adds a thin bar: how far a number is from its limit. Its `label` is the words on the left
+and its `valueText` the words on the right, which are also what screen readers hear ("còn 75%").
+`valueText` is a string, so a Server Component can pass it; without it the bar shows a percent in the
+`locale`. When the card has a text `label` (a string or a number) and the bar has none, the bar is named
+by the card's label. When the card's label is not plain text, give `progress.label`. With a change in
+the card the bar takes a row of its own below it.
+
+## Loading
+
+With `loading` the number, the change and the line give way to placeholders, and the card is
+`aria-busy`. The label, the icon and the link stay, so a card that leads somewhere still does.
+
+<Canvas of={Stories.StatStates} />
+
+## A card that leads somewhere
+
+`href` makes the label a link, and the whole card a place to press: the link is stretched over it, so
+a press anywhere on it follows the link, and the card lifts under the pointer. `renderLink` renders
+the link with your router's `Link`; pass every prop on. `onSelect` makes the label a button instead.
+
+The name of the card is its label. Keep the label short, since it is cut with an ellipsis when it
+does not fit.
+
+## In a Card
+
+A Stat inside a Card has no glass of its own: `surface={false}` drops it, the padding and the shadow,
+so that the Card is the only block of glass.
+
+<Canvas of={Stories.StatOptions} />
+
+## A row of cards
+
+The row is your own CSS. Put a container around it and let the cards follow the width of the
+container, not of the window:
+
+```css
+.stats {
+  container-type: inline-size;
+}
+.stats > .grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+@container (width < 960px) {
+  .stats > .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+}
+@container (width < 520px) {
+  .stats > .grid {
+    grid-template-columns: 1fr;
+  }
+}
+```
+
+<Canvas of={Stories.StatCompact} />
+
+## Server Components
+
+A Stat has no hook, so a Server Component writes it. `renderLink` and a `deltaFormat` function run on
+the server, so the function stays on the server and nothing crosses to the client but the markup. The
+bar is a client component that gets only plain props: pass `valueText`, not a function. `onSelect` is
+a function too, so a Server Component page uses `href`; `onSelect` needs a Client Component.
+
+Stat calls `renderLink` while it renders, on the server. So on a Server Component page `renderLink` must
+be a plain function written in (or imported into) the server module, not one exported from a
+`'use client'` file, which a Server Component can only reference and not call. It returns the client
+link element, such as the `Link` of Next.js: `(props) => <Link {...props} />`. The RSC probe
+(`scripts/rsc-probe.mjs`) checks this case: it renders a Stat with an `href` and a plain `renderLink`
+that returns an element, and fails when that element is not in the tree.
+
+## Accessibility
+
+- A screen reader reads the label, the number, the words of the change ("Up 12.5%"), the comparison
+  and the bar, in that order. The icon and the line are hidden.
+- Colour is never the only sign: the chip has an arrow and a sign, and the words are read.
+- A card that can be pressed is one link or button, its label. Nothing else in it can be focused, so
+  put no control inside a Stat.
+- The label, the suffix, the comparison and the label of the bar are the muted text colour, which is
+  below 4.5:1 in dark; with `prefers-contrast: more` it meets AA. The chip of a card that can be
+  pressed falls below 4.5:1 under the pointer in dark, and so does the muted text. With
+  `prefers-contrast: more` the card keeps its lift and its shadow under the pointer but not the hover
+  background (see the Accessibility page).
+- In forced colours the chip has a line in the text colour, and the trend is in the text colour.
+
+## Do and don't
+
+- Do give the card a `label` that names the number on its own: "Open deals", not "Deals".
+- Do pass `goodDirection="down"` for a number that is better when it is smaller.
+- Do write the unit in the `format` or the `suffix`, so the number is not a bare digit.
+- Don't put a button or a link inside a Stat that has an `href` or an `onSelect`: the card is already
+  one.
+- Don't use colour alone to say that a change is good; the words and the arrow are there for that.
+- Don't use `trend` as a chart: it has no scale and no points to read.

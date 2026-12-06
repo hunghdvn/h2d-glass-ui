@@ -18,6 +18,7 @@ import {
   FunnelXIcon,
   GripIcon,
   GroupIcon,
+  InboxIcon,
   GripVerticalIcon,
   EyeOffIcon,
   MenuIcon,
@@ -35,6 +36,7 @@ import {
   PinRightIcon,
   PlusIcon,
   SearchIcon,
+  StarIcon,
   StatusIcon,
   SunIcon,
   TrashIcon,
@@ -528,5 +530,29 @@ describe('shared icons', () => {
     expect(['cx', 'cy', 'r'].map((name) => circle.getAttribute(name))).toEqual(['12', '12', '10']);
     expect(paths(container)).toEqual(['M12 8v4M12 16h.01']);
     expect(container.innerHTML).not.toBe(render(<StatusIcon status="info" />).container.innerHTML);
+  });
+
+  it('InboxIcon pins its paths and is a hidden stroked icon', () => {
+    const { container } = render(<InboxIcon />);
+    expect(paths(container)).toEqual([
+      'M22 12h-6l-2 3h-4l-2-3H2',
+      'M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z',
+    ]);
+    const svg = container.querySelector('svg')!;
+    expect(svg.getAttribute('viewBox')).toBe('0 0 24 24');
+    expect(svg.getAttribute('aria-hidden')).toBe('true');
+    expect(svg.getAttribute('stroke-width')).toBe('2');
+  });
+
+  it('StarIcon pins the path of S2 and leaves its fill and stroke to CSS', () => {
+    const { container } = render(<StarIcon />);
+    expect(paths(container)).toEqual([
+      'M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z',
+    ]);
+    const svg = container.querySelector('svg')!;
+    expect(svg.getAttribute('viewBox')).toBe('0 0 24 24');
+    expect(svg.getAttribute('aria-hidden')).toBe('true');
+    expect(svg.hasAttribute('fill')).toBe(false);
+    expect(svg.hasAttribute('stroke')).toBe(false);
   });
 });

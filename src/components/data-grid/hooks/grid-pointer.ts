@@ -61,7 +61,7 @@ export function activate<TRow>(
     });
     return;
   }
-  // The empty cell of a filtered grid is the one place of the body, whichever part of it is pressed.
+  // The empty cell, when it is a place (filtered, or holding `empty` content), is the one place of the body, whichever part of it is pressed.
   if (cell?.matches(EMPTY_PLACE_SELECTOR)) {
     choose({ row: 0, column: column() });
     return;

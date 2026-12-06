@@ -132,6 +132,13 @@
       > .flg-list-item[data-interactive]:not([data-current]):hover::before {
       background: none;
     }
+    /* A Stat that can be pressed keeps its lift and its shadow under the pointer but not the hover
+       background, as a `cards` List: its chip would fall below 4.5:1 on it (spec phase 8 §4.4). */
+    @media (hover: hover) {
+      .flg-stat.flg-surface[data-interactive]:hover::before {
+        background: none;
+      }
+    }
     /* A row of a Table does not change its background under the pointer, and a chosen row has no
        wash: a Badge on either would fall below 4.5:1 (spec phase 4 §4.4), and the pointer is only a
        second sign. A chosen row has a frame of 2px in the solid accent instead, drawn with inner
@@ -926,6 +933,72 @@
       outline: 2px solid CanvasText;
       outline-offset: 2px;
     }
+    /* A Stat is a card by `.flg-surface`, whose glass is dropped above; the hover layer goes too, the
+       chip has a frame of its own, and the line of the trend is in the text colour. The ring of focus
+       is the outline of the general rule. */
+    .flg-stat::before {
+      background: none;
+    }
+    .flg-stat-delta {
+      background: none;
+      border: 1px solid CanvasText;
+      color: CanvasText;
+    }
+    .flg-stat-trend > polyline {
+      stroke: CanvasText;
+    }
+    /* The disc and the tile of an EmptyState lose their glass, ring and wash; they have a line in the
+       text colour, and the icon is in it too. The danger tone is in the words (spec phase 8 §4.5). */
+    .flg-empty-state-icon {
+      background: none;
+      box-shadow: none;
+      border: 1px solid CanvasText;
+      color: CanvasText;
+    }
+    /* A Rating: the outline of a star is in the text colour with the canvas inside, and its fill, which
+       opts out of colour adjustment to keep `Highlight`, is cut as usual; the glow is dropped. Invalid
+       keeps the same line (the words of the Field tell it), and disabled is `GrayText` throughout. The
+       star that has the keyboard focus keeps the outline in `Highlight` and loses its inner ring and
+       glow (spec phase 8 §4.5). An icon of the caller's may be solid, with no outline to tell an empty
+       one by, so its empty layer is the same colour at half strength: a colour alone (`CanvasText`
+       beside `Highlight`, or `GrayText` beside `GrayText` when disabled) can be too close to see. */
+    .flg-rating-shape > path {
+      fill: Canvas;
+      stroke: CanvasText;
+    }
+    .flg-rating-star {
+      filter: none;
+    }
+    .flg-rating-star::after {
+      forced-color-adjust: none;
+      background: Highlight;
+    }
+    .flg-rating-star[data-icon] > .flg-rating-shape {
+      color: CanvasText;
+    }
+    .flg-rating-star[data-icon] > .flg-rating-shape:not([data-fill]) {
+      opacity: 0.5;
+    }
+    .flg-rating-star[data-icon] > .flg-rating-shape[data-fill] {
+      color: Highlight;
+    }
+    .flg-rating[data-disabled] .flg-rating-shape > path {
+      stroke: GrayText;
+    }
+    .flg-rating[data-disabled] .flg-rating-star::after {
+      background: GrayText;
+    }
+    .flg-rating[data-disabled] .flg-rating-star[data-icon] > .flg-rating-shape,
+    .flg-rating[data-disabled] .flg-rating-star[data-icon] > .flg-rating-shape[data-fill] {
+      color: GrayText;
+    }
+    .flg-rating-label {
+      color: CanvasText;
+    }
+    .flg-rating-star:has(> .flg-rating-input:focus-visible) {
+      outline: 2px solid Highlight;
+      box-shadow: none;
+    }
     /* The edge of a `lined` Table and its rules are in the text colour; the bands of its heading and
        footer, and the wash of the rows, are dropped by the system (spec phase 4 §4.5). */
     .flg-table-frame[data-variant='lined'],
@@ -1121,14 +1194,23 @@
       outline-offset: -2px;
       box-shadow: none;
     }
+    /* The empty cell that holds the content of `empty` and has the focus: the same sign (plan A,
+       Claude chốt 3: a keyboard place shows its focus). Not the cell of a grid whose filter keeps no row (`data-home`), whose button
+       has the focus. */
+    .flg-data-grid-table .flg-data-grid-empty-cell:not([data-home]):focus-visible {
+      outline: 2px solid CanvasText;
+      outline-offset: -2px;
+      box-shadow: none;
+    }
     /* The editor that has the focus in a DataGrid (spec phase 6 §4.5): its frame is an inner shadow, which
        this mode drops, so the outline is the sign, in `Highlight` and drawn inside the cell; the lines at
        the sides of the editors of a row are shadows too and go, and the fields of the editors keep a border
-       of their own, or nothing would say where one is. The selectors are as specific as the rules of the
-       default look that they win over. */
+       of their own, or nothing would say where one is. */
     /* A field that is refused: the frame in danger is a shadow, so the outline in the text colour is the sign,
-       with the icon (not by colour alone). It comes before the focus rule, which is as specific, so a refused
-       field that has the focus shows the focus colour and keeps the icon. */
+       with the icon (not by colour alone). It comes before the focus rule, which is also more specific (0,4,1
+       against 0,3,1: its `:not()` counts), so a refused field that has the focus shows the focus colour and keeps
+       the icon. This layer comes after the components' layer, so both win over the default look whatever its
+       specificity. */
     .flg-data-grid-table :is(td, th)[data-editor][data-invalid] {
       outline: 2px solid CanvasText;
       outline-offset: -2px;

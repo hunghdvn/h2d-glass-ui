@@ -238,6 +238,12 @@ export { Step, Stepper } from './components/stepper';
 export type { StepProps, StepperLabels, StepperProps, StepperVariant } from './components/stepper';
 export { List, ListItem } from './components/list';
 export type { ListItemLinkProps, ListItemProps, ListProps, ListVariant } from './components/list';
+export { Stat } from './components/stat';
+export type { StatLabels, StatLinkProps, StatProgress, StatProps } from './components/stat';
+export { EmptyState } from './components/empty-state';
+export type { EmptyStateProps, EmptyStateVariant } from './components/empty-state';
+export { Rating } from './components/rating';
+export type { RatingLabels, RatingProps } from './components/rating';
 export {
   Table,
   TableBody,
@@ -332,6 +338,7 @@ export type {
   DataGridEditMode,
   DataGridEditing,
   DataGridEditorContext,
+  DataGridEmptyReason,
   DataGridExpandedGroups,
   DataGridFieldColumn,
   DataGridFilter,

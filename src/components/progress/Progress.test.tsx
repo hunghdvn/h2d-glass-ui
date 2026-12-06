@@ -1,7 +1,8 @@
 import { render, screen } from '@testing-library/react';
 import { createRef } from 'react';
+import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { resetDevWarnings } from '../../internal/warn';
+import { WARN_PREFIX, resetDevWarnings } from '../../internal/warn';
 import { Progress } from './Progress';
 
 const bar = () => screen.getByRole('progressbar');
@@ -520,5 +521,74 @@ describe('Progress', () => {
     render(<Progress aria-label="Upload" value={45} {...loose} />);
     expect(bar()).toHaveAttribute('role', 'progressbar');
     expect(bar()).toHaveAttribute('aria-valuenow', '45');
+  });
+
+  describe('valueText', () => {
+    it('is the text shown and the aria-valuetext', () => {
+      render(<Progress label="Leave" value={9} max={12} showValue valueText="còn 75%" />);
+      expect(bar()).toHaveAttribute('aria-valuetext', 'còn 75%');
+      expect(bar().querySelector('.flg-progress-value')).toHaveTextContent('còn 75%');
+    });
+    it('wins over getValueText, which is not called, and warns once', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const getValueText = vi.fn(() => '3 of 8 files');
+      const { rerender } = render(
+        <Progress
+          aria-label="Upload"
+          value={3}
+          max={8}
+          valueText="three"
+          getValueText={getValueText}
+        />,
+      );
+      rerender(
+        <Progress
+          aria-label="Upload"
+          value={4}
+          max={8}
+          valueText="four"
+          getValueText={getValueText}
+        />,
+      );
+      expect(bar()).toHaveAttribute('aria-valuetext', 'four');
+      expect(getValueText).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledExactlyOnceWith(
+        `${WARN_PREFIX} Progress: valueText and getValueText are both given; valueText is used.`,
+      );
+    });
+    it('is followed by the status, as the text of getValueText is', () => {
+      render(
+        <Progress
+          aria-label="x"
+          value={75}
+          status="error"
+          valueText="còn 75%"
+          labels={{ error: 'Lỗi' }}
+        />,
+      );
+      expect(bar()).toHaveAttribute('aria-valuetext', 'còn 75%, Lỗi');
+    });
+    it('is not read while the amount is unknown', () => {
+      render(<Progress aria-label="x" value={null} showValue valueText="còn 75%" />);
+      expect(bar()).not.toHaveAttribute('aria-valuetext');
+      expect(bar().querySelector('.flg-progress-value')).toBeNull();
+    });
+    it('leaves an empty string to getValueText, then to the percent, with no warning', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { rerender } = render(
+        <Progress aria-label="x" value={45} valueText="" getValueText={() => 'g'} />,
+      );
+      expect(bar()).toHaveAttribute('aria-valuetext', 'g');
+      rerender(<Progress aria-label="x" value={45} valueText="" />);
+      expect(bar()).toHaveAttribute('aria-valuetext', '45%');
+      expect(warn).not.toHaveBeenCalled();
+    });
+    it('is in the HTML of a server render', () => {
+      const html = renderToString(
+        <Progress aria-label="x" value={9} max={12} showValue valueText="còn 75%" />,
+      );
+      expect(html).toContain('aria-valuetext="còn 75%"');
+      expect(html).toContain('>còn 75%</span>');
+    });
   });
 });

@@ -1,0 +1,140 @@
+/* Rating (spec phase 8 §4.3 Rating, mockup S2): stars to rate something. Each star is a cell with the
+   outline as an svg (glass inside, a muted line), the fill as a masked layer of the accent gradient cut
+   at `--flg-rating-fill`, and the radios over it. A custom `icon` is drawn twice, empty and filled. */
+@layer flg.components {
+  .flg-rating {
+    --flg-rating-size: 22px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: fit-content;
+    min-height: 28px;
+    font-family: var(--flg-font-sans);
+  }
+  .flg-rating[data-size='sm'] {
+    --flg-rating-size: 16px;
+    min-height: 22px;
+  }
+  .flg-rating[data-size='lg'] {
+    --flg-rating-size: 30px;
+    min-height: 36px;
+  }
+  .flg-rating-stars {
+    display: flex;
+    align-items: center;
+  }
+  .flg-rating-star {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    box-sizing: border-box;
+    width: calc(var(--flg-rating-size) + 6px);
+    height: calc(var(--flg-rating-size) + 6px);
+    border-radius: var(--flg-radius-md);
+    cursor: pointer;
+    transition: transform var(--flg-duration-fast) var(--flg-ease);
+  }
+  .flg-rating-star[data-hovered] {
+    transform: scale(1.15);
+  }
+  .flg-rating-star[data-filled] {
+    filter: drop-shadow(0 2px 4px color-mix(in srgb, var(--flg-accent-solid) 45%, transparent));
+  }
+
+  /* The outline of a star: the glass of a control inside, and the muted line. */
+  svg.flg-rating-shape {
+    width: var(--flg-rating-size);
+    height: var(--flg-rating-size);
+    overflow: visible;
+  }
+  svg.flg-rating-shape > path {
+    fill: var(--flg-control-bg);
+    stroke: var(--flg-rating-empty);
+    stroke-width: 1.6;
+    stroke-linejoin: round;
+  }
+  /* The fill: the accent gradient seen through the shape of the star, cut at the part that is filled. */
+  .flg-rating-star:not([data-icon])::after {
+    content: '';
+    position: absolute;
+    inset: 3px;
+    background: var(--flg-accent-gradient);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z' fill='%23000' stroke='%23000' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z' fill='%23000' stroke='%23000' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+    clip-path: inset(0 calc((1 - var(--flg-rating-fill, 0)) * 100%) 0 0);
+    pointer-events: none;
+  }
+
+  /* An icon of the caller's: the empty layer in the muted line, the filled layer in the solid accent
+     (a node cannot mask a gradient), cut like the fill above. */
+  .flg-rating-star[data-icon] > .flg-rating-shape {
+    grid-area: 1 / 1;
+    display: grid;
+    place-items: center;
+    color: var(--flg-rating-empty);
+  }
+  .flg-rating-star[data-icon] > .flg-rating-shape > svg {
+    width: var(--flg-rating-size);
+    height: var(--flg-rating-size);
+  }
+  .flg-rating-star[data-icon] > .flg-rating-shape[data-fill] {
+    color: var(--flg-accent-solid);
+    clip-path: inset(0 calc((1 - var(--flg-rating-fill, 0)) * 100%) 0 0);
+  }
+
+  /* The radios cover their part of the star: all of it, or a half with `precision={0.5}`. */
+  .flg-rating-input {
+    position: absolute;
+    inset: 0;
+    /* A native radio keeps its own size in some engines (WebKit) unless it is given one. */
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: inherit;
+  }
+  .flg-rating-input[data-half] {
+    width: 50%;
+  }
+  .flg-rating-input[data-half='start'] {
+    right: 50%;
+  }
+  .flg-rating-input[data-half='end'] {
+    left: 50%;
+  }
+
+  .flg-rating-star:has(> .flg-rating-input:focus-visible) {
+    z-index: 1;
+    outline: 2px solid var(--flg-focus-outline-color);
+    outline-offset: 1px;
+    box-shadow:
+      var(--flg-focus-ring),
+      inset 0 0 0 1.5px var(--flg-accent-solid);
+  }
+
+  .flg-rating-label {
+    color: var(--flg-accent-text);
+    font-size: var(--flg-text-sm);
+    font-weight: var(--flg-weight-semibold);
+  }
+
+  .flg-rating[data-invalid] .flg-rating-shape > path {
+    stroke: var(--flg-danger);
+  }
+  .flg-rating[data-invalid] .flg-rating-star[data-icon] > .flg-rating-shape:not([data-fill]) {
+    color: var(--flg-danger);
+  }
+
+  .flg-rating[data-disabled] {
+    opacity: 0.5;
+  }
+  .flg-rating[data-disabled] :is(.flg-rating-star, .flg-rating-input) {
+    cursor: not-allowed;
+  }
+  .flg-rating[data-readonly] .flg-rating-star {
+    cursor: default;
+  }
+}

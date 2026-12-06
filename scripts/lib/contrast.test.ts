@@ -1181,7 +1181,9 @@ describe('the MonthPicker in the shared rows (spec phase 7 §4.4)', () => {
     expect(d(1)).toContain('the frame of a MonthPicker');
     expect(d(2)).toContain('a month of a MonthPicker');
     expect(d(4)).toContain('the chosen month of a MonthPicker');
-    expect(d(5)).toContain('the chosen month of a MonthPicker, against the surface');
+    expect(d(5)).toContain(
+      'the chosen month of a MonthPicker, and the filled stars of a Rating, against the surface',
+    );
     expect(d(14)).toContain('the 1px inner edge of the current month of a MonthPicker');
   });
 });
@@ -1224,5 +1226,42 @@ describe('the preset chip of a DateRangePicker (spec phase 7 §4.4)', () => {
       },
     };
     expect(measure(patched, 'light', 'default')[CHECK]).toBeLessThan(1.5);
+  });
+});
+
+describe('the empty star of a Rating (spec phase 8 §4.4)', () => {
+  it('is a 3:1 check', () => {
+    expect(CHECKS['rating-empty-star']).toBe(3);
+  });
+  it('measures 2.88, 2.62, then 7.65, 9.13 under contrast-more', () => {
+    expect([
+      measure(values, 'light', 'default')['rating-empty-star'],
+      measure(values, 'dark', 'default')['rating-empty-star'],
+      measure(values, 'light', 'contrast-more')['rating-empty-star'],
+      measure(values, 'dark', 'contrast-more')['rating-empty-star'],
+    ]).toEqual([2.88, 2.62, 7.65, 9.13]);
+  });
+  it('measures the outline on the glass inside the star too', () => {
+    const patched = {
+      ...values,
+      themes: {
+        ...values.themes,
+        light: { ...values.themes.light, 'control-bg': values.themes.light['text-muted']! },
+      },
+    };
+    expect(measure(patched, 'light', 'default')['rating-empty-star']).toBeLessThan(1.5);
+  });
+  it('records row 46 in both themes and passes everything else', () => {
+    expect(evaluate(values, KNOWN_EXCEPTIONS).findings).toEqual([]);
+    expect(
+      KNOWN_EXCEPTIONS.filter((e) => e.check === 'rating-empty-star').map((e) => [
+        e.row,
+        e.theme,
+        e.recorded,
+      ]),
+    ).toEqual([
+      [46, 'light', 2.88],
+      [46, 'dark', 2.62],
+    ]);
   });
 });

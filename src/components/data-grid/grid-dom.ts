@@ -178,13 +178,17 @@ export function popupHome(
  */
 export const FILTER_VALUE_SELECTOR = 'input, [role="combobox"]';
 
-/** The selector of the one cell of an empty grid that is a place of the keyboard: the filtered one. */
-export const EMPTY_PLACE_SELECTOR = '.flg-data-grid-empty-cell[data-home]';
+/**
+ * The selector of the one cell of an empty grid that is a place of the keyboard, which has a
+ * `tabindex`: the filtered one, and one that holds the content of `empty`. The words of a grid with
+ * no data have none.
+ */
+export const EMPTY_PLACE_SELECTOR = '.flg-data-grid-empty-cell[tabindex]';
 
 /**
- * The cell of the body when the grid has no row to show and its filter is the reason (it holds the
- * button that clears the filter); `null` for every other grid. It is the place of the keyboard in the
- * body of such a grid, and the only one.
+ * The cell of the body when the grid has no row to show and it is a place: its filter is the reason
+ * (it holds the button that clears the filter), or it holds the content of `empty`; `null` for every
+ * other grid. It is the place of the keyboard in the body of such a grid, and the only one.
  */
 export function emptyPlaceOf(table: HTMLTableElement): HTMLTableCellElement | null {
   return table.tBodies[0]?.querySelector<HTMLTableCellElement>(EMPTY_PLACE_SELECTOR) ?? null;
@@ -229,7 +233,7 @@ export function cellAt(
     if (kind === 'form') return row.querySelector<HTMLElement>('.flg-data-grid-form-cell');
     return cellsOf(row)[place.column] ?? null;
   }
-  // No row drawn at the place 0: the empty cell of a filtered grid, when that is what is drawn.
+  // No row drawn at the place 0: the empty cell, when it is a place (`emptyPlaceOf`).
   return place.row === 0 ? emptyPlaceOf(table) : null;
 }
 

@@ -42,3 +42,10 @@ test('getValueText reads the value and the maximum, and the labels may be given 
   expectTypeOf<NonNullable<ProgressProps['labels']>>().toEqualTypeOf<Partial<ProgressLabels>>();
   expectTypeOf<keyof ProgressLabels>().toEqualTypeOf<'success' | 'error'>();
 });
+
+test('valueText is a string, never a node', () => {
+  expectTypeOf<ProgressProps['valueText']>().toEqualTypeOf<string | undefined>();
+  // @ts-expect-error a number is not a text
+  const numeric: ProgressProps = { valueText: 75 };
+  void numeric;
+});

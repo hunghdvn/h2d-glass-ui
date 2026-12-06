@@ -27,6 +27,8 @@ export const baseTokens: TokenMap = {
   'text-xs': '0.71875rem',
   'text-sm': '0.78125rem',
   'text-md': '0.96875rem',
+  'text-lg': '1.25rem',
+  'text-2xl': '1.75rem',
   'weight-regular': '400',
   'weight-medium': '500',
   'weight-semibold': '600',
@@ -165,6 +167,8 @@ export const derivedTokens: TokenMap = {
   // The thin line between the titles of a DataGrid, which a column is resized by (mockup C1): the muted
   // text colour at 60%.
   'column-resize-line': 'color-mix(in srgb, var(--flg-text-muted) 60%, transparent)',
+  // The outline of an empty star of a Rating (mockup S2): the muted text colour at 70%.
+  'rating-empty': 'color-mix(in srgb, var(--flg-text-muted) 70%, transparent)',
 };
 
 /** No backdrop-filter support, or prefers-reduced-transparency: an almost opaque surface. */
@@ -199,6 +203,8 @@ export const contrastMore: Readonly<{ shared: TokenMap; light: TokenMap; dark: T
     'stepper-ring': 'var(--flg-text-muted)',
     // Solid, so the line keeps 3:1 against the heading (spec phase 6 §4.2).
     'column-resize-line': 'var(--flg-text-muted)',
+    // Solid, so the outline keeps 3:1 against the surface (spec phase 8 §4.2).
+    'rating-empty': 'var(--flg-text-muted)',
     // The solid accent, so the white (or dark) text on it follows `on-accent` of this mode.
     'indicator-accent': 'var(--flg-accent-solid)',
   },

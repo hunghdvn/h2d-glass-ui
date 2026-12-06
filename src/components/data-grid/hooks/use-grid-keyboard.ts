@@ -45,10 +45,16 @@ export interface GridKeyboardOptions<TRow> {
   /** The rows of the list, in order: not all of them are drawn in a virtual grid. */
   rows: readonly FlatRow<TRow>[];
   /**
-   * Whether the grid has no row because of its filter, so that its body holds the button that clears
-   * the filter, which is then the one place of the body (spec phase 6 §3.6).
+   * Whether the grid has no row and its empty cell is a place: the filter is the reason, so the
+   * cell holds the button that clears it (spec phase 6 §3.6), or the cell holds the content of
+   * `empty` (spec phase 8 §6.3). The cell is then the one place of the body.
    */
   emptyCell: boolean;
+  /**
+   * Whether the empty cell holds the content of `empty`: its controls are released as a custom
+   * cell's are, so the cell is the one stop, and Enter or F2 goes into them.
+   */
+  emptyControls: boolean;
   /** Whether the heading has a filter row under the titles: a place of the keyboard, between them and the rows. */
   filterRow: boolean;
   /**
@@ -153,6 +159,7 @@ export function useGridKeyboard<TRow>({
   columns,
   rows,
   emptyCell,
+  emptyControls,
   filterRow,
   details,
   footer,
@@ -190,8 +197,9 @@ export function useGridKeyboard<TRow>({
   // holds when it is left) before the focus lands, with the body focused meanwhile: no focus is lost then.
   const arriving = useRef<Node | null>(null);
 
-  // The titles hold the sort buttons; the rows hold what a custom cell puts there.
-  useReleaseControls(tableRef, hasCustomCells || details);
+  // The titles hold the sort buttons; the rows hold what a custom cell puts there, and the empty
+  // cell what `empty` puts there.
+  useReleaseControls(tableRef, hasCustomCells || details || emptyControls);
   // The controls of a cell, which the grid released from the Tab order: its own keys go through them.
   // A control that another grid released, one in a cell of this one, is that grid's: its keys go
   // through it, and its one stop stands for it here.

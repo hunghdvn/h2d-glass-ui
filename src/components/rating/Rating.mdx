@@ -1,0 +1,185 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './Rating.stories';
+
+<Meta of={Stories} />
+
+# Rating
+
+A row of stars to rate something, or to show how something was rated. Stars fill with the accent
+gradient, an empty star is glass with a line round it, and the word of the level (if you give words)
+stands beside them. It is a group of native radios, so the arrow keys, Tab, the form and a reset work
+as they do for a RadioGroup. It needs a Client Component: it holds the value and the preview under
+the pointer.
+
+```tsx
+import { Rating } from 'h2d-glass-ui';
+
+<Field label="Expertise">
+  <Rating defaultValue={4} valueLabels={['Poor', 'Fair', 'OK', 'Good', 'Excellent']} />
+</Field>;
+```
+
+<Canvas of={Stories.RatingStates} />
+
+## Props
+
+| Prop            | Type                                    | Default   | Does                                                                         |
+| --------------- | --------------------------------------- | --------- | ---------------------------------------------------------------------------- |
+| `value`         | `number \| null`                        | none      | The level, for a controlled Rating. `null` is not rated                      |
+| `defaultValue`  | `number`                                | none      | The level at first, for an uncontrolled one. `0` is not rated                |
+| `onValueChange` | `(value: number \| null) => void`       | none      | Called with the level the user chooses, or `null` when they clear it         |
+| `max`           | `number`                                | `5`       | How many stars. A whole number of 1 or more                                  |
+| `precision`     | `1 \| 0.5`                              | `1`       | The step of a level the user chooses: a whole star or a half                 |
+| `readOnly`      | `boolean`                               | `false`   | Shows the value as an image named for it (any number, "4.3"), with no radios |
+| `disabled`      | `boolean`                               | `false`   | Disables every radio. A Field's `disabled` does the same                     |
+| `allowClear`    | `boolean`                               | `true`    | Whether a second press on the chosen level, or Space on it, clears the value |
+| `valueLabels`   | `readonly string[]`                     | none      | The word of each star, shown beside the stars and in the name of each radio  |
+| `icon`          | `ReactNode`                             | star      | A shape of your own in place of the star, drawn in `currentColor`            |
+| `size`          | `'sm' \| 'md' \| 'lg'`                  | `'md'`    | The cell of a star is 22, 28 or 36px                                         |
+| `name`          | `string`                                | generated | The form field name of every radio (of the hidden input while read-only)     |
+| `form`          | `string`                                | none      | The id of the `<form>` the Rating belongs to, for one outside it             |
+| `required`      | `boolean`                               | `false`   | Makes the radios required. A Field's `required` does the same                |
+| `invalid`       | `boolean`                               | `false`   | Draws the empty stars in the danger colour. A Field's error does the same    |
+| `labels`        | `Partial<{ value, readOnly, noValue }>` | English   | The names of the radios and of a read-only Rating. See "Translating"         |
+
+`ref`, `className`, `style` and the other attributes of a `div` go to the group.
+
+## Input and read-only
+
+By default a Rating is input: five radios in a `role="radiogroup"`. The stars light up to the level
+under the pointer before a press, and go back when the pointer leaves. A touch does not preview.
+
+With `readOnly` it is a picture, `role="img"`, with a name such as "Rated 4.3 out of 5". It takes any
+number between 0 and `max`, so an average of 4.3 fills 30% of the fifth star. It has no radios, no
+hover and no focus stop.
+
+A read-only Rating is named for its value. If you pass an `aria-label` of your own, it **replaces**
+that name; it does not add to it. To say the same thing in your language, pass `labels.readOnly`
+instead (see "Translating") and leave `aria-label` out.
+
+## Half stars
+
+`precision={0.5}` gives every star two radios, one for each half: a quarter of the way into a star
+chooses half of it, three quarters the whole of it. The keys move by half a star too.
+
+A `value` or `defaultValue` that is not a multiple of the step, such as `3.7`, is rounded to the
+nearest step (`3.5`), and the development build warns about it. A level outside the stars is
+clamped into them. Read-only is the exception: it shows the number as it is.
+
+## Words for each star
+
+`valueLabels` has one word for each star. The word of a level is the word of the star it ends in, so
+3.5 says the word of the fourth star. The word is shown beside the stars (for the level under the
+pointer while it is over them, else for the value), and is part of the name of each radio: "4 out of
+5 stars, Good". The word is decoration for the eye (`aria-hidden`); screen readers get it from the
+name of the radio that has the focus. The development build warns when the list is not `max` long.
+
+## Clearing
+
+A second press on the chosen level clears it, and so does Space on it: the value becomes `null`,
+`onValueChange(null)` is called, no radio is checked and the focus stays where it was. Space again
+chooses it. The stars show a clear at once, even while the pointer is still over the star.
+
+A screen reader reads the cleared radio as "not checked", which is what it is. Pass
+`allowClear={false}` when a rating, once given, must stay one.
+
+## Field and forms
+
+Put a Rating directly inside a Field, as the SegmentedControl is: the label names the group, the
+description and the error belong to it, and `invalid`, `required` and `disabled` come from the Field.
+Wrapped in another element, the Field cannot label it, and the development build says so.
+
+<Canvas of={Stories.RatingForm} />
+
+The radios share one `name` (generated when you do not pass one). `FormData` carries the level as
+text, `"4"` or `"3.5"`, and carries nothing while the Rating is not rated. `required` goes to every
+radio, so the form cannot be sent until a star is chosen. A reset puts it back to its `defaultValue`,
+or to not rated. `form` goes to every radio.
+
+A read-only Rating with a `name` sends its value through a hidden input (`"4.3"`, or empty when it has
+none), as a read-only input does.
+
+## An average
+
+Show how a thing was rated, and by how many, with a read-only Rating and text of your own beside it.
+The library writes the stars and their name; the number and the count are yours:
+
+```tsx
+<div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+  <Rating readOnly value={4.3} />
+  <strong>4,3</strong>
+  <span>(128 đánh giá)</span>
+</div>
+```
+
+## Translating
+
+Every word the Rating says is in `labels`, and any of them can be replaced:
+
+```tsx
+<Rating
+  labels={{
+    value: (n, max, word) => (word ? `${n} trên ${max} sao, ${word}` : `${n} trên ${max} sao`),
+    readOnly: (value, max) => `Được đánh giá ${String(value).replace('.', ',')} trên ${max}`,
+    noValue: 'Chưa có đánh giá',
+  }}
+/>
+```
+
+`n` and `value` are JavaScript numbers, so `3.5` is written with a point; format them yourself for
+your language, as above. `value` names each radio, `readOnly` the picture, and `noValue` a read-only
+Rating that has no value.
+
+## Sizes and an icon of your own
+
+`size` is `"sm"`, `"md"` (the default) or `"lg"`: the star is 16, 22 or 30px, in a cell of 22, 28 or 36px, and
+the Rating is at least as high as its cell.
+
+<Canvas of={Stories.RatingSizes} />
+
+`icon` replaces the star with a shape of yours. Draw it with `fill="currentColor"` (or stroke), since
+the Rating colours it: the muted line when empty, the solid accent when filled (a node cannot be a
+mask for the gradient, so the fill of an icon is the solid accent, not the gradient). An icon fills by
+halves and parts like a star does.
+
+```tsx
+<Rating
+  defaultValue={3}
+  aria-label="Mood"
+  icon={
+    <svg viewBox="0 0 24 24" fill="currentColor">
+      <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+    </svg>
+  }
+/>
+```
+
+## Accessibility
+
+- An input Rating is a `role="radiogroup"` of native radios. Tab enters it at the chosen level, or at
+  the first star while none is chosen; the arrow keys move and choose; Space on the chosen level
+  clears it. Name it with a Field label or `aria-label`; the development build warns when it has
+  no name.
+- The radios lie over their stars with `opacity: 0`, so a click, the focus ring and the browser's
+  validation message land on the star. The star with the keyboard focus has a ring of two lines.
+- Arrow keys at the ends are the browser's: Chromium and Firefox wrap from the last star to the
+  first, while WebKit stops at the end of a native radio group.
+- A read-only Rating is an image with a name, not a control; give it nothing to press.
+- The outline of an empty star is the muted text at 70%, which is under 3:1 in both themes (row 46 of
+  the exceptions on the Accessibility page); with `prefers-contrast: more` it is the muted text,
+  solid, and meets 3:1. The filled stars are the accent, as the checked states are (row 5), and the
+  word of the level is the accent text colour (row 29).
+- In forced colours the outline is the text colour with the canvas inside, the filled part is
+  `Highlight`, and a disabled Rating is `GrayText`. An `icon` of yours may have no outline, so its
+  empty layer is drawn at half strength. The focused star keeps an outline of `Highlight`.
+  An invalid Rating keeps the same line: the error text of the Field tells the state.
+
+## Do and don't
+
+- Do give an input Rating a name, from a Field label or `aria-label`.
+- Do give `valueLabels` when the levels mean something ("Poor" to "Excellent"); numbers alone do not.
+- Do show the number and the count beside an average; the stars alone say little.
+- Don't use it for more than about ten stars; a Slider or a NumberInput is better.
+- Don't use a Rating for a yes-or-no or a choice between named options; use a Checkbox or a RadioGroup.
+- Don't pass an `aria-label` to a read-only Rating that only repeats its value in your language; use
+  `labels.readOnly`, which is built from the value.

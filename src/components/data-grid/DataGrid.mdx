@@ -3,6 +3,7 @@ import { Kbd } from '../kbd';
 import * as Stories from './DataGrid.stories';
 import * as GroupingStories from './DataGridGrouping.stories';
 import * as DatesStories from './DataGridDates.stories';
+import * as FilteringStories from './DataGridFiltering.stories';
 
 <Meta of={Stories} />
 
@@ -2353,7 +2354,70 @@ so the grid measures its frame while they are drawn.
 
 What an empty grid with no data draws is only the words, which are yours through `labels.noData`:
 there is no icon and no button. A grid that is empty because of its filter says more (see
-Filtering).
+Filtering). Content of your own goes in with `empty` (see Empty state).
+
+### Empty state
+
+`empty` puts your content in the place of the words of an empty grid: a node, drawn for both
+reasons, or a function `(reason, clear)`, which draws what it returns for the reason the grid is
+empty. `reason` is `'noMatches'` whenever the filter is active (a search or a condition that applies,
+in server mode too), even when the data itself is empty, as the grid's own cell says, and `'noData'`
+otherwise. A function that must tell the two apart can look at the data it passed. `clear` is what
+the grid's own "Clear filter" does: it clears the search and every condition, through
+`onFilterChange` as any change does.
+It is not asked while the grid loads: the skeleton rows stand there then.
+
+```tsx
+import { Button, DataGrid, EmptyState } from 'h2d-glass-ui';
+
+<DataGrid
+  caption="Open deals"
+  data={deals}
+  rowKey="id"
+  columns={columns}
+  filterRow
+  empty={(reason, clear) =>
+    reason === 'noMatches' ? (
+      <EmptyState
+        size="sm"
+        headingLevel={4}
+        title="No deal matches"
+        description="Try fewer conditions."
+        actions={
+          <Button variant="secondary" size="sm" onClick={clear}>
+            Clear filter
+          </Button>
+        }
+      />
+    ) : (
+      <EmptyState size="sm" headingLevel={4} title="No deal yet" />
+    )
+  }
+/>;
+```
+
+A function that returns nothing for a reason (`null`, `undefined`, `false`, `''`, an empty array)
+leaves that reason to the grid, whose cell is then as above: `empty={(reason, clear) => reason ===
+'noData' ? <EmptyState … /> : null}` draws yours when there is no data and keeps the grid's "No rows
+match the filter" and its button. `empty={false}` keeps both. A function that throws draws the grid's
+cell, with one warning in development.
+
+Your content keeps the box of the words, which sticks to the left edge of the frame and is as wide as
+what it shows, but the grid takes off its padding of 26px, its semibold weight and its centring: the
+content brings its own, as an EmptyState of `size="sm"` does. Plain content takes the grid's text
+size, as its rows do (smaller when the density is `compact`); an EmptyState sets its own. Give the
+EmptyState the `headingLevel` of its place in the page: `4` under the grid's `caption`, which is an `h3`. A button in it that
+clears the filter calls `clear`.
+
+With your content in it, the empty cell is a place of the keyboard, for either reason: the one place
+of the body and the grid's one Tab stop, reached by <Kbd keys="down" /> from the heading, with the
+focus on the cell, which draws the frame of a cell that has the focus. Its controls are taken out of
+the Tab order, as those of a `cell` are: <Kbd keys="enter" /> or <Kbd keys="f2" /> goes into the
+first, <Kbd keys="tab" /> and <Kbd keys="shift+tab" /> go round them and stay in the cell, and the
+keys <Kbd keys="esc" /> or <Kbd keys="f2" /> come back to the cell. A press on a button in it makes
+the cell the active place, and the button keeps the focus.
+
+<Canvas of={FilteringStories.DataGridEmpty} />
 
 ## State
 
@@ -2595,7 +2659,8 @@ to the cell.
 <Canvas of={Stories.WidgetMode} />
 
 The content of a detail is the same: the cell of the detail row is a place of the grid, and its
-controls are reached by <Kbd keys="enter" /> or <Kbd keys="f2" /> (see Master-detail).
+controls are reached by <Kbd keys="enter" /> or <Kbd keys="f2" /> (see Master-detail). The empty cell
+holds controls of yours when `empty` draws it, and is that kind of place.
 
 A title is a cell too, and <Kbd keys="enter" /> on it sorts, so its buttons are reached with the key
 
@@ -2650,6 +2715,7 @@ has a `tabindex`, and the cell is the stop.
 | `height`                 | `number \| string`                                                                                           |              | The height of the grid; with it the heading sticks                                                           |
 | `scrolling`              | `'standard' \| 'virtual'`                                                                                    | `'standard'` | `'virtual'` draws only the rows near the view                                                                |
 | `loading`                | `boolean`                                                                                                    | `false`      | Skeleton rows with no row, a layer over the rows                                                             |
+| `empty`                  | `ReactNode \| (reason, clear) => ReactNode`                                                                  |              | What an empty grid shows instead of its words (see Empty state)                                              |
 | `rowClassName`           | `(row) => string \| undefined`                                                                               |              | A class for a row; a stable function                                                                         |
 | `allowSorting`           | `boolean`                                                                                                    | `true`       | The default of every column's `allowSorting`                                                                 |
 | `allowResizing`          | `boolean`                                                                                                    | `true`       | The default of every column's `allowResizing`                                                                |

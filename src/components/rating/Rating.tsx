@@ -156,6 +156,12 @@ export const Rating = markAsFieldGroup(
     const field = useFieldContext();
     // Only a Rating that is the Field's direct child is the one the Field labels.
     const labelled = field?.labelMode === 'group';
+    if (field?.labelMode === 'for' && field.labelId !== undefined) {
+      devWarn(
+        'Rating is inside a Field but is not its direct child, so the Field cannot label it. ' +
+          'Make Rating the direct child of Field.',
+      );
+    }
     // An unlabelled Rating keeps its own id below, so the Field never sees it.
     const { invalid, required, disabled, id, ...groupProps } = useFieldProps({
       ...props,

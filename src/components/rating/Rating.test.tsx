@@ -1,4 +1,12 @@
-import { act, createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  createEvent,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { createRef, useState } from 'react';
 import type { ReactElement } from 'react';
 import { hydrateRoot } from 'react-dom/client';
@@ -504,6 +512,32 @@ describe('Rating', () => {
     const readOnly = vi.fn((v: number, m: number) => `${v} of ${m}`);
     rerender(<Rating readOnly value={13 / 3} name="avg" labels={{ readOnly }} />);
     expect(readOnly).toHaveBeenCalledWith(13 / 3, 5);
+  });
+
+  it('warns once when it is inside a Field but not its direct child', () => {
+    const warn = silence();
+    render(
+      <Field label="Score">
+        <div>
+          <Rating aria-label="Score" />
+        </div>
+      </Field>,
+    );
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      said(
+        'Rating is inside a Field but is not its direct child, so the Field cannot label it. ' +
+          'Make Rating the direct child of Field.',
+      ),
+    );
+    warn.mockClear();
+    resetDevWarnings();
+    cleanup();
+    render(
+      <Field label="Score">
+        <Rating />
+      </Field>,
+    );
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it('is no control of a Field while read-only: no labelledby, no describedby, no word, no preview', () => {

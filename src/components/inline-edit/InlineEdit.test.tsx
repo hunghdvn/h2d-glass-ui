@@ -1,4 +1,5 @@
 import { act, createEvent, fireEvent, render, screen } from '@testing-library/react';
+import * as ReactModule from 'react';
 import { useState } from 'react';
 import type { ReactElement, ReactNode } from 'react';
 import { hydrateRoot } from 'react-dom/client';
@@ -111,6 +112,9 @@ const onServer = (element: ReactElement): string => {
   expect(others).toEqual([]);
   return html;
 };
+// React 19.2 has <Activity>; React 18 has not, so the test that uses it runs on React 19 only. A
+// namespace import, so that the missing export is undefined rather than an error on React 18.
+const Activity = (ReactModule as { Activity?: typeof ReactModule.Activity }).Activity;
 
 describe('InlineEdit', () => {
   it('rests as the value and an edit button named "Edit Email"', () => {
@@ -956,6 +960,34 @@ describe('InlineEdit', () => {
       expect(root()).toHaveAttribute('data-state', 'idle');
       expect(valueArea().textContent).toBe('moi@anphat.vn');
     });
+
+    it.skipIf(Activity === undefined).each([
+      ['succeeds', (d: ReturnType<typeof deferred>) => d.resolve(), 'idle'],
+      ['fails', (d: ReturnType<typeof deferred>) => d.reject(new Error('Network down')), 'editing'],
+    ])(
+      'is not left saving when it %s while hidden in an Activity (R6d)',
+      async (_, settle, state) => {
+        const Hideable = Activity!;
+        const save = deferred();
+        const page = (mode: 'visible' | 'hidden') => (
+          <Hideable mode={mode}>
+            <Item>
+              <InlineEdit value="minhanh@anphat.vn" onSave={() => save.promise} />
+            </Item>
+          </Hideable>
+        );
+        const { rerender } = render(page('visible'));
+        act(() => editButton().click());
+        type(field(), 'x@y.vn');
+        press(field(), 'Enter');
+        expect(root()).toHaveAttribute('data-state', 'saving');
+        // A hidden Activity cleans up the effects and keeps the state (a route kept by Next 16).
+        rerender(page('hidden'));
+        await finish(() => settle(save));
+        rerender(page('visible'));
+        expect(root()).toHaveAttribute('data-state', state);
+      },
+    );
   });
 
   describe('one Enter seen by two handlers (RF5)', () => {

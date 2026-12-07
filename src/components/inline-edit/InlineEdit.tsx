@@ -261,9 +261,13 @@ function InlineEditImpl<T>(
     if (phaseRef.current === 'editing') close(cause);
   };
 
-  const succeed = (cause: Cause) => {
+  // `effects` is false for a save that settles while the effects are cleaned up (an unmount, or a
+  // hidden Activity that keeps the state): the phase still moves, nothing is flashed, said or
+  // focused.
+  const succeed = (cause: Cause, effects = true) => {
     phaseRef.current = 'idle';
     dispatch({ type: 'saved' });
+    if (!effects) return;
     stopSaved();
     setSaved('shown');
     savedTimer.current = setTimeout(() => setSaved('fading'), SAVED_MS);
@@ -272,9 +276,10 @@ function InlineEditImpl<T>(
     else askFocus('button');
   };
 
-  const fail = (message: string) => {
+  const fail = (message: string, effects = true) => {
     phaseRef.current = 'editing';
     dispatch({ type: 'failed', message });
+    if (!effects) return;
     announce(message);
     askFocus('editor');
   };
@@ -298,15 +303,17 @@ function InlineEditImpl<T>(
     }
     phaseRef.current = 'saving';
     dispatch({ type: 'saving' });
-    // A result that comes after the unmount, or for a save that is not the latest, is dropped.
+    // Only the result of the latest save counts. It moves the phase even when it comes while the
+    // effects are cleaned up, so a hidden Activity shown again is not left saving.
     const count = ++saveCount.current;
-    const current = () => mounted.current && count === saveCount.current;
     Promise.resolve(result).then(
       () => {
-        if (current()) succeed(cause);
+        if (count === saveCount.current) succeed(cause, mounted.current);
       },
       (error: unknown) => {
-        if (current()) fail(failureMessage(error, words.saveFailed));
+        if (count === saveCount.current) {
+          fail(failureMessage(error, words.saveFailed), mounted.current);
+        }
       },
     );
   };

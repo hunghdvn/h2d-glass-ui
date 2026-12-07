@@ -237,10 +237,24 @@ function InlineEditImpl<T>(
     dispatch({ type: 'change', draft: next });
   };
 
+  // Asks for the focus after an edit closes or a save settles, judged where the focus is now:
+  // inside the root, or on the body when the editor is the app's (it is disabled while saving, and
+  // a browser drops the focus of a disabled control there). The library's own fields are
+  // read-only while saving and keep the focus, so the body there means the user went elsewhere.
+  const askFocus = (wanted: 'button' | 'editor') => {
+    const root = rootRef.current;
+    const doc = root?.ownerDocument;
+    const active = doc?.activeElement ?? null;
+    const inRoot = active !== null && root !== null && root.contains(active);
+    const onBody = own !== null && (active === null || active === doc?.body);
+    focusWanted.current = inRoot || onBody ? wanted : null;
+  };
+
   const close = (cause: Cause) => {
     phaseRef.current = 'idle';
     dispatch({ type: 'cancel' });
-    focusWanted.current = cause === 'leave' ? null : 'button';
+    if (cause === 'leave') focusWanted.current = null;
+    else askFocus('button');
   };
 
   const cancel = (cause: Cause) => {
@@ -254,14 +268,15 @@ function InlineEditImpl<T>(
     setSaved('shown');
     savedTimer.current = setTimeout(() => setSaved('fading'), SAVED_MS);
     announce(words.saved);
-    focusWanted.current = cause === 'leave' ? null : 'button';
+    if (cause === 'leave') focusWanted.current = null;
+    else askFocus('button');
   };
 
   const fail = (message: string) => {
     phaseRef.current = 'editing';
     dispatch({ type: 'failed', message });
     announce(message);
-    focusWanted.current = 'editor';
+    askFocus('editor');
   };
 
   const save = (next: T, cause: Cause) => {
@@ -348,8 +363,8 @@ function InlineEditImpl<T>(
   }, [saved]);
 
   // The focus after each render: into the editor when an edit starts (an app's editor may not
-  // take `autoFocus`), and where a save, a cancel or a failure asked for it, but only from inside
-  // the root or the body (a control that turned disabled drops its focus there).
+  // take `autoFocus`), and where `askFocus` asked for it, if it is still inside the root or on the
+  // body (where the editor this render took away leaves it).
   useIsoLayoutEffect(() => {
     const before = shownPhase.current;
     shownPhase.current = phase;

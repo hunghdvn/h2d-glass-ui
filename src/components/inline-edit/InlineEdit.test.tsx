@@ -371,6 +371,27 @@ describe('InlineEdit', () => {
     expect(live()!.textContent).toBe(SAVE_FAILED);
   });
 
+  it.each([
+    ['succeeds', (d: ReturnType<typeof deferred>) => d.resolve(), 'idle'],
+    ['fails', (d: ReturnType<typeof deferred>) => d.reject(new Error('Network down')), 'editing'],
+  ])(
+    'leaves the focus on the body when the user put it there while the text field saved and it %s (R6c)',
+    async (_, settle, state) => {
+      const save = deferred();
+      render(<Contact onSave={() => save.promise} />);
+      act(() => editButton().click());
+      type(field(), 'thuha@lumen.vn');
+      press(field(), 'Enter');
+      expect(root()).toHaveAttribute('data-state', 'saving');
+      // The field is read-only, not disabled, while saving: the focus leaves it only by the user.
+      act(() => field().blur());
+      expect(document.body).toHaveFocus();
+      await finish(() => settle(save));
+      expect(root()).toHaveAttribute('data-state', state);
+      expect(document.body).toHaveFocus();
+    },
+  );
+
   it('says the same when onSave throws', async () => {
     render(
       <Contact

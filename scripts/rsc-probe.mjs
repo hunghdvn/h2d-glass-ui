@@ -665,6 +665,38 @@ const CASES = [
       if (tree.props.value !== 4.3) throw new Error(`value: ${tree.props.value}`);
     },
   },
+  {
+    label:
+      'DescriptionList and DescriptionItem are client components a Server Component writes straight',
+    file: '../dist/index.js',
+    exportName: 'DescriptionList',
+    clients: [
+      {
+        file: '../dist/components/description-list/DescriptionList.js',
+        exportName: 'DescriptionList',
+      },
+      {
+        file: '../dist/components/description-list/DescriptionList.js',
+        exportName: 'DescriptionItem',
+      },
+    ],
+    element: async (C) => {
+      const { DescriptionItem } = await import(new URL('../dist/index.js', import.meta.url));
+      return createElement(
+        C,
+        { columns: 2 },
+        createElement(DescriptionItem, { label: 'Email' }, 'thuha@lumen.vn'),
+      );
+    },
+    expect: { type: { client: 'DescriptionList' } },
+    check: (tree) => {
+      const item = findNode(
+        tree.props.children,
+        (n) => n.type?.name === 'DescriptionItem' && n.props.label === 'Email',
+      );
+      if (!item) throw new Error('the DescriptionItem did not come through as a client reference');
+    },
+  },
   // The parts of a table that take no hook. The Table itself is a client component, so a table built
   // in a Server Component puts these inside it; they are rendered here as React would, so a hook or
   // a context in any of them fails. A sort without `onSort` is the form a server can write.

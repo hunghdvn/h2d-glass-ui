@@ -244,6 +244,13 @@ export { EmptyState } from './components/empty-state';
 export type { EmptyStateProps, EmptyStateVariant } from './components/empty-state';
 export { Rating } from './components/rating';
 export type { RatingLabels, RatingProps } from './components/rating';
+export { DescriptionItem, DescriptionList } from './components/description-list';
+export type {
+  DescriptionItemProps,
+  DescriptionListLabels,
+  DescriptionListProps,
+  DescriptionListVariant,
+} from './components/description-list';
 export {
   Table,
   TableBody,

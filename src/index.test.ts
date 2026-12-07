@@ -48,6 +48,8 @@ describe('public API', () => {
       'DatePicker',
       'DateRangePicker',
       'DateTimePicker',
+      'DescriptionItem',
+      'DescriptionList',
       'Dialog',
       'DialogClose',
       'DialogContent',

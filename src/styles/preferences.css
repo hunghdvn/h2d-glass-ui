@@ -145,6 +145,13 @@
       background: none;
       box-shadow: inset 0 0 0 1px var(--flg-control-border);
     }
+    /* A row that holds an InlineEdit has no band under the pointer and no flash after a save: a
+       Badge on either would fall below 4.5:1 (spec phase 8 §4.4). "Saved" and the edit button
+       still say it. An `inset` item has lost its background above, and this layer wins over its
+       band under the pointer and its flash too. */
+    :is(.flg-description-item, .flg-inline-edit)::before {
+      display: none;
+    }
     /* A row of a Table does not change its background under the pointer, and a chosen row has no
        wash: a Badge on either would fall below 4.5:1 (spec phase 4 §4.4), and the pointer is only a
        second sign. A chosen row has a frame of 2px in the solid accent instead, drawn with inner
@@ -1016,6 +1023,18 @@
       outline: 1px solid CanvasText;
       outline-offset: -1px;
     }
+    /* An InlineEdit has no band under the pointer and no flash, as under contrast-more; its edit
+       button is a ghost Button. The invitation of an empty value is pressed, so it is in the
+       colour of a button, and "Saved" in the text colour (spec phase 8 §4.5). */
+    :is(.flg-description-item, .flg-inline-edit)::before {
+      display: none;
+    }
+    .flg-inline-edit-invite {
+      color: ButtonText;
+    }
+    .flg-inline-edit-saved {
+      color: CanvasText;
+    }
     /* The edge of a `lined` Table and its rules are in the text colour; the bands of its heading and
        footer, and the wash of the rows, are dropped by the system (spec phase 4 §4.5). */
     .flg-table-frame[data-variant='lined'],
@@ -1463,6 +1482,12 @@
        tokens are 0ms in this mode (spec phase 6 §3.10). */
     .flg-dialog[data-dragging] .flg-dialog-panel[data-movable] {
       scale: none;
+    }
+    /* No flash band for a saved InlineEdit: "Saved" still shows for a second (spec phase 8
+       §3.9). */
+    .flg-description-item,
+    .flg-inline-edit {
+      --flg-inline-edit-flash: initial;
     }
   }
 }

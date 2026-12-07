@@ -1,0 +1,260 @@
+/* InlineEdit (spec phase 8 §4.3 "InlineEdit (E2)", mockup E2 on P1, and on P3 out of the mockup): a
+   field of a record page that rests as its value and a hidden edit button, and opens an editor in
+   its place. The row that holds it has a band under the pointer and flashes the success colour for
+   the second after a save: the item of a DescriptionList `divided` draws the band with its
+   `::before`, an InlineEdit on its own with its own, and an item of `inset` with its background.
+   The flash is an internal custom property, not a token (spec §4.2), so that reduced motion can
+   take it away in one rule (preferences.css). Nothing that is drawn lies over a press area: the
+   bands are under the content (`z-index: -1`) and let the pointer through. */
+@layer flg.components {
+  .flg-inline-edit {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    min-width: 0;
+    min-height: 28px;
+  }
+  .flg-inline-edit:is([data-state='editing'], [data-state='saving']) {
+    gap: 4px;
+  }
+  /* 28px high, as the editor and the edit button are. */
+  .flg-inline-edit-value {
+    flex: 1;
+    min-width: 0;
+    padding: 4.625px 0;
+    line-height: 18.75px;
+    overflow-wrap: anywhere;
+  }
+  .flg-inline-edit[data-editable][data-state='idle'] > .flg-inline-edit-value {
+    cursor: pointer;
+  }
+  .flg-inline-edit-empty {
+    color: var(--flg-text-muted);
+  }
+  /* "+ Add …", the invitation of an empty value that can be edited. */
+  .flg-inline-edit-invite {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--flg-accent-text);
+    font-weight: var(--flg-weight-medium);
+    cursor: pointer;
+  }
+  .flg-inline-edit-invite > svg {
+    flex: none;
+    width: 14px;
+    height: 14px;
+  }
+
+  /* The edit button is hidden by its opacity only, so it stays in the order of Tab and in the tree
+     of the screen reader. It shows while it has the focus, whatever gave it (the focus comes back
+     to it after a save made with the mouse too), while its row is under the pointer, and always on
+     a screen with no hover. The colour is written on the ghost variant, so that it wins over the
+     ghost Button, which comes earlier. */
+  .flg-inline-edit-button {
+    flex: none;
+    opacity: 0;
+  }
+  .flg-inline-edit-button[data-variant='ghost'] {
+    color: var(--flg-text-muted);
+  }
+  .flg-inline-edit-button > svg {
+    width: 14px;
+    height: 14px;
+  }
+  .flg-inline-edit-button:focus {
+    opacity: 1;
+  }
+  @media (hover: hover) {
+    .flg-description-item:hover
+      > .flg-description-value
+      > .flg-inline-edit
+      > .flg-inline-edit-button,
+    .flg-inline-edit:not(.flg-description-value > *):hover > .flg-inline-edit-button {
+      opacity: 1;
+    }
+    .flg-inline-edit-button[data-variant='ghost']:hover {
+      color: var(--flg-text);
+    }
+  }
+  @media (hover: none) {
+    .flg-inline-edit-button {
+      opacity: 1;
+    }
+  }
+
+  /* The band of a row that can be edited, 2px in from its top and bottom and 8px out at its sides:
+     the item of a `divided` list, or an InlineEdit on its own. It is transparent at rest, the
+     control track under the pointer while the row rests, and the flash after a save. */
+  .flg-description-list[data-variant='divided']
+    > .flg-description-item:has(> .flg-description-value > .flg-inline-edit[data-editable])::before,
+  .flg-inline-edit[data-editable]:not(.flg-description-value > *)::before {
+    content: '';
+    position: absolute;
+    inset: 2px -8px;
+    z-index: -1;
+    border-radius: var(--flg-radius-md);
+    background: var(--flg-inline-edit-flash, transparent);
+    pointer-events: none;
+  }
+  @media (hover: hover) {
+    .flg-description-list[data-variant='divided']
+      > .flg-description-item:has(
+        > .flg-description-value > .flg-inline-edit[data-editable][data-state='idle']
+      ):hover::before,
+    .flg-inline-edit[data-editable][data-state='idle']:not(
+        .flg-description-value > *
+      ):hover::before {
+      background: var(--flg-inline-edit-flash, var(--flg-control-track));
+    }
+  }
+  /* The flash: shown at once, and fading with "Saved" (spec phase 8 §3.9). */
+  .flg-inline-edit[data-saved='shown'],
+  .flg-description-item:has(> .flg-description-value > .flg-inline-edit[data-saved='shown']) {
+    --flg-inline-edit-flash: color-mix(
+      in srgb,
+      var(--flg-success) var(--flg-status-bg-alpha),
+      transparent
+    );
+  }
+  .flg-description-item:has(
+      > .flg-description-value > .flg-inline-edit[data-saved='fading']
+    )::before,
+  .flg-inline-edit[data-saved='fading']::before {
+    transition: background-color var(--flg-duration-normal) var(--flg-ease);
+  }
+
+  /* "✓ Saved", for a second after a save, then fading. Its transition is always there: the
+     InlineEdit reads its length to know when it has faded. */
+  .flg-inline-edit-saved {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    height: 28px;
+    color: var(--flg-success);
+    font-size: var(--flg-text-xs);
+    font-weight: var(--flg-weight-medium);
+    transition: opacity var(--flg-duration-normal) var(--flg-ease);
+  }
+  .flg-inline-edit-saved > svg {
+    flex: none;
+    width: 14px;
+    height: 14px;
+  }
+  .flg-inline-edit[data-saved='fading'] > .flg-inline-edit-saved {
+    opacity: 0;
+  }
+  /* While the edit button is hidden, "Saved" takes its place at the end of the row: the button
+     leaves the flow, still hidden and still in the order of Tab. While it shows (it has the focus,
+     or the row is under the pointer) it is in the flow, after "Saved" (spec phase 8, Claude's
+     choice 11). A screen with no hover always shows it. */
+  @media (hover: hover) {
+    .flg-description-item:not(:hover)
+      > .flg-description-value
+      > .flg-inline-edit[data-saved]
+      > .flg-inline-edit-button:not(:focus),
+    .flg-inline-edit[data-saved]:not(.flg-description-value > *):not(:hover)
+      > .flg-inline-edit-button:not(:focus) {
+      position: absolute;
+      top: 0;
+      right: 0;
+    }
+  }
+
+  /* Editing: the editor takes the row, with the hint or the message under it. */
+  .flg-inline-edit-editor {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+  }
+  .flg-inline-edit-editor > .flg-input {
+    width: 100%;
+  }
+  .flg-inline-edit-editor > .flg-textarea {
+    display: block;
+    height: 84px;
+    min-height: 84px;
+    resize: none;
+  }
+  .flg-inline-edit-editor > :is(.flg-field-error, .flg-field-description) {
+    margin: 0;
+  }
+  .flg-inline-edit-hint {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+  }
+  .flg-inline-edit-hint .flg-kbd {
+    height: 18px;
+    font-size: 10px;
+  }
+  /* Saving: the field is locked, its text muted, and the hint is a Spinner and "Saving…". */
+  .flg-inline-edit[data-state='saving'] .flg-inline-edit-hint {
+    gap: 6px;
+  }
+  .flg-inline-edit[data-state='saving'] .flg-inline-edit-editor :is(.flg-input, .flg-textarea) {
+    cursor: progress;
+  }
+  .flg-inline-edit[data-state='saving']
+    .flg-inline-edit-editor
+    :is(.flg-input > input, .flg-textarea) {
+    color: var(--flg-text-muted);
+  }
+
+  /* A row of a list that holds an InlineEdit is as high resting as editing (spec phase 8, point
+     DescriptionList 10): 4px of padding around the 28px of the InlineEdit, and a label as high as
+     that line. In `divided` the first row still loses 1px at its top (3px). */
+  .flg-description-list[data-variant='divided']
+    > .flg-description-item:has(> .flg-description-value > .flg-inline-edit) {
+    --flg-description-pad-y: 4px;
+  }
+  .flg-description-list[data-layout='horizontal']
+    > .flg-description-item:has(> .flg-description-value > .flg-inline-edit)
+    > .flg-description-label {
+    line-height: 28px;
+  }
+  .flg-description-list[data-variant='inset']
+    > .flg-description-item:has(> .flg-description-value > .flg-inline-edit) {
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+  /* In `inset`, beside its label, the value takes the rest of the row and keeps its place at the
+     end, with the edit button after it. The editor is a field, at the start and in the weight of
+     a field. */
+  .flg-description-list[data-variant='inset'][data-layout='horizontal']
+    > .flg-description-item:has(> .flg-description-value > .flg-inline-edit)
+    > .flg-description-value {
+    flex: 1;
+  }
+  .flg-description-list[data-variant='inset'][data-layout='horizontal'] .flg-inline-edit-value {
+    text-align: end;
+  }
+  .flg-description-list[data-variant='inset'] .flg-inline-edit-editor {
+    font-weight: var(--flg-weight-regular);
+    text-align: start;
+  }
+  /* The band of an `inset` item is its own background: it darkens under the pointer while the
+     row rests, flashes after a save, and stays the band of P3 while editing. */
+  @media (hover: hover) {
+    .flg-description-list[data-variant='inset']
+      > .flg-description-item:has(
+        > .flg-description-value > .flg-inline-edit[data-editable][data-state='idle']
+      ):hover {
+      background: var(--flg-inline-edit-flash, var(--flg-control-track));
+    }
+  }
+  .flg-description-list[data-variant='inset']
+    > .flg-description-item:has(> .flg-description-value > .flg-inline-edit[data-saved='shown']) {
+    background: var(--flg-inline-edit-flash, var(--flg-description-band));
+  }
+  .flg-description-list[data-variant='inset']
+    > .flg-description-item:has(> .flg-description-value > .flg-inline-edit[data-saved='fading']) {
+    transition: background-color var(--flg-duration-normal) var(--flg-ease);
+  }
+}

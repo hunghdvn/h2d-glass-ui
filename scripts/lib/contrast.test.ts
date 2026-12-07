@@ -1294,3 +1294,35 @@ describe('the band of a DescriptionList inset (spec phase 8 §4.4, row 44)', () 
     ]);
   });
 });
+
+describe('the bands of a row that holds an InlineEdit (spec phase 8 §4.4, row 45)', () => {
+  it.each([
+    ['inline-edit-hover-link', [3.19, 3.42, 5.95, 9.29]],
+    ['inline-edit-saved-text-muted', [4.29, 3.1, 7.65, 10.43]],
+    ['inline-edit-saved-link', [3.33, 3.09, 5.95, 9.29]],
+    ['inline-edit-saved-badge', [2.91, 2.79, 4.94, 7.31]],
+  ] as const)('measures %s, on the surface itself under contrast-more', (check, expected) => {
+    expect(CHECKS[check]).toBe(4.5);
+    expect([
+      measure(values, 'light', 'default')[check],
+      measure(values, 'dark', 'default')[check],
+      measure(values, 'light', 'contrast-more')[check],
+      measure(values, 'dark', 'contrast-more')[check],
+    ]).toEqual(expected);
+  });
+  it('records row 45 in both themes and passes everything else', () => {
+    expect(evaluate(values, KNOWN_EXCEPTIONS).findings).toEqual([]);
+    expect(
+      KNOWN_EXCEPTIONS.filter((e) => e.row === 45).map((e) => [e.check, e.theme, e.recorded]),
+    ).toEqual([
+      ['inline-edit-hover-link', 'light', 3.19],
+      ['inline-edit-hover-link', 'dark', 3.42],
+      ['inline-edit-saved-text-muted', 'light', 4.29],
+      ['inline-edit-saved-text-muted', 'dark', 3.1],
+      ['inline-edit-saved-link', 'light', 3.33],
+      ['inline-edit-saved-link', 'dark', 3.09],
+      ['inline-edit-saved-badge', 'light', 2.91],
+      ['inline-edit-saved-badge', 'dark', 2.79],
+    ]);
+  });
+});

@@ -80,6 +80,10 @@ export const CHECKS = {
   'description-band-text-muted': 4.5,
   'description-band-link': 4.5,
   'description-band-badge': 4.5,
+  'inline-edit-hover-link': 4.5,
+  'inline-edit-saved-text-muted': 4.5,
+  'inline-edit-saved-link': 4.5,
+  'inline-edit-saved-badge': 4.5,
   'current-edge': 3,
   'table-row-text': 4.5,
   'table-hover-badge': 4.5,
@@ -504,6 +508,15 @@ export function measure(
       mode === 'contrast-more'
         ? [surface]
         : [composite(withOpacity('control-track', 0.6), surface)];
+    // The band under the pointer of a row that holds an InlineEdit, and its "Saved" flash
+    // (success at the status alpha), on the surface (inline-edit.css). Contrast-more takes both
+    // away (preferences.css).
+    const editHover =
+      mode === 'contrast-more' ? [surface] : [composite(color('control-track'), surface)];
+    const savedFlash =
+      mode === 'contrast-more'
+        ? [surface]
+        : [composite(withOpacity('success', statusAlpha), surface)];
     // An Indicator (indicator.css). The number is the colour made for each status on that status's
     // fill; the lowest of the four counts. The fill of `accent` is a `color-mix` in the dark theme.
     // The dot is drawn in the fill colour of its status over what is behind it, and the ring of
@@ -793,6 +806,10 @@ export function measure(
       'description-band-text-muted': textOnRows('text-muted', descriptionBand),
       'description-band-link': textOnRows('accent-text', descriptionBand),
       'description-band-badge': badgesOnRows(descriptionBand),
+      'inline-edit-hover-link': textOnRows('accent-text', editHover),
+      'inline-edit-saved-text-muted': textOnRows('text-muted', savedFlash),
+      'inline-edit-saved-link': textOnRows('accent-text', savedFlash),
+      'inline-edit-saved-badge': badgesOnRows(savedFlash),
       'stepper-current-number': stepperNumber,
       'stepper-done-mark': stepperDone,
       // The accent line on the accent wash: the edge of the current dot of a `compact` Stepper (and

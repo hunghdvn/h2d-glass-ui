@@ -697,6 +697,17 @@ const CASES = [
       if (!item) throw new Error('the DescriptionItem did not come through as a client reference');
     },
   },
+  {
+    label: 'InlineEdit is a client component: a Server Component hands it serializable props',
+    file: '../dist/index.js',
+    exportName: 'InlineEdit',
+    clients: [{ file: '../dist/components/inline-edit/InlineEdit.js', exportName: 'InlineEdit' }],
+    element: (C) => createElement(C, { value: 'a@b.vn', 'aria-label': 'Email', readOnly: true }),
+    expect: { type: { client: 'InlineEdit' } },
+    check: (tree) => {
+      if (tree.props.value !== 'a@b.vn') throw new Error(`value: ${tree.props.value}`);
+    },
+  },
   // The parts of a table that take no hook. The Table itself is a client component, so a table built
   // in a Server Component puts these inside it; they are rendered here as React would, so a hook or
   // a context in any of them fails. A sort without `onSort` is the form a server can write.

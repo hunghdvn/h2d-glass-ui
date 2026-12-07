@@ -75,6 +75,7 @@ describe('public API', () => {
       'FileUpload',
       'IconButton',
       'Indicator',
+      'InlineEdit',
       'Input',
       'Kbd',
       'List',

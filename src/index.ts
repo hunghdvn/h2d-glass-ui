@@ -251,6 +251,12 @@ export type {
   DescriptionListProps,
   DescriptionListVariant,
 } from './components/description-list';
+export { InlineEdit } from './components/inline-edit';
+export type {
+  InlineEditEditorProps,
+  InlineEditLabels,
+  InlineEditProps,
+} from './components/inline-edit';
 export {
   Table,
   TableBody,

@@ -1,0 +1,593 @@
+'use client';
+
+import { clsx } from 'clsx';
+import { forwardRef, useEffect, useId, useMemo, useReducer, useRef, useState } from 'react';
+import type {
+  ChangeEvent,
+  ForwardedRef,
+  HTMLAttributes,
+  KeyboardEvent,
+  MouseEvent,
+  ReactElement,
+  ReactNode,
+  Ref,
+} from 'react';
+import { composeEventHandlers } from '../../internal/compose-event-handlers';
+import { POPUP_SELECTOR, takesOwnPress } from '../../internal/controls';
+import { dataAttr } from '../../internal/data-attr';
+import { escapeIsEditors, savesOnEnter } from '../../internal/editor-keys';
+import { FieldContext } from '../../internal/field-context';
+import { getFocusables } from '../../internal/focus';
+import { hasContent } from '../../internal/has-content';
+import { CheckIcon, PencilIcon, PlusIcon } from '../../internal/icons';
+import { joinIds } from '../../internal/join-ids';
+import { mergeRefs } from '../../internal/merge-refs';
+import { isComposing } from '../../internal/roving';
+import { useAnnounce } from '../../internal/use-announce';
+import { useFocusLeave } from '../../internal/use-focus-leave';
+import { useIsoLayoutEffect } from '../../internal/use-iso-layout-effect';
+import { useRequireName } from '../../internal/use-require-name';
+import { devWarn } from '../../internal/warn';
+import { withDefaults } from '../../internal/with-defaults';
+import { useDescriptionItem } from '../description-list/DescriptionList';
+import { IconButton } from '../icon-button/IconButton';
+import { Input } from '../input/Input';
+import { Kbd } from '../kbd/Kbd';
+import { Spinner } from '../spinner/Spinner';
+import { Textarea } from '../textarea/Textarea';
+import {
+  failureMessage,
+  initialState,
+  inlineEditReducer,
+  isEmptyValue,
+  planCommit,
+} from './inline-edit-state';
+import type { InlineEditPhase } from './inline-edit-state';
+
+/** The words an InlineEdit says; translate them here. */
+export interface InlineEditLabels {
+  /** The word before the name in the name of the edit button ("Edit Email"). Default "Edit". */
+  edit: string;
+  /** The key hint; `save` is the Kbd of Enter (textarea: Ctrl/⌘ + Enter), `cancel` of Esc. */
+  hint: (keys: { save: ReactNode; cancel: ReactNode }) => ReactNode;
+  /** Default "Saving…". */
+  saving: string;
+  /** Default "Saved". */
+  saved: string;
+  /** What a failed save says when its error has no message. Default "Couldn't save. Try again." */
+  saveFailed: string;
+  /** An empty value when it cannot be edited or has no `placeholder`. Default "—". */
+  empty: string;
+}
+
+/** What an `editor` function is handed: spread the rest on a control of the library. */
+export interface InlineEditEditorProps<T> {
+  value: T;
+  onValueChange: (value: T) => void;
+  /** Saves: with no argument the draft; with one, it becomes the draft and is saved (a Select). */
+  commit: (value?: T) => void;
+  cancel: () => void;
+  invalid: boolean;
+  disabled: boolean;
+  autoFocus: true;
+  size: 'sm';
+  /**
+   * The name always comes by id (the item, the prop, or the hidden span that holds the
+   * `aria-label` of the InlineEdit); left out when the InlineEdit has no name (it warns).
+   */
+  'aria-labelledby'?: string;
+  'aria-describedby': string;
+}
+
+export type InlineEditProps<T = string> = Omit<
+  HTMLAttributes<HTMLDivElement>,
+  'children' | 'defaultValue' | 'onChange' | 'placeholder'
+> & {
+  value: T;
+  onSave: (next: T) => void | Promise<void>;
+  /** A message refuses the value; `undefined` or `''` accepts it. Asked only on a save. */
+  validate?: (next: T) => string | undefined;
+  display?: (value: T) => ReactNode;
+  /** Invites a value when empty and editable ("Add email"); a string is the placeholder too. */
+  placeholder?: ReactNode;
+  editor?: 'text' | 'textarea' | ((props: InlineEditEditorProps<T>) => ReactNode);
+  readOnly?: boolean;
+  disabled?: boolean;
+  labels?: Partial<InlineEditLabels>;
+};
+
+/** How long "✓ Saved" shows after a save before it fades, in milliseconds. */
+export const SAVED_MS = 1000;
+
+const DEFAULT_LABELS: InlineEditLabels = {
+  edit: 'Edit',
+  hint: ({ save, cancel }) => (
+    <>
+      {save} to save · {cancel} to cancel
+    </>
+  ),
+  saving: 'Saving…',
+  saved: 'Saved',
+  saveFailed: "Couldn't save. Try again.",
+  empty: '—',
+};
+
+/**
+ * What asked for a save or a cancel. The focus goes back to the edit button after a key or a call
+ * of the editor (`api`), not after the focus left (`leave`): it is wherever the user put it.
+ */
+type Cause = 'key' | 'api' | 'leave';
+
+function isThenable(value: unknown): value is PromiseLike<unknown> {
+  return typeof (value as { then?: unknown } | null | undefined)?.then === 'function';
+}
+
+/** The longest of a computed `transition-duration` list, in milliseconds (`''` and `0s` are 0). */
+function longestMs(durations: string): number {
+  return durations.split(',').reduce((longest, part) => {
+    const text = part.trim();
+    const amount = Number.parseFloat(text);
+    if (!Number.isFinite(amount)) return longest;
+    return Math.max(longest, text.endsWith('ms') ? amount : amount * 1000);
+  }, 0);
+}
+
+/** Puts the caret after the text, as Enter and F2 do in a grid cell. */
+function caretToEnd(control: HTMLInputElement | HTMLTextAreaElement): void {
+  // An input of a type with no selection (email, number) has nothing to set.
+  if (control.selectionStart === null) return;
+  const end = control.value.length;
+  control.setSelectionRange(end, end);
+}
+
+function InlineEditImpl<T>(
+  {
+    value,
+    onSave,
+    validate,
+    display,
+    placeholder,
+    editor = 'text',
+    readOnly = false,
+    disabled = false,
+    labels,
+    className,
+    onKeyDown,
+    'aria-label': ariaLabel,
+    'aria-labelledby': ariaLabelledBy,
+    'aria-describedby': ariaDescribedBy,
+    ...props
+  }: InlineEditProps<T>,
+  ref: ForwardedRef<HTMLDivElement>,
+) {
+  const words = withDefaults(DEFAULT_LABELS, labels);
+  const item = useDescriptionItem();
+  const editable = !readOnly && !disabled;
+
+  const own = typeof editor === 'function' ? editor : null;
+  if (own === null && editor !== 'text' && editor !== 'textarea') {
+    devWarn("<InlineEdit> editor is 'text', 'textarea' or a function; 'text' is used.");
+  }
+  const multiline = own === null && editor === 'textarea';
+  if (own === null && value !== null && value !== undefined && typeof value !== 'string') {
+    devWarn(
+      "<InlineEdit> editor 'text' and 'textarea' edit a string; the value is written with " +
+        'String() and saved as a string.',
+    );
+  }
+
+  // The name: aria-labelledby, else the label of the DescriptionItem, else the aria-label, written
+  // into a hidden span so that the button and the editor point at it the same way.
+  const labelledBy = ariaLabelledBy?.trim() ? ariaLabelledBy : undefined;
+  const labelText = ariaLabel?.trim() ? ariaLabel : undefined;
+  const nameIsLabel = labelledBy === undefined && item === null && labelText !== undefined;
+  const ownNameId = useId();
+  const nameId = labelledBy ?? item?.labelId ?? (nameIsLabel ? ownNameId : undefined);
+  const editWordId = useId();
+  const errorId = useId();
+  const hintId = useId();
+  useRequireName({ 'aria-label': ariaLabel, 'aria-labelledby': ariaLabelledBy }, 'InlineEdit', {
+    active: editable,
+    otherName: {
+      description: 'put it in a DescriptionItem',
+      given: () => item !== null,
+      watch: item !== null,
+    },
+  });
+
+  const [state, dispatch] = useReducer(inlineEditReducer<T>, value, initialState<T>);
+  // Written at once wherever they change, for a second handler of the same event: an editor that
+  // commits on its own Enter before the root hears it (phase), and one that writes its value in
+  // its own keydown or blur, before React renders it (draft; NumberInput).
+  const phaseRef = useRef<InlineEditPhase>('idle');
+  const draftRef = useRef<T>(state.draft);
+  // readOnly or disabled turning true drops an edit at once; a save under way runs to its end.
+  const phase: InlineEditPhase = !editable && state.phase === 'editing' ? 'idle' : state.phase;
+
+  const rootRef = useRef<HTMLDivElement>(null);
+  const mergedRef = useMemo(() => mergeRefs(ref, rootRef), [ref]);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const editorRef = useRef<HTMLDivElement>(null);
+  const shownPhase = useRef<InlineEditPhase>('idle');
+  const focusWanted = useRef<'button' | 'editor' | null>(null);
+  const mounted = useRef(false);
+  const saveCount = useRef(0);
+  const { announce, region } = useAnnounce();
+  const [saved, setSaved] = useState<'shown' | 'fading' | null>(null);
+  const savedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  const stopSaved = () => {
+    clearTimeout(savedTimer.current);
+    savedTimer.current = undefined;
+  };
+
+  const start = () => {
+    if (!editable || phaseRef.current !== 'idle') return;
+    const draft = (own === null ? (value == null ? '' : String(value)) : value) as T;
+    phaseRef.current = 'editing';
+    draftRef.current = draft;
+    dispatch({ type: 'start', draft });
+    stopSaved();
+    setSaved(null);
+  };
+
+  const change = (next: T) => {
+    if (phaseRef.current !== 'editing') return;
+    draftRef.current = next;
+    dispatch({ type: 'change', draft: next });
+  };
+
+  const close = (cause: Cause) => {
+    phaseRef.current = 'idle';
+    dispatch({ type: 'cancel' });
+    focusWanted.current = cause === 'leave' ? null : 'button';
+  };
+
+  const cancel = (cause: Cause) => {
+    if (phaseRef.current === 'editing') close(cause);
+  };
+
+  const succeed = (cause: Cause) => {
+    phaseRef.current = 'idle';
+    dispatch({ type: 'saved' });
+    stopSaved();
+    setSaved('shown');
+    savedTimer.current = setTimeout(() => setSaved('fading'), SAVED_MS);
+    announce(words.saved);
+    focusWanted.current = cause === 'leave' ? null : 'button';
+  };
+
+  const fail = (message: string) => {
+    phaseRef.current = 'editing';
+    dispatch({ type: 'failed', message });
+    announce(message);
+    focusWanted.current = 'editor';
+  };
+
+  const save = (next: T, cause: Cause) => {
+    if (typeof onSave !== 'function') {
+      devWarn('<InlineEdit> onSave is not a function; nothing is saved.');
+      close(cause);
+      return;
+    }
+    let result: unknown;
+    try {
+      result = onSave(next);
+    } catch (error) {
+      fail(failureMessage(error, words.saveFailed));
+      return;
+    }
+    if (!isThenable(result)) {
+      succeed(cause);
+      return;
+    }
+    phaseRef.current = 'saving';
+    dispatch({ type: 'saving' });
+    // A result that comes after the unmount, or for a save that is not the latest, is dropped.
+    const count = ++saveCount.current;
+    const current = () => mounted.current && count === saveCount.current;
+    Promise.resolve(result).then(
+      () => {
+        if (current()) succeed(cause);
+      },
+      (error: unknown) => {
+        if (current()) fail(failureMessage(error, words.saveFailed));
+      },
+    );
+  };
+
+  const commit = (cause: Cause, given: [value?: T]) => {
+    if (phaseRef.current !== 'editing') return;
+    if (given.length > 0) change(given[0] as T);
+    const plan = planCommit({ ...state, phase: 'editing', draft: draftRef.current }, validate);
+    switch (plan.kind) {
+      case 'unchanged':
+        close(cause);
+        return;
+      case 'invalid':
+        dispatch({ type: 'invalid', message: plan.message });
+        return;
+      case 'threw':
+        devWarn('<InlineEdit> validate threw; the value is not saved.');
+        fail(failureMessage(plan.error, words.saveFailed));
+        return;
+      case 'save':
+        save(plan.next, cause);
+        return;
+      case 'ignore':
+        return;
+    }
+  };
+
+  useFocusLeave(rootRef, () => commit('leave', []), phase === 'editing');
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      clearTimeout(savedTimer.current);
+    };
+  }, []);
+
+  useIsoLayoutEffect(() => {
+    if (editable || state.phase !== 'editing') return;
+    phaseRef.current = 'idle';
+    dispatch({ type: 'lock' });
+  }, [editable, state.phase]);
+
+  // "✓ Saved" fades for as long as its own transition lasts (none in jsdom or with reduced
+  // motion), then goes.
+  useIsoLayoutEffect(() => {
+    if (saved !== 'fading') return;
+    const mark = rootRef.current?.querySelector('.flg-inline-edit-saved');
+    const ms = mark ? longestMs(getComputedStyle(mark).transitionDuration) : 0;
+    savedTimer.current = setTimeout(() => {
+      savedTimer.current = undefined;
+      setSaved(null);
+    }, ms);
+  }, [saved]);
+
+  // The focus after each render: into the editor when an edit starts (an app's editor may not
+  // take `autoFocus`), and where a save, a cancel or a failure asked for it, but only from inside
+  // the root or the body (a control that turned disabled drops its focus there).
+  useIsoLayoutEffect(() => {
+    const before = shownPhase.current;
+    shownPhase.current = phase;
+    const wanted = focusWanted.current;
+    focusWanted.current = null;
+    const root = rootRef.current;
+    if (!root) return;
+    const doc = root.ownerDocument;
+    const box = editorRef.current;
+    if (before === 'idle' && phase === 'editing') {
+      if (!box) return;
+      if (!box.contains(doc.activeElement)) getFocusables(box)[0]?.focus();
+      const active = doc.activeElement;
+      if (
+        (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) &&
+        box.contains(active)
+      ) {
+        caretToEnd(active);
+      }
+      return;
+    }
+    if (wanted === null) return;
+    const active = doc.activeElement;
+    if (active !== null && active !== doc.body && !root.contains(active)) return;
+    if (wanted === 'button') buttonRef.current?.focus();
+    else if (box) getFocusables(box)[0]?.focus();
+  });
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.defaultPrevented || isComposing(event)) return;
+    const root = event.currentTarget;
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    // The keys of a popup inside the editor (a listbox, a calendar) are the popup's.
+    const popup = target.closest(POPUP_SELECTOR);
+    if (popup !== null && root.contains(popup)) return;
+    if (event.key === 'Enter') {
+      if (phase === 'idle') {
+        // A held Enter does not open again the editor it has just closed.
+        if (event.repeat && target === buttonRef.current) event.preventDefault();
+        return;
+      }
+      // While saving no Enter saves, and a form around does not submit.
+      if (phase === 'saving') {
+        event.preventDefault();
+        return;
+      }
+      if (event.altKey || event.shiftKey) return;
+      const saves =
+        event.ctrlKey || event.metaKey
+          ? target.closest('[aria-expanded="true"]') === null
+          : !multiline && savesOnEnter(target);
+      if (!saves) return;
+      // Every Enter that saves keeps a form around from submitting; a held one does not save.
+      event.preventDefault();
+      if (!event.repeat) commit('key', []);
+      return;
+    }
+    if (event.key === 'Escape' && phase === 'editing') {
+      if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+      if (escapeIsEditors(target, root)) return;
+      event.preventDefault();
+      cancel('key');
+    }
+  };
+
+  const handleValueClick = (event: MouseEvent<HTMLDivElement>) => {
+    // A link or a control in the value is pressed for itself; text being selected is not a press.
+    if (takesOwnPress(event)) return;
+    const selection = event.currentTarget.ownerDocument.getSelection();
+    if (
+      selection !== null &&
+      !selection.isCollapsed &&
+      selection.anchorNode !== null &&
+      event.currentTarget.contains(selection.anchorNode)
+    ) {
+      return;
+    }
+    start();
+  };
+
+  const empty = isEmptyValue(value);
+  let shown: ReactNode;
+  if (!empty) {
+    shown = display ? display(value) : Array.isArray(value) ? value.join(', ') : String(value);
+  } else if (editable && hasContent(placeholder)) {
+    shown = (
+      <span className="flg-inline-edit-invite">
+        <PlusIcon width={14} height={14} />
+        {placeholder}
+      </span>
+    );
+  } else {
+    shown = (
+      <span className="flg-inline-edit-empty">{labels?.empty ?? item?.empty ?? words.empty}</span>
+    );
+  }
+
+  let editing: ReactNode = null;
+  if (phase !== 'idle') {
+    const error = state.error;
+    const invalid = error?.kind === 'invalid';
+    const saving = phase === 'saving';
+    // A refused value's message takes the place of the hint; a failed save's stands above it.
+    const describedBy = joinIds(
+      error ? errorId : undefined,
+      invalid ? undefined : hintId,
+      ariaDescribedBy,
+    ) as string;
+    let control: ReactNode;
+    if (own !== null) {
+      control = own({
+        value: state.draft,
+        onValueChange: change,
+        commit: (...given: [value?: T]) => commit('api', given),
+        cancel: () => cancel('api'),
+        invalid,
+        disabled: saving,
+        autoFocus: true,
+        size: 'sm',
+        ...(nameId === undefined ? {} : { 'aria-labelledby': nameId }),
+        'aria-describedby': describedBy,
+      });
+    } else {
+      // Read-only while saving, so the field keeps the focus.
+      const fieldProps = {
+        autoFocus: true,
+        value: state.draft as unknown as string,
+        onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+          change(event.target.value as T),
+        readOnly: saving,
+        invalid,
+        'aria-labelledby': nameId,
+        'aria-describedby': describedBy,
+        placeholder: typeof placeholder === 'string' ? placeholder : undefined,
+      };
+      control = multiline ? <Textarea {...fieldProps} /> : <Input size="sm" {...fieldProps} />;
+    }
+    const saveKeys = multiline ? (
+      <>
+        <Kbd keys="mod" /> <Kbd>Enter</Kbd>
+      </>
+    ) : (
+      <Kbd>Enter</Kbd>
+    );
+    editing = (
+      // A Field around the InlineEdit does not name the editor: it has its own name.
+      <FieldContext.Provider value={null}>
+        <div ref={editorRef} className="flg-inline-edit-editor">
+          {control}
+          {error ? (
+            <p id={errorId} className="flg-field-error">
+              {error.message}
+            </p>
+          ) : null}
+          {invalid ? null : (
+            <p id={hintId} className="flg-field-description flg-inline-edit-hint">
+              {saving ? (
+                <>
+                  {/* The words follow; the Spinner's own status would say it twice. */}
+                  <Spinner size="sm" aria-hidden />
+                  {words.saving}
+                </>
+              ) : (
+                words.hint({ save: saveKeys, cancel: <Kbd>Esc</Kbd> })
+              )}
+            </p>
+          )}
+        </div>
+      </FieldContext.Provider>
+    );
+  }
+
+  return (
+    // Keys of the editor bubble to the root; the root is not a control.
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions
+    <div
+      ref={mergedRef}
+      className={clsx('flg-inline-edit', className)}
+      data-state={phase}
+      data-editable={dataAttr(editable)}
+      data-empty={dataAttr(empty)}
+      data-saved={saved ?? undefined}
+      onKeyDown={composeEventHandlers(onKeyDown, handleKeyDown)}
+      {...props}
+    >
+      <span hidden id={editWordId}>
+        {words.edit}
+      </span>
+      {nameIsLabel ? (
+        <span hidden id={ownNameId}>
+          {labelText}
+        </span>
+      ) : null}
+      {phase === 'idle' ? (
+        <>
+          {/* The keyboard uses the edit button. */}
+          {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events,
+              jsx-a11y/no-static-element-interactions */}
+          <div className="flg-inline-edit-value" onClick={editable ? handleValueClick : undefined}>
+            {shown}
+          </div>
+          {saved === null ? null : (
+            <span className="flg-inline-edit-saved" aria-hidden="true">
+              <CheckIcon width={14} height={14} />
+              {words.saved}
+            </span>
+          )}
+          {editable ? (
+            <IconButton
+              ref={buttonRef}
+              variant="ghost"
+              size="sm"
+              className="flg-inline-edit-button"
+              aria-labelledby={nameId === undefined ? editWordId : `${editWordId} ${nameId}`}
+              aria-describedby={ariaDescribedBy}
+              onClick={start}
+            >
+              <PencilIcon width={14} height={14} />
+            </IconButton>
+          ) : null}
+        </>
+      ) : (
+        editing
+      )}
+      {region}
+    </div>
+  );
+}
+
+/**
+ * One field of a record page edited in place: it rests as the value and an edit button, opens an
+ * editor (a text field, a textarea, or what `editor` draws), saves with Enter (Ctrl/⌘+Enter in a
+ * textarea) or on leaving, and cancels with Esc. A Promise from `onSave` keeps it saving until it
+ * settles; a rejection keeps the draft open with its message. It is a generic component, so `T`
+ * is read from `value`; the `forwardRef` is cast to say so, as the DataGrid's is.
+ */
+export const InlineEdit = forwardRef(InlineEditImpl) as (<T = string>(
+  props: InlineEditProps<T> & { ref?: Ref<HTMLDivElement> },
+) => ReactElement | null) & { displayName?: string };
+InlineEdit.displayName = 'InlineEdit';

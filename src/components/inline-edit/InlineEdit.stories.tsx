@@ -106,9 +106,10 @@ const STAGES = ['Tiềm năng', 'Tiếp cận', 'Đàm phán', 'Chốt'];
 const NOTE = 'Ưu tiên gọi buổi sáng. Quyết định cuối do giám đốc tài chính.';
 
 /**
- * The editors of the app, drawn by a render function. `commit`, `cancel` and `onValueChange` are
- * taken out before the rest is spread: the control has no prop of those names. The choice saves at
- * once, so `onValueChange` is `commit` itself.
+ * The editors of the app, drawn by a render function. `commit` and `cancel` are taken out before
+ * the rest is spread, since the control has no prop of those names, and `onValueChange` too, so
+ * that the handler written on the control is the one it gets. The choice saves at once, so
+ * `onValueChange` is `commit` itself.
  */
 function stageEditor({
   value,

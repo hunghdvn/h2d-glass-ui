@@ -54,9 +54,9 @@ pair.
 
 ## Variants
 
-`divided` is the default: the labels are a column 112px wide (96px at `sm`) in the muted text
-colour, and a rule of 1px in the colour of a control's border runs over every row but the first. It
-reads like a table and keeps the rows low.
+`divided` is the default: the labels are in the muted text colour (in the `horizontal` layout, a
+column 112px wide, 96px at `sm`), and a rule of 1px in the colour of a control's border runs over
+every row but the first. It reads like a table and keeps the rows low.
 
 `inset` puts each pair on a band with rounded corners, the control track at 60%. The label is at the
 start, and the value at the end in the medium weight, as in a panel of settings. A long value wraps
@@ -102,8 +102,8 @@ is a value, and shows `"0"`.
 ## Links in a value
 
 A plain link in a value, an `<a href>` with no class, is drawn in the accent text colour and
-underlined at 40% of it. A link with a class of yours keeps your look: the rule has no specificity,
-so any class wins over it.
+underlined at 40% of it. A link with a class of yours keeps your look: the rule only styles links
+with no class, and has no specificity, so a rule of yours wins.
 
 ## With InlineEdit
 

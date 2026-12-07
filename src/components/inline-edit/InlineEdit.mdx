@@ -78,9 +78,9 @@ What an `editor` function is handed, `InlineEditEditorProps<T>`:
 at once and return nothing, or return a Promise: while the Promise runs the editor is locked (a text
 field and a textarea are read only, an editor of yours gets `disabled`), the hint becomes a Spinner
 and "Saving…", and Enter and Esc do nothing. When it resolves, the InlineEdit closes, shows "Saved"
-for a second and reads it out. When it rejects, the editor opens again with the draft kept and the
-message of the error above the hint, or `labels.saveFailed` when the error has none; the user tries
-again with Enter.
+for a second and reads it out. When it rejects, the editor (which never closed) is unlocked, with
+the draft kept and the message of the error above the hint, or `labels.saveFailed` when the error
+has none; the user tries again with Enter.
 
 The InlineEdit does not change `value` itself: show the new value by passing it back, as a
 controlled input does. A save that settles after the InlineEdit is gone does nothing.
@@ -144,9 +144,10 @@ Ctrl+Enter (⌘+Enter on a Mac) saves; the hint says so.
 ## Your own editor
 
 `editor` can be a function that draws a control of yours. Spread what it is handed on one of the
-library's controls, after taking out `commit`, `cancel` and `onValueChange`, which the control has
-no prop for (`cancel` would reach the `<input>` of a DatePicker, and React warns). A control that
-chooses, a Select or a DatePicker, saves at once with `onValueChange={commit}`:
+library's controls, after taking out `commit` and `cancel`, which the control has no prop for
+(`cancel` would reach the `<input>` of a DatePicker, and React warns), and `onValueChange`, so
+that the handler you write on the control is the one it gets. A control that chooses, a Select or
+a DatePicker, saves at once with `onValueChange={commit}`:
 
 ```tsx
 <InlineEdit
@@ -167,6 +168,21 @@ chooses, a Select or a DatePicker, saves at once with `onValueChange={commit}`:
 function to a prop that passes the value, as `onValueChange` does, or call it yourself:
 `onClick={() => commit()}`. Never `onClick={commit}`, which would save the click event.
 
+A DatePicker says `null` for no date, so its InlineEdit edits a `string | null`: keep an empty
+birthday as `null`, not `''`. A day chosen in its calendar saves at once, and so does a date typed
+and left, which the DatePicker reads as the focus leaves:
+
+```tsx
+<InlineEdit<string | null>
+  value={contact.birthday}
+  onSave={saveBirthday}
+  placeholder="Add birthday"
+  editor={({ value, commit, cancel, onValueChange, ...props }) => (
+    <DatePicker {...props} value={value} onValueChange={commit} />
+  )}
+/>
+```
+
 A control that is typed in, a NumberInput, a Combobox or a TagInput, changes the draft with
 `onValueChange` and saves with Enter or on leaving:
 
@@ -180,8 +196,34 @@ A control that is typed in, a NumberInput, a Combobox or a TagInput, changes the
 />
 ```
 
-A DatePicker says `null` for no date, so its InlineEdit edits a `string | null`: keep an empty
-birthday as `null`, not `''`.
+In a Combobox, the Enter that chooses in its open list does not save; the next Enter does:
+
+```tsx
+<InlineEdit<string | null>
+  value={contact.city}
+  onSave={saveCity}
+  editor={({ value, commit, cancel, onValueChange, ...props }) => (
+    <Combobox {...props} value={value} onValueChange={onValueChange}>
+      <ComboboxItem value="Hà Nội">Hà Nội</ComboboxItem>
+      <ComboboxItem value="Huế">Huế</ComboboxItem>
+      <ComboboxItem value="Đà Nẵng">Đà Nẵng</ComboboxItem>
+    </Combobox>
+  )}
+/>
+```
+
+In a TagInput, Enter after text makes it a tag, and Enter with no text saves the tags; leaving
+makes the text a tag too, then saves:
+
+```tsx
+<InlineEdit<string[]>
+  value={contact.tags}
+  onSave={saveTags}
+  editor={({ value, commit, cancel, onValueChange, ...props }) => (
+    <TagInput {...props} value={value} onValueChange={onValueChange} />
+  )}
+/>
+```
 
 Leaving text that a control of yours refuses does not drop it: when a control in the editor is
 marked invalid with `setCustomValidity`, as a DatePicker marks a date it cannot read, the editor
@@ -197,7 +239,7 @@ it, and the InlineEdit saves.
 | Key                       | Does                                                                                                            |
 | ------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | Enter                     | On the edit button, opens the editor. In a text field, saves                                                    |
-| Ctrl/⌘ + Enter            | Saves from any editor, the textarea too                                                                         |
+| Ctrl/⌘ + Enter            | Saves from any editor, the textarea too, but not from a control whose popup is open                             |
 | Esc                       | Cancels and puts the focus back on the edit button. When a popup of the editor is open, the first Esc closes it |
 | Tab, or a press elsewhere | Leaves the editor, which saves; a refused value keeps it open with its message                                  |
 
@@ -278,14 +320,15 @@ buttons instead:
 - The edit button is always in the order of Tab and in the tree of a screen reader; it is hidden by
   its opacity only, and shows when it has the focus. Its name is the word of `labels.edit` and the
   name of the field, "Edit Email".
-- The editor is named by the field and described by the hint, "Enter to save, Esc to cancel"; a
+- The editor is named by the field and described by the hint, "Enter to save · Esc to cancel"; a
   refused value marks it invalid and describes it by the message. "Saved" and the message of a
   failed save are read through a live region of the InlineEdit; the "Saved" on screen is hidden from
   screen readers.
 - A row that holds an InlineEdit has a band under the pointer and a flash of the success colour for
-  a second after a save. A link or a Badge on them, and the muted label on the flash, are below
-  4.5:1 (row 45 of the exceptions on the Accessibility page). With `prefers-contrast: more` and in
-  forced colours there is no band and no flash; "Saved" and the edit button still say it.
+  a second after a save, and some text on them is below 4.5:1 (exceptions on the Accessibility
+  page): on the band, a link (row 45), the muted label (row 12) and a Badge (row 32); on the flash,
+  the muted label, a link and a Badge (row 45). With `prefers-contrast: more` and in forced colours
+  there is no band and no flash; "Saved" and the edit button still say it.
 - With `prefers-reduced-motion: reduce` there is no flash, and "Saved" goes at once when its second
   ends.
 - On a screen with no hover the edit button always shows.

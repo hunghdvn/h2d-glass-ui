@@ -271,7 +271,8 @@ async function pointerOffTheRows(canvasElement: HTMLElement) {
   if (!real) return;
   const stage = canvasElement.querySelector<HTMLElement>('[data-testid="flg-stage"]')!;
   await real.hover(stage, { position: { x: 1, y: 1 } });
-  await waitFor(() => expect(stage.querySelector('.flg-description-item:hover')).toBeNull());
+  // HELD: a story may call it after `hold.arm()`, when a 1000ms timer of waitFor would be held.
+  await waitFor(() => expect(stage.querySelector('.flg-description-item:hover')).toBeNull(), HELD);
 }
 
 /** The editor's text field once the edit has opened, with the focus in it. */

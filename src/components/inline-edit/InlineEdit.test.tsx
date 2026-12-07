@@ -1482,4 +1482,34 @@ describe('InlineEdit', () => {
       expect(root()).toHaveAttribute('data-state', 'editing');
     });
   });
+
+  it('leaves Enter and Ctrl+Enter from an input in a popup of the editor to the popup (F7)', () => {
+    const onSave = vi.fn();
+    render(
+      <Contact
+        onSave={onSave}
+        editor={(p) => (
+          <>
+            <input
+              aria-labelledby={p['aria-labelledby']}
+              value={p.value}
+              onChange={(event) => p.onValueChange(event.target.value)}
+            />
+            <div popover="manual">
+              <input aria-label="Search" />
+            </div>
+          </>
+        )}
+      />,
+    );
+    act(() => editButton().click());
+    type(field(), 'x@y.vn');
+    // jsdom has no Popover API, and takes the popup for hidden.
+    const search = screen.getByRole('textbox', { name: 'Search', hidden: true });
+    expect(press(search, 'Enter')).toBe(false);
+    expect(press(search, 'Enter', { ctrlKey: true })).toBe(false);
+    expect(press(search, 'Enter', { metaKey: true })).toBe(false);
+    expect(onSave).not.toHaveBeenCalled();
+    expect(root()).toHaveAttribute('data-state', 'editing');
+  });
 });

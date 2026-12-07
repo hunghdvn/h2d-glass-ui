@@ -255,6 +255,8 @@ const fieldOf = (root: Element) =>
   );
 const css = (element: Element, pseudo?: string) => getComputedStyle(element, pseudo);
 const box = (element: Element) => element.getBoundingClientRect();
+/** Long enough for the task after a `focusout` in which an InlineEdit decides it was left. */
+const aMoment = () => new Promise<void>((resolve) => setTimeout(resolve, 50));
 
 /**
  * Takes the real pointer off the rows, for a play that looks at a row with no pointer over it: the
@@ -847,7 +849,27 @@ export const InlineEditPopups: Story = {
 
     const email = itemOf(slice, 'Email');
     await real.click(buttonOf(email)!);
-    await real.fill(await openField(email), 'minh.anh@anphat.vn');
+    const emailField = await openField(email);
+    // A press on the hint, or on the message of a refused value, is a press inside: the edit goes
+    // on, with the focus in the field, and nothing is saved (only a press outside is leaving).
+    await real.fill(emailField, 'minh.anh@anphat.vnx');
+    await real.click(email.querySelector<HTMLElement>('.flg-inline-edit-hint')!);
+    await aMoment();
+    await expect(editOf(email)).toHaveAttribute('data-state', 'editing');
+    await expect(emailField).toHaveFocus();
+    await real.fill(emailField, 'minh.anh@anphat');
+    await real.keyboard('{Enter}');
+    const message = await waitFor(() => {
+      const found = email.querySelector<HTMLElement>('p.flg-field-error');
+      expect(found).toHaveTextContent('Email không hợp lệ');
+      return found!;
+    });
+    await real.click(message);
+    await aMoment();
+    await expect(editOf(email)).toHaveAttribute('data-state', 'editing');
+    await expect(emailField).toHaveFocus();
+    await expect(popups.email).not.toHaveBeenCalled();
+    await real.fill(emailField, 'minh.anh@anphat.vn');
     const outside = canvasElement.querySelector<HTMLButtonElement>(
       'button[type="button"]:not([class])',
     )!;

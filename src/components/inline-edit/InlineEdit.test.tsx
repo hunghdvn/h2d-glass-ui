@@ -1233,4 +1233,76 @@ describe('InlineEdit', () => {
       expect(document.body).toHaveFocus();
     });
   });
+
+  describe('a press inside while editing (F2)', () => {
+    const pressDown = (element: Element): boolean => {
+      const event = createEvent.mouseDown(element, { bubbles: true, cancelable: true });
+      act(() => {
+        fireEvent(element, event);
+      });
+      return event.defaultPrevented;
+    };
+
+    it('keeps the focus in the field on a press on the hint, the message or a gap', () => {
+      render(<Contact validate={isEmail} />);
+      expect(pressDown(valueArea())).toBe(false);
+      act(() => editButton().click());
+      expect(pressDown(hintOf()!)).toBe(true);
+      expect(pressDown(hintOf()!.querySelector('.flg-kbd')!)).toBe(true);
+      expect(pressDown(root().querySelector('.flg-inline-edit-editor')!)).toBe(true);
+      expect(pressDown(field())).toBe(false);
+      type(field(), 'x@y');
+      press(field(), 'Enter');
+      expect(pressDown(errorOf()!)).toBe(true);
+      expect(field()).toHaveFocus();
+      expect(root()).toHaveAttribute('data-state', 'editing');
+    });
+
+    it('leaves a press on a link, a field or a popup of the editor to it', () => {
+      render(
+        <Contact
+          editor={(p) => (
+            <>
+              <input
+                aria-labelledby={p['aria-labelledby']}
+                value={p.value}
+                onChange={(event) => p.onValueChange(event.target.value)}
+              />
+              <a href="#help">Help</a>
+              <div popover="manual">
+                <span>In the popup</span>
+              </div>
+            </>
+          )}
+        />,
+      );
+      act(() => editButton().click());
+      expect(pressDown(field())).toBe(false);
+      expect(pressDown(screen.getByText('Help'))).toBe(false);
+      expect(pressDown(screen.getByText('In the popup'))).toBe(false);
+      expect(field()).toHaveFocus();
+    });
+
+    it('gives a button of the editor the focus on a press, which WebKit leaves nowhere', () => {
+      render(
+        <Contact
+          editor={(p) => (
+            <>
+              <input
+                aria-labelledby={p['aria-labelledby']}
+                value={p.value}
+                onChange={(event) => p.onValueChange(event.target.value)}
+              />
+              <button type="button">Choose</button>
+            </>
+          )}
+        />,
+      );
+      act(() => editButton().click());
+      const choose = screen.getByRole('button', { name: 'Choose' });
+      pressDown(choose);
+      expect(choose).toHaveFocus();
+      expect(root()).toHaveAttribute('data-state', 'editing');
+    });
+  });
 });

@@ -14,7 +14,7 @@ import type {
   Ref,
 } from 'react';
 import { composeEventHandlers } from '../../internal/compose-event-handlers';
-import { POPUP_SELECTOR, takesOwnPress } from '../../internal/controls';
+import { CONTROL_SELECTOR, POPUP_SELECTOR, takesOwnPress } from '../../internal/controls';
 import { dataAttr } from '../../internal/data-attr';
 import { escapeIsEditors, savesOnEnter } from '../../internal/editor-keys';
 import { FieldContext } from '../../internal/field-context';
@@ -162,6 +162,7 @@ function InlineEditImpl<T>(
     className,
     onKeyDown,
     onBlurCapture,
+    onMouseDown,
     'aria-label': ariaLabel,
     'aria-labelledby': ariaLabelledBy,
     'aria-describedby': ariaDescribedBy,
@@ -460,6 +461,33 @@ function InlineEditImpl<T>(
     }
   };
 
+  // While editing, a press inside the InlineEdit is not leaving: only one outside it is (§3.7). On
+  // what is no control (the hint, the message, a gap of the editor) it keeps the focus where it
+  // is, in the field. A button of the editor gets the focus, as Chromium gives it: WebKit leaves
+  // the focus nowhere, which a task later would count as leaving, before the button's click (the
+  // calendar button of a DatePicker). A field, a link and a popup of the editor keep their press.
+  const handleMouseDown = (event: MouseEvent<HTMLDivElement>) => {
+    if (phase === 'idle') return;
+    const root = event.currentTarget;
+    const target = event.target;
+    if (!(target instanceof Element) || !root.contains(target)) return;
+    const control = target.closest(`${CONTROL_SELECTOR}, [tabindex]`);
+    if (control === null || !root.contains(control)) {
+      event.preventDefault();
+      return;
+    }
+    const popup = target.closest(POPUP_SELECTOR);
+    if (popup !== null && root.contains(popup)) return;
+    if (
+      control instanceof HTMLButtonElement &&
+      !control.disabled &&
+      control !== root.ownerDocument.activeElement
+    ) {
+      event.preventDefault();
+      control.focus({ preventScroll: true });
+    }
+  };
+
   const handleValueClick = (event: MouseEvent<HTMLDivElement>) => {
     // A link or a control in the value is pressed for itself; text being selected is not a press.
     if (takesOwnPress(event)) return;
@@ -568,7 +596,7 @@ function InlineEditImpl<T>(
   }
 
   return (
-    // Keys of the editor bubble to the root; the root is not a control.
+    // Keys and presses of the editor bubble to the root; the root is not a control.
     // eslint-disable-next-line jsx-a11y/no-static-element-interactions
     <div
       ref={mergedRef}
@@ -579,6 +607,7 @@ function InlineEditImpl<T>(
       data-saved={saved ?? undefined}
       onKeyDown={composeEventHandlers(onKeyDown, handleKeyDown)}
       onBlurCapture={composeEventHandlers(onBlurCapture, handleBlurCapture)}
+      onMouseDown={composeEventHandlers(onMouseDown, handleMouseDown)}
       {...props}
     >
       <span hidden id={editWordId}>

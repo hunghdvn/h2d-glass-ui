@@ -233,7 +233,8 @@ const onPointerChange = fn();
 /**
  * Half stars under the real mouse: a quarter of the way into a star is half of it, three quarters is
  * the whole of it; the stars follow the pointer and go back when it leaves; a press chooses, and a
- * second press on the chosen level clears it, with the stars showing it at once.
+ * second press on the chosen level clears it, with the stars showing it at once. The Rating stands
+ * in the middle of the stage, so the stars would move if the word beside them changed its width.
  */
 export const RatingPointerPreview: Story = {
   tags: ['no-visual'],
@@ -253,12 +254,16 @@ export const RatingPointerPreview: Story = {
     const root = canvas.getByRole('radiogroup', { name: 'Điểm' });
     const fourth = starsOf(root)[3]!;
     const at = (x: number) => ({ x: fourth.getBoundingClientRect().width * x, y: 14 });
+    const left = fourth.getBoundingClientRect().left;
 
     await real.hover(fourth, { position: at(0.25) });
     await waitFor(() => expect(fillOf(starsOf(root)[3]!)).toBe('0.5'));
     // The word of 3.5 is the word of the fourth star.
     await expect(labelOf(root)).toBe('Tốt');
     await expect(fillOf(starsOf(root)[2]!)).toBe('1');
+    // The word keeps the room of the longest one, so the star under the pointer stays where it was
+    // (within a rounding of the layout: WebKit on Linux moves it by a thousandth of a pixel).
+    await expect(Math.abs(fourth.getBoundingClientRect().left - left)).toBeLessThan(0.5);
 
     await real.hover(fourth, { position: at(0.75) });
     await waitFor(() => expect(fillOf(starsOf(root)[3]!)).toBe('1'));

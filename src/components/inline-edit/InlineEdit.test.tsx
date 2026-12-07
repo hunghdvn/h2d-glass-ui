@@ -657,7 +657,7 @@ describe('InlineEdit', () => {
       expect(editButton()).toBeInTheDocument();
       expect(root()).not.toHaveAttribute('aria-label');
       act(() => editButton().click());
-      expect(field()).toHaveAttribute('aria-labelledby', span.id);
+      expect(field()).toHaveAttribute('aria-label', 'Email');
     });
 
     it('comes from aria-labelledby before the label of the item', () => {
@@ -1303,6 +1303,53 @@ describe('InlineEdit', () => {
       pressDown(choose);
       expect(choose).toHaveFocus();
       expect(root()).toHaveAttribute('data-state', 'editing');
+    });
+  });
+
+  describe('the name of an InlineEdit named by its aria-label (F3)', () => {
+    const hiddenName = () =>
+      Array.from(root().querySelectorAll('span[hidden]')).find((el) => el.textContent === 'Email')!;
+
+    it.each([['text' as const], ['textarea' as const]])(
+      'is the aria-label itself on the %s field, not a hidden text',
+      (editor) => {
+        render(
+          <InlineEdit
+            aria-label="Email"
+            editor={editor}
+            value="minhanh@anphat.vn"
+            onSave={() => {}}
+          />,
+        );
+        act(() => editButton().click());
+        expect(field()).toHaveAttribute('aria-label', 'Email');
+        expect(field()).not.toHaveAttribute('aria-labelledby');
+        expect(field()).toHaveAccessibleName('Email');
+        expect(field()).toHaveAccessibleDescription(/to save · Esc to cancel$/);
+      },
+    );
+
+    it('stays a hidden text for the edit button and an editor function', () => {
+      const editor = vi.fn((p: InlineEditEditorProps<string>) => (
+        <input
+          aria-labelledby={p['aria-labelledby']}
+          value={p.value}
+          onChange={(event) => p.onValueChange(event.target.value)}
+        />
+      ));
+      render(
+        <InlineEdit
+          aria-label="Email"
+          editor={editor}
+          value="minhanh@anphat.vn"
+          onSave={() => {}}
+        />,
+      );
+      expect(editButton().getAttribute('aria-labelledby')!.split(' ')[1]).toBe(hiddenName().id);
+      act(() => editButton().click());
+      expect(editor.mock.lastCall![0]['aria-labelledby']).toBe(hiddenName().id);
+      expect(editor.mock.lastCall![0]).not.toHaveProperty('aria-label');
+      expect(field()).toHaveAccessibleName('Email');
     });
   });
 });

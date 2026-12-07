@@ -237,6 +237,11 @@ or `aria-label`, for example for the name of a deal edited in the title of a Car
 </CardTitle>
 ```
 
+With `aria-label`, the text field and the textarea are named by that label itself. An editor
+function is handed `aria-labelledby` instead, pointing at a hidden text that holds the label, and
+axe notes a field named only by a hidden text (`label-title-only`, a best practice): with an editor
+of yours, name the InlineEdit by `aria-labelledby` and a text the page shows, or accept that note.
+
 An InlineEdit that can be edited and has no name warns in development.
 
 ## Edit the whole record

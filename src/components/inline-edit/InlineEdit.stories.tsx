@@ -1047,10 +1047,10 @@ export const InlineEditLongValue: Story = {
         </Card>
       ))}
       <div data-testid="long-alone" style={{ width: 324 }}>
-        {/* A label the page shows: a field named only by a hidden text is a finding of axe. */}
-        <span id="long-alone-label">Email</span>
+        {/* Named by its aria-label, as in the title of a Card: the play ends editing, and axe
+            finds the field named by that label itself, not by a hidden text (label-title-only). */}
         <InlineEdit
-          aria-labelledby="long-alone-label"
+          aria-label="Email"
           value={LONG_EMAIL}
           onSave={() => undefined}
           display={mailto}

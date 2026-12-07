@@ -928,7 +928,7 @@ type InlineEditProps<T = string> = Omit<
 
 - **Mặc định:** `editor="text"`, `display` là `String(value)` (mảng nối bằng ", "; Claude chốt), `labels={ edit: "Edit", hint: ({ save, cancel }) => <>{save} to save · {cancel} to cancel</>, saving: "Saving…", saved: "Saved", saveFailed: "Couldn't save. Try again.", empty: "—" }`. Kiểu generic qua ép kiểu của `forwardRef`, như DataGrid.
 - **Rỗng** là `null`, `undefined`, `''` hay mảng rỗng.
-- **Tên:** `aria-labelledby` của prop, không thì `labelId` của `DescriptionItem` chứa nó, không thì `aria-label` (InlineEdit viết chữ đó vào một `<span hidden id>` để nút và trình sửa trỏ tới như nhau). Nút sửa: `aria-labelledby="<id của labels.edit> <id của tên>"`, đọc "Edit Email" (bản quyết định §5: "Sửa {nhãn}"); trình sửa: `aria-labelledby` của tên.
+- **Tên:** `aria-labelledby` của prop, không thì `labelId` của `DescriptionItem` chứa nó, không thì `aria-label` (InlineEdit viết chữ đó vào một `<span hidden id>` cho nút sửa và trình sửa hàm render trỏ tới; ô chữ và textarea của lib nhận thẳng `aria-label` đó, vì ô chỉ có tên từ chữ ẩn là lỗi `label-title-only` của axe; final review F3, 2026-12-07). Nút sửa: `aria-labelledby="<id của labels.edit> <id của tên>"`, đọc "Edit Email" (bản quyết định §5: "Sửa {nhãn}"); trình sửa: `aria-labelledby` của tên (trừ ô chữ và textarea của lib khi tên là `aria-label`).
 - **Cấu trúc nghỉ (E2 (a)):**
 
   ```html

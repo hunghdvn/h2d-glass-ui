@@ -187,7 +187,8 @@ function InlineEditImpl<T>(
   }
 
   // The name: aria-labelledby, else the label of the DescriptionItem, else the aria-label, written
-  // into a hidden span so that the button and the editor point at it the same way.
+  // into a hidden span so that the button and an editor function point at it the same way (the
+  // library's own text field and textarea take the aria-label itself).
   const labelledBy = ariaLabelledBy?.trim() ? ariaLabelledBy : undefined;
   const labelText = ariaLabel?.trim() ? ariaLabel : undefined;
   const nameIsLabel = labelledBy === undefined && item === null && labelText !== undefined;
@@ -554,7 +555,9 @@ function InlineEditImpl<T>(
           change(event.target.value as T),
         readOnly: saving,
         invalid,
-        'aria-labelledby': nameId,
+        // An aria-label names the field itself: one named only by a hidden text is a finding of
+        // axe (label-title-only). The edit button keeps the hidden text, after its word.
+        ...(nameIsLabel ? { 'aria-label': labelText } : { 'aria-labelledby': nameId }),
         'aria-describedby': describedBy,
         placeholder: typeof placeholder === 'string' ? placeholder : undefined,
       };

@@ -75,8 +75,8 @@ export function inlineEditReducer<T>(
   return state;
 }
 
-// Decides what a commit (Enter, leaving the editor) does. `validate` returns a message to refuse the
-// value, or undefined or '' to accept it. An untouched value closes without calling `validate`.
+// Decides what a commit (Enter, leaving the editor) does. `validate` returns a message to refuse
+// the value, or undefined or '' to accept it. An untouched value closes without calling `validate`.
 export function planCommit<T>(
   state: InlineEditState<T>,
   validate?: (next: T) => string | undefined,

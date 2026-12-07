@@ -77,6 +77,9 @@ export const CHECKS = {
   'stepper-current-number': 4.5,
   'stepper-done-mark': 3,
   'rating-empty-star': 3,
+  'description-band-text-muted': 4.5,
+  'description-band-link': 4.5,
+  'description-band-badge': 4.5,
   'current-edge': 3,
   'table-row-text': 4.5,
   'table-hover-badge': 4.5,
@@ -495,6 +498,12 @@ export function measure(
           ),
         ),
       );
+    // The band of each item of a DescriptionList `inset` (description-list.css): the control
+    // track at 60% on the surface. Contrast-more draws a frame instead (preferences.css).
+    const descriptionBand =
+      mode === 'contrast-more'
+        ? [surface]
+        : [composite(withOpacity('control-track', 0.6), surface)];
     // An Indicator (indicator.css). The number is the colour made for each status on that status's
     // fill; the lowest of the four counts. The fill of `accent` is a `color-mix` in the dark theme.
     // The dot is drawn in the fill colour of its status over what is behind it, and the ring of
@@ -781,6 +790,9 @@ export function measure(
           contrastRatio(composite(stop, control), control),
         ),
       ),
+      'description-band-text-muted': textOnRows('text-muted', descriptionBand),
+      'description-band-link': textOnRows('accent-text', descriptionBand),
+      'description-band-badge': badgesOnRows(descriptionBand),
       'stepper-current-number': stepperNumber,
       'stepper-done-mark': stepperDone,
       // The accent line on the accent wash: the edge of the current dot of a `compact` Stepper (and

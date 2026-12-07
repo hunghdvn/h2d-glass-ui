@@ -1,0 +1,153 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './DescriptionList.stories';
+
+<Meta of={Stories} />
+
+# DescriptionList
+
+The key-value block of a record page: an employee's details, a customer's contacts. Each
+`DescriptionItem` is a label and its value, and the list lays them out in one, two or three columns.
+`divided` draws a column of labels and a fine rule between the rows; `inset` puts each pair on a
+rounded band, the label at the start and the value at the end.
+
+```tsx
+import { DescriptionList, DescriptionItem } from 'h2d-glass-ui';
+
+<DescriptionList columns={2}>
+  <DescriptionItem label="Employee ID">NV-0142</DescriptionItem>
+  <DescriptionItem label="Email">
+    <a href="mailto:thuha@lumen.vn">thuha@lumen.vn</a>
+  </DescriptionItem>
+  <DescriptionItem label="Address" span>
+    12 Nguyen Hue, Ben Nghe Ward, District 1, Ho Chi Minh City
+  </DescriptionItem>
+  <DescriptionItem label="Note">{null}</DescriptionItem>
+</DescriptionList>;
+```
+
+<Canvas of={Stories.DescriptionListDivided} />
+
+## Props
+
+`DescriptionList`:
+
+| Prop      | Type                         | Default        | Does                                                                       |
+| --------- | ---------------------------- | -------------- | -------------------------------------------------------------------------- |
+| `variant` | `'divided' \| 'inset'`       | `'divided'`    | A column of labels with rules between the rows, or a band for each item    |
+| `layout`  | `'horizontal' \| 'vertical'` | `'horizontal'` | The label at the start of the row, or above the value                      |
+| `columns` | `1 \| 2 \| 3`                | `1`            | How many columns of items. One below 480px of the list's own width         |
+| `size`    | `'sm' \| 'md'`               | `'md'`         | `sm` has smaller text and less padding                                     |
+| `labels`  | `Partial<{ empty }>`         | English        | `empty` is what an empty value shows, `"—"` by default. See "Empty values" |
+
+`ref`, `className`, `style` and the other attributes of a `dl` go to the list.
+
+`DescriptionItem`:
+
+| Prop       | Type        | Default | Does                                                                     |
+| ---------- | ----------- | ------- | ------------------------------------------------------------------------ |
+| `label`    | `ReactNode` | none    | The label, in the `<dt>`                                                 |
+| `children` | `ReactNode` | none    | The value, in the `<dd>`. When it is empty the item shows `labels.empty` |
+| `span`     | `boolean`   | `false` | Takes a whole row, as an address or a note does                          |
+
+`ref`, `className`, `style` and the other attributes of a `div` go to the `<div>` that holds the
+pair.
+
+## Variants
+
+`divided` is the default: the labels are a column 112px wide (96px at `sm`) in the muted text
+colour, and a rule of 1px in the colour of a control's border runs over every row but the first. It
+reads like a table and keeps the rows low.
+
+`inset` puts each pair on a band with rounded corners, the control track at 60%. The label is at the
+start, and the value at the end in the medium weight, as in a panel of settings. A long value wraps
+and stays aligned to the end.
+
+<Canvas of={Stories.DescriptionListInset} />
+
+## Layout
+
+`horizontal` (the default) puts the label beside its value. `vertical` puts it above, small and in
+the medium weight, like the label of a Field; `divided` keeps its rules and `inset` its bands.
+
+## Columns and narrow widths
+
+`columns` lays the items out in one, two or three columns of equal width. The list follows its own
+width, not the window's: below 480px it shows one column, whatever `columns` says, and `columns={3}`
+shows two columns from 480 to 719px. It is a container query on the list itself, so the HTML from
+the server is already right and no script measures anything.
+
+The list fills the width of its row, as a Stepper does, also in a flex row: a container does not
+size itself from its content, so it never shrinks to its items.
+
+<Canvas of={Stories.DescriptionListOptions} />
+
+## A whole row
+
+`span` makes an item take a whole row, for an address or a note that would be cramped in a column.
+In `divided` the row it takes has a rule under it, so the row after it has none over it. Items do
+not span part of a row: give a long value a row of its own.
+
+## Empty values
+
+An item whose value is empty shows `labels.empty`, `"—"` by default, in the muted text colour. Empty
+is `null`, `undefined`, `false`, `true`, `''`, and an array or a Fragment that holds only those. `0`
+is a value, and shows `"0"`.
+
+```tsx
+<DescriptionList labels={{ empty: 'Chưa có' }}>
+  <DescriptionItem label="Ghi chú">{customer.note}</DescriptionItem>
+</DescriptionList>
+```
+
+## Links in a value
+
+A plain link in a value, an `<a href>` with no class, is drawn in the accent text colour and
+underlined at 40% of it. A link with a class of yours keeps your look: the rule has no specificity,
+so any class wins over it.
+
+## With InlineEdit
+
+Put an [InlineEdit](?path=/docs/components-inlineedit--docs) in the value of an item to edit that
+one field in place; it takes its name from the label and its empty text from the list.
+
+## Server Components
+
+DescriptionList and DescriptionItem are client components: the item gives the id of its label and
+the words of the list to an InlineEdit inside it. Their props are text, numbers, booleans and React
+nodes, so a Server Component page writes them directly, with the items and their values in it:
+
+```tsx
+// app/employees/[id]/page.tsx: a Server Component
+export default async function Page({ params }: { params: Promise<{ id: string }> }) {
+  const employee = await getEmployee((await params).id);
+  return (
+    <DescriptionList columns={2}>
+      <DescriptionItem label="Department">{employee.department}</DescriptionItem>
+      <DescriptionItem label="Start date">{employee.startDate}</DescriptionItem>
+    </DescriptionList>
+  );
+}
+```
+
+## Accessibility
+
+- It is a real `<dl>`: each pair is a `<dt>` and a `<dd>` wrapped in a `<div>`, which HTML allows,
+  so a screen reader reads the pairs as a description list, "Email, thuha@lumen.vn".
+- The labels and the `"—"` of an empty value are the muted text colour, which is below 4.5:1 in dark
+  (row 6 of the exceptions on the Accessibility page); a link in a value is the accent text colour
+  (row 29).
+- The band of `inset` lowers the contrast of what is on it: the muted label, a link and a Badge in
+  the value are below 4.5:1 in both themes (row 44). With `prefers-contrast: more` the band becomes
+  a frame of 1px and the text is on the surface, where it meets AA.
+- In forced colours the rules of `divided` are in the text colour, the band of `inset` becomes a
+  frame in the text colour, and a link is in the link colour.
+
+## Do and don't
+
+- Do keep the labels short; a long label wraps in the column of `divided`.
+- Do give an address or a note `span`, so that it is not squeezed into a column.
+- Do pass `labels.empty` in your language when "—" is not what your page says for "nothing".
+- Don't put the fields of a form in a DescriptionList; use Fields, or an InlineEdit for one field at
+  a time.
+- Don't use `inset` for a long list on a busy page: many bands make a card heavy, and its muted text
+  is below 4.5:1.

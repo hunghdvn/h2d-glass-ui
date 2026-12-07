@@ -139,6 +139,12 @@
         background: none;
       }
     }
+    /* The band of an `inset` item becomes a frame: a Badge on it would fall below 4.5:1 (spec
+       phase 8 §4.4). */
+    .flg-description-list[data-variant='inset'] > .flg-description-item {
+      background: none;
+      box-shadow: inset 0 0 0 1px var(--flg-control-border);
+    }
     /* A row of a Table does not change its background under the pointer, and a chosen row has no
        wash: a Badge on either would fall below 4.5:1 (spec phase 4 §4.4), and the pointer is only a
        second sign. A chosen row has a frame of 2px in the solid accent instead, drawn with inner
@@ -1000,6 +1006,15 @@
     .flg-rating-star:has(> .flg-rating-input:focus-visible) {
       outline: 2px solid Highlight;
       box-shadow: none;
+    }
+    /* The band of an `inset` item of a DescriptionList loses its background and becomes a frame in
+       the text colour, as under contrast-more; the frame is an outline, since the system drops the
+       `box-shadow` of that rule here. The rules of `divided` take the forced border colour, and a
+       link the link colour, by themselves (spec phase 8 §4.5). */
+    .flg-description-list[data-variant='inset'] > .flg-description-item {
+      background: none;
+      outline: 1px solid CanvasText;
+      outline-offset: -1px;
     }
     /* The edge of a `lined` Table and its rules are in the text colour; the bands of its heading and
        footer, and the wash of the rows, are dropped by the system (spec phase 4 §4.5). */

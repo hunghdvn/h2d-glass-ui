@@ -1,0 +1,214 @@
+/* DescriptionList (spec phase 8 §4.3 DescriptionList, mockups P1 `divided` and P3 `inset`): the
+   key-value block of a record page. The list is a grid of items, each a `<div>` holding a `<dt>`
+   and a `<dd>`. The list is its own container, and a container does not change the grid of its own
+   box, so the narrow forms make the items span more tracks instead (spec §3.10). */
+@layer flg.components {
+  /* A container sizes itself from outside, never from its content, so in a flex row it would shrink
+     to nothing: it fills the row instead, as a Stepper does. */
+  .flg-description-list {
+    container: flg-description-list / inline-size;
+    isolation: isolate;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    box-sizing: border-box;
+    width: 100%;
+    width: -webkit-fill-available;
+    width: -moz-available;
+    width: stretch;
+    margin: 0;
+    color: var(--flg-text);
+    font-family: var(--flg-font-sans);
+    font-size: var(--flg-text-sm);
+    line-height: 1.5;
+  }
+  .flg-description-list[data-columns='2'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* Three columns are six tracks, so that the same grid also shows two (spec phase 8, Claude's
+     choice 13): an item spans two tracks, or three between 480px and 720px. */
+  .flg-description-list[data-columns='3'] {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .flg-description-list[data-size='sm'] {
+    font-size: var(--flg-text-xs);
+  }
+  .flg-description-item {
+    position: relative;
+    min-width: 0;
+  }
+  .flg-description-label {
+    color: var(--flg-text-muted);
+  }
+  .flg-description-value {
+    position: relative;
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .flg-description-empty {
+    color: var(--flg-text-muted);
+  }
+  /* A plain link in a value takes the accent; a class of the caller's wins over this one. */
+  :where(.flg-description-value a[href]:not([class])) {
+    color: var(--flg-accent-text);
+    text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+    text-underline-offset: 2px;
+  }
+
+  /* The columns, in this order: the number of columns, the ranges, a whole row, then narrow. */
+  .flg-description-list[data-columns='3'] > .flg-description-item {
+    grid-column: span 2;
+  }
+  @container flg-description-list (480px <= width < 720px) {
+    .flg-description-list[data-columns='3'] > .flg-description-item {
+      grid-column: span 3;
+    }
+  }
+  .flg-description-list[data-columns] > .flg-description-item[data-span] {
+    grid-column: 1 / -1;
+  }
+  @container flg-description-list (width < 480px) {
+    .flg-description-list[data-columns] > .flg-description-item {
+      grid-column: 1 / -1;
+    }
+  }
+
+  /* In both variants `vertical` puts the label above its value, in the style of a Field's label. */
+  .flg-description-list[data-layout='vertical'] > .flg-description-item {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .flg-description-list[data-layout='vertical'] > .flg-description-item > .flg-description-label {
+    font-size: var(--flg-text-xs);
+    font-weight: var(--flg-weight-medium);
+    line-height: 1.3;
+  }
+
+  /* P1: a rule of 1px over each item, and a column of labels in `horizontal`. The padding is a
+     custom property, so that a row holding an InlineEdit can make it smaller. */
+  .flg-description-list[data-variant='divided'] {
+    --flg-description-pad-y: 9px;
+    column-gap: 24px;
+  }
+  .flg-description-list[data-variant='divided'][data-size='sm'] {
+    --flg-description-pad-y: 6px;
+  }
+  .flg-description-list[data-variant='divided'] > .flg-description-item {
+    border-top: 1px solid var(--flg-control-border);
+    padding: var(--flg-description-pad-y) 0;
+  }
+  .flg-description-list[data-variant='divided'][data-layout='horizontal'] > .flg-description-item {
+    display: grid;
+    grid-template-columns: 112px minmax(0, 1fr);
+    column-gap: 12px;
+  }
+  .flg-description-list[data-variant='divided'][data-layout='horizontal'][data-size='sm']
+    > .flg-description-item {
+    grid-template-columns: 96px minmax(0, 1fr);
+  }
+
+  /* The first row has no rule: its items lose the line and 1px of the padding, so their text is
+     8px from the top, as in the mockup, which cuts the line off instead. An item that takes a
+     whole row has a rule under it, so the row after it has none above (spec phase 8, Claude's
+     choice 14). How many items make a row depends on the columns shown, so the siblings are
+     written per range. */
+  .flg-description-list[data-variant='divided'] > .flg-description-item:first-child {
+    border-top-width: 0;
+    padding-top: calc(var(--flg-description-pad-y) - 1px);
+  }
+  .flg-description-list[data-variant='divided'] > [data-span] + .flg-description-item {
+    border-top-width: 0;
+  }
+  .flg-description-list[data-variant='divided']
+    > .flg-description-item[data-span]:not(:last-child) {
+    border-bottom: 1px solid var(--flg-control-border);
+  }
+  @container flg-description-list (width >= 480px) {
+    .flg-description-list[data-variant='divided'][data-columns='2']
+      > .flg-description-item:first-child:not([data-span])
+      + .flg-description-item:not([data-span]) {
+      border-top-width: 0;
+      padding-top: calc(var(--flg-description-pad-y) - 1px);
+    }
+    .flg-description-list[data-variant='divided'][data-columns='2']
+      > [data-span]
+      + .flg-description-item:not([data-span])
+      + .flg-description-item:not([data-span]) {
+      border-top-width: 0;
+    }
+  }
+  @container flg-description-list (480px <= width < 720px) {
+    .flg-description-list[data-variant='divided'][data-columns='3']
+      > .flg-description-item:first-child:not([data-span])
+      + .flg-description-item:not([data-span]) {
+      border-top-width: 0;
+      padding-top: calc(var(--flg-description-pad-y) - 1px);
+    }
+    .flg-description-list[data-variant='divided'][data-columns='3']
+      > [data-span]
+      + .flg-description-item:not([data-span])
+      + .flg-description-item:not([data-span]) {
+      border-top-width: 0;
+    }
+  }
+  @container flg-description-list (width >= 720px) {
+    .flg-description-list[data-variant='divided'][data-columns='3']
+      > .flg-description-item:first-child:not([data-span])
+      + .flg-description-item:not([data-span]),
+    .flg-description-list[data-variant='divided'][data-columns='3']
+      > .flg-description-item:first-child:not([data-span])
+      + .flg-description-item:not([data-span])
+      + .flg-description-item:not([data-span]) {
+      border-top-width: 0;
+      padding-top: calc(var(--flg-description-pad-y) - 1px);
+    }
+    .flg-description-list[data-variant='divided'][data-columns='3']
+      > [data-span]
+      + .flg-description-item:not([data-span])
+      + .flg-description-item:not([data-span]),
+    .flg-description-list[data-variant='divided'][data-columns='3']
+      > [data-span]
+      + .flg-description-item:not([data-span])
+      + .flg-description-item:not([data-span])
+      + .flg-description-item:not([data-span]) {
+      border-top-width: 0;
+    }
+  }
+
+  /* P3: each item is a rounded band, the control track at 60% (an internal custom property, not a
+     token). Contrast-more and forced colours draw a frame instead (preferences.css). */
+  .flg-description-list[data-variant='inset'] {
+    --flg-description-band: color-mix(in srgb, var(--flg-control-track) 60%, transparent);
+    column-gap: 6px;
+    row-gap: 4px;
+  }
+  .flg-description-list[data-variant='inset'] > .flg-description-item {
+    padding: 8px 12px;
+    border-radius: var(--flg-radius-md);
+    background: var(--flg-description-band);
+  }
+  .flg-description-list[data-variant='inset'][data-size='sm'] > .flg-description-item {
+    padding: 6px 10px;
+  }
+  .flg-description-list[data-variant='inset'][data-layout='horizontal'] > .flg-description-item {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .flg-description-list[data-variant='inset'][data-layout='horizontal']
+    > .flg-description-item
+    > .flg-description-label {
+    flex: none;
+  }
+  .flg-description-list[data-variant='inset'][data-layout='horizontal']
+    > .flg-description-item
+    > .flg-description-value {
+    text-align: end;
+  }
+  .flg-description-list[data-variant='inset'] > .flg-description-item > .flg-description-value {
+    font-weight: var(--flg-weight-medium);
+  }
+}

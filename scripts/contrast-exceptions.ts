@@ -65,7 +65,7 @@ const D = {
       'Progress `thin`, in a Stepper the number, title and description of a step not reached, the ' +
       'description of every step and the "Step N" line of a step not reached, in a List the ' +
       'description and the end cell of a row, and in a Table `striped` and `minimal` the column ' +
-      'headings and the icon of a column that is not sorted, the text of an AppShell footer, the count in the pager of a DataGrid, the hint of its form, the lock in the column chooser of a DataGrid, the "(Blanks)" line of the list of a header filter, in a Stat the label, the suffix, the comparison and the label of its bar, the description of an EmptyState, and in ' +
+      'headings and the icon of a column that is not sorted, the text of an AppShell footer, the count in the pager of a DataGrid, the hint of its form, the lock in the column chooser of a DataGrid, the "(Blanks)" line of the list of a header filter, in a Stat the label, the suffix, the comparison and the label of its bar, the description of an EmptyState, the label and the "—" of an empty value of a DescriptionList, and in ' +
       'a Nav the title of a section and of the flyout of a group at the rail, and the count of `bar`, ' +
       'and in a UserMenu the line under the name at the top of the menu, and in the notifications ' +
       'panel of the recipe the time of a notification',
@@ -198,7 +198,7 @@ const D = {
     description:
       'Accent text on the surface: the value of a Progress `glow`, the "Step N" line of a ' +
       'done or current step in a Stepper `bars`, and the label of the group of a Nav `pill` that ' +
-      'holds the current page, and the "Mark all as read" button of the notifications recipe, and the word of the level of a Rating',
+      'holds the current page, and the "Mark all as read" button of the notifications recipe, and the word of the level of a Rating, a link in the value of a DescriptionList',
     criterion: '1.4.3',
   },
   30: {
@@ -287,6 +287,11 @@ const D = {
     description:
       'A DataGrid row marked for deletion, struck through: the muted text and the text of a Badge ' +
       'on the red wash (`--flg-highlight-danger-bg`)',
+    criterion: '1.4.3',
+  },
+  44: {
+    description:
+      'The text on the band of each item of a DescriptionList `inset` (the control track at 60%): the muted label, a link in the value, the text of a Badge in the value',
     criterion: '1.4.3',
   },
   46: {
@@ -389,6 +394,12 @@ export const KNOWN_EXCEPTIONS: readonly KnownException[] = [
   { row: 43, theme: 'dark', check: 'grid-deleted-text', recorded: 3.16, ...D[43] },
   { row: 43, theme: 'light', check: 'grid-deleted-badge', recorded: 2.71, ...D[43] },
   { row: 43, theme: 'dark', check: 'grid-deleted-badge', recorded: 2.83, ...D[43] },
+  { row: 44, theme: 'light', check: 'description-band-text-muted', recorded: 4.48, ...D[44] },
+  { row: 44, theme: 'dark', check: 'description-band-text-muted', recorded: 3.64, ...D[44] },
+  { row: 44, theme: 'light', check: 'description-band-link', recorded: 3.48, ...D[44] },
+  { row: 44, theme: 'dark', check: 'description-band-link', recorded: 3.79, ...D[44] },
+  { row: 44, theme: 'light', check: 'description-band-badge', recorded: 3.03, ...D[44] },
+  { row: 44, theme: 'dark', check: 'description-band-badge', recorded: 3.3, ...D[44] },
   { row: 46, theme: 'light', check: 'rating-empty-star', recorded: 2.88, ...D[46] },
   { row: 46, theme: 'dark', check: 'rating-empty-star', recorded: 2.62, ...D[46] },
 ];

@@ -14,9 +14,9 @@ describe('ExceptionTable', () => {
       .getAllByRole('cell')
       .map((cell) => cell.textContent);
 
-  it('lists the forty-four rows of spec §4.9 (1 to 43, and 46) with light and dark measurements', () => {
+  it('lists the forty-five rows of spec §4.9 (1 to 44, and 46) with light and dark measurements', () => {
     const rows = bodyRows();
-    expect(rows).toHaveLength(44);
+    expect(rows).toHaveLength(45);
     expect(rows.map((row) => within(row).getByRole('rowheader').textContent)).toEqual([
       '1',
       '2',
@@ -61,6 +61,7 @@ describe('ExceptionTable', () => {
       '41',
       '42',
       '43',
+      '44',
       '46',
     ]);
     // The ring of row 2 on the surface, and on the fill of the save bar of a DataGrid (spec phase 6 §4.4).
@@ -128,8 +129,13 @@ describe('ExceptionTable', () => {
     expect(cells(rows[40]!).slice(1, 3)).toEqual(['2.69:1', '2.11:1']);
     expect(cells(rows[41]!).slice(1, 3)).toEqual(['3.49:1 / 3.04:1', '3.78:1 / 3.44:1']);
     expect(cells(rows[42]!).slice(1, 3)).toEqual(['3.97:1 / 2.71:1', '3.16:1 / 2.83:1']);
+    // The text on the band of a DescriptionList inset (spec phase 8 §4.4).
+    expect(cells(rows[43]!).slice(1, 3)).toEqual([
+      '4.48:1 / 3.48:1 / 3.03:1',
+      '3.64:1 / 3.79:1 / 3.30:1',
+    ]);
     // The outline of an empty star of a Rating (spec phase 8 §4.4).
-    expect(cells(rows[43]!).slice(1, 3)).toEqual(['2.88:1', '2.62:1']);
+    expect(cells(rows[44]!).slice(1, 3)).toEqual(['2.88:1', '2.62:1']);
   });
 
   it('shows the live measurement for a theme with no exception in a row', () => {
@@ -183,6 +189,7 @@ describe('ExceptionTable', () => {
       '1.4.11',
       '1.4.3',
       '1.4.11',
+      '1.4.3',
       '1.4.3',
       '1.4.3',
       '1.4.11',

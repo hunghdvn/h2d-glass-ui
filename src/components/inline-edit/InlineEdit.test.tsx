@@ -1453,4 +1453,33 @@ describe('InlineEdit', () => {
       expect(root()).toHaveAttribute('data-state', 'idle');
     });
   });
+
+  describe('a modified Enter in the text field (F5)', () => {
+    it.each([['Shift', { shiftKey: true }], ['Alt', { altKey: true }]])(
+      'keeps %s+Enter from submitting a form around, and does not save',
+      (_, modifier) => {
+        const submit = vi.fn((event: { preventDefault: () => void }) => event.preventDefault());
+        const onSave = vi.fn();
+        render(
+          <form onSubmit={submit}>
+            <Contact onSave={onSave} />
+          </form>,
+        );
+        act(() => editButton().click());
+        type(field(), 'thuha@lumen.vn');
+        expect(press(field(), 'Enter', modifier)).toBe(true);
+        expect(press(field(), 'Enter', { ...modifier, repeat: true })).toBe(true);
+        expect(onSave).not.toHaveBeenCalled();
+        expect(root()).toHaveAttribute('data-state', 'editing');
+        expect(submit).not.toHaveBeenCalled();
+      },
+    );
+
+    it('leaves Shift+Enter in the textarea to it, a new line', () => {
+      render(<Contact editor="textarea" />);
+      act(() => editButton().click());
+      expect(press(field(), 'Enter', { shiftKey: true })).toBe(false);
+      expect(root()).toHaveAttribute('data-state', 'editing');
+    });
+  });
 });

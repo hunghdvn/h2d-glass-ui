@@ -469,6 +469,9 @@ function InlineEditImpl<T>(
         event.preventDefault();
         return;
       }
+      // The one-line field has no use for an Enter: none submits a form around it (Firefox submits
+      // on Shift+Enter and Alt+Enter too), and only the ones below save.
+      if (own === null && !multiline) event.preventDefault();
       if (event.altKey || event.shiftKey) return;
       const saves =
         event.ctrlKey || event.metaKey

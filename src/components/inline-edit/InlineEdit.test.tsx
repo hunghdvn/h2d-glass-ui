@@ -1,6 +1,6 @@
 import { act, createEvent, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
-import type { ReactNode } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -99,6 +99,18 @@ const finish = (settle: () => void) =>
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
   });
 const isEmail = (v: string) => (v.includes('.') ? undefined : 'Not an email');
+// React 18 warns about a layout effect in a server render, which is the test's jsdom: a real
+// server has no document, and the library takes a plain effect there. Anything else still fails.
+const onServer = (element: ReactElement): string => {
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const html = renderToString(element);
+  const others = error.mock.calls.filter(
+    ([message]) => !String(message).includes('useLayoutEffect does nothing on the server'),
+  );
+  error.mockRestore();
+  expect(others).toEqual([]);
+  return html;
+};
 
 describe('InlineEdit', () => {
   it('rests as the value and an edit button named "Edit Email"', () => {
@@ -1061,7 +1073,7 @@ describe('InlineEdit', () => {
   });
 
   it('renders the resting state on the server and hydrates without an error', async () => {
-    const html = renderToString(<Contact />);
+    const html = onServer(<Contact />);
     expect(html).toContain('class="flg-inline-edit"');
     expect(html).toContain('data-state="idle"');
     expect(html).toContain('aria-labelledby=');

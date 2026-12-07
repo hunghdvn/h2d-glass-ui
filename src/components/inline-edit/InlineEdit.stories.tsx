@@ -256,6 +256,21 @@ const fieldOf = (root: Element) =>
 const css = (element: Element, pseudo?: string) => getComputedStyle(element, pseudo);
 const box = (element: Element) => element.getBoundingClientRect();
 
+/**
+ * Takes the real pointer off the rows, for a play that looks at a row with no pointer over it: the
+ * story files share one page, so the pointer is wherever an earlier story left it, and a row under
+ * it shows its edit button and its band. It goes to the top left corner of the stage, in its
+ * padding, and no row is under it then. `unhover` is not enough here: it moves the pointer to the
+ * middle of the page, which can be a row of the story (the owner of InlineEditRest).
+ */
+async function pointerOffTheRows(canvasElement: HTMLElement) {
+  const real = await realUserEvent();
+  if (!real) return;
+  const stage = canvasElement.querySelector<HTMLElement>('[data-testid="flg-stage"]')!;
+  await real.hover(stage, { position: { x: 1, y: 1 } });
+  await waitFor(() => expect(stage.querySelector('.flg-description-item:hover')).toBeNull());
+}
+
 /** The editor's text field once the edit has opened, with the focus in it. */
 async function openField(root: Element, options = HELD) {
   return waitFor(() => {
@@ -300,6 +315,7 @@ export const InlineEditRest: Story = {
     </Column>
   ),
   play: async ({ canvasElement }) => {
+    await pointerOffTheRows(canvasElement);
     const items = itemsIn(part(canvasElement, 'record'));
     await expect(items).toHaveLength(6);
     await expect(items.map((item) => css(item).paddingTop)).toEqual([
@@ -497,6 +513,7 @@ export const InlineEditSaved: Story = {
     </div>
   ),
   play: async ({ canvasElement }) => {
+    await pointerOffTheRows(canvasElement);
     const slice = part(canvasElement, 'saved');
     await retype(slice, '0903 412 786');
     hold.arm();
@@ -922,6 +939,7 @@ export const InlineEditReducedMotion: Story = {
   play: async ({ canvasElement }) => {
     const { cdp, server } = await import('vitest/browser');
     if (server.browser !== 'chromium') return;
+    await pointerOffTheRows(canvasElement);
     const slice = part(canvasElement, 'motion');
     const item = itemsIn(slice)[0]!;
     const root = editOf(slice);

@@ -254,3 +254,36 @@ describe.each<[DataGridEmptyReason, Partial<DataGridProps<Order>>]>([
     expect(cell()).toHaveAttribute('tabindex', '0');
   });
 });
+
+describe('the empty cell when the content of empty goes away while it has the focus', () => {
+  it('gives the focus to the title of its column, not to a cell that is no place any more', () => {
+    const { rerender } = render(<Orders data={[]} empty={CONTROLS} />);
+    act(() => head('Customer').focus());
+    press(head('Customer'), 'ArrowDown');
+    expect(document.activeElement).toBe(cell());
+    rerender(<Orders data={[]} />);
+    expect(grid().querySelector('.flg-data-grid-empty-content')).not.toHaveAttribute('data-custom');
+    expect(document.activeElement).toBe(head('Customer'));
+    expect(stops()).toEqual([head('Customer')]);
+  });
+
+  it('keeps the focus in the grid when a control of the content clears the filter', () => {
+    render(
+      <Orders
+        defaultFilter={NONE}
+        empty={(reason, clear) =>
+          reason === 'noMatches' && <button onClick={clear}>Show all</button>
+        }
+      />,
+    );
+    act(() => head('Customer').focus());
+    press(head('Customer'), 'ArrowDown');
+    press(cell(), 'Enter');
+    const showAll = screen.getByRole('button', { name: 'Show all' });
+    expect(showAll).toHaveFocus();
+    act(() => showAll.click());
+    expect(grid().querySelectorAll('tbody > tr.flg-data-grid-row')).toHaveLength(12);
+    expect(grid().contains(document.activeElement)).toBe(true);
+    expect(stops()).toEqual([document.activeElement]);
+  });
+});

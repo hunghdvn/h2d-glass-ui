@@ -31,7 +31,7 @@ export function EmptyRow({ content }: { content?: ReactNode }) {
   const span = layoutColumns.length + (filler ? 1 : 0);
   if (content !== undefined) {
     return (
-      <tr className="flg-data-grid-empty">
+      <tr key="custom" className="flg-data-grid-empty">
         <td
           className="flg-data-grid-empty-cell"
           colSpan={span}

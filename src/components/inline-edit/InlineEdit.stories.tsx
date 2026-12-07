@@ -858,6 +858,31 @@ export const InlineEditPopups: Story = {
     await expect(popups.email).toHaveBeenCalledOnce();
     await expect(popups.email).toHaveBeenCalledWith('minh.anh@anphat.vn');
     await expect(outside).toHaveFocus();
+
+    // A date typed and left is saved by the DatePicker in its own blur, while the focus is on its
+    // way out: a save made by leaving, so the focus goes where the user put it and not back to the
+    // edit button. Tab passes the button of the calendar, then reaches the next row (the link of
+    // its value, or its edit button where the browser's Tab skips links).
+    const { server } = await import('vitest/browser');
+    await real.click(buttonOf(birthday)!);
+    await real.fill(await openField(birthday), '21/11/2026');
+    await real.tab();
+    await real.tab();
+    await waitFor(() => expect(editOf(birthday)).toHaveAttribute('data-state', 'idle'));
+    await expect(popups.birthday).toHaveBeenLastCalledWith('2026-11-21');
+    await waitFor(() => expect(email.contains(document.activeElement)).toBe(true));
+    await expect(buttonOf(birthday)).not.toHaveFocus();
+
+    // A press elsewhere, with real input: the page renders the save before the focus moves.
+    await real.click(buttonOf(birthday)!);
+    await real.fill(await openField(birthday), '22/11/2026');
+    await real.click(outside);
+    await waitFor(() => expect(editOf(birthday)).toHaveAttribute('data-state', 'idle'));
+    await expect(popups.birthday).toHaveBeenLastCalledWith('2026-11-22');
+    await expect(buttonOf(birthday)).not.toHaveFocus();
+    // A WebKit press does not focus a button: the focus is left on the page there.
+    if (server.browser === 'webkit') await expect(document.body).toHaveFocus();
+    else await waitFor(() => expect(outside).toHaveFocus());
   },
 };
 

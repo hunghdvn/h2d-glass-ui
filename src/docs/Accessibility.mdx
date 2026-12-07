@@ -234,9 +234,10 @@ when a change is announced.
   value that `validate` refuses sets `aria-invalid` and is described by the message. "Saved" and
   the message of a failed save are read through one polite live region. A save made with a key
   brings the focus back to the edit button (to the editor if the save fails); a save made by
-  leaving, or one the user leaves while it runs, leaves the focus where the user put it. An editor
-  of yours that is disabled while saving drops its focus to `<body>`, and the InlineEdit takes it
-  back when the save settles; the library's text field and textarea keep it. The band under the
+  leaving, also one that the editor makes in its own blur (a DatePicker), or one the user leaves
+  while it runs, leaves the focus where the user put it. An editor of yours that is disabled while
+  saving drops its focus to `<body>`, and the InlineEdit takes it back when a save made with a key
+  settles; the library's text field and textarea keep it. The band under the
   pointer and the flash after a save are row 45 of the contrast table above.
 
 ## Keys

@@ -2,11 +2,13 @@ import { act, createEvent, fireEvent, render, screen } from '@testing-library/re
 import * as ReactModule from 'react';
 import { useState } from 'react';
 import type { ReactElement, ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Mock } from 'vitest';
 import { WARN_PREFIX, resetDevWarnings } from '../../internal/warn';
+import { DatePicker } from '../date-picker';
 import { DescriptionItem, DescriptionList } from '../description-list';
 import { Field } from '../field';
 import { NumberInput } from '../number-input';
@@ -1141,5 +1143,94 @@ describe('InlineEdit', () => {
     expect(error).not.toHaveBeenCalled();
     act(() => hydrated!.unmount());
     host.remove();
+  });
+
+  describe('an editor that saves in its own blur, as a DatePicker does (F1)', () => {
+    function Birthday({ onSave }: { onSave: (next: string | null) => void | Promise<void> }) {
+      return (
+        <>
+          <DescriptionList>
+            <DescriptionItem label="Birthday">
+              <InlineEdit<string | null>
+                value={null}
+                onSave={onSave}
+                placeholder="Add birthday"
+                editor={(p) => (
+                  <DatePicker
+                    size={p.size}
+                    invalid={p.invalid}
+                    disabled={p.disabled}
+                    aria-labelledby={p['aria-labelledby']}
+                    aria-describedby={p['aria-describedby']}
+                    today="2026-11-04"
+                    value={p.value}
+                    // A browser renders between the blur of the editor and the focus moving on (it
+                    // runs the microtasks between the listeners of an event it dispatches), which
+                    // flushSync stands in for here.
+                    onValueChange={(next) => flushSync(() => p.commit(next))}
+                  />
+                )}
+              />
+            </DescriptionItem>
+          </DescriptionList>
+          <button type="button">Outside</button>
+        </>
+      );
+    }
+    const dateField = () => screen.getByRole('textbox', { name: 'Birthday' });
+
+    it('saves the date typed as a leave when the focus goes elsewhere, and leaves the focus there', () => {
+      const onSave = vi.fn();
+      render(<Birthday onSave={onSave} />);
+      act(() => screen.getByRole('button', { name: 'Edit Birthday' }).click());
+      expect(dateField()).toHaveFocus();
+      type(dateField(), '11/20/2026');
+      act(() => outside().focus());
+      expect(onSave).toHaveBeenCalledExactlyOnceWith('2026-11-20');
+      expect(root()).toHaveAttribute('data-state', 'idle');
+      expect(outside()).toHaveFocus();
+    });
+
+    it('leaves the focus on the page when a save it made on a press on nothing settles', async () => {
+      const save = deferred();
+      render(
+        <Contact
+          onSave={() => save.promise}
+          editor={(p) => (
+            <input
+              aria-labelledby={p['aria-labelledby']}
+              value={p.value}
+              disabled={p.disabled}
+              onChange={(event) => p.onValueChange(event.target.value)}
+              onBlur={() => p.commit()}
+            />
+          )}
+        />,
+      );
+      act(() => editButton().click());
+      type(field(), 'x@y.vn');
+      act(() => field().blur());
+      expect(root()).toHaveAttribute('data-state', 'saving');
+      await finish(() => save.resolve());
+      expect(root()).toHaveAttribute('data-state', 'idle');
+      expect(document.body).toHaveFocus();
+    });
+
+    it('does not take the focus from the page for a save made at once: only a lock drops it there', () => {
+      const editor = vi.fn((p: InlineEditEditorProps<string>) => (
+        <input
+          aria-labelledby={p['aria-labelledby']}
+          value={p.value}
+          onChange={(event) => p.onValueChange(event.target.value)}
+        />
+      ));
+      render(<Contact editor={editor} />);
+      act(() => editButton().click());
+      act(() => field().blur());
+      expect(document.body).toHaveFocus();
+      act(() => editor.mock.lastCall![0].commit('x@y.vn'));
+      expect(root()).toHaveAttribute('data-state', 'idle');
+      expect(document.body).toHaveFocus();
+    });
   });
 });

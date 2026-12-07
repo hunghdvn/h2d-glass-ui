@@ -4,6 +4,7 @@ import { clsx } from 'clsx';
 import { forwardRef, useEffect, useId, useMemo, useReducer, useRef, useState } from 'react';
 import type {
   ChangeEvent,
+  FocusEvent,
   ForwardedRef,
   HTMLAttributes,
   KeyboardEvent,
@@ -118,6 +119,13 @@ const DEFAULT_LABELS: InlineEditLabels = {
  */
 type Cause = 'key' | 'api' | 'leave';
 
+/**
+ * When a save ends: `now`, in the call that made it; `late`, when its Promise settles; `gone`, when
+ * that is while the effects are cleaned up (an unmount, or a hidden Activity that keeps the state):
+ * the phase still moves, and nothing is flashed, said or focused.
+ */
+type Ended = 'now' | 'late' | 'gone';
+
 function isThenable(value: unknown): value is PromiseLike<unknown> {
   return typeof (value as { then?: unknown } | null | undefined)?.then === 'function';
 }
@@ -153,6 +161,7 @@ function InlineEditImpl<T>(
     labels,
     className,
     onKeyDown,
+    onBlurCapture,
     'aria-label': ariaLabel,
     'aria-labelledby': ariaLabelledBy,
     'aria-describedby': ariaDescribedBy,
@@ -238,15 +247,16 @@ function InlineEditImpl<T>(
   };
 
   // Asks for the focus after an edit closes or a save settles, judged where the focus is now:
-  // inside the root, or on the body when the editor is the app's (it is disabled while saving, and
-  // a browser drops the focus of a disabled control there). The library's own fields are
-  // read-only while saving and keep the focus, so the body there means the user went elsewhere.
-  const askFocus = (wanted: 'button' | 'editor') => {
+  // inside the root, or, for a save that settles late with an editor of the app's, on the body
+  // (that editor is disabled while saving, and a browser drops the focus of a disabled control
+  // there). A save that ends at once has locked nothing, and the library's own fields are
+  // read-only while saving and keep the focus, so the body there is where the user put it.
+  const askFocus = (wanted: 'button' | 'editor', late = false) => {
     const root = rootRef.current;
     const doc = root?.ownerDocument;
     const active = doc?.activeElement ?? null;
     const inRoot = active !== null && root !== null && root.contains(active);
-    const onBody = own !== null && (active === null || active === doc?.body);
+    const onBody = late && own !== null && (active === null || active === doc?.body);
     focusWanted.current = inRoot || onBody ? wanted : null;
   };
 
@@ -261,27 +271,24 @@ function InlineEditImpl<T>(
     if (phaseRef.current === 'editing') close(cause);
   };
 
-  // `effects` is false for a save that settles while the effects are cleaned up (an unmount, or a
-  // hidden Activity that keeps the state): the phase still moves, nothing is flashed, said or
-  // focused.
-  const succeed = (cause: Cause, effects = true) => {
+  const succeed = (cause: Cause, ended: Ended = 'now') => {
     phaseRef.current = 'idle';
     dispatch({ type: 'saved' });
-    if (!effects) return;
+    if (ended === 'gone') return;
     stopSaved();
     setSaved('shown');
     savedTimer.current = setTimeout(() => setSaved('fading'), SAVED_MS);
     announce(words.saved);
     if (cause === 'leave') focusWanted.current = null;
-    else askFocus('button');
+    else askFocus('button', ended === 'late');
   };
 
-  const fail = (message: string, effects = true) => {
+  const fail = (message: string, ended: Ended = 'now') => {
     phaseRef.current = 'editing';
     dispatch({ type: 'failed', message });
-    if (!effects) return;
+    if (ended === 'gone') return;
     announce(message);
-    askFocus('editor');
+    askFocus('editor', ended === 'late');
   };
 
   const save = (next: T, cause: Cause) => {
@@ -308,18 +315,33 @@ function InlineEditImpl<T>(
     const count = ++saveCount.current;
     Promise.resolve(result).then(
       () => {
-        if (count === saveCount.current) succeed(cause, mounted.current);
+        if (count === saveCount.current) succeed(cause, mounted.current ? 'late' : 'gone');
       },
       (error: unknown) => {
         if (count === saveCount.current) {
-          fail(failureMessage(error, words.saveFailed), mounted.current);
+          fail(failureMessage(error, words.saveFailed), mounted.current ? 'late' : 'gone');
         }
       },
     );
   };
 
-  const commit = (cause: Cause, given: [value?: T]) => {
+  // The `focusout` of the focus leaving the root, heard on its way down. While it is still being
+  // dispatched, a save is a save by leaving: an editor that saves in its own blur (a DatePicker
+  // reads its typed text there) saves with the focus on its way to where the user put it. Its
+  // `eventPhase` says so, NONE once the dispatch is over; a flag cleared in a microtask would not,
+  // since a browser runs the microtasks between React's capture and bubble listeners of an event
+  // it dispatches itself.
+  const leaveEvent = useRef<Event | null>(null);
+  const handleBlurCapture = (event: FocusEvent<HTMLDivElement>) => {
+    const next = event.relatedTarget;
+    if (next instanceof Node && event.currentTarget.contains(next)) return;
+    leaveEvent.current = event.nativeEvent;
+  };
+
+  const commit = (asked: Cause, given: [value?: T]) => {
     if (phaseRef.current !== 'editing') return;
+    const leaving = leaveEvent.current !== null && leaveEvent.current.eventPhase !== Event.NONE;
+    const cause: Cause = leaving ? 'leave' : asked;
     if (given.length > 0) change(given[0] as T);
     const plan = planCommit({ ...state, phase: 'editing', draft: draftRef.current }, validate);
     switch (plan.kind) {
@@ -556,6 +578,7 @@ function InlineEditImpl<T>(
       data-empty={dataAttr(empty)}
       data-saved={saved ?? undefined}
       onKeyDown={composeEventHandlers(onKeyDown, handleKeyDown)}
+      onBlurCapture={composeEventHandlers(onBlurCapture, handleBlurCapture)}
       {...props}
     >
       <span hidden id={editWordId}>

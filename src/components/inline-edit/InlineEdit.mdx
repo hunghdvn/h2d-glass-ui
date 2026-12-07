@@ -95,14 +95,16 @@ controlled input does. A save that settles after the InlineEdit is gone does not
 />
 ```
 
-A save made with a key brings the focus back to the edit button, and one that fails brings it back
-to the editor. A save made by leaving leaves the focus where the user put it, and so does a save
-that the user leaves while it runs, with one exception: an editor of yours is disabled while
-saving, which drops its focus to the page (`<body>`), so when the save settles the focus goes from
-`<body>` back to the edit button, or to the editor if the save failed. A press on an empty part of
-the page during such a save looks the same, and brings the focus back too. The library's text
-field and textarea are read only while saving and keep the focus, so with them the focus stays
-wherever the user put it.
+A save made with a key or by `commit()` brings the focus back to the edit button, and one that
+fails brings it back to the editor. A save made by leaving (Tab, or a press elsewhere) leaves the
+focus where the user put it, also when it is the editor that saves as the focus leaves: a
+DatePicker saves the date typed in its own blur, and that is a save made by leaving. So does a
+save that the user leaves while it runs, with one exception: an editor of yours is disabled while
+saving, which drops its focus to the page (`<body>`), so when a save made with a key or by
+`commit()` settles, the focus goes from `<body>` back to the edit button, or to the editor if the
+save failed. A press on an empty part of the page during such a save looks the same, and brings
+the focus back too. The library's text field and textarea are read only while saving and keep the
+focus, so with them the focus stays wherever the user put it.
 
 ## Validation
 

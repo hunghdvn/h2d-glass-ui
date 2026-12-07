@@ -933,9 +933,9 @@
       outline: 2px solid CanvasText;
       outline-offset: 2px;
     }
-    /* A Stat is a card by `.flg-surface`, whose glass is dropped above; the hover layer goes too, the
-       chip has a frame of its own, and the line of the trend is in the text colour. The ring of focus
-       is the outline of the general rule. */
+    /* A Stat is a card by `.flg-surface`, whose glass is dropped above; the hover layer goes too,
+       the chip has a frame of its own, and the line of the trend is in the text colour. The ring of
+       focus is the outline of the general rule. */
     .flg-stat::before {
       background: none;
     }
@@ -947,21 +947,23 @@
     .flg-stat-trend > polyline {
       stroke: CanvasText;
     }
-    /* The disc and the tile of an EmptyState lose their glass, ring and wash; they have a line in the
-       text colour, and the icon is in it too. The danger tone is in the words (spec phase 8 §4.5). */
+    /* The disc and the tile of an EmptyState lose their glass, ring and wash; they have a line in
+       the text colour, and the icon is in it too. The danger tone is in the words (spec phase 8
+       §4.5). */
     .flg-empty-state-icon {
       background: none;
       box-shadow: none;
       border: 1px solid CanvasText;
       color: CanvasText;
     }
-    /* A Rating: the outline of a star is in the text colour with the canvas inside, and its fill, which
-       opts out of colour adjustment to keep `Highlight`, is cut as usual; the glow is dropped. Invalid
-       keeps the same line (the words of the Field tell it), and disabled is `GrayText` throughout. The
-       star that has the keyboard focus keeps the outline in `Highlight` and loses its inner ring and
-       glow (spec phase 8 §4.5). An icon of the caller's may be solid, with no outline to tell an empty
-       one by, so its empty layer is the same colour at half strength: a colour alone (`CanvasText`
-       beside `Highlight`, or `GrayText` beside `GrayText` when disabled) can be too close to see. */
+    /* A Rating: the outline of a star is in the text colour with the canvas inside, and its fill,
+       which opts out of colour adjustment to keep `Highlight`, is cut as usual; the glow is
+       dropped. Invalid keeps the same line (the words of the Field tell it), and disabled is
+       `GrayText` throughout. The star that has the keyboard focus keeps the outline in `Highlight`
+       and loses its inner ring and glow (spec phase 8 §4.5). An icon of the caller's may be solid,
+       with no outline to tell an empty one by, so its empty layer is the same colour at half
+       strength: a colour alone (`CanvasText` beside `Highlight`, or `GrayText` beside `GrayText`
+       when disabled) can be too close to see. */
     .flg-rating-shape > path {
       fill: Canvas;
       stroke: CanvasText;
@@ -1195,8 +1197,8 @@
       box-shadow: none;
     }
     /* The empty cell that holds the content of `empty` and has the focus: the same sign (plan A,
-       Claude chốt 3: a keyboard place shows its focus). Not the cell of a grid whose filter keeps no row (`data-home`), whose button
-       has the focus. */
+       Claude chốt 3: a keyboard place shows its focus). Not the cell of a grid whose filter keeps
+       no row (`data-home`), whose button has the focus. */
     .flg-data-grid-table .flg-data-grid-empty-cell:not([data-home]):focus-visible {
       outline: 2px solid CanvasText;
       outline-offset: -2px;
@@ -1207,10 +1209,10 @@
        the sides of the editors of a row are shadows too and go, and the fields of the editors keep a border
        of their own, or nothing would say where one is. */
     /* A field that is refused: the frame in danger is a shadow, so the outline in the text colour is the sign,
-       with the icon (not by colour alone). It comes before the focus rule, which is also more specific (0,4,1
-       against 0,3,1: its `:not()` counts), so a refused field that has the focus shows the focus colour and keeps
-       the icon. This layer comes after the components' layer, so both win over the default look whatever its
-       specificity. */
+       with the icon (not by colour alone). It comes before the focus rule, which is also more
+       specific (0,4,1 against 0,3,1: its `:not()` counts), so a refused field that has the focus
+       shows the focus colour and keeps the icon. This layer comes after the components' layer, so
+       both win over the default look whatever its specificity. */
     .flg-data-grid-table :is(td, th)[data-editor][data-invalid] {
       outline: 2px solid CanvasText;
       outline-offset: -2px;

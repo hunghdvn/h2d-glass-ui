@@ -10,11 +10,11 @@ import { EDITOR_CONTROLS_SELECTOR, GRID_SELECTOR } from '../grid-dom';
  * order, remembers the `tabindex` of each, and marks each as released (`releaseControl` of
  * focus.ts), for the keys of the grid that go through the controls of a cell all the same
  * (`getFocusables` with `released`). A cell is a stop and not a control of one; the box of the
- * column of boxes and the button of the empty cell, when it is a place (filtered, or holding `empty`
- * content), are the stop of their cell, which is how they get their `tabindex`; a grid in a cell
- * keeps its own stop; and a popup in a cell (`[popover]`, `dialog`) is a place of its own, whose
- * controls Tab goes through while it is open, as it does for a key or a press in it. Elements that
- * left the DOM are forgotten.
+ * column of boxes and the button of the empty cell, when it is a place (filtered, or holding
+ * `empty` content), are the stop of their cell, which is how they get their `tabindex`; a grid in a
+ * cell keeps its own stop; and a popup in a cell (`[popover]`, `dialog`) is a place of its own,
+ * whose controls Tab goes through while it is open, as it does for a key or a press in it. Elements
+ * that left the DOM are forgotten.
  */
 function release(
   table: HTMLTableElement,

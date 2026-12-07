@@ -876,7 +876,7 @@ export const InlineEditPopups: Story = {
       'button[type="button"]:not([class])',
     )!;
     await expect(outside).toHaveTextContent('Ngoài');
-    // A press that moves the focus in every engine (a WebKit press does not focus a button).
+    // A press that moves the focus in every engine (WebKit focuses a pressed button only on Linux).
     await userEvent.click(outside);
     await waitFor(() => expect(editOf(email)).toHaveAttribute('data-state', 'idle'));
     await expect(popups.email).toHaveBeenCalledOnce();
@@ -904,9 +904,11 @@ export const InlineEditPopups: Story = {
     await waitFor(() => expect(editOf(birthday)).toHaveAttribute('data-state', 'idle'));
     await expect(popups.birthday).toHaveBeenLastCalledWith('2026-11-22');
     await expect(buttonOf(birthday)).not.toHaveFocus();
-    // A WebKit press does not focus a button: the focus is left on the page there.
-    if (server.browser === 'webkit') await expect(document.body).toHaveFocus();
-    else await waitFor(() => expect(outside).toHaveFocus());
+    // Where a press puts the focus is the engine's: WebKit focuses a pressed button on Linux, and
+    // leaves the focus on the page on Windows and macOS. Either way it is not taken back.
+    if (server.browser === 'webkit') {
+      await waitFor(() => expect([outside, document.body]).toContain(document.activeElement));
+    } else await waitFor(() => expect(outside).toHaveFocus());
 
     // Text the DatePicker cannot read is not lost on leaving: the edit stays, with the message of
     // the DatePicker, and the focus goes on where the user put it.

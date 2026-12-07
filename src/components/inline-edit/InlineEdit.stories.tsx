@@ -905,6 +905,21 @@ export const InlineEditPopups: Story = {
     // A WebKit press does not focus a button: the focus is left on the page there.
     if (server.browser === 'webkit') await expect(document.body).toHaveFocus();
     else await waitFor(() => expect(outside).toHaveFocus());
+
+    // Text the DatePicker cannot read is not lost on leaving: the edit stays, with the message of
+    // the DatePicker, and the focus goes on where the user put it.
+    const saves = popups.birthday.mock.calls.length;
+    await real.click(buttonOf(birthday)!);
+    const dateField = await openField(birthday);
+    await real.fill(dateField, '99/99/2026');
+    await real.tab();
+    await real.tab();
+    await waitFor(() => expect(email.contains(document.activeElement)).toBe(true));
+    await aMoment();
+    await expect(editOf(birthday)).toHaveAttribute('data-state', 'editing');
+    await expect(dateField).toHaveValue('99/99/2026');
+    await expect(birthday.querySelector('p.flg-field-error')).toHaveTextContent('Invalid date');
+    await expect(popups.birthday).toHaveBeenCalledTimes(saves);
   },
 };
 

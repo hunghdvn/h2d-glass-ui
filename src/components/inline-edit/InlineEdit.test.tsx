@@ -1352,4 +1352,105 @@ describe('InlineEdit', () => {
       expect(field()).toHaveAccessibleName('Email');
     });
   });
+
+  describe('text that an editor refuses, on leaving (F4)', () => {
+    function Birthday({ onSave }: { onSave: (next: string | null) => void }) {
+      return (
+        <>
+          <Item label="Birthday">
+            <InlineEdit<string | null>
+              value={null}
+              onSave={onSave}
+              editor={(p) => (
+                <DatePicker
+                  size={p.size}
+                  invalid={p.invalid}
+                  disabled={p.disabled}
+                  aria-labelledby={p['aria-labelledby']}
+                  aria-describedby={p['aria-describedby']}
+                  today="2026-11-04"
+                  value={p.value}
+                  onValueChange={(next) => p.commit(next)}
+                />
+              )}
+            />
+          </Item>
+          <button type="button">Outside</button>
+        </>
+      );
+    }
+    const open = () => {
+      act(() => screen.getByRole('button', { name: 'Edit Birthday' }).click());
+      return screen.getByRole('textbox', { name: 'Birthday' }) as HTMLInputElement;
+    };
+    const stillOpen = (input: HTMLInputElement, onSave: Mock) => {
+      expect(input.validity.customError).toBe(true);
+      expect(root()).toHaveAttribute('data-state', 'editing');
+      expect(input).toHaveValue('99/99/2026');
+      // The DatePicker's own message under its field (the InlineEdit has no validate here).
+      expect(errorOf()).toHaveTextContent('Invalid date');
+      expect(input).toHaveAccessibleDescription(/Invalid date$/);
+      expect(onSave).not.toHaveBeenCalled();
+    };
+
+    it("stays editing with the DatePicker's message when the date typed cannot be read", async () => {
+      // jsdom's document has no focus once the input is blurred, which would read as a window
+      // switch (as in the DatePicker's own tests).
+      vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+      const onSave = vi.fn();
+      render(<Birthday onSave={onSave} />);
+      const input = open();
+      type(input, '99/99/2026');
+      act(() => input.blur());
+      await tick();
+      stillOpen(input, onSave);
+    });
+
+    it('waits for the verdict of the DatePicker when it renders after the focus moved on', async () => {
+      // As Firefox does after a Tab: the DatePicker marks its text invalid in a render that comes
+      // after the InlineEdit heard the focus leave (jsdom renders at the end of act).
+      const onSave = vi.fn();
+      render(<Birthday onSave={onSave} />);
+      const input = open();
+      type(input, '99/99/2026');
+      act(() => outside().focus());
+      await tick();
+      stillOpen(input, onSave);
+      expect(outside()).toHaveFocus();
+    });
+
+    it('stays editing when a control of the editor is custom-invalid as the focus goes elsewhere', () => {
+      const onSave = vi.fn();
+      render(
+        <>
+          <Contact
+            onSave={onSave}
+            editor={(p) => (
+              <input
+                aria-labelledby={p['aria-labelledby']}
+                defaultValue={p.value}
+                onChange={(event) =>
+                  event.currentTarget.setCustomValidity(
+                    event.currentTarget.value.includes('@') ? '' : 'Not an address yet',
+                  )
+                }
+              />
+            )}
+          />
+          <button type="button">Outside</button>
+        </>,
+      );
+      act(() => editButton().click());
+      type(field(), 'minhanh');
+      act(() => outside().focus());
+      expect(root()).toHaveAttribute('data-state', 'editing');
+      expect(field()).toHaveValue('minhanh');
+      expect(outside()).toHaveFocus();
+      expect(onSave).not.toHaveBeenCalled();
+      // Only leaving waits for the control: Esc still cancels.
+      act(() => field().focus());
+      expect(press(field(), 'Escape')).toBe(true);
+      expect(root()).toHaveAttribute('data-state', 'idle');
+    });
+  });
 });

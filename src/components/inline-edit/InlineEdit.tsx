@@ -140,6 +140,18 @@ function longestMs(durations: string): number {
   }, 0);
 }
 
+/**
+ * Whether a control in the editor says by its own word that it is not valid (`setCustomValidity`,
+ * as a DatePicker does for typed text it cannot read).
+ */
+function refusesInput(box: HTMLElement | null): boolean {
+  if (!box) return false;
+  const controls = box.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
+    'input, select, textarea',
+  );
+  return Array.from(controls).some((control) => control.validity.customError);
+}
+
 /** Puts the caret after the text, as Enter and F2 do in a grid cell. */
 function caretToEnd(control: HTMLInputElement | HTMLTextAreaElement): void {
   // An input of a type with no selection (email, number) has nothing to set.
@@ -345,9 +357,23 @@ function InlineEditImpl<T>(
     const leaving = leaveEvent.current !== null && leaveEvent.current.eventPhase !== Event.NONE;
     const cause: Cause = leaving ? 'leave' : asked;
     if (given.length > 0) change(given[0] as T);
+    // Leaving text that an editor of the app's refuses (its control is custom-invalid) is not
+    // leaving it for lost: the edit stays, with the control's own message, as it does for a value
+    // that validate refuses.
+    const refused = () => cause === 'leave' && own !== null && refusesInput(editorRef.current);
+    if (refused()) return;
     const plan = planCommit({ ...state, phase: 'editing', draft: draftRef.current }, validate);
     switch (plan.kind) {
       case 'unchanged':
+        // A control that refuses its text changes no draft, and may say so only in its next render
+        // (Firefox renders after the focus has moved on): that render is due in a microtask
+        // queued before this one, so the edit closes after it, unless the control refuses then.
+        if (cause === 'leave' && own !== null) {
+          queueMicrotask(() => {
+            if (phaseRef.current === 'editing' && !refused()) close(cause);
+          });
+          return;
+        }
         close(cause);
         return;
       case 'invalid':

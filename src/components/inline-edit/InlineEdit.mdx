@@ -183,6 +183,10 @@ A control that is typed in, a NumberInput, a Combobox or a TagInput, changes the
 A DatePicker says `null` for no date, so its InlineEdit edits a `string | null`: keep an empty
 birthday as `null`, not `''`.
 
+Leaving text that a control of yours refuses does not drop it: when a control in the editor is
+marked invalid with `setCustomValidity`, as a DatePicker marks a date it cannot read, the editor
+stays open with that control's message, as it does for a value that `validate` refuses.
+
 The popups of the library's controls (a listbox, a calendar) are inside the InlineEdit in the page,
 though they show in the top layer, so choosing in one is not leaving. A control of yours that
 renders its popup elsewhere in the page (a portal) leaves the InlineEdit when the focus goes into

@@ -1537,6 +1537,49 @@ describe('InlineEdit', () => {
       expect(press(field(), 'Enter', { shiftKey: true })).toBe(false);
       expect(root()).toHaveAttribute('data-state', 'editing');
     });
+
+    it.each([
+      ['Shift', { shiftKey: true }],
+      ['Alt', { altKey: true }],
+    ])(
+      'keeps %s+Enter in an input of an editor of the app from submitting a form around, and leaves it to a button',
+      (_, modifier) => {
+        const submit = vi.fn((event: { preventDefault: () => void }) => event.preventDefault());
+        const onSave = vi.fn();
+        render(
+          <form onSubmit={submit}>
+            <Item label="Age">
+              <InlineEdit<number | null>
+                value={42}
+                onSave={onSave}
+                editor={(p) => (
+                  <>
+                    <NumberInput
+                      size={p.size}
+                      aria-labelledby={p['aria-labelledby']}
+                      value={p.value}
+                      onValueChange={p.onValueChange}
+                    />
+                    <button type="button" onClick={() => p.commit(null)}>
+                      Clear
+                    </button>
+                  </>
+                )}
+              />
+            </Item>
+          </form>,
+        );
+        act(() => screen.getByRole('button', { name: 'Edit Age' }).click());
+        const spin = screen.getByRole('spinbutton', { name: 'Age' });
+        type(spin, '43');
+        expect(press(spin, 'Enter', modifier)).toBe(true);
+        expect(press(spin, 'Enter', { ...modifier, repeat: true })).toBe(true);
+        expect(press(screen.getByRole('button', { name: 'Clear' }), 'Enter', modifier)).toBe(false);
+        expect(onSave).not.toHaveBeenCalled();
+        expect(root()).toHaveAttribute('data-state', 'editing');
+        expect(submit).not.toHaveBeenCalled();
+      },
+    );
   });
 
   it('leaves Enter and Ctrl+Enter from an input in a popup of the editor to the popup (F7)', () => {

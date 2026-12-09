@@ -152,6 +152,17 @@ function refusesInput(box: HTMLElement | null): boolean {
   return Array.from(controls).some((control) => control.validity.customError);
 }
 
+/** The types of an `<input>` on which Enter does something of its own: it presses or opens it. */
+const ENTER_PRESSES = new Set(['button', 'submit', 'reset', 'image', 'file', 'color']);
+
+/**
+ * Whether an Enter on `target` does nothing but submit a form around it: an `<input>` that is not
+ * pressed by Enter (a text field, a NumberInput, the field of a DatePicker or of a Combobox).
+ */
+function submitsOnEnter(target: Element): boolean {
+  return target instanceof HTMLInputElement && !ENTER_PRESSES.has(target.type);
+}
+
 /** Puts the caret after the text, as Enter and F2 do in a grid cell. */
 function caretToEnd(control: HTMLInputElement | HTMLTextAreaElement): void {
   // An input of a type with no selection (email, number) has nothing to set.
@@ -467,9 +478,12 @@ function InlineEditImpl<T>(
         return;
       }
       // The one-line field has no use for an Enter: none submits a form around it (Firefox submits
-      // on Shift+Enter and Alt+Enter too), and only the ones below save.
-      if (own === null && !multiline) event.preventDefault();
-      if (event.altKey || event.shiftKey) return;
+      // on Shift+Enter and Alt+Enter too), and only the ones below save. In an editor of the app a
+      // modified Enter does not either, from an input that Enter does not press: its control may
+      // leave that Enter to the browser (a NumberInput does). A bare one saves below.
+      const modified = event.altKey || event.shiftKey;
+      if (own === null ? !multiline : modified && submitsOnEnter(target)) event.preventDefault();
+      if (modified) return;
       const saves =
         event.ctrlKey || event.metaKey
           ? !inOpenControl(target, root)

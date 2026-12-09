@@ -1095,6 +1095,26 @@ describe('InlineEdit', () => {
       expect(press(editButton(), 'Enter')).toBe(false);
     });
 
+    it('keeps the repeats of the Enter that opened a textarea out of it until a key is pressed anew', () => {
+      render(<Contact value="Tầng 3" editor="textarea" />);
+      // A browser presses the button on the keydown of Enter, after the handlers have heard it.
+      expect(press(editButton(), 'Enter')).toBe(false);
+      act(() => editButton().click());
+      expect(field()).toHaveFocus();
+      expect(press(field(), 'Enter', { repeat: true })).toBe(true);
+      expect(press(field(), 'Enter', { repeat: true })).toBe(true);
+      expect(root()).toHaveAttribute('data-state', 'editing');
+      // Released and pressed again, Enter is a new line again, held or not.
+      expect(press(field(), 'Enter')).toBe(false);
+      expect(press(field(), 'Enter', { repeat: true })).toBe(false);
+    });
+
+    it('lets a held Enter make new lines in a textarea opened by a click', () => {
+      render(<Contact value="Tầng 3" editor="textarea" />);
+      act(() => editButton().click());
+      expect(press(field(), 'Enter', { repeat: true })).toBe(false);
+    });
+
     it('keeps a surrounding form from submitting on the Enter that saves, and while saving', () => {
       const submit = vi.fn((event: { preventDefault: () => void }) => event.preventDefault());
       const save = deferred();

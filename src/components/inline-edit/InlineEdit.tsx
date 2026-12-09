@@ -348,6 +348,8 @@ function InlineEditImpl<T>(
   // since a browser runs the microtasks between React's capture and bubble listeners of an event
   // it dispatches itself.
   const leaveEvent = useRef<Event | null>(null);
+  // Whether the Enter that opened the editor from the edit button is still held (handleKeyDown).
+  const openingEnter = useRef(false);
   const handleBlurCapture = (event: FocusEvent<HTMLDivElement>) => {
     const next = event.relatedTarget;
     if (next instanceof Node && event.currentTarget.contains(next)) return;
@@ -459,6 +461,8 @@ function InlineEditImpl<T>(
   });
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    // A key pressed anew ends the hold of the Enter that opened the editor.
+    if (!event.repeat) openingEnter.current = false;
     if (event.defaultPrevented || isComposing(event)) return;
     const root = event.currentTarget;
     const target = event.target;
@@ -468,8 +472,16 @@ function InlineEditImpl<T>(
     if (popup !== null && root.contains(popup)) return;
     if (event.key === 'Enter') {
       if (phase === 'idle') {
-        // A held Enter does not open again the editor it has just closed.
-        if (event.repeat && target === buttonRef.current) event.preventDefault();
+        if (target !== buttonRef.current) return;
+        // A held Enter does not open again the editor it has just closed. The one that opens it
+        // (the browser presses the button after this) is remembered while it is held.
+        if (event.repeat) event.preventDefault();
+        else openingEnter.current = true;
+        return;
+      }
+      // Its repeats would reach the editor: new lines in a textarea, a press of a button.
+      if (event.repeat && openingEnter.current) {
+        event.preventDefault();
         return;
       }
       // While saving no Enter saves, and a form around does not submit.

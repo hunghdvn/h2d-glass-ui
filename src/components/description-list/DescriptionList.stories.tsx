@@ -265,6 +265,7 @@ const six = (
   </>
 );
 
+const LONG_ADDRESS = 'Tầng 12, toà nhà Lumen, 25 Lý Thường Kiệt, phường Cửa Nam, Hà Nội';
 const LONG_EMAIL = 'averyveryverylongaddressforthelistthatdoesnotbreak@lumen-example.vn';
 const LONG_URL =
   'https://lumen-example.vn/nhan-su/ho-so/NV-0142/tai-lieu/hop-dong-lao-dong-2021.pdf';
@@ -331,6 +332,51 @@ export const DescriptionListWidths: Story = {
       }
       await expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth);
     }
+  },
+};
+
+/**
+ * A long label in a narrow `inset` column (three columns of 236px) wraps at half the item and stays
+ * on its band, and the value beside it keeps a line of its own. A short label beside a long value
+ * keeps its one line, and the value wraps.
+ */
+export const DescriptionListInsetLongLabel: Story = {
+  tags: ['no-visual'],
+  render: () => (
+    <div style={{ width: 720 }}>
+      <DescriptionList variant="inset" columns={3}>
+        <DescriptionItem label="Ngày ký hợp đồng gần nhất">12/03/2026</DescriptionItem>
+        <DescriptionItem label="Địa chỉ">{LONG_ADDRESS}</DescriptionItem>
+        <DescriptionItem label="Email">thuha@lumen.vn</DescriptionItem>
+      </DescriptionList>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    await afterLayout();
+    const items = Array.from(canvasElement.querySelectorAll<HTMLElement>('.flg-description-item'));
+    const lines = (element: Element) => {
+      const height = element.getBoundingClientRect().height;
+      return Math.round(height / Number.parseFloat(getComputedStyle(element).lineHeight));
+    };
+    const [contract, address] = items.map((item) => {
+      const box = item.getBoundingClientRect();
+      const padding = Number.parseFloat(getComputedStyle(item).paddingRight);
+      const label = item.querySelector('dt')!;
+      const value = item.querySelector('dd')!;
+      return { box, padding, label, value };
+    });
+    await expect(columnsShown(canvasElement.querySelector('.flg-description-list')!)).toBe(3);
+    // The long label: no wider than half the item, on the band, before the value, in two lines.
+    const label = contract!.label.getBoundingClientRect();
+    await expect(label.width).toBeLessThanOrEqual(contract!.box.width / 2);
+    await expect(label.right).toBeLessThanOrEqual(contract!.box.right - contract!.padding);
+    await expect(label.right).toBeLessThanOrEqual(contract!.value.getBoundingClientRect().left);
+    await expect(lines(contract!.label)).toBe(2);
+    await expect(lines(contract!.value)).toBe(1);
+    await expect(contract!.value.scrollWidth).toBeLessThanOrEqual(contract!.value.clientWidth);
+    // The short label beside a long value keeps its line; the value wraps.
+    await expect(lines(address!.label)).toBe(1);
+    await expect(lines(address!.value)).toBeGreaterThan(1);
   },
 };
 

@@ -60,7 +60,8 @@ every row but the first. It reads like a table and keeps the rows low.
 
 `inset` puts each pair on a band with rounded corners, the control track at 60%. The label is at the
 start, and the value at the end in the medium weight, as in a panel of settings. A long value wraps
-and stays aligned to the end.
+and stays aligned to the end. A label takes at most half the item and wraps past it, so in a narrow
+column the value keeps the rest.
 
 <Canvas of={Stories.DescriptionListInset} />
 

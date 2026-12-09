@@ -198,10 +198,13 @@
     justify-content: space-between;
     gap: 16px;
   }
+  /* The label keeps its width beside a long value, and wraps past half the item, where the value
+     takes the rest. */
   .flg-description-list[data-variant='inset'][data-layout='horizontal']
     > .flg-description-item
     > .flg-description-label {
     flex: none;
+    max-width: 50%;
   }
   .flg-description-list[data-variant='inset'][data-layout='horizontal']
     > .flg-description-item

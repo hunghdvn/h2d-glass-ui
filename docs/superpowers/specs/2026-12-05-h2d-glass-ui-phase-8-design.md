@@ -424,7 +424,7 @@ Trong mục này "kính" là các khai báo của `.flg-surface` (nền tint, vi
 #### DescriptionList `inset` (P3)
 
 - Cột cách nhau 6px, hàng cách nhau 4px. Mỗi mục: đệm `8px 12px`, bo `--flg-radius-md`, nền dải của P3 (§4.2). Không có đường kẻ.
-- `layout="horizontal"` (mặc định, P3 (a)): mục là hàng, căn trên, hai đầu, khoảng cách 16px; nhãn không co; giá trị căn cuối (`text-align: end`), đậm `--flg-weight-medium`.
+- `layout="horizontal"` (mặc định, P3 (a)): mục là hàng, căn trên, hai đầu, khoảng cách 16px; nhãn không co và rộng nhiều nhất nửa mục (`max-width: 50%`; nhãn dài hơn thì xuống dòng, để giá trị phần còn lại — review PR #64); giá trị căn cuối (`text-align: end`), đậm `--flg-weight-medium`.
 - `layout="vertical"` (P3 (c)): mục là cột, khoảng cách 2px; nhãn kiểu nhãn của Field (`--flg-text-xs` đậm `--flg-weight-medium` `line-height: 1.3`); giá trị đậm `--flg-weight-medium`.
 - `prefers-contrast: more` (Claude chốt; §4.4): dải mất nền, thay bằng viền trong 1px `--flg-control-border` (`box-shadow: inset 0 0 0 1px`), như Table `striped` có đường kẻ thay sọc.
 

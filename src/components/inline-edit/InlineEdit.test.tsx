@@ -238,6 +238,29 @@ describe('InlineEdit', () => {
       unmount();
       expect(vi.getTimerCount()).toBe(0);
     });
+
+    it.skipIf(Activity === undefined).each(['shown', 'fading'] as const)(
+      'still goes when a hidden Activity is shown again while it is %s',
+      (step) => {
+        const Hideable = Activity!;
+        const page = (mode: 'visible' | 'hidden') => (
+          <Hideable mode={mode}>
+            <Contact />
+          </Hideable>
+        );
+        const { rerender } = render(page('visible'));
+        saveOnce();
+        if (step === 'fading') act(() => vi.advanceTimersByTime(SAVED_MS));
+        expect(root()).toHaveAttribute('data-saved', step);
+        // A route kept by Next 16: the effects are cleaned up and run again, the state is kept.
+        rerender(page('hidden'));
+        expect(vi.getTimerCount()).toBe(0);
+        rerender(page('visible'));
+        act(() => vi.advanceTimersByTime(SAVED_MS));
+        act(() => vi.runOnlyPendingTimers());
+        expect(root()).not.toHaveAttribute('data-saved');
+      },
+    );
   });
 
   it('cancels with Esc: no onSave, the old value, the focus on the button', () => {

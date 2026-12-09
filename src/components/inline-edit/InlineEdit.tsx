@@ -237,12 +237,6 @@ function InlineEditImpl<T>(
   const saveCount = useRef(0);
   const { announce, region } = useAnnounce();
   const [saved, setSaved] = useState<'shown' | 'fading' | null>(null);
-  const savedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-
-  const stopSaved = () => {
-    clearTimeout(savedTimer.current);
-    savedTimer.current = undefined;
-  };
 
   const start = () => {
     if (!editable || phaseRef.current !== 'idle') return;
@@ -250,7 +244,6 @@ function InlineEditImpl<T>(
     phaseRef.current = 'editing';
     draftRef.current = draft;
     dispatch({ type: 'start', draft });
-    stopSaved();
     setSaved(null);
   };
 
@@ -289,9 +282,7 @@ function InlineEditImpl<T>(
     phaseRef.current = 'idle';
     dispatch({ type: 'saved' });
     if (ended === 'gone') return;
-    stopSaved();
     setSaved('shown');
-    savedTimer.current = setTimeout(() => setSaved('fading'), SAVED_MS);
     announce(words.saved);
     if (cause === 'leave') focusWanted.current = null;
     else askFocus('button', ended === 'late');
@@ -397,7 +388,6 @@ function InlineEditImpl<T>(
     mounted.current = true;
     return () => {
       mounted.current = false;
-      clearTimeout(savedTimer.current);
     };
   }, []);
 
@@ -407,16 +397,20 @@ function InlineEditImpl<T>(
     dispatch({ type: 'lock' });
   }, [editable, state.phase]);
 
-  // "✓ Saved" fades for as long as its own transition lasts (none in jsdom or with reduced
-  // motion), then goes.
+  // "✓ Saved" shows for SAVED_MS, fades for as long as its own transition lasts (none in jsdom or
+  // with reduced motion), then goes. The timers belong to the effects, so effects that run again
+  // (a hidden Activity shown again) start them again.
+  useEffect(() => {
+    if (saved !== 'shown') return;
+    const timer = setTimeout(() => setSaved('fading'), SAVED_MS);
+    return () => clearTimeout(timer);
+  }, [saved]);
   useIsoLayoutEffect(() => {
     if (saved !== 'fading') return;
     const mark = rootRef.current?.querySelector('.flg-inline-edit-saved');
     const ms = mark ? longestMs(getComputedStyle(mark).transitionDuration) : 0;
-    savedTimer.current = setTimeout(() => {
-      savedTimer.current = undefined;
-      setSaved(null);
-    }, ms);
+    const timer = setTimeout(() => setSaved(null), ms);
+    return () => clearTimeout(timer);
   }, [saved]);
 
   // The focus after each render: into the editor when an edit starts (an app's editor may not

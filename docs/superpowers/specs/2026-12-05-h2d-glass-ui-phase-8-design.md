@@ -220,7 +220,7 @@ Chuỗi khác (kể cả ngày giờ không có độ lệch, vì lý do của s
 - Lưu xong hay huỷ: focus về nút sửa, **chỉ khi** focus đang nằm trong InlineEdit hay đã rơi về `<body>` vì trình sửa bị khoá (lưu do rời khỏi thì không kéo focus về).
 - Lưu thất bại: focus về trình sửa (`readOnly` của lúc lưu đã bỏ).
 
-**Thông báo:** một vùng live lịch sự riêng (`useAnnounce`) đọc `labels.saved` khi lưu xong và lời báo khi lưu thất bại (điểm DescriptionList 4). Lỗi `validate` không đọc qua vùng live: trình sửa giữ focus và có `aria-invalid` cùng `aria-describedby` trỏ vào lời báo, như Input trong Field.
+**Thông báo:** một vùng live lịch sự riêng (`useAnnounce`) đọc `labels.saved` khi lưu xong và lời báo khi lưu thất bại (điểm DescriptionList 4). Lỗi `validate` sau một phím không đọc qua vùng live: trình sửa giữ focus và có `aria-invalid` cùng `aria-describedby` trỏ vào lời báo, như Input trong Field. Lỗi `validate` khi rời khỏi thì vùng live đọc lời báo: focus đã ở chỗ khác, trình sửa vẫn mở mà không ai nói (review PR #64).
 
 **Nút sửa trong giây "đã lưu"** (Claude chốt): lưu bằng Enter đưa focus về nút sửa (trên), nên "✓ Saved" không được che nút đó. Nút sửa **không bao giờ ẩn** khi nó có focus, khi hàng dưới con trỏ hay khi `(hover: none)` (§4.3). Trong khoảng 1 giây sau khi lưu:
 
@@ -949,7 +949,7 @@ type InlineEditProps<T = string> = Omit<
 - **Vào sửa** (bản quyết định §5): bấm nút sửa (luôn trong thứ tự Tab); bấm vùng giá trị, trừ khi lần bấm rơi vào một phần tử tương tác bên trong (`a`, `button`, `input`, `select`, `textarea`, `label`, `[tabindex]`) hay để lại một vùng chữ được bôi đen (kéo chọn chữ không vào sửa; Claude chốt). Focus vào trình sửa (§3.7).
 - **Lưu, huỷ, rời khỏi, trạng thái đang lưu, lưu thất bại:** §3.7. `aria-invalid="true"` chỉ với lỗi `validate`; lưu thất bại không đặt `aria-invalid` (điểm DescriptionList 4).
 - **Hàm render** (điểm DescriptionList 3): `editor={({ value, commit, ...props }) => <Select {...props} value={value} onValueChange={commit}>…</Select>}` lưu ngay khi chọn; `DatePicker` cũng vậy (`onValueChange={commit}`); `NumberInput`, `Combobox`, `TagInput` dùng `onValueChange` và lưu bằng Enter hay rời khỏi. Đang lưu: `disabled: true` (trình sửa của lib bị tắt; focus rơi về `<body>` được trả về nút sửa khi xong, §3.7). Ô chữ và textarea của lib dùng `readOnly` khi đang lưu, nên giữ focus.
-- **Đọc lên:** nghỉ: giá trị như chữ thường, rồi nút "Edit Email, button". Đang sửa: "Email, edit text, minhanh@anphat, Enter to save, Esc to cancel"; lỗi `validate`: "invalid entry" và lời báo. Lưu xong: vùng live đọc "Saved" (bản quyết định §5). Lưu thất bại: vùng live đọc lời báo, trình sửa có focus và mô tả trỏ tới lời báo.
+- **Đọc lên:** nghỉ: giá trị như chữ thường, rồi nút "Edit Email, button". Đang sửa: "Email, edit text, minhanh@anphat, Enter to save, Esc to cancel"; lỗi `validate`: "invalid entry" và lời báo (khi rời khỏi: vùng live đọc lời báo). Lưu xong: vùng live đọc "Saved" (bản quyết định §5). Lưu thất bại: vùng live đọc lời báo, trình sửa có focus và mô tả trỏ tới lời báo.
 - **Công thức "Sửa cả khối"** (bản quyết định §5) ở docs: một `form` với `Field` cho mỗi trường và nút Lưu/Huỷ, khi cần duyệt cả bản ghi.
 
 **`Timeline`** và **`TimelineItem`** (Plan C)

@@ -111,7 +111,8 @@ focus, so with them the focus stays wherever the user put it.
 `validate` is asked only when the user saves, never on each key, and only for a changed value: a
 value that was already wrong (an email brought in from another system) closes as unchanged when the
 user opens it and leaves. A message keeps the editor open, marks the field invalid and takes the
-place of the hint; it stays until the next save or a cancel.
+place of the hint; it stays until the next save or a cancel. When the save was made by leaving, the
+message is also read out, since the focus is no longer in the field it describes.
 
 ```tsx
 <InlineEdit
@@ -321,9 +322,9 @@ buttons instead:
   its opacity only, and shows when it has the focus. Its name is the word of `labels.edit` and the
   name of the field, "Edit Email".
 - The editor is named by the field and described by the hint, "Enter to save · Esc to cancel"; a
-  refused value marks it invalid and describes it by the message. "Saved" and the message of a
-  failed save are read through a live region of the InlineEdit; the "Saved" on screen is hidden from
-  screen readers.
+  refused value marks it invalid and describes it by the message. "Saved", the message of a failed
+  save, and the message of a value refused as the focus left are read through a live region of the
+  InlineEdit; the "Saved" on screen is hidden from screen readers.
 - A row that holds an InlineEdit has a band under the pointer and a flash of the success colour for
   a second after a save, and some text on them is below 4.5:1 (exceptions on the Accessibility
   page): on the band, a link (row 45), the muted label (row 12) and a Badge (row 32); on the flash,

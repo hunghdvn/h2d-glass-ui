@@ -369,6 +369,9 @@ function InlineEditImpl<T>(
         return;
       case 'invalid':
         dispatch({ type: 'invalid', message: plan.message });
+        // After a key the field keeps the focus and is described by the message. After leaving
+        // the focus is elsewhere, and the edit that stays open would go unsaid.
+        if (cause === 'leave') announce(plan.message);
         return;
       case 'threw':
         devWarn('<InlineEdit> validate threw; the value is not saved.');

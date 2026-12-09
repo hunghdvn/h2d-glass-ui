@@ -538,7 +538,7 @@ describe('InlineEdit', () => {
       expect(root()).toHaveAttribute('data-saved', 'shown');
     });
 
-    it('stays open with the message on a value validate refuses, the focus not pulled back', () => {
+    it('stays open with the message on a value validate refuses, the focus not pulled back, and says it aloud', async () => {
       const onSave = vi.fn();
       render(
         <>
@@ -553,6 +553,9 @@ describe('InlineEdit', () => {
       expect(errorOf()!.textContent).toBe('Not an email');
       expect(outside()).toHaveFocus();
       expect(onSave).not.toHaveBeenCalled();
+      // The field that the message describes no longer has the focus, so the live region says it.
+      await tick();
+      expect(live()!.textContent).toBe('Not an email');
     });
 
     it('does not count the focus going into a popup of the editor', async () => {

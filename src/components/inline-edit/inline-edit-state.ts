@@ -99,11 +99,18 @@ export function failureMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message !== '' ? error.message : fallback;
 }
 
-// Object.is, and item by item (Object.is per item, same length) when both are arrays.
+// Object.is, but two Dates are one when they are the same instant (as the DataGrid compares them),
+// and two arrays when they have the same length and each item is one. Other objects are compared by
+// reference.
 export function sameValue(a: unknown, b: unknown): boolean {
   if (Array.isArray(a) && Array.isArray(b)) {
-    return a.length === b.length && a.every((item, i) => Object.is(item, b[i]));
+    return a.length === b.length && a.every((item, i) => sameItem(item, b[i]));
   }
+  return sameItem(a, b);
+}
+
+function sameItem(a: unknown, b: unknown): boolean {
+  if (a instanceof Date && b instanceof Date) return Object.is(a.getTime(), b.getTime());
   return Object.is(a, b);
 }
 

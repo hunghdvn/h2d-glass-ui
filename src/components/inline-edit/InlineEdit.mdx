@@ -82,6 +82,11 @@ for a second and reads it out. When it rejects, the editor (which never closed) 
 the draft kept and the message of the error above the hint, or `labels.saveFailed` when the error
 has none; the user tries again with Enter.
 
+Two values differ as `Object.is` says, except that two `Date`s of the same instant are the same,
+and so are two arrays whose items are, one by one. Any other object is compared by reference: an
+editor of yours that builds a new object for the value it was given saves it as a change, so give
+such a field a string, a number or an id as its value.
+
 The InlineEdit does not change `value` itself: show the new value by passing it back, as a
 controlled input does. A save that settles after the InlineEdit is gone does nothing.
 

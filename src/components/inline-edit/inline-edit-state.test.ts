@@ -27,6 +27,16 @@ describe('sameValue', () => {
     expect(sameValue([{}], [{}])).toBe(false);
     expect(sameValue([], '')).toBe(false);
   });
+
+  it('is the instant for two Dates, as the DataGrid compares them, also item by item', () => {
+    const day = Date.UTC(2026, 11, 9);
+    expect(sameValue(new Date(day), new Date(day))).toBe(true);
+    expect(sameValue(new Date(day), new Date(day + 1))).toBe(false);
+    expect(sameValue(new Date(Number.NaN), new Date(Number.NaN))).toBe(true);
+    expect(sameValue(new Date(day), day)).toBe(false);
+    expect(sameValue([new Date(day)], [new Date(day)])).toBe(true);
+    expect(sameValue({ at: day }, { at: day })).toBe(false);
+  });
 });
 
 describe('isEmptyValue', () => {

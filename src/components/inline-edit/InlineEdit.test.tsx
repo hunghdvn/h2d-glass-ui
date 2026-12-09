@@ -520,6 +520,40 @@ describe('InlineEdit', () => {
     expect(onSave).toHaveBeenCalledTimes(2);
   });
 
+  it('takes a new Date of the same instant as no change, and saves another one', () => {
+    const signed = new Date(Date.UTC(2026, 11, 9));
+    const onSave = vi.fn();
+    render(
+      <Item label="Signed">
+        <InlineEdit<Date>
+          value={signed}
+          onSave={onSave}
+          display={(day) => day.toISOString().slice(0, 10)}
+          editor={(p) => (
+            <>
+              <button type="button" onClick={() => p.commit(new Date(signed.getTime()))}>
+                Same day
+              </button>
+              <button type="button" onClick={() => p.commit(new Date(signed.getTime() + 864e5))}>
+                Next day
+              </button>
+            </>
+          )}
+        />
+      </Item>,
+    );
+    const open = () => act(() => screen.getByRole('button', { name: 'Edit Signed' }).click());
+    open();
+    act(() => screen.getByRole('button', { name: 'Same day' }).click());
+    expect(onSave).not.toHaveBeenCalled();
+    expect(root()).toHaveAttribute('data-state', 'idle');
+    expect(root()).not.toHaveAttribute('data-saved');
+    open();
+    act(() => screen.getByRole('button', { name: 'Next day' }).click());
+    expect(onSave).toHaveBeenCalledExactlyOnceWith(new Date(Date.UTC(2026, 11, 10)));
+    expect(root()).toHaveAttribute('data-saved', 'shown');
+  });
+
   describe('leaving', () => {
     it('saves, and leaves the focus where it went', () => {
       const onSave = vi.fn();

@@ -56,7 +56,7 @@ function cellKeys<TRow>(keys: KeyContext<TRow>): boolean {
       editing.cancel();
       return true;
     }
-    if (event.key === 'Enter' && keys.bare && savesOnEnter(target)) {
+    if (event.key === 'Enter' && keys.bare && savesOnEnter(target, cell)) {
       event.preventDefault();
       // A held key repeats: the first press saves, and a repeat must not save again (nor the next edit it opened).
       if (!event.repeat) editing.save();
@@ -170,7 +170,7 @@ export function editKeys<TRow>(keys: KeyContext<TRow>): boolean {
     editing.cancel();
     return true;
   }
-  if (event.key === 'Enter' && keys.bare && !onActions && (!inside || savesOnEnter(target))) {
+  if (event.key === 'Enter' && keys.bare && !onActions && (!inside || savesOnEnter(target, cell))) {
     event.preventDefault();
     if (!event.repeat) editing.save();
     return true;

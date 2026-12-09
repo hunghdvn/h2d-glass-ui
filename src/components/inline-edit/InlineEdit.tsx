@@ -16,7 +16,7 @@ import type {
 import { composeEventHandlers } from '../../internal/compose-event-handlers';
 import { CONTROL_SELECTOR, POPUP_SELECTOR, takesOwnPress } from '../../internal/controls';
 import { dataAttr } from '../../internal/data-attr';
-import { escapeIsEditors, savesOnEnter } from '../../internal/editor-keys';
+import { escapeIsEditors, inOpenControl, savesOnEnter } from '../../internal/editor-keys';
 import { FieldContext } from '../../internal/field-context';
 import { getFocusables } from '../../internal/focus';
 import { hasContent } from '../../internal/has-content';
@@ -469,8 +469,8 @@ function InlineEditImpl<T>(
       if (event.altKey || event.shiftKey) return;
       const saves =
         event.ctrlKey || event.metaKey
-          ? target.closest('[aria-expanded="true"]') === null
-          : !multiline && savesOnEnter(target);
+          ? !inOpenControl(target, root)
+          : !multiline && savesOnEnter(target, root);
       if (!saves) return;
       // Every Enter that saves keeps a form around from submitting; a held one does not save.
       event.preventDefault();

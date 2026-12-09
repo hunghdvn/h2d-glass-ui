@@ -490,6 +490,36 @@ describe('InlineEdit', () => {
     expect(onSave).toHaveBeenCalledTimes(2);
   });
 
+  it('keeps its Enter and Esc inside an expanded element around it (a tree item)', () => {
+    const onSave = vi.fn();
+    render(
+      <ul role="tree" aria-label="Departments">
+        <li role="treeitem" aria-expanded="true" aria-selected="false">
+          <Contact onSave={onSave} />
+          <Contact value={'Tầng 3'} editor="textarea" onSave={onSave} />
+        </li>
+      </ul>,
+    );
+    const [text, note] = Array.from(document.querySelectorAll<HTMLElement>('.flg-inline-edit'));
+    const buttonOf = (box: HTMLElement) => box.querySelector<HTMLButtonElement>('button')!;
+    const fieldOf = (box: HTMLElement) =>
+      box.querySelector<HTMLInputElement | HTMLTextAreaElement>('input, textarea')!;
+    act(() => buttonOf(text!).click());
+    type(fieldOf(text!), 'thuha@lumen.vn');
+    expect(press(fieldOf(text!), 'Enter')).toBe(true);
+    expect(onSave).toHaveBeenLastCalledWith('thuha@lumen.vn');
+    expect(text).toHaveAttribute('data-state', 'idle');
+    act(() => buttonOf(text!).click());
+    expect(press(fieldOf(text!), 'Escape')).toBe(true);
+    expect(text).toHaveAttribute('data-state', 'idle');
+    act(() => buttonOf(note!).click());
+    type(fieldOf(note!), 'Tầng 4');
+    expect(press(fieldOf(note!), 'Enter', { ctrlKey: true })).toBe(true);
+    expect(onSave).toHaveBeenLastCalledWith('Tầng 4');
+    expect(note).toHaveAttribute('data-state', 'idle');
+    expect(onSave).toHaveBeenCalledTimes(2);
+  });
+
   describe('leaving', () => {
     it('saves, and leaves the focus where it went', () => {
       const onSave = vi.fn();

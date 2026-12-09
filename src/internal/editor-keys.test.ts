@@ -7,19 +7,30 @@ afterEach(() => {
 
 describe('savesOnEnter (spec phase 8 §3.7)', () => {
   it.each([
-    ['an input', '<input id="t">', true],
-    ['the trigger of a Select', '<button id="t" role="combobox">', true],
-    ['a textarea', '<textarea id="t"></textarea>', false],
+    ['an input', '<div id="root"><input id="t"></div>', true],
+    ['the trigger of a Select', '<div id="root"><button id="t" role="combobox"></div>', true],
+    ['a textarea', '<div id="root"><textarea id="t"></textarea></div>', false],
     [
       'a control whose popup is open',
-      '<button id="t" role="combobox" aria-expanded="true">',
+      '<div id="root"><button id="t" role="combobox" aria-expanded="true"></div>',
       false,
     ],
-    ['an input inside an open control', '<div aria-expanded="true"><input id="t"></div>', false],
-    ['a button that is not a trigger', '<button id="t">20</button>', false],
+    [
+      'an input inside an open control',
+      '<div id="root"><div aria-expanded="true"><input id="t"></div></div>',
+      false,
+    ],
+    [
+      'an input inside an open element around the root (a tree item)',
+      '<div aria-expanded="true"><div id="root"><input id="t"></div></div>',
+      true,
+    ],
+    ['a button that is not a trigger', '<div id="root"><button id="t">20</button></div>', false],
   ])('is %s → %s', (_, html, saves) => {
     document.body.innerHTML = html;
-    expect(savesOnEnter(document.getElementById('t')!)).toBe(saves);
+    expect(savesOnEnter(document.getElementById('t')!, document.getElementById('root')!)).toBe(
+      saves,
+    );
   });
 });
 
@@ -32,8 +43,13 @@ describe('escapeIsEditors (spec phase 8 §3.7)', () => {
       true,
     ],
     [
-      'inside an open control outside the root',
+      'inside an open element around the root (a tree item)',
       '<div aria-expanded="true"><div id="root"><input id="t"></div></div>',
+      false,
+    ],
+    [
+      'a control whose popup is open, in an open element around the root',
+      '<div aria-expanded="true"><div id="root"><button id="t" aria-expanded="true"></button></div></div>',
       true,
     ],
     [

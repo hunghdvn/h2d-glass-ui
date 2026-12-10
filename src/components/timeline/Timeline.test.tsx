@@ -731,3 +731,29 @@ describe('Timeline on the server', () => {
     ).toEqual(['22:42', '22:30']);
   });
 });
+
+describe('Timeline keys', () => {
+  it('keeps a group and its items mounted when an item is added at the top of the group', () => {
+    const call = (
+      <TimelineItem
+        key="call"
+        title="Cuộc gọi"
+        time="2026-11-14T09:15:00+07:00"
+        end={<button type="button">Thao tác khác</button>}
+      />
+    );
+    const tree = (items: ReactNode) => (
+      <Timeline groupBy="day" locale="vi-VN" now={NOW} timeZone={ZONE}>
+        {items}
+      </Timeline>
+    );
+    const { rerender } = render(tree([call]));
+    const button = screen.getByRole('button', { name: 'Thao tác khác' });
+    button.focus();
+    rerender(
+      tree([<TimelineItem key="new" title="Ghi chú mới" time="2026-11-14T11:00:00+07:00" />, call]),
+    );
+    expect(screen.getByRole('button', { name: 'Thao tác khác' })).toBe(button);
+    expect(button).toHaveFocus();
+  });
+});

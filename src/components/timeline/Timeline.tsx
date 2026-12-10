@@ -344,7 +344,7 @@ export const Timeline = forwardRef<HTMLOListElement, TimelineProps>(function Tim
         const labelProps = { id, className: 'flg-timeline-group-label' };
         return (
           <li
-            key={group.items[0]!.key}
+            key={`${group.key}#${grouped.groups.slice(0, index).filter((g) => g.key === group.key).length}`}
             className="flg-timeline-group"
             data-upcoming={dataAttr(group.key === 'upcoming')}
           >

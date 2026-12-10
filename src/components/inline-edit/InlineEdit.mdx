@@ -105,10 +105,12 @@ fails brings it back to the editor. A save made by leaving (Tab, or a press else
 focus where the user put it, also when it is the editor that saves as the focus leaves: a
 DatePicker saves the date typed in its own blur, and that is a save made by leaving. So does a
 save that the user leaves while it runs, with one exception: an editor of yours is disabled while
-saving, which drops its focus to the page (`<body>`), so when a save made with a key or by
-`commit()` settles, the focus goes from `<body>` back to the edit button, or to the editor if the
-save failed. A press on an empty part of the page during such a save looks the same, and brings
-the focus back too. The library's text field and textarea are read only while saving and keep the
+saving, which drops its focus to the page (`<body>`). When such a save settles with the focus on
+`<body>`, the focus goes back to the edit button if the save was made with a key or by
+`commit()`, and to the editor if it failed, however it was made: a save made by leaving that fails
+late brings the focus from `<body>` to the editor too, since the edit stays open with its message.
+A press on an empty part of the page during such a save looks the same, and brings the focus back
+too. The library's text field and textarea are read only while saving and keep the
 focus, so with them the focus stays wherever the user put it.
 
 ## Validation
@@ -236,9 +238,17 @@ makes the text a tag too, then saves:
 />
 ```
 
+Do not make a TagInput editor `required`: with no tags it marks itself invalid, so the edit stays
+open when it is left, and it shows no message for that; Enter still saves `[]`. Ask for a tag with
+`validate` instead, which says why:
+`validate={(tags) => (tags.length === 0 ? 'Add a tag' : undefined)}`.
+
 Leaving text that a control of yours refuses does not drop it: when a control in the editor is
 marked invalid with `setCustomValidity`, as a DatePicker marks a date it cannot read, the editor
 stays open with that control's message, as it does for a value that `validate` refuses.
+The InlineEdit says nothing more itself. The library's pickers show their message under the field
+and say it through a live region of their own when the text is left, so a control of yours that
+refuses its text should show and say why in the same way.
 
 The popups of the library's controls (a listbox, a calendar) are inside the InlineEdit in the page,
 though they show in the top layer, so choosing in one is not leaving. A control of yours that

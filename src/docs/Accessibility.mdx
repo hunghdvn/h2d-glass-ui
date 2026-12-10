@@ -239,8 +239,9 @@ when a change is announced.
   back to the edit button (to the editor if the save fails); a save made by leaving, also one that
   the editor makes in its own blur (a DatePicker), or one the user leaves while it runs, leaves the
   focus where the user put it. An editor of yours that is disabled while saving drops its focus to
-  `<body>`, and the InlineEdit takes it back when a save made with a key settles; the library's
-  text field and textarea keep it.
+  `<body>`, and the InlineEdit takes it back from there when the save settles: to the edit button
+  after a save made with a key, and to the editor after any save that fails, one made by leaving
+  too. The library's text field and textarea keep it.
 
 ## Keys
 

@@ -17,10 +17,13 @@ import { useWriteOnCommit } from './use-write-on-commit';
  * document has no focus or the focus is back inside the root. A pending check is dropped when
  * `enabled` turns false, on unmount, and when a newer `focusout` arrives from the root.
  *
- * WebKit focuses no button, checkbox or radio that is pressed: the focus leaves for nowhere, or to a
- * focusable ancestor outside the root (a Tabs panel, a Dialog). A press inside the root is not
- * leaving whichever of the two the `focusout` says, and the focus is given to what was pressed, as
- * the other engines do, so that a later press outside still leaves.
+ * WebKit focuses no button, checkbox or radio that is pressed: the focus leaves for nowhere, or to
+ * a focusable ancestor of the root (a Tabs panel, a Dialog). A press inside the root is not leaving
+ * when the `focusout` says one of those two, and a task later, if the focus is still nowhere or on
+ * that ancestor, it is given to what was pressed, as the other engines do, so that a later press
+ * outside still leaves. Any other `relatedTarget` outside the root is leaving at once, press or
+ * not: a popup portaled out of the root that opens on the press and takes the focus keeps it. So
+ * does one that takes the focus within the task after it went nowhere.
  */
 export function useFocusLeave(
   rootRef: RefObject<HTMLElement | null>,
@@ -60,15 +63,18 @@ export function useFocusLeave(
       const byPress = pressed;
       const next = event.relatedTarget;
       if (next instanceof Node && root.contains(next)) return;
-      if (next instanceof Node && !byPress) {
+      // A press defers only a focus that went nowhere or to an ancestor of the root (WebKit).
+      if (next instanceof Node && !(byPress && next.contains(root))) {
         onLeaveRef.current();
         return;
       }
       timer = setTimeout(() => {
         timer = undefined;
         if (!doc.hasFocus()) return;
-        if (doc.activeElement && root.contains(doc.activeElement)) return;
-        if (byPress) {
+        const active = doc.activeElement;
+        if (active && root.contains(active)) return;
+        // Not while the focus is somewhere else outside the root, such as a portaled popup.
+        if (byPress && (!active || active.contains(root))) {
           const control = byPress.closest<HTMLElement>(
             'button, input, select, textarea, [tabindex]',
           );

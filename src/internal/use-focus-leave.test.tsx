@@ -293,3 +293,70 @@ describe('a press inside the root whose focus goes to a focusable ancestor (WebK
     expect(onLeave).toHaveBeenCalledOnce();
   });
 });
+
+describe('a press inside the root that opens a popup portaled out of it (review of PR #65)', () => {
+  // Another library's popup (Radix-like) opens on pointerdown and focuses its content, portaled
+  // to the end of the body: no ancestor of the root, so the focus has left it.
+  function PortalProbe({ onLeave }: { onLeave: () => void }) {
+    const rootRef = useRef<HTMLDivElement>(null);
+    useFocusLeave(rootRef, onLeave, true);
+    return (
+      <>
+        {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+        <div tabIndex={0} data-testid="panel">
+          <div ref={rootRef}>
+            <input aria-label="Inside" />
+            <button type="button">Trigger</button>
+          </div>
+        </div>
+        <div role="menu" data-testid="portal">
+          <button type="button" role="menuitem">
+            Item
+          </button>
+        </div>
+      </>
+    );
+  }
+  const press = (element: Element) => {
+    fireEvent.pointerDown(element);
+    fireEvent.mouseDown(element);
+  };
+  const trigger = () => screen.getByText('Trigger', { selector: 'button' });
+  const item = () => screen.getByRole('menuitem');
+
+  it('leaves at once when the focus goes into the popup, and leaves the focus there', async () => {
+    const onLeave = vi.fn();
+    render(<PortalProbe onLeave={onLeave} />);
+    act(() => inside().focus());
+    press(trigger());
+    act(() => item().focus());
+    expect(onLeave).toHaveBeenCalledOnce();
+    await task();
+    expect(onLeave).toHaveBeenCalledOnce();
+    expect(item()).toHaveFocus();
+  });
+
+  it('leaves the focus in the popup when the popup takes it after it went nowhere', async () => {
+    const onLeave = vi.fn();
+    render(<PortalProbe onLeave={onLeave} />);
+    act(() => inside().focus());
+    press(trigger());
+    act(() => inside().blur());
+    act(() => item().focus());
+    await task();
+    expect(onLeave).toHaveBeenCalledOnce();
+    expect(item()).toHaveFocus();
+  });
+
+  it('still waits when the focus goes to an ancestor of the root, then gives it back', async () => {
+    const onLeave = vi.fn();
+    render(<PortalProbe onLeave={onLeave} />);
+    act(() => inside().focus());
+    press(trigger());
+    act(() => screen.getByTestId('panel').focus());
+    expect(onLeave).not.toHaveBeenCalled();
+    await task();
+    expect(onLeave).not.toHaveBeenCalled();
+    expect(trigger()).toHaveFocus();
+  });
+});

@@ -81,7 +81,9 @@ export function useFocusLeave(
                 : null;
           if (heir) {
             heir.focus({ preventScroll: true });
-            return;
+            // An heir that cannot take the focus (disabled, inert, hidden since the press) would
+            // leave the edit open with the focus outside it, and no later `focusout` could end it.
+            if (doc.activeElement && root.contains(doc.activeElement)) return;
           }
         }
         onLeaveRef.current();

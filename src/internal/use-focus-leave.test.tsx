@@ -216,6 +216,17 @@ describe('a press inside the root that leaves the focus nowhere (WebKit)', () =>
     await task();
     expect(onLeave).toHaveBeenCalledOnce();
   });
+
+  it('leaves when the heir cannot take the focus back', async () => {
+    const onLeave = vi.fn();
+    render(<Probe onLeave={onLeave} />);
+    act(() => inside().focus());
+    press(screen.getByText('Hint'));
+    act(() => inside().blur());
+    (inside() as HTMLInputElement).disabled = true;
+    await task();
+    expect(onLeave).toHaveBeenCalledOnce();
+  });
 });
 
 describe('a press inside the root whose focus goes to a focusable ancestor (WebKit)', () => {

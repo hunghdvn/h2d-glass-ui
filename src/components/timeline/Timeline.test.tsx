@@ -334,6 +334,16 @@ describe('Timeline', () => {
     expect(labels()).toEqual(['November 2026']);
   });
 
+  it('writes the digits of a month label in Latin, like every other string of the Timeline', () => {
+    render(
+      <Timeline groupBy="month" locale="ar-EG" timeZone={ZONE} now={NOW}>
+        <TimelineItem title="x" time="2026-11-14T10:42:00+07:00" />
+      </Timeline>,
+    );
+    expect(labels()[0]).toContain('2026');
+    expect(labels()[0]).not.toMatch(/[٠-٩۰-۹]/);
+  });
+
   it('words the time of a relative timeline as a distance, except upcoming and date-only items', () => {
     render(
       <Timeline groupBy="day" timeFormat="relative" locale="vi-VN" now={NOW} timeZone={ZONE}>

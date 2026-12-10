@@ -7,7 +7,7 @@ import { childKeys } from '../../internal/child-keys';
 import { collectChildren, markPart } from '../../internal/collect-children';
 import { dataAttr } from '../../internal/data-attr';
 import { checkedInstant } from '../../internal/date-props';
-import { formatMonthYear } from '../../internal/date';
+import { formatDate } from '../../internal/date';
 import { hasContent } from '../../internal/has-content';
 import { useNow } from '../../internal/use-now';
 import { useMachineTimeZone } from '../../internal/use-time-zone';
@@ -97,6 +97,12 @@ const VARIANTS: readonly string[] = ['rail', 'gutter', 'cards'];
 const GROUPS: readonly string[] = ['none', 'day', 'month'];
 const FORMATS: readonly string[] = ['time', 'date', 'datetime', 'relative'];
 const TONES: readonly string[] = ['neutral', 'accent', 'success', 'warning', 'danger'];
+// A month label writes Latin digits, as every other string of the Timeline does.
+const MONTH_OPTIONS: Intl.DateTimeFormatOptions = {
+  month: 'long',
+  year: 'numeric',
+  numberingSystem: 'latn',
+};
 
 interface Entry {
   key: string;
@@ -196,7 +202,7 @@ export const Timeline = forwardRef<HTMLOListElement, TimelineProps>(function Tim
   });
 
   // The clock ticks while a day label could go stale, or a distance could grow (spec phase 8 §3.4;
-  // Plan C ruling 5: a page open across midnight must not keep calling yesterday "Today").
+  // Plan C decision 5: a page open across midnight must not keep calling yesterday "Today").
   const tick =
     nowText === undefined &&
     (groupBy === 'day' ||
@@ -339,7 +345,7 @@ export const Timeline = forwardRef<HTMLOListElement, TimelineProps>(function Tim
           group.key === 'upcoming'
             ? words.upcoming
             : groupBy === 'month'
-              ? formatMonthYear(group.key, locale)
+              ? formatDate(`${group.key}-01`, locale, MONTH_OPTIONS)
               : dayLabel(group.key, today, words, locale);
         const labelProps = { id, className: 'flg-timeline-group-label' };
         return (

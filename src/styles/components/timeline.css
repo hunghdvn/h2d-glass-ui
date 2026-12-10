@@ -608,8 +608,9 @@
 
   /* The narrow form, below 480px of the Timeline itself (spec phase 8 §3.10). `rail` writes the
      time at the start of the line under the title; `gutter` narrows its column of times (to 72px
-     when they are dates, which do not fit in 50px) and puts each group label on a row of its own,
-     off the rail; `cards` narrows its gap and the padding of its cards, at either size. */
+     when one can be a full date, `data-dates`, which does not fit in 50px) and puts each group
+     label on a row of its own, off the rail; `cards` narrows its gap and the padding of its cards,
+     at either size. */
   @container flg-timeline (width < 480px) {
     .flg-timeline[data-variant='rail'] .flg-timeline-head > .flg-timeline-time {
       display: none;
@@ -628,11 +629,7 @@
       --flg-timeline-gutter: 50px;
       --flg-timeline-gap: 10px;
     }
-    .flg-timeline[data-variant='gutter']:is(
-        [data-time-format='date'],
-        [data-time-format='datetime']
-      )
-      > li {
+    .flg-timeline[data-variant='gutter'][data-dates] > li {
       --flg-timeline-gutter: 72px;
     }
     .flg-timeline[data-variant='gutter'] .flg-timeline-group-head {

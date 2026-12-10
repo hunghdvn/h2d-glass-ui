@@ -221,6 +221,13 @@ export const Timeline = forwardRef<HTMLOListElement, TimelineProps>(function Tim
   }
 
   const hasEnd = entries.some((entry) => hasContent(entry.props.end));
+  // Whether a time can be a full date, which a narrow `gutter` gives a wider column (spec phase 8
+  // §4.3): always under 'date' and 'datetime', and under 'relative' too, which writes dates until
+  // the clock is read and for a date-only item, so the column does not move after hydration. Under
+  // 'time', a date-only item writes its date outside day groups; an upcoming one writes a weekday.
+  const dates =
+    format !== 'time' ||
+    (groupBy !== 'day' && entries.some((entry) => !entry.upcoming && entry.time?.kind === 'date'));
   const keyed = (items: Entry[]) => items.map((entry) => renderItem(entry));
 
   function renderItem(entry: Entry): ReactNode {
@@ -335,7 +342,7 @@ export const Timeline = forwardRef<HTMLOListElement, TimelineProps>(function Tim
       className={clsx('flg-timeline', className)}
       data-variant={variant}
       data-size={size}
-      data-time-format={format}
+      data-dates={dataAttr(dates)}
       data-has-end={dataAttr(hasEnd)}
       {...props}
     >

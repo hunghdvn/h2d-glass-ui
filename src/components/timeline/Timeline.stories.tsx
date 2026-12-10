@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import type { ReactNode } from 'react';
 import { expect, waitFor } from 'storybook/test';
-import { holdTimeouts, movableClock } from '../../../.storybook/clock';
+import { holdTimeouts, movableClock, onClock } from '../../../.storybook/clock';
 import { realUserEvent } from '../../../.storybook/real-input';
 import { afterLayout } from '../../../.storybook/viewport';
 import {
@@ -769,10 +769,13 @@ async function segmentsInRows(root: Element, variant: string, count: number) {
  * The width each look turns at, measured on the Timeline itself (spec phase 8 §3.10): the narrow
  * form at 479px, the wide one at 480px. A Timeline in a flex row fills it, although a container
  * does not size itself from its content. The segments of rail of the group labels stay in their
- * rows. In a narrow `gutter` whose times are dates, the column is 72px and every date fits in it.
+ * rows. In a narrow `gutter` whose times can be dates, the column is 72px and every date fits in
+ * it: `'date'`, `'datetime'`, `'relative'` (dates until the clock is read, and for a date-only
+ * item; the clock is the story's own) and `'time'` with a date-only item outside day groups.
  */
 export const TimelineWidths: Story = {
   tags: ['no-visual'],
+  beforeEach: onClock(),
   render: () => (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {(['rail', 'gutter', 'cards'] as const).map((variant) => (
@@ -795,6 +798,22 @@ export const TimelineWidths: Story = {
       <div data-testid="datetimes" style={{ width: 324 }}>
         <Timeline {...vi} variant="gutter">
           {CRM_PHONE}
+        </Timeline>
+      </div>
+      <div data-testid="relative" style={{ width: 324 }}>
+        <Timeline
+          locale="vi-VN"
+          labels={VI}
+          timeZone="Asia/Ho_Chi_Minh"
+          variant="gutter"
+          timeFormat="relative"
+        >
+          {[...CRM_PHONE, HRM[HRM.length - 1]]}
+        </Timeline>
+      </div>
+      <div data-testid="time-dates" style={{ width: 324 }}>
+        <Timeline {...vi} variant="gutter" timeFormat="time">
+          {HRM}
         </Timeline>
       </div>
     </div>
@@ -859,7 +878,9 @@ export const TimelineWidths: Story = {
     const inRow = part(canvasElement, 'flex-row').querySelector('.flg-timeline')!;
     await expect(box(inRow).width).toBe(600);
 
-    for (const id of ['dates', 'datetimes']) {
+    // The relative times are written once the clock is read.
+    await waitFor(() => expect(part(canvasElement, 'relative')).toHaveTextContent('8 giờ trước'));
+    for (const id of ['dates', 'datetimes', 'relative', 'time-dates']) {
       const narrow = part(canvasElement, id).querySelector('.flg-timeline')!;
       await expect(box(narrow).width).toBeLessThan(480);
       for (const item of itemsOf(narrow)) {

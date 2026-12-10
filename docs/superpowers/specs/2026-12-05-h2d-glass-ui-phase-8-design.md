@@ -477,7 +477,7 @@ Trong mục này "kính" là các khai báo của `.flg-surface` (nền tint, vi
 - **Ray:** tâm ở `g + gap + m / 2 − 1` (123px ở `md`). Đoạn của mục như `rail` (từ `m + 4px` tới 4px trên đáy; trước nhãn nhóm tới đáy).
 - **Hàng nhãn nhóm** (`.mk-t2-group`): cùng lưới ba cột, căn giữa dọc, đệm `6px 0 16px` (nhóm đầu 0 phía trên). Nhãn ở cột giờ, căn phải, `--flg-text-xs` đậm `--flg-weight-semibold` `line-height: 18px` `--flg-text`; ở cột mốc một nút tròn 10px viền 2px `--flg-stepper-ring` (`.mk-t2-node`); ở cột nội dung một vạch 1px `--flg-control-border` (`.mk-t2-rule`). Ray: 6px vào đầu hàng (trừ nhóm đầu), rồi từ `6px + 18px` (nhóm đầu 18px) tới 4px trên đáy hàng, nên ray đi qua nút.
 - **Dải trỏ** (TL2 (b); điểm Timeline 6, ngoại lệ có chủ ý so với List): `@media (hover: hover)`, mọi mục: `::before` `z-index: -1`, phủ `-6px -10px (đệm dưới − 6px) -10px`, bo `--flg-radius-md`, nền `--flg-control-track`. Gốc `isolation: isolate`. `prefers-contrast: more`: không có dải (Claude chốt).
-- **Hẹp** (dưới 480px, TL2 (d)): `g` 50px (72px khi gốc có `data-time-format` `'date'` hay `'datetime'`, vì một ngày đủ không vừa 50px), `gap` 10px; hàng nhãn nhóm thành lưới `auto minmax(0, 1fr)`, khoảng cách 10px, đệm `2px 0 14px` (nhóm đầu 0): nhãn căn trái rồi vạch; không có nút, ray không đi qua hàng nhãn, đoạn của mục trước nhãn dừng 4px trên đáy, bo 2px.
+- **Hẹp** (dưới 480px, TL2 (d)): `g` 50px (72px khi gốc có `data-dates`, tức khi một giờ có thể là một ngày đủ, vì một ngày đủ không vừa 50px: `timeFormat` là `'date'`, `'datetime'` hay `'relative'` (luôn luôn: `'relative'` viết ngày trước khi đọc đồng hồ và cho mục chỉ có ngày, nên cột không nhảy sau hydrate), hay có mục không `upcoming` chỉ có ngày mà có chữ (mục chỉ có ngày dưới `'time'` khi không nhóm theo ngày); dòng thứ của mục sắp tới không tính, review PR #65), `gap` 10px; hàng nhãn nhóm thành lưới `auto minmax(0, 1fr)`, khoảng cách 10px, đệm `2px 0 14px` (nhóm đầu 0): nhãn căn trái rồi vạch; không có nút, ray không đi qua hàng nhãn, đoạn của mục trước nhãn dừng 4px trên đáy, bo 2px.
 
 #### Timeline `cards` (TL3)
 
@@ -1003,10 +1003,10 @@ type TimelineItemProps = {
 ```
 
 - **Mặc định:** `variant="rail"`, `groupBy="none"` (Claude chốt: không tự chèn nhãn), `timeFormat` `'time'` khi `groupBy="day"` và `'datetime'` khi `groupBy` là `'month'` hay `'none'` (bản quyết định §6: nhãn nhóm theo tháng không nói ngày, nên giờ trần không đủ), `locale="en-US"`, `size="md"`, `labels` như trên, `tone="neutral"`.
-- **Cấu trúc (`rail`, có nhóm; gốc mang `data-time-format` là `timeFormat` đã chọn, để CSS của `gutter` hẹp biết cột giờ có ngày):**
+- **Cấu trúc (`rail`, có nhóm; gốc mang `data-dates` (rỗng) khi một giờ có thể là một ngày đủ: `timeFormat` là `'date'`, `'datetime'` hay `'relative'`, hay có mục không `upcoming` chỉ có ngày mà có chữ, để CSS của `gutter` hẹp mở cột giờ, §4.3; review PR #65 thay `data-time-format` bằng nó):**
 
   ```html
-  <ol class="flg-timeline" role="list" data-variant="rail" data-size="md" data-time-format="time" data-has-end>
+  <ol class="flg-timeline" role="list" data-variant="rail" data-size="md" data-has-end>
     <li class="flg-timeline-group" data-upcoming>
       <div class="flg-timeline-group-label" id=":r7:-0">Upcoming</div>
       <ol class="flg-timeline-items" role="list" aria-labelledby=":r7:-0">

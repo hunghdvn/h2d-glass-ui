@@ -150,12 +150,7 @@ describe('Timeline', () => {
     const list = screen.getByRole('list', { name: 'Hoạt động' });
     expect(list.tagName).toBe('OL');
     expect(list).toHaveClass('flg-timeline');
-    expect({ ...list.dataset }).toEqual({
-      variant: 'rail',
-      size: 'md',
-      hasEnd: '',
-      timeFormat: 'time',
-    });
+    expect({ ...list.dataset }).toEqual({ variant: 'rail', size: 'md', hasEnd: '' });
     const groups = [...list.children];
     expect(groups.every((g) => g.className === 'flg-timeline-group')).toBe(true);
     expect(groups.map((g) => g.querySelector('.flg-timeline-group-label')!.textContent)).toEqual([
@@ -242,7 +237,7 @@ describe('Timeline', () => {
   it('writes the date and the time of an ungrouped gutter item on two lines', () => {
     render(<Deal variant="gutter" groupBy="none" />);
     const stage = item('chuyển giai đoạn');
-    expect(root().dataset.timeFormat).toBe('datetime');
+    expect(root()).toHaveAttribute('data-dates', '');
     const spans = [...stage.querySelectorAll('.flg-timeline-when time > span')];
     expect(spans.map((s) => s.textContent)).toEqual(['10:42', ' · ', '14/11/2026']);
   });
@@ -322,7 +317,7 @@ describe('Timeline', () => {
     expect(item('chuyển giai đoạn').querySelector('.flg-timeline-head > time')!.textContent).toBe(
       '14/11/2026 · 10:42',
     );
-    expect(root().dataset.timeFormat).toBe('datetime');
+    expect(root()).toHaveAttribute('data-dates', '');
   });
 
   it('words a month in English by default', () => {
@@ -356,7 +351,39 @@ describe('Timeline', () => {
       (t) => t.textContent,
     );
     expect(texts).toEqual(['Thứ Hai, 16/11 · 14:30', '1 giờ trước', '03/03/2021']);
-    expect(root().dataset.timeFormat).toBe('relative');
+    expect(root()).toHaveAttribute('data-dates', '');
+  });
+
+  // A narrow `gutter` widens its column when a time can be a full date (review of PR #65).
+  it.each([
+    ['date', { timeFormat: 'date' }, ['2026-11-14T10:42:00+07:00'], true],
+    ['datetime', { timeFormat: 'datetime' }, ['2026-11-14T10:42:00+07:00'], true],
+    ['relative', { timeFormat: 'relative' }, ['2026-11-14T10:42:00+07:00'], true],
+    [
+      'relative before now',
+      { timeFormat: 'relative', now: undefined },
+      ['2026-11-14T10:42:00+07:00'],
+      true,
+    ],
+    ['time', { timeFormat: 'time' }, ['2026-11-14T10:42:00+07:00'], false],
+    ['time, a date', { timeFormat: 'time' }, ['2026-11-14T10:42:00+07:00', '2021-03-03'], true],
+    ['time by month, a date', { groupBy: 'month', timeFormat: 'time' }, ['2021-03-03'], true],
+    ['time by day, a date', { groupBy: 'day' }, ['2026-11-14T10:42:00+07:00', '2021-03-03'], false],
+    ['time, an upcoming date', { timeFormat: 'time' }, ['upcoming 2026-11-16'], false],
+  ] as const)('sets data-dates or not under %s', (_, props, times, dates) => {
+    render(
+      <Timeline variant="gutter" locale="vi-VN" now={NOW} timeZone={ZONE} {...props}>
+        {times.map((time) =>
+          time.startsWith('upcoming ') ? (
+            <TimelineItem key={time} upcoming title="x" time={time.slice(9)} />
+          ) : (
+            <TimelineItem key={time} title="x" time={time} />
+          ),
+        )}
+      </Timeline>,
+    );
+    expect(root().hasAttribute('data-dates')).toBe(dates);
+    expect(root()).not.toHaveAttribute('data-time-format');
   });
 
   it('reads the items through a Fragment and nested arrays, in order', () => {
@@ -612,12 +639,13 @@ describe('Timeline warnings', () => {
 
   it('warns about a timeFormat it does not have and uses the default of groupBy', () => {
     warned(
-      <Timeline groupBy="day" timeFormat={'iso' as 'time'}>
-        <TimelineItem title="x" />
+      <Timeline groupBy="day" timeFormat={'iso' as 'time'} locale="vi-VN" timeZone={ZONE}>
+        <TimelineItem title="x" time="2026-11-14T10:42:00+07:00" />
       </Timeline>,
       "<Timeline> timeFormat is 'time', 'date', 'datetime' or 'relative'; the default of groupBy is used.",
     );
-    expect(root().dataset.timeFormat).toBe('time');
+    expect(root().querySelector('time')!.textContent).toBe('10:42');
+    expect(root()).not.toHaveAttribute('data-dates');
   });
 
   it('warns about a zone Intl does not know and uses the zone of the device', () => {

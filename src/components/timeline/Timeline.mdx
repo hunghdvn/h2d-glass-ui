@@ -198,10 +198,11 @@ ordinary. Show an [EmptyState](?path=/docs/components-emptystate--docs) in its p
 ## Narrow widths
 
 Below 480px of the Timeline's own width, `rail` moves the time to the start of the line under the
-title, `gutter` narrows its column of times to 50px (72px when they are dates) and puts each group
-label on a row of its own, and `cards` has less room around its cards. It is a container query on
-the Timeline itself, so the HTML from the server is already right. The Timeline fills the width of
-its row, as a Stepper does, also in a flex row.
+title, `gutter` narrows its column of times to 50px (72px when a time can be a full date: under
+`'date'`, `'datetime'` and `'relative'`, or with a date-only item outside day groups) and puts each
+group label on a row of its own, and `cards` has less room around its cards. It is a container
+query on the Timeline itself, so the HTML from the server is already right. The Timeline fills the
+width of its row, as a Stepper does, also in a flex row.
 
 <Canvas of={Stories.TimelineRailNarrow} />
 

@@ -534,6 +534,7 @@ function InlineEditImpl<T>(
     const popup = target.closest(POPUP_SELECTOR);
     if (popup !== null && root.contains(popup)) return;
     if (
+      event.button === 0 &&
       control instanceof HTMLButtonElement &&
       !control.disabled &&
       control !== root.ownerDocument.activeElement
@@ -664,6 +665,9 @@ function InlineEditImpl<T>(
       data-saved={saved ?? undefined}
       onKeyDown={composeEventHandlers(onKeyDown, handleKeyDown)}
       onBlurCapture={composeEventHandlers(onBlurCapture, handleBlurCapture)}
+      // A button of the editor that prevents its own mousedown keeps the focus where it is on
+      // purpose: the event comes here default-prevented, composeEventHandlers skips handleMouseDown,
+      // and the button is not focused.
       onMouseDown={composeEventHandlers(onMouseDown, handleMouseDown)}
       {...props}
     >

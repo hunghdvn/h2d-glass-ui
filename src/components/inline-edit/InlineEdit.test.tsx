@@ -1414,6 +1414,52 @@ describe('InlineEdit', () => {
       expect(choose).toHaveFocus();
       expect(root()).toHaveAttribute('data-state', 'editing');
     });
+
+    const withButtons = (
+      <Contact
+        editor={(p) => (
+          <>
+            <input
+              aria-label="Field"
+              value={p.value}
+              onChange={(event) => p.onValueChange(event.target.value)}
+            />
+            <button type="button">Pick</button>
+            <button type="button" onMouseDown={(e) => e.preventDefault()}>
+              Bold
+            </button>
+          </>
+        )}
+      />
+    );
+    const md = (element: Element, init: MouseEventInit): boolean => {
+      const event = createEvent.mouseDown(element, { bubbles: true, cancelable: true, ...init });
+      act(() => {
+        fireEvent(element, event);
+      });
+      return !event.defaultPrevented;
+    };
+
+    it('focuses a pressed button of the editor only for the main button of the mouse', () => {
+      render(withButtons);
+      act(() => editButton().click());
+      const input = screen.getByLabelText('Field');
+      const pick = screen.getByRole('button', { name: 'Pick' });
+      act(() => input.focus());
+      expect(md(pick, { button: 2 })).toBe(true);
+      expect(input).toHaveFocus();
+      expect(md(pick, { button: 0 })).toBe(false);
+      expect(pick).toHaveFocus();
+    });
+
+    it('leaves alone a button of the editor that cancels its own press', () => {
+      render(withButtons);
+      act(() => editButton().click());
+      const input = screen.getByLabelText('Field');
+      act(() => input.focus());
+      md(screen.getByRole('button', { name: 'Bold' }), { button: 0 });
+      expect(input).toHaveFocus();
+    });
   });
 
   describe('the name of an InlineEdit named by its aria-label (F3)', () => {

@@ -1,4 +1,5 @@
 import { useEffect, useRef, type RefObject } from 'react';
+import { CONTROL_SELECTOR } from './controls';
 import { useWriteOnCommit } from './use-write-on-commit';
 
 /**
@@ -20,10 +21,11 @@ import { useWriteOnCommit } from './use-write-on-commit';
  * WebKit focuses no button, checkbox or radio that is pressed: the focus leaves for nowhere, or to
  * a focusable ancestor of the root (a Tabs panel, a Dialog). A press inside the root is not leaving
  * when the `focusout` says one of those two, and a task later, if the focus is still nowhere or on
- * that ancestor, it is given to what was pressed, as the other engines do, so that a later press
- * outside still leaves. Any other `relatedTarget` outside the root is leaving at once, press or
- * not: a popup portaled out of the root that opens on the press and takes the focus keeps it. So
- * does one that takes the focus within the task after it went nowhere.
+ * that ancestor, it is given to what was pressed (the control of a pressed label), as the other
+ * engines do, so that a later press outside still leaves. Any other `relatedTarget` outside the
+ * root is leaving at once, press or not: a popup portaled out of the root that opens on the press
+ * and takes the focus keeps it. So does one that takes the focus within the task after it went
+ * nowhere.
  */
 export function useFocusLeave(
   rootRef: RefObject<HTMLElement | null>,
@@ -75,22 +77,24 @@ export function useFocusLeave(
         if (active && root.contains(active)) return;
         // Not while the focus is somewhere else outside the root, such as a portaled popup.
         if (byPress && (!active || active.contains(root))) {
-          const control = byPress.closest<HTMLElement>(
-            'button, input, select, textarea, [tabindex]',
-          );
-          const lost = event.target as Element;
-          const heir =
-            control && root.contains(control) && !control.matches(':disabled')
-              ? control
-              : lost instanceof HTMLElement && lost.isConnected && root.contains(lost)
-                ? lost
-                : null;
-          if (heir) {
+          // The control of a pressed label (WebKit focuses it no more than a pressed radio), then
+          // what was pressed, then what lost the focus: the first of them in the root that takes
+          // the focus. A label, a popup or an element with only a role takes no focus itself.
+          const heirs = [
+            byPress.closest('label')?.control,
+            byPress.closest(`${CONTROL_SELECTOR}, [tabindex]`),
+            event.target,
+          ];
+          for (const heir of heirs) {
+            if (!(heir instanceof HTMLElement) || !heir.isConnected || !root.contains(heir)) {
+              continue;
+            }
+            if (heir.matches(':disabled')) continue;
             heir.focus({ preventScroll: true });
-            // An heir that cannot take the focus (disabled, inert, hidden since the press) would
-            // leave the edit open with the focus outside it, and no later `focusout` could end it.
             if (doc.activeElement && root.contains(doc.activeElement)) return;
           }
+          // When none can take the focus (disabled, inert, hidden since the press), the edit would
+          // stay open with the focus outside it, and no later `focusout` could end it: it is left.
         }
         onLeaveRef.current();
       }, 0);

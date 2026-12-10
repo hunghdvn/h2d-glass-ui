@@ -360,3 +360,82 @@ describe('a press inside the root that opens a popup portaled out of it (review 
     expect(trigger()).toHaveFocus();
   });
 });
+
+describe('a press on a label inside the root (WebKit, review of PR #65)', () => {
+  // WebKit focuses no radio whose label is pressed: the focus leaves for nowhere or the panel, and
+  // the hand-back gives it to the control of the label, as the other engines do.
+  function LabelProbe({ onLeave }: { onLeave: () => void }) {
+    const rootRef = useRef<HTMLDivElement>(null);
+    useFocusLeave(rootRef, onLeave, true);
+    return (
+      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+      <div tabIndex={0} data-testid="panel">
+        <div ref={rootRef}>
+          <label>
+            <input type="radio" name="phase" value="Tiếp cận" defaultChecked />
+            <span>Tiếp cận</span>
+          </label>
+          <label>
+            <input type="radio" name="phase" value="Chốt" />
+            <span>Chốt</span>
+          </label>
+          <label>
+            <input type="radio" name="phase" value="Huỷ" disabled />
+            <span>Huỷ</span>
+          </label>
+          <input type="radio" id="won" name="result" value="won" />
+          <label htmlFor="won">Thắng</label>
+        </div>
+      </div>
+    );
+  }
+  const press = (element: Element) => {
+    fireEvent.pointerDown(element);
+    fireEvent.mouseDown(element);
+  };
+  const radio = (name: string) => screen.getByRole('radio', { name });
+
+  it('gives the focus to the radio of the pressed label when the focus went nowhere', async () => {
+    const onLeave = vi.fn();
+    render(<LabelProbe onLeave={onLeave} />);
+    act(() => radio('Tiếp cận').focus());
+    press(screen.getByText('Chốt'));
+    act(() => radio('Tiếp cận').blur());
+    await task();
+    expect(onLeave).not.toHaveBeenCalled();
+    expect(radio('Chốt')).toHaveFocus();
+  });
+
+  it('gives the focus to the radio of the pressed label when it went to the panel', async () => {
+    const onLeave = vi.fn();
+    render(<LabelProbe onLeave={onLeave} />);
+    act(() => radio('Tiếp cận').focus());
+    press(screen.getByText('Chốt'));
+    act(() => screen.getByTestId('panel').focus());
+    await task();
+    expect(onLeave).not.toHaveBeenCalled();
+    expect(radio('Chốt')).toHaveFocus();
+  });
+
+  it('gives the focus to the control that a pressed label names by its for', async () => {
+    const onLeave = vi.fn();
+    render(<LabelProbe onLeave={onLeave} />);
+    act(() => radio('Tiếp cận').focus());
+    press(screen.getByText('Thắng'));
+    act(() => radio('Tiếp cận').blur());
+    await task();
+    expect(onLeave).not.toHaveBeenCalled();
+    expect(radio('Thắng')).toHaveFocus();
+  });
+
+  it('gives the focus back to where it was when the control of the label is disabled', async () => {
+    const onLeave = vi.fn();
+    render(<LabelProbe onLeave={onLeave} />);
+    act(() => radio('Tiếp cận').focus());
+    press(screen.getByText('Huỷ'));
+    act(() => radio('Tiếp cận').blur());
+    await task();
+    expect(onLeave).not.toHaveBeenCalled();
+    expect(radio('Tiếp cận')).toHaveFocus();
+  });
+});

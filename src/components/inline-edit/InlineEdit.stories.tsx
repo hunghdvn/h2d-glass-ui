@@ -11,6 +11,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ca
 import { DatePicker } from '../date-picker/DatePicker';
 import { DescriptionItem, DescriptionList } from '../description-list/DescriptionList';
 import type { DescriptionListProps } from '../description-list/DescriptionList';
+import { Radio } from '../radio-group/Radio';
+import { RadioGroup } from '../radio-group/RadioGroup';
 import { Select, SelectItem } from '../select/Select';
 import { SegmentedControl } from '../segmented-control/SegmentedControl';
 import { SegmentedControlItem } from '../segmented-control/SegmentedControlItem';
@@ -1114,8 +1116,9 @@ export const InlineEditLongValue: Story = {
   },
 };
 
-const pressInside = { birthday: fn(), phase: fn(), verified: fn() };
+const pressInside = { birthday: fn(), phase: fn(), priority: fn(), verified: fn() };
 const PHASES = ['Tiếp cận', 'Đàm phán', 'Chốt'];
+const PRIORITIES = ['Thấp', 'Vừa', 'Cao'];
 
 /** A SegmentedControl that saves when the edit is left, not at the press (no `commit`). */
 function phaseEditor({
@@ -1138,6 +1141,32 @@ function phaseEditor({
   );
 }
 
+/**
+ * A RadioGroup, saved when the edit is left. Unlike a SegmentedControl, whose radio lies over its
+ * whole option, the words of each label sit beside its radio, so a press on them is on the label.
+ */
+function priorityEditor({
+  value,
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  commit: _commit,
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  cancel: _cancel,
+  onValueChange,
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  size: _size,
+  ...props
+}: InlineEditEditorProps<string>) {
+  return (
+    <RadioGroup {...props} orientation="horizontal" value={value} onValueChange={onValueChange}>
+      {PRIORITIES.map((priority) => (
+        <Radio key={priority} value={priority}>
+          {priority}
+        </Radio>
+      ))}
+    </RadioGroup>
+  );
+}
+
 function verifiedEditor({
   value,
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -1156,8 +1185,9 @@ function verifiedEditor({
  * A press inside the editor that moves the focus nowhere is not leaving. WebKit does not focus a
  * pressed button or a native checkbox or radio, so the focus goes nowhere on each press here;
  * before the fix in useFocusLeave a task later counted that as leaving. The calendar button and
- * "Next month" of a DatePicker, the radio of a SegmentedControl and a Switch keep the edit open;
- * a press outside then saves it.
+ * "Next month" of a DatePicker, the radio of a SegmentedControl, the words of a label of a
+ * RadioGroup and a Switch keep the edit open; a press outside then saves it. The pressed radio, or
+ * the radio of the pressed label, has the focus after the press.
  */
 export const InlineEditPressInside: Story = {
   tags: ['no-visual'],
@@ -1178,6 +1208,12 @@ export const InlineEditPressInside: Story = {
           initial="Tiếp cận"
           editor={phaseEditor}
           save={pressInside.phase}
+        />
+        <Field<string>
+          label="Ưu tiên"
+          initial="Vừa"
+          editor={priorityEditor}
+          save={pressInside.priority}
         />
         <Field<boolean>
           label="Đã xác minh"
@@ -1219,16 +1255,35 @@ export const InlineEditPressInside: Story = {
     const phase = itemOf(slice, 'Giai đoạn');
     await real.click(buttonOf(phase)!);
     await waitFor(() => expect(editOf(phase).contains(document.activeElement)).toBe(true));
-    await real.click(phase.querySelector<HTMLElement>('input[value="Chốt"]')!.closest('label')!);
+    const chot = phase.querySelector<HTMLElement>('input[value="Chốt"]')!;
+    await real.click(chot.closest('label')!);
     await aMoment();
     await expect(editOf(phase)).toHaveAttribute('data-state', 'editing');
     await expect(pressInside.phase).not.toHaveBeenCalled();
-    await expect(editOf(phase).contains(document.activeElement)).toBe(true);
+    // The pressed option's radio has the focus, in WebKit too (review of PR #65).
+    await expect(document.activeElement).toBe(chot);
     // WebKit does not focus the button "Ngoài": the focus after this press is not asserted.
     await real.click(outside);
     await waitFor(() => expect(editOf(phase)).toHaveAttribute('data-state', 'idle'));
     await expect(pressInside.phase).toHaveBeenCalledOnce();
     await expect(pressInside.phase).toHaveBeenCalledWith('Chốt');
+
+    // The words of a label beside its radio: WebKit focuses nothing on the press, and the focus
+    // goes to the radio of the label, not back to "Vừa" (review of PR #65).
+    const priority = itemOf(slice, 'Ưu tiên');
+    await real.click(buttonOf(priority)!);
+    await waitFor(() => expect(editOf(priority).contains(document.activeElement)).toBe(true));
+    const high = priority.querySelector<HTMLInputElement>('input[value="Cao"]')!;
+    await real.click(high.closest('label')!.querySelector<HTMLElement>('.flg-radio-label')!);
+    await aMoment();
+    await expect(editOf(priority)).toHaveAttribute('data-state', 'editing');
+    await expect(high).toBeChecked();
+    await expect(pressInside.priority).not.toHaveBeenCalled();
+    await expect(document.activeElement).toBe(high);
+    await real.click(outside);
+    await waitFor(() => expect(editOf(priority)).toHaveAttribute('data-state', 'idle'));
+    await expect(pressInside.priority).toHaveBeenCalledOnce();
+    await expect(pressInside.priority).toHaveBeenCalledWith('Cao');
 
     const verified = itemOf(slice, 'Đã xác minh');
     await real.click(buttonOf(verified)!);
@@ -1306,10 +1361,13 @@ export const InlineEditPressInsidePanel: Story = {
     const phase = itemOf(panel, 'Bước');
     await real.click(buttonOf(phase)!);
     await waitFor(() => expect(editOf(phase).contains(document.activeElement)).toBe(true));
-    await real.click(phase.querySelector<HTMLElement>('input[value="Chốt"]')!.closest('label')!);
+    const chot = phase.querySelector<HTMLElement>('input[value="Chốt"]')!;
+    await real.click(chot.closest('label')!);
     await aMoment();
     await expect(editOf(phase)).toHaveAttribute('data-state', 'editing');
     await expect(pressPanel.phase).not.toHaveBeenCalled();
+    // The pressed option's radio has the focus, not the panel nor "Tiếp cận" (review of PR #65).
+    await expect(document.activeElement).toBe(chot);
     await real.click(outside);
     await waitFor(() => expect(editOf(phase)).toHaveAttribute('data-state', 'idle'));
     await expect(pressPanel.phase).toHaveBeenCalledOnce();

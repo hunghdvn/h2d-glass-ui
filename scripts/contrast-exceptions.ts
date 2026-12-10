@@ -48,7 +48,7 @@ const D = {
   },
   4: {
     description:
-      'White text and check marks on the accent gradient, the key of a Kbd on a `primary` Button, and the chosen month of a MonthPicker',
+      'White text and check marks on the accent gradient, the key of a Kbd on a `primary` Button, and the chosen month of a MonthPicker, and the icon on the `accent` tile of a Timeline `cards`',
     criterion: '1.4.3, 1.4.11',
     minimum: '4.5:1 text, 3:1 check marks',
   },
@@ -65,7 +65,7 @@ const D = {
       'Progress `thin`, in a Stepper the number, title and description of a step not reached, the ' +
       'description of every step and the "Step N" line of a step not reached, in a List the ' +
       'description and the end cell of a row, and in a Table `striped` and `minimal` the column ' +
-      'headings and the icon of a column that is not sorted, the text of an AppShell footer, the count in the pager of a DataGrid, the hint of its form, the lock in the column chooser of a DataGrid, the "(Blanks)" line of the list of a header filter, in a Stat the label, the suffix, the comparison and the label of its bar, the description of an EmptyState, the label and the "—" of an empty value of a DescriptionList, the hint and the "Saving…" line of an InlineEdit, and in ' +
+      'headings and the icon of a column that is not sorted, the text of an AppShell footer, the count in the pager of a DataGrid, the hint of its form, the lock in the column chooser of a DataGrid, the "(Blanks)" line of the list of a header filter, in a Stat the label, the suffix, the comparison and the label of its bar, the description of an EmptyState, the label and the "—" of an empty value of a DescriptionList, the hint and the "Saving…" line of an InlineEdit, in a Timeline the time, the line under the title, the label of a group of `rail`, the day line of `gutter` and the title of an upcoming item, and in ' +
       'a Nav the title of a section and of the flyout of a group at the rail, and the count of `bar`, ' +
       'and in a UserMenu the line under the name at the top of the menu, and in the notifications ' +
       'panel of the recipe the time of a notification',
@@ -112,7 +112,7 @@ const D = {
     description:
       'Muted text of a segmented tab on its track, the description of a row of a List that can ' +
       'be pressed, the description of a pressable Stepper step, and the muted text on a row of a ' +
-      'Table or a DataGrid, under the pointer (`inset` and `plain`; `cards` in dark), the AM/PM of a time in the list of a TimePicker under the pointer, the AM/PM of a time in the time column of a DateTimePicker under the pointer, the label, the suffix and the comparison of a Stat that can be pressed, under the pointer (dark), the label of a row of a DescriptionList that holds an InlineEdit under the pointer (an `inset` item whose band darkens too), and the count of a Nav ' +
+      'Table or a DataGrid, under the pointer (`inset` and `plain`; `cards` in dark), the AM/PM of a time in the list of a TimePicker under the pointer, the AM/PM of a time in the time column of a DateTimePicker under the pointer, the label, the suffix and the comparison of a Stat that can be pressed, under the pointer (dark), the label of a row of a DescriptionList that holds an InlineEdit under the pointer (an `inset` item whose band darkens too), the day line and the line under the title of a Timeline `gutter` item under the pointer, and the time and the title of an upcoming one, and the count of a Nav ' +
       '`bar` under the pointer',
     criterion: '1.4.3',
   },
@@ -204,7 +204,7 @@ const D = {
   30: {
     description:
       'The ring of a step not reached yet (the muted text colour at 65%) against the surface, in a ' +
-      'Stepper `circles` and `compact`',
+      'Stepper `circles` and `compact`, and the dashed edge of an upcoming item of a Timeline: its mark in `rail` and `gutter`, its tile and its card in `cards`',
     criterion: '1.4.11',
   },
   31: {
@@ -217,7 +217,7 @@ const D = {
     description:
       'The text of a Badge on a row of a Table or a DataGrid under the pointer (the control track), of a ' +
       'Badge in the end cell of a List row that can be pressed, under the pointer, and of the ' +
-      'count Badge of an item of a Nav `pill` under the pointer, and of the chip of the change of a Stat that can be pressed, under the pointer (dark), and of a Badge in the value of a row that holds an InlineEdit, under the pointer',
+      'count Badge of an item of a Nav `pill` under the pointer, and of the chip of the change of a Stat that can be pressed, under the pointer (dark), and of a Badge in the value of a row that holds an InlineEdit, under the pointer, and of a Badge in a Timeline `gutter` item under the pointer',
     criterion: '1.4.3',
   },
   33: {

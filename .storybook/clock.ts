@@ -20,19 +20,61 @@ export const STORY_NOW = Date.UTC(2026, 10, 14, 12);
  * ```
  */
 export function onClock(at: number = STORY_NOW): () => () => void {
+  return () => swapDate(() => at);
+}
+
+/** Swaps `globalThis.Date` for the `Proxy` of `onClock`, which asks `read` for the time. */
+function swapDate(read: () => number): () => void {
+  const real = globalThis.Date;
+  const fake = new Proxy(real, {
+    construct: (target, args: unknown[], newTarget) =>
+      Reflect.construct(target, args.length === 0 ? [read()] : args, newTarget),
+    apply: () => new real(read()).toString(),
+    get: (target, property) =>
+      property === 'now' ? () => read() : Reflect.get(target, property, target),
+  });
+  globalThis.Date = fake;
   return () => {
-    const real = globalThis.Date;
-    const fake = new Proxy(real, {
-      construct: (target, args: unknown[], newTarget) =>
-        Reflect.construct(target, args.length === 0 ? [at] : args, newTarget),
-      apply: () => new real(at).toString(),
-      get: (target, property) =>
-        property === 'now' ? () => at : Reflect.get(target, property, target),
-    });
-    globalThis.Date = fake;
-    return () => {
-      globalThis.Date = real;
-    };
+    globalThis.Date = real;
+  };
+}
+
+/** What `movableClock` hands a story. */
+export interface MovableClock {
+  /** The `beforeEach` of the story: swaps the clock, and returns the cleanup. */
+  beforeEach: () => () => void;
+  /** From now on the clock says `at` (milliseconds). */
+  set: (at: number) => void;
+}
+
+/**
+ * A clock that a story moves on, for a time that changes while the story looks at it, such as the
+ * "5 minutes ago" of a Timeline that becomes "6 minutes ago" a minute later. Its `beforeEach`
+ * swaps `globalThis.Date` for the same `Proxy` as `onClock`, which reads the time that `set`
+ * wrote last (`start` at first). The cleanup puts the real `Date` back and the time back to
+ * `start`, so the next story that shares the object starts afresh. The timers stay real; hold the
+ * ones the story must step through with `holdTimeouts`.
+ *
+ * ```ts
+ * const clock = movableClock(Date.parse('2026-11-14T12:05:00+07:00'));
+ * beforeEach: [clock.beforeEach],
+ * // in the play:
+ * clock.set(Date.parse('2026-11-14T12:06:00+07:00'));
+ * ```
+ */
+export function movableClock(start: number = STORY_NOW): MovableClock {
+  let at = start;
+  return {
+    beforeEach: () => {
+      const restore = swapDate(() => at);
+      return () => {
+        restore();
+        at = start;
+      };
+    },
+    set: (next) => {
+      at = next;
+    },
   };
 }
 

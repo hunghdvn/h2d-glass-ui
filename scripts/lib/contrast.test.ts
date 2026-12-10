@@ -1326,3 +1326,38 @@ describe('the bands of a row that holds an InlineEdit (spec phase 8 §4.4, row 4
     ]);
   });
 });
+
+describe('the marks and the group pill of a Timeline (spec phase 8 §4.4)', () => {
+  it.each([
+    ['timeline-mark-icon', 3, [3.4, 3.36, 4.94, 7.31]],
+    ['timeline-group-pill', 4.5, [14.61, 13.77, 14.94, 14.23]],
+  ] as const)('measures %s', (check, threshold, expected) => {
+    expect(CHECKS[check]).toBe(threshold);
+    expect([
+      measure(values, 'light', 'default')[check],
+      measure(values, 'dark', 'default')[check],
+      measure(values, 'light', 'contrast-more')[check],
+      measure(values, 'dark', 'contrast-more')[check],
+    ]).toEqual(expected);
+  });
+  it('passes everywhere, so no row of §4.9 is added', () => {
+    expect(KNOWN_EXCEPTIONS.some((e) => e.check.startsWith('timeline-'))).toBe(false);
+  });
+});
+
+describe('the Timeline in the shared rows (spec phase 8 §4.4)', () => {
+  const d = (row: number) => KNOWN_EXCEPTIONS.find((e) => e.row === row)!.description;
+  it('names the Timeline in the rows it shares', () => {
+    expect(d(4)).toContain('the icon on the `accent` tile of a Timeline `cards`');
+    expect(d(6)).toContain(
+      'in a Timeline the time, the line under the title, the label of a group of `rail`, the day line of `gutter` and the title of an upcoming item',
+    );
+    expect(d(12)).toContain(
+      'the day line and the line under the title of a Timeline `gutter` item under the pointer, and the time and the title of an upcoming one',
+    );
+    expect(d(30)).toContain(
+      'the dashed edge of an upcoming item of a Timeline: its mark in `rail` and `gutter`, its tile and its card in `cards`',
+    );
+    expect(d(32)).toContain('of a Badge in a Timeline `gutter` item under the pointer');
+  });
+});

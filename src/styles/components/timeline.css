@@ -1,0 +1,667 @@
+/* Timeline (spec phase 8 §4.3 Timeline, mockups TL1 `rail`, TL2 `gutter` and TL3 `cards`): the
+   events of a record along a rail of 2px. The root is an <ol> of items, or of groups that each hold
+   a label and an <ol> of items. The sizes of each look are custom properties set on the root by
+   variant and size, and set again on its children in the narrow form: a container does not change
+   the properties of its own box. The rail is drawn piece by piece: the `::after` of each item but
+   the last, and the segments that the row of each group label draws across it. */
+@layer flg.components {
+  /* A container sizes itself from outside, never from its content, so in a flex row it would shrink
+     to nothing: it fills the row instead, as a Stepper does. Its own stacking context keeps the
+     band under the pointer of `gutter` (`z-index: -1`) above whatever is behind the Timeline. */
+  .flg-timeline {
+    /* The rail is decoration, so it is a colour of its own and not a token, as the line of a
+       Stepper. */
+    --flg-timeline-line: color-mix(in srgb, var(--flg-text-muted) 45%, transparent);
+    container: flg-timeline / inline-size;
+    isolation: isolate;
+    box-sizing: border-box;
+    width: 100%;
+    width: -webkit-fill-available;
+    width: -moz-available;
+    width: stretch;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    color: var(--flg-text);
+    font-family: var(--flg-font-sans);
+    font-size: var(--flg-text-sm);
+    line-height: 1.45;
+  }
+  .flg-timeline-items {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .flg-timeline-item,
+  .flg-timeline-group {
+    position: relative;
+  }
+
+  /* The sizes (spec phase 8, Claude's choice 14): the mark, the gap after the mark (and after the
+     column of times of `gutter`), and the padding under each item. */
+  .flg-timeline[data-variant='rail'] {
+    --flg-timeline-mark: 24px;
+    --flg-timeline-gap: 12px;
+    --flg-timeline-pad: 18px;
+  }
+  .flg-timeline[data-variant='rail'][data-size='sm'] {
+    --flg-timeline-mark: 22px;
+    --flg-timeline-gap: 10px;
+    --flg-timeline-pad: 12px;
+  }
+  .flg-timeline[data-variant='gutter'] {
+    --flg-timeline-gutter: 96px;
+    --flg-timeline-mark: 28px;
+    --flg-timeline-gap: 14px;
+    --flg-timeline-pad: 18px;
+  }
+  .flg-timeline[data-variant='gutter'][data-size='sm'] {
+    --flg-timeline-gutter: 72px;
+    --flg-timeline-mark: 24px;
+    --flg-timeline-gap: 12px;
+    --flg-timeline-pad: 12px;
+  }
+  .flg-timeline[data-variant='cards'] {
+    --flg-timeline-mark: 32px;
+    --flg-timeline-gap: 14px;
+    --flg-timeline-pad: 10px;
+  }
+  .flg-timeline[data-variant='cards'][data-size='sm'] {
+    --flg-timeline-mark: 26px;
+    --flg-timeline-gap: 12px;
+    --flg-timeline-pad: 8px;
+  }
+
+  /* An item: the mark, then the content; `gutter` puts the column of times first. */
+  .flg-timeline-item {
+    display: grid;
+    grid-template-columns: var(--flg-timeline-mark) minmax(0, 1fr);
+    column-gap: var(--flg-timeline-gap);
+    padding-bottom: var(--flg-timeline-pad);
+  }
+  .flg-timeline[data-variant='gutter'] .flg-timeline-item {
+    grid-template-columns: var(--flg-timeline-gutter) var(--flg-timeline-mark) minmax(0, 1fr);
+  }
+  /* The last item of the whole list, in a group or not, has no padding and no rail under it. */
+  .flg-timeline > .flg-timeline-item:last-child,
+  .flg-timeline
+    > .flg-timeline-group:last-child
+    > .flg-timeline-items
+    > .flg-timeline-item:last-child {
+    --flg-timeline-pad: 0px;
+  }
+
+  /* The rail of an item: from 4px under its mark to 4px over its end. An item just before a group
+     label runs to its end, where the segment of the label goes on. */
+  .flg-timeline-item::after {
+    content: '';
+    position: absolute;
+    top: calc(var(--flg-timeline-mark) + 4px);
+    bottom: 4px;
+    left: calc(var(--flg-timeline-mark) / 2 - 1px);
+    width: 2px;
+    border-radius: 2px;
+    background: var(--flg-timeline-line);
+  }
+  .flg-timeline[data-variant='gutter'] .flg-timeline-item::after {
+    left: calc(
+      var(--flg-timeline-gutter) + var(--flg-timeline-gap) + var(--flg-timeline-mark) / 2 - 1px
+    );
+  }
+  /* The tile of `cards` is 3px under the top of its item. */
+  .flg-timeline[data-variant='cards'] .flg-timeline-item::after {
+    top: calc(var(--flg-timeline-mark) + 7px);
+  }
+  .flg-timeline > .flg-timeline-item:last-child::after,
+  .flg-timeline
+    > .flg-timeline-group:last-child
+    > .flg-timeline-items
+    > .flg-timeline-item:last-child::after {
+    display: none;
+  }
+  .flg-timeline > .flg-timeline-item:has(+ .flg-timeline-group)::after,
+  .flg-timeline
+    > .flg-timeline-group:not(:last-child)
+    > .flg-timeline-items
+    > .flg-timeline-item:last-child::after {
+    bottom: 0;
+    border-radius: 2px 2px 0 0;
+  }
+
+  /* The mark: an icon on a disc (`rail`), in a ring (`gutter`) or on a tile (`cards`), an Avatar
+     sized to it, or a dot when the item has no icon (spec phase 8, Claude's choice 13). */
+  .flg-timeline-mark {
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--flg-timeline-mark);
+    height: var(--flg-timeline-mark);
+    color: var(--flg-text-muted);
+  }
+  .flg-timeline-mark > svg {
+    flex: none;
+  }
+  .flg-timeline-mark:empty::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  /* After avatar.css, so that it wins over the size of the Avatar's own `size`. */
+  .flg-timeline-mark > .flg-avatar {
+    --flg-avatar-size: var(--flg-timeline-mark);
+  }
+
+  /* The content: in `rail` and `gutter` its first line is centred on the mark. */
+  .flg-timeline-content {
+    min-width: 0;
+  }
+  .flg-timeline:is([data-variant='rail'], [data-variant='gutter']) .flg-timeline-content {
+    padding-top: calc((var(--flg-timeline-mark) - 18px) / 2);
+  }
+  .flg-timeline-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 16px;
+  }
+  .flg-timeline-title {
+    flex: 1;
+    min-width: 0;
+    color: var(--flg-text);
+    font-weight: var(--flg-weight-medium);
+    line-height: 18px;
+    overflow-wrap: anywhere;
+  }
+  :where(.flg-timeline-title strong) {
+    font-weight: var(--flg-weight-semibold);
+  }
+  /* A time never wraps, and its digits line up from one item to the next. */
+  .flg-timeline time {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .flg-timeline-time {
+    color: var(--flg-text-muted);
+    font-size: var(--flg-text-xs);
+    line-height: 18px;
+  }
+  /* The cell of `end`: every item has it once one item has something in it, so that the times
+     line up (spec phase 8, Timeline point 8). A small IconButton in it takes no more height than
+     the line of the title. */
+  .flg-timeline-end {
+    display: flex;
+    flex: none;
+    justify-content: flex-end;
+    min-width: 22px;
+  }
+  .flg-timeline-end > .flg-button[data-icon-only] {
+    margin: -5px -6px -5px 0;
+  }
+  .flg-timeline-meta {
+    min-width: 0;
+    color: var(--flg-text-muted);
+    font-size: var(--flg-text-xs);
+    line-height: 17px;
+    overflow-wrap: anywhere;
+  }
+  .flg-timeline:is([data-variant='rail'], [data-variant='gutter']) .flg-timeline-meta {
+    margin-top: 1px;
+  }
+  .flg-timeline-body {
+    max-width: 680px;
+    margin-top: 6px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+  :where(.flg-timeline-body p) {
+    margin: 0;
+  }
+  /* What has not happened yet is written in the regular weight and the muted colour. */
+  .flg-timeline-item[data-upcoming] .flg-timeline-title {
+    color: var(--flg-text-muted);
+    font-weight: var(--flg-weight-regular);
+  }
+
+  /* TL1 `rail`: the mark is a disc washed in its tone. */
+  .flg-timeline[data-variant='rail'] .flg-timeline-mark {
+    border-radius: 50%;
+    background: var(--flg-control-track);
+  }
+  .flg-timeline[data-variant='rail'] .flg-timeline-mark > svg {
+    width: 13px;
+    height: 13px;
+  }
+  .flg-timeline[data-variant='rail'][data-size='sm'] .flg-timeline-mark > svg {
+    width: 12px;
+    height: 12px;
+  }
+  .flg-timeline[data-variant='rail'] .flg-timeline-item[data-tone='accent'] > .flg-timeline-mark {
+    background: var(--flg-accent-subtle);
+    color: var(--flg-accent-text);
+  }
+  .flg-timeline[data-variant='rail'] .flg-timeline-item[data-tone='success'] > .flg-timeline-mark {
+    background: color-mix(in srgb, var(--flg-success) var(--flg-status-bg-alpha), transparent);
+    color: var(--flg-success);
+  }
+  .flg-timeline[data-variant='rail'] .flg-timeline-item[data-tone='warning'] > .flg-timeline-mark {
+    background: color-mix(in srgb, var(--flg-warning) var(--flg-status-bg-alpha), transparent);
+    color: var(--flg-warning);
+  }
+  .flg-timeline[data-variant='rail'] .flg-timeline-item[data-tone='danger'] > .flg-timeline-mark {
+    background: color-mix(in srgb, var(--flg-danger) var(--flg-status-bg-alpha), transparent);
+    color: var(--flg-danger);
+  }
+  .flg-timeline[data-variant='rail'] .flg-timeline-item[data-upcoming] > .flg-timeline-mark {
+    border: 1.5px dashed var(--flg-stepper-ring);
+    background: none;
+  }
+  /* The label of a group cuts across the rail: the rail goes 6px into it and stops. */
+  .flg-timeline[data-variant='rail'] .flg-timeline-group-label {
+    position: relative;
+    padding: 12px 0 10px;
+    color: var(--flg-text-muted);
+    font-size: var(--flg-text-2xs);
+    font-weight: var(--flg-weight-semibold);
+    letter-spacing: 0.06em;
+    line-height: 14px;
+    text-transform: uppercase;
+  }
+  .flg-timeline[data-variant='rail'] .flg-timeline-group-label::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: calc(var(--flg-timeline-mark) / 2 - 1px);
+    width: 2px;
+    height: 6px;
+    border-radius: 0 0 2px 2px;
+    background: var(--flg-timeline-line);
+  }
+  .flg-timeline[data-variant='rail'] > .flg-timeline-group:first-child > .flg-timeline-group-label {
+    padding-top: 0;
+  }
+  .flg-timeline[data-variant='rail']
+    > .flg-timeline-group:first-child
+    > .flg-timeline-group-label::before {
+    display: none;
+  }
+  /* The copy of the time at the start of the line under the title shows in the narrow form only. */
+  .flg-timeline-meta-time,
+  .flg-timeline-meta[data-time-only] {
+    display: none;
+  }
+
+  /* TL2 `gutter`: a column of times at the start, the rail in the middle. */
+  .flg-timeline-when {
+    padding-top: calc((var(--flg-timeline-mark) - 18px) / 2);
+    color: var(--flg-text);
+    font-size: var(--flg-text-xs);
+    font-weight: var(--flg-weight-medium);
+    line-height: 18px;
+    text-align: right;
+  }
+  /* A column aligned to the end, whose lines may wrap: the time, then the day of an upcoming item
+     or of `'datetime'`. */
+  .flg-timeline-when > time {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    white-space: normal;
+  }
+  .flg-timeline-day {
+    color: var(--flg-text-muted);
+    font-size: var(--flg-text-2xs);
+    font-weight: var(--flg-weight-regular);
+    line-height: 14px;
+  }
+  .flg-timeline-item[data-upcoming] > .flg-timeline-when {
+    color: var(--flg-text-muted);
+    font-weight: var(--flg-weight-regular);
+  }
+  .flg-timeline[data-variant='gutter'] .flg-timeline-mark {
+    border: 1.5px solid var(--flg-stepper-ring);
+    border-radius: 50%;
+    background: var(--flg-control-bg);
+  }
+  .flg-timeline[data-variant='gutter'] .flg-timeline-mark > svg {
+    width: 14px;
+    height: 14px;
+  }
+  .flg-timeline[data-variant='gutter'][data-size='sm'] .flg-timeline-mark > svg {
+    width: 12px;
+    height: 12px;
+  }
+  .flg-timeline[data-variant='gutter'] .flg-timeline-item[data-tone='accent'] > .flg-timeline-mark {
+    border: 2px solid var(--flg-accent-solid);
+    color: var(--flg-accent-text);
+  }
+  .flg-timeline[data-variant='gutter']
+    .flg-timeline-item[data-tone='success']
+    > .flg-timeline-mark {
+    border: 2px solid var(--flg-success);
+    color: var(--flg-success);
+  }
+  .flg-timeline[data-variant='gutter']
+    .flg-timeline-item[data-tone='warning']
+    > .flg-timeline-mark {
+    border: 2px solid var(--flg-warning);
+    color: var(--flg-warning);
+  }
+  .flg-timeline[data-variant='gutter'] .flg-timeline-item[data-tone='danger'] > .flg-timeline-mark {
+    border: 2px solid var(--flg-danger);
+    color: var(--flg-danger);
+  }
+  .flg-timeline[data-variant='gutter'] .flg-timeline-item[data-upcoming] > .flg-timeline-mark {
+    border-style: dashed;
+    background: none;
+  }
+  .flg-timeline[data-variant='gutter'] .flg-timeline-head {
+    gap: 12px;
+  }
+  /* The row of a group: the label in the column of times, a node on the rail and a rule across the
+     content. The rail goes 6px into the row, then on from the node. */
+  .flg-timeline[data-variant='gutter'] .flg-timeline-group-head {
+    position: relative;
+    display: grid;
+    grid-template-columns: var(--flg-timeline-gutter) var(--flg-timeline-mark) minmax(0, 1fr);
+    column-gap: var(--flg-timeline-gap);
+    align-items: center;
+    padding: 6px 0 16px;
+  }
+  .flg-timeline[data-variant='gutter'] .flg-timeline-group-label {
+    color: var(--flg-text);
+    font-size: var(--flg-text-xs);
+    font-weight: var(--flg-weight-semibold);
+    line-height: 18px;
+    text-align: right;
+  }
+  .flg-timeline-group-node {
+    justify-self: center;
+    box-sizing: border-box;
+    width: 10px;
+    height: 10px;
+    border: 2px solid var(--flg-stepper-ring);
+    border-radius: 50%;
+  }
+  .flg-timeline-group-rule {
+    height: 1px;
+    background: var(--flg-control-border);
+  }
+  .flg-timeline[data-variant='gutter'] .flg-timeline-group-head::before,
+  .flg-timeline[data-variant='gutter'] .flg-timeline-group-head::after {
+    content: '';
+    position: absolute;
+    left: calc(
+      var(--flg-timeline-gutter) + var(--flg-timeline-gap) + var(--flg-timeline-mark) / 2 - 1px
+    );
+    width: 2px;
+    background: var(--flg-timeline-line);
+  }
+  .flg-timeline[data-variant='gutter'] .flg-timeline-group-head::before {
+    top: 0;
+    height: 6px;
+    border-radius: 0 0 2px 2px;
+  }
+  /* From under the line of the label (its 6px of padding and 18px of line) to 4px over the end. */
+  .flg-timeline[data-variant='gutter'] .flg-timeline-group-head::after {
+    top: 24px;
+    bottom: 4px;
+    border-radius: 2px 2px 0 0;
+  }
+  .flg-timeline[data-variant='gutter']
+    > .flg-timeline-group:first-child
+    > .flg-timeline-group-head {
+    padding-top: 0;
+  }
+  .flg-timeline[data-variant='gutter']
+    > .flg-timeline-group:first-child
+    > .flg-timeline-group-head::before {
+    display: none;
+  }
+  .flg-timeline[data-variant='gutter']
+    > .flg-timeline-group:first-child
+    > .flg-timeline-group-head::after {
+    top: 18px;
+  }
+  /* The band under the pointer joins a time to its content, to read it across the gutter; the item
+     is not pressed for all that (spec phase 8, Timeline point 6). Under the content, over nothing
+     that can be pressed. Contrast-more and forced colours draw none (preferences.css). */
+  @media (hover: hover) {
+    .flg-timeline[data-variant='gutter'] .flg-timeline-item:hover::before {
+      content: '';
+      position: absolute;
+      inset: -6px -10px calc(var(--flg-timeline-pad) - 6px) -10px;
+      z-index: -1;
+      border-radius: var(--flg-radius-md);
+      background: var(--flg-control-track);
+      pointer-events: none;
+    }
+  }
+
+  /* TL3 `cards`: a pane of glass for each item, hung on the rail by a short line from its tile. The
+     glass is the one of `.flg-surface`, which the content also carries; here is only what differs
+     from a Surface. */
+  .flg-timeline[data-variant='cards'] .flg-timeline-mark {
+    margin-top: 3px;
+    border-radius: var(--flg-radius-md);
+    background: var(--flg-glass-tint-solid);
+    box-shadow:
+      inset 0 0 0 1px var(--flg-control-border),
+      var(--flg-list-card-shadow);
+  }
+  .flg-timeline[data-variant='cards'] .flg-timeline-mark > svg {
+    width: 16px;
+    height: 16px;
+  }
+  .flg-timeline[data-variant='cards'][data-size='sm'] .flg-timeline-mark > svg {
+    width: 13px;
+    height: 13px;
+  }
+  .flg-timeline[data-variant='cards'] .flg-timeline-item[data-tone='accent'] > .flg-timeline-mark {
+    background: var(--flg-accent-gradient);
+    box-shadow: var(--flg-glow);
+    color: var(--flg-on-accent);
+  }
+  .flg-timeline[data-variant='cards'] .flg-timeline-item[data-tone='success'] > .flg-timeline-mark {
+    background: var(--flg-success);
+    box-shadow: none;
+    color: var(--flg-on-status);
+  }
+  .flg-timeline[data-variant='cards'] .flg-timeline-item[data-tone='warning'] > .flg-timeline-mark {
+    background: var(--flg-warning);
+    box-shadow: none;
+    color: var(--flg-on-status);
+  }
+  .flg-timeline[data-variant='cards'] .flg-timeline-item[data-tone='danger'] > .flg-timeline-mark {
+    background: var(--flg-danger-fill);
+    box-shadow: none;
+    color: var(--flg-on-danger);
+  }
+  .flg-timeline[data-variant='cards'] .flg-timeline-item[data-upcoming] > .flg-timeline-mark {
+    border: 1.5px dashed var(--flg-stepper-ring);
+    background: none;
+    box-shadow: none;
+  }
+  /* The card is a grid, and its head gives its parts to it: with a line under the title, that line,
+     the time and the cell of `end` make the first row and the title the second; without one, the
+     title, the time and `end`. The order of the DOM stays title first, for a screen reader. */
+  .flg-timeline-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 12px;
+    align-items: start;
+    min-width: 0;
+    padding: 10px 14px 12px;
+    border-radius: var(--flg-radius-md);
+    box-shadow: var(--flg-list-card-shadow);
+  }
+  .flg-timeline[data-has-end] .flg-timeline-card {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .flg-timeline[data-size='sm'] .flg-timeline-card {
+    padding: 8px 12px 9px;
+  }
+  .flg-timeline-card > .flg-timeline-head {
+    display: contents;
+  }
+  .flg-timeline-card > .flg-timeline-head > .flg-timeline-title {
+    grid-row: 1;
+    grid-column: 1;
+  }
+  .flg-timeline-card > .flg-timeline-head > .flg-timeline-time {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .flg-timeline-card > .flg-timeline-head > .flg-timeline-end {
+    grid-row: 1;
+    grid-column: 3;
+  }
+  .flg-timeline-card > .flg-timeline-meta {
+    grid-row: 1;
+    grid-column: 1;
+    line-height: 18px;
+  }
+  .flg-timeline-card:has(> .flg-timeline-meta) > .flg-timeline-head > .flg-timeline-title {
+    display: block;
+    grid-row: 2;
+    grid-column: 1 / -1;
+    margin-top: 2px;
+  }
+  .flg-timeline-card > .flg-timeline-body {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .flg-timeline-card:has(> .flg-timeline-meta) > .flg-timeline-body {
+    grid-row: 3;
+  }
+  /* The line from the rail to the card, level with the middle of the tile. */
+  .flg-timeline-card::before {
+    content: '';
+    position: absolute;
+    top: calc(var(--flg-timeline-mark) / 2 + 2px);
+    left: calc(-1px - var(--flg-timeline-gap));
+    width: var(--flg-timeline-gap);
+    height: 2px;
+    background: var(--flg-timeline-line);
+  }
+  /* An upcoming card has a dashed edge in place of the edge of the glass, and no shadow. */
+  .flg-timeline-item[data-upcoming] > .flg-timeline-card {
+    border: 1.5px dashed var(--flg-stepper-ring);
+    background-image:
+      var(--flg-glass-noise), linear-gradient(var(--flg-glass-tint), var(--flg-glass-tint));
+    background-origin: padding-box;
+    background-clip: padding-box;
+    box-shadow: none;
+  }
+  /* The label of a group is a pill of solid glass on the rail, which runs on behind it. It does not
+     stick while the page scrolls (spec phase 8, Timeline point 5). */
+  .flg-timeline[data-variant='cards'] .flg-timeline-group-head {
+    position: relative;
+    padding: 6px 0 12px;
+  }
+  .flg-timeline[data-variant='cards'] .flg-timeline-group-head::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 4px;
+    left: calc(var(--flg-timeline-mark) / 2 - 1px);
+    width: 2px;
+    border-radius: 2px;
+    background: var(--flg-timeline-line);
+  }
+  .flg-timeline[data-variant='cards'] > .flg-timeline-group:first-child > .flg-timeline-group-head {
+    padding-top: 0;
+  }
+  /* The first group starts the rail from the middle of its pill. */
+  .flg-timeline[data-variant='cards']
+    > .flg-timeline-group:first-child
+    > .flg-timeline-group-head::before {
+    top: 11px;
+  }
+  /* Its edge in forced colours is a border, which `border-box` keeps inside the 22px. */
+  .flg-timeline[data-variant='cards'] .flg-timeline-group-label {
+    position: relative;
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    height: 22px;
+    padding: 0 10px;
+    border-radius: var(--flg-radius-full);
+    background: var(--flg-glass-tint-solid);
+    box-shadow:
+      inset 0 0 0 1px var(--flg-control-border),
+      var(--flg-list-card-shadow);
+    color: var(--flg-text);
+    font-size: var(--flg-text-xs);
+    font-weight: var(--flg-weight-semibold);
+    line-height: 1;
+  }
+
+  /* An Avatar is the whole mark: the disc, ring or tile and its tone are not drawn around it. After
+     the rules of the variants, and as specific as their tones. */
+  .flg-timeline[data-variant] .flg-timeline-item .flg-timeline-mark:has(> .flg-avatar) {
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  /* The narrow form, below 480px of the Timeline itself (spec phase 8 §3.10). `rail` writes the
+     time at the start of the line under the title; `gutter` narrows its column of times (to 72px
+     when they are dates, which do not fit in 50px) and puts each group label on a row of its own,
+     off the rail; `cards` narrows its gap and the padding of its cards, at either size. */
+  @container flg-timeline (width < 480px) {
+    .flg-timeline[data-variant='rail'] .flg-timeline-head > .flg-timeline-time {
+      display: none;
+    }
+    .flg-timeline[data-variant='rail'] .flg-timeline-meta-time {
+      display: inline;
+    }
+    .flg-timeline[data-variant='rail'] .flg-timeline-meta[data-time-only] {
+      display: block;
+    }
+    .flg-timeline[data-variant='rail'] .flg-timeline-meta time {
+      color: inherit;
+    }
+
+    .flg-timeline[data-variant='gutter'] > li {
+      --flg-timeline-gutter: 50px;
+      --flg-timeline-gap: 10px;
+    }
+    .flg-timeline[data-variant='gutter']:is(
+        [data-time-format='date'],
+        [data-time-format='datetime']
+      )
+      > li {
+      --flg-timeline-gutter: 72px;
+    }
+    .flg-timeline[data-variant='gutter'] .flg-timeline-group-head {
+      grid-template-columns: auto minmax(0, 1fr);
+      column-gap: 10px;
+      padding: 2px 0 14px;
+    }
+    .flg-timeline[data-variant='gutter'] .flg-timeline-group-label {
+      text-align: left;
+    }
+    .flg-timeline[data-variant='gutter'] .flg-timeline-group-node,
+    .flg-timeline[data-variant='gutter'] .flg-timeline-group-head::before,
+    .flg-timeline[data-variant='gutter'] .flg-timeline-group-head::after {
+      display: none;
+    }
+    .flg-timeline[data-variant='gutter'] > .flg-timeline-item:has(+ .flg-timeline-group)::after,
+    .flg-timeline[data-variant='gutter']
+      > .flg-timeline-group:not(:last-child)
+      > .flg-timeline-items
+      > .flg-timeline-item:last-child::after {
+      bottom: 4px;
+      border-radius: 2px;
+    }
+
+    .flg-timeline[data-variant='cards'] > li {
+      --flg-timeline-gap: 10px;
+    }
+    .flg-timeline[data-size] .flg-timeline-card {
+      padding: 10px 12px 12px;
+    }
+  }
+}

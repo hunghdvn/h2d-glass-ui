@@ -1,0 +1,227 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './Timeline.stories';
+
+<Meta of={Stories} />
+
+# Timeline
+
+The events of a record along a rail, newest first or oldest first: the calls, emails and notes of a
+deal, the career of an employee. Each `TimelineItem` is one event, with a title, a time, a mark that
+says what kind of event it was, and optional lines under the title. Items can be grouped by day or
+by month, and an item that has not happened yet is drawn as upcoming.
+
+```tsx
+import { IconButton, Timeline, TimelineItem } from 'h2d-glass-ui';
+
+// CalendarIcon, PhoneIcon and MoreIcon are the icons of your app.
+<Timeline groupBy="day" timeZone="Asia/Ho_Chi_Minh">
+  <TimelineItem
+    upcoming
+    icon={<CalendarIcon />}
+    title="Meeting with An Phat Ltd"
+    time="2026-11-16T14:30:00+07:00"
+    meta="Tran Quoc Bao · At the An Phat office"
+  />
+  <TimelineItem
+    icon={<PhoneIcon />}
+    title="Call with Nguyen Minh Anh"
+    time="2026-11-14T09:15:00+07:00"
+    meta="12 min · Outgoing"
+    end={
+      <IconButton variant="ghost" size="sm" aria-label="More actions">
+        <MoreIcon />
+      </IconButton>
+    }
+  >
+    <p>Asks for 5% off for a two-year contract.</p>
+  </TimelineItem>
+</Timeline>;
+```
+
+<Canvas of={Stories.TimelineRail} />
+
+## Props
+
+`Timeline`:
+
+| Prop         | Type                                           | Default                                          | Does                                                                  |
+| ------------ | ---------------------------------------------- | ------------------------------------------------ | --------------------------------------------------------------------- |
+| `variant`    | `'rail' \| 'gutter' \| 'cards'`                | `'rail'`                                         | The look. See "Variants"                                              |
+| `groupBy`    | `'none' \| 'day' \| 'month'`                   | `'none'`                                         | Puts the items under a label for each day or month. See "Groups"      |
+| `timeFormat` | `'time' \| 'date' \| 'datetime' \| 'relative'` | `'time'` with `groupBy="day"`, else `'datetime'` | How each time is written. See "Time"                                  |
+| `locale`     | `string`                                       | `'en-US'`                                        | The language of the dates, the times and the relative times           |
+| `timeZone`   | `string`                                       | The zone of the device, read after mounting      | An IANA zone, such as `'Asia/Ho_Chi_Minh'`. See "On the server"       |
+| `now`        | `string`                                       | The clock, read after mounting                   | "Now", an ISO 8601 date-time with an offset. See "On the server"      |
+| `size`       | `'sm' \| 'md'`                                 | `'md'`                                           | `sm` has a smaller mark and less space between the items              |
+| `labels`     | `Partial<TimelineLabels>`                      | English                                          | The words of the Timeline. See below                                  |
+| `children`   | `ReactNode`                                    | none                                             | The `TimelineItem` elements, written in the component of the Timeline |
+
+`ref`, `className`, `style` and the other attributes of an `ol` go to the list. `labels` takes
+`today` (`"Today"`), `yesterday` (`"Yesterday"`), `tomorrow` (`"Tomorrow"`) and `upcoming`
+(`"Upcoming"`), the labels of the groups; `upcomingItem` (`"Upcoming:"`), said to a screen reader
+before the title of an upcoming item; and `dateTimeSeparator` (`" · "`), between a date and a time.
+
+`TimelineItem`:
+
+| Prop                 | Type                                                          | Default     | Does                                                                         |
+| -------------------- | ------------------------------------------------------------- | ----------- | ---------------------------------------------------------------------------- |
+| `title`              | `ReactNode`                                                   | none        | What happened. It says what the mark says: see "The mark"                    |
+| `time`               | `string`                                                      | none        | A date `YYYY-MM-DD`, or an ISO 8601 date-time with an offset (`Z`, `+07:00`) |
+| `icon`               | `ReactNode`                                                   | a dot       | The icon of the kind of event, or an Avatar                                  |
+| `tone`               | `'neutral' \| 'accent' \| 'success' \| 'warning' \| 'danger'` | `'neutral'` | The colour of the mark                                                       |
+| `meta`               | `ReactNode`                                                   | none        | The line under the title: who did it, how long, where                        |
+| `children`           | `ReactNode`                                                   | none        | The content: a note, the text of an email, files                             |
+| `end`                | `ReactNode`                                                   | none        | A control at the end of the first line, such as a "…" menu                   |
+| `upcoming`           | `boolean`                                                     | `false`     | Scheduled, not happened yet. See "Upcoming"                                  |
+| `className`, `style` |                                                               |             | Go to the `<li>` of the item                                                 |
+
+A `TimelineItem` is read by its Timeline and never rendered on its own, so it takes no `ref`, as a
+`Step` of a Stepper.
+
+## Variants
+
+`rail` is the default: a slim rail on the left with a mark on it for each item, washed in its tone,
+the time at the end of the title, and the group labels in small capitals across the rail. It is the
+lightest of the three, and the closest to a vertical Stepper.
+
+`gutter` puts the times in a column on the left and the rail in the middle, as a changelog does.
+Each mark is a ring in its tone, and a group label sits in the column of times with a rule across
+the content. Under the pointer an item has a faint band that joins its time to its content, to read
+it across the gutter; the item cannot be pressed for all that.
+
+<Canvas of={Stories.TimelineGutter} />
+
+`cards` hangs a pane of glass for each item on the rail, from a tile in its tone, with the line
+under the title and the time on top. Each card is a layer of glass, so keep it for a timeline of a
+moderate length, where an item holds an email or files, and set it straight on the page.
+
+<Canvas of={Stories.TimelineCards} />
+
+No variant has a glass of its own around the list: set `rail` and `gutter` in a
+[Card](?path=/docs/components-card--docs), as above.
+
+## Groups
+
+`groupBy="day"` puts the items under a label for each day: "Today", "Yesterday" and "Tomorrow" once
+the day of now is known, and the date for any other day. `groupBy="month"` writes the month and the
+year ("November 2026"). The labels follow the order of your items, newest first or oldest first, and
+the Timeline never sorts them: a day that comes back after another day opens a second group.
+
+An item with no `time` joins the group before it; one before the first group stands at the top of
+the list, out of any group. Put the items in the order you want them read.
+
+## Upcoming
+
+`upcoming` marks something scheduled that has not happened yet, as a meeting next Monday. Its mark
+has a dashed edge and its title is in the regular weight and the muted colour; a screen reader hears
+`labels.upcomingItem` ("Upcoming:") before the title. Its time always says the day and the time,
+whatever `timeFormat` says, without the year: "Monday, 11/16 · 2:30 PM". With `groupBy`, the
+upcoming items next to each other share one group, labelled `labels.upcoming` ("Upcoming").
+
+## Time
+
+A `time` is a date (`'2021-03-03'`), a day of the calendar in every zone, or a moment with its
+offset (`'2026-11-14T10:42:00+07:00'`). Any other string is left out, with a warning in development.
+`<time dateTime>` keeps the string as you gave it, and its `title` has the full date and time
+("Saturday, 11/14/2026 10:42 AM").
+
+| `timeFormat`                                | A moment                                                                               | A date                                                              |
+| ------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `'time'` (the default with `groupBy="day"`) | The time on the clock: "10:42 AM"                                                      | Nothing with `groupBy="day"`, whose label says it; else as `'date'` |
+| `'date'`                                    | The date in the zone: "11/14/2026"                                                     | The date: "03/03/2021"                                              |
+| `'datetime'` (the default otherwise)        | The date and the time: "11/14/2026 · 10:42 AM". `gutter` puts the date under the time  | As `'date'`                                                         |
+| `'relative'`                                | "5 minutes ago", "yesterday", "in 2 hours", once now is known; before, as `'datetime'` | As `'date'`                                                         |
+
+A relative time counts in seconds under a minute ("now"), then minutes, hours, days ("yesterday"),
+weeks under 30 days, months of 30 days under a year, and years. Without `now` it grows by itself:
+the Timeline reads the clock again every minute while the page shows. The words are those of `Intl`
+in your `locale`, which writes a comma after the weekday ("Monday, 11/16", "Thứ Hai, 16/11").
+
+## On the server
+
+Timeline is a client component, and a Server Component page writes its items directly. What it can
+write on the server depends on two props:
+
+- With `now` and `timeZone`, the HTML from the server is complete: "Today", "Yesterday" and the
+  relative times are there, and the client writes the same.
+- Without `now`, the server and the first render in the browser write the dates of the days in
+  place of "Today" and "Yesterday", and the date and time in place of a relative time; the words
+  come once the page has mounted and read the clock.
+- Without `timeZone`, a moment is written in the offset of its own string until the page has
+  mounted, then in the zone of the device, which may move an item to another day.
+
+Pass `timeZone`, the zone of your user, whenever you render on the server; pass `now` too when the
+text must not change after hydration, as in a test or a printed page. Without `now` a page left open
+past midnight turns "Today" into "Yesterday" within a minute, on its own.
+
+## The mark
+
+`icon` is the icon of the kind of event: a phone for a call, an envelope for an email. An
+[Avatar](?path=/docs/components-avatar--docs) is sized to the mark of the variant (24, 28 or 32px,
+22, 24 or 26px at `sm`), and drawn with no disc, ring or tile around it. An item with no `icon` has
+a dot. The mark is hidden from screen readers, so the title says what the icon says: "Email: Quote
+for 2027", "Le Thu Ha added a note".
+
+## A menu on each item
+
+`end` holds a control at the end of the first line, such as a "…" `IconButton` `ghost` `sm` that
+opens a menu. Once one item has an `end`, every item keeps a cell of the same width for it, so that
+the times still end in one column.
+
+## Write the items directly
+
+The Timeline reads its items from `children` without rendering them, so write each `TimelineItem`
+in the component that renders the Timeline: map your data to `TimelineItem` elements. A component
+of your own that renders a `TimelineItem` is not read, and the Timeline warns in development.
+
+```tsx
+<Timeline groupBy="day">
+  {activities.map((activity) => (
+    <TimelineItem
+      key={activity.id}
+      icon={iconOf(activity.kind)}
+      title={activity.title}
+      time={activity.at}
+    />
+  ))}
+</Timeline>
+```
+
+## Nothing yet
+
+A Timeline with no items is an empty `<ol>`, with no warning: a record with no activity yet is
+ordinary. Show an [EmptyState](?path=/docs/components-emptystate--docs) in its place.
+
+## Narrow widths
+
+Below 480px of the Timeline's own width, `rail` moves the time to the start of the line under the
+title, `gutter` narrows its column of times to 50px (72px when they are dates) and puts each group
+label on a row of its own, and `cards` has less room around its cards. It is a container query on
+the Timeline itself, so the HTML from the server is already right. The Timeline fills the width of
+its row, as a Stepper does, also in a flex row.
+
+<Canvas of={Stories.TimelineRailNarrow} />
+
+## Accessibility
+
+- It is a list of items, with no headings: a group is an item of the list holding its label and a
+  list of its own named by the label, so a screen reader reads "list, 4 items", then "Today, list, 2
+  items".
+- The items cannot be pressed and take no keys; only the controls in `end` and in the content are
+  in the order of Tab.
+- The time, the line under the title, the labels of `rail`, the day line of `gutter` and the title
+  of an upcoming item are in the muted text colour, below 4.5:1 in dark (row 6 of the exceptions on
+  the Accessibility page). The dashed edge of an upcoming item is row 30, and the white icon on the
+  `accent` tile of `cards` is row 4. With `prefers-contrast: more` they meet AA, and `gutter` has
+  no band under the pointer.
+- In forced colours the rail is in the colour of what is not active, the marks of `rail` and the
+  tiles of `cards` have a line in the text colour, and an upcoming item keeps its dashed edge.
+
+## Do and don't
+
+- Do say in the title what happened and what kind of event it was: the mark is not read.
+- Do pass `timeZone` when you render on the server, and `now` when the text must not change.
+- Do keep the items in the order you want them read, newest first or oldest first.
+- Don't use `cards` for a long feed: many panes of glass make a page heavy. Use `rail`.
+- Don't wrap `TimelineItem` in a component of your own; map your data to it.
+- Don't rely on the tone alone: give every kind of event its own icon.

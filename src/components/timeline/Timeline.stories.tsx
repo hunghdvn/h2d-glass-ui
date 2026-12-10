@@ -648,8 +648,8 @@ export const TimelineCardsNarrow: Story = {
 /**
  * What the mockup does not draw: (a) `rail` in groups of a month with relative times, five items
  * with no icon (the default dot) and one in the danger tone; (b) `gutter` with no groups, whose
- * `'datetime'` puts the day under the time, with a danger item; (c) `cards` at `size="sm"` with a
- * danger tile and an Avatar for a mark.
+ * `'datetime'` puts the day under the time, with a danger item; (c) `cards` at `size="sm"` with an
+ * upcoming item in the accent tone, a danger tile and an Avatar for a mark.
  */
 export const TimelineOptions: Story = {
   tags: ['viewport-1440x720'],
@@ -704,6 +704,14 @@ export const TimelineOptions: Story = {
       <OnPage id="c" width={640} title="Hoạt động">
         <Timeline {...vi} variant="cards" size="sm">
           <TimelineItem
+            upcoming
+            tone="accent"
+            icon={<CalendarIcon />}
+            title="Ký phụ lục gia hạn hợp đồng 2027"
+            time="2026-11-18T10:00:00+07:00"
+            meta="Tại văn phòng An Phát"
+          />
+          <TimelineItem
             tone="danger"
             icon={<AlertCircleIcon />}
             title="Hoá đơn tháng 10 quá hạn 15 ngày"
@@ -732,8 +740,44 @@ export const TimelineOptions: Story = {
     const gutter = part(canvasElement, 'b');
     await expect(all(gutter, '.flg-timeline-when .flg-timeline-day')).toHaveLength(3);
     const cards = part(canvasElement, 'c');
-    await expect(itemsOf(cards)[0]).toHaveAttribute('data-tone', 'danger');
+    await expect(itemsOf(cards)[0]).toHaveAttribute('data-upcoming');
+    await expect(itemsOf(cards)[0]).toHaveAttribute('data-tone', 'accent');
+    await expect(itemsOf(cards)[1]).toHaveAttribute('data-tone', 'danger');
     await expect(size(cards.querySelector('.flg-avatar')!)).toEqual([26, 26]);
+  },
+};
+
+/**
+ * An upcoming tile of `cards` has no fill, so its icon or dot is in the muted colour whatever the
+ * tone, in light and dark, as the title of the item (review of PR #65): the colour that goes with
+ * the fill of a tone (white, or near black in dark) would leave the mark empty on the page.
+ */
+export const TimelineCardsUpcomingTones: Story = {
+  tags: ['no-visual'],
+  render: () => (
+    <div style={{ width: 640 }}>
+      <Timeline {...vi} variant="cards">
+        {(['neutral', 'accent', 'success', 'warning', 'danger'] as const).map((tone, index) => (
+          <TimelineItem
+            key={tone}
+            upcoming
+            tone={tone}
+            icon={index % 2 === 0 ? <CalendarIcon /> : undefined}
+            title={`Hẹn gặp khách hàng ${index + 1}`}
+            time={`2026-11-${16 + index}T09:00:00+07:00`}
+          />
+        ))}
+      </Timeline>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const items = itemsOf(canvasElement);
+    await expect(items).toHaveLength(5);
+    for (const item of items) {
+      const muted = css(item.querySelector('.flg-timeline-title')!).color;
+      const mark = item.querySelector<HTMLElement>('.flg-timeline-mark')!;
+      await expect(css(mark).color, item.dataset.tone).toBe(muted);
+    }
   },
 };
 

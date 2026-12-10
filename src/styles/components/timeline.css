@@ -479,12 +479,34 @@
     color: var(--flg-on-danger);
   }
   /* An upcoming tile has no fill, so the colour that goes with the fill of a tone (white, or near
-     black in dark) would leave it empty: its icon or dot is muted, whatever the tone. */
+     black in dark) would leave it empty. Its icon or dot takes the colour the same tone has on an
+     upcoming mark of `rail` and `gutter`, which also has no fill, so a change of variant keeps the
+     tone; a neutral one is muted. */
   .flg-timeline[data-variant='cards'] .flg-timeline-item[data-upcoming] > .flg-timeline-mark {
     border: 1.5px dashed var(--flg-stepper-ring);
     background: none;
     box-shadow: none;
     color: var(--flg-text-muted);
+  }
+  .flg-timeline[data-variant='cards']
+    .flg-timeline-item[data-upcoming][data-tone='accent']
+    > .flg-timeline-mark {
+    color: var(--flg-accent-text);
+  }
+  .flg-timeline[data-variant='cards']
+    .flg-timeline-item[data-upcoming][data-tone='success']
+    > .flg-timeline-mark {
+    color: var(--flg-success);
+  }
+  .flg-timeline[data-variant='cards']
+    .flg-timeline-item[data-upcoming][data-tone='warning']
+    > .flg-timeline-mark {
+    color: var(--flg-warning);
+  }
+  .flg-timeline[data-variant='cards']
+    .flg-timeline-item[data-upcoming][data-tone='danger']
+    > .flg-timeline-mark {
+    color: var(--flg-danger);
   }
   /* The card is a grid, and its head gives its parts to it: with a line under the title, that line,
      the time and the cell of `end` make the first row and the title the second; without one, the

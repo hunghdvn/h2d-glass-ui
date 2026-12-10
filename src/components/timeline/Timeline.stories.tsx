@@ -747,36 +747,46 @@ export const TimelineOptions: Story = {
   },
 };
 
+const UPCOMING_TONES = ['neutral', 'accent', 'success', 'warning', 'danger'] as const;
+
 /**
- * An upcoming tile of `cards` has no fill, so its icon or dot is in the muted colour whatever the
- * tone, in light and dark, as the title of the item (review of PR #65): the colour that goes with
- * the fill of a tone (white, or near black in dark) would leave the mark empty on the page.
+ * An upcoming tile of `cards` has no fill, so the colour that goes with the fill of a tone (white,
+ * or near black in dark) would leave it empty (review of PR #65). Its icon or dot takes the colour
+ * the same tone has on an upcoming mark of `rail`, drawn beside it, so that a change of variant
+ * keeps the tone; a neutral one is muted, as the title of the item. In light and dark.
  */
 export const TimelineCardsUpcomingTones: Story = {
   tags: ['no-visual'],
   render: () => (
-    <div style={{ width: 640 }}>
-      <Timeline {...vi} variant="cards">
-        {(['neutral', 'accent', 'success', 'warning', 'danger'] as const).map((tone, index) => (
-          <TimelineItem
-            key={tone}
-            upcoming
-            tone={tone}
-            icon={index % 2 === 0 ? <CalendarIcon /> : undefined}
-            title={`Hẹn gặp khách hàng ${index + 1}`}
-            time={`2026-11-${16 + index}T09:00:00+07:00`}
-          />
-        ))}
-      </Timeline>
+    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, width: 960 }}>
+      {(['rail', 'cards'] as const).map((variant) => (
+        <Timeline key={variant} {...vi} variant={variant} data-testid={variant}>
+          {UPCOMING_TONES.map((tone, index) => (
+            <TimelineItem
+              key={tone}
+              upcoming
+              tone={tone}
+              icon={index % 2 === 0 ? <CalendarIcon /> : undefined}
+              title={`Hẹn gặp khách hàng ${index + 1}`}
+              time={`2026-11-${16 + index}T09:00:00+07:00`}
+            />
+          ))}
+        </Timeline>
+      ))}
     </div>
   ),
   play: async ({ canvasElement }) => {
-    const items = itemsOf(canvasElement);
-    await expect(items).toHaveLength(5);
-    for (const item of items) {
-      const muted = css(item.querySelector('.flg-timeline-title')!).color;
-      const mark = item.querySelector<HTMLElement>('.flg-timeline-mark')!;
-      await expect(css(mark).color, item.dataset.tone).toBe(muted);
+    const rail = itemsOf(part(canvasElement, 'rail'));
+    const cards = itemsOf(part(canvasElement, 'cards'));
+    await expect(cards).toHaveLength(UPCOMING_TONES.length);
+    for (const [index, tone] of UPCOMING_TONES.entries()) {
+      const item = cards[index]!;
+      await expect(item).toHaveAttribute('data-tone', tone);
+      const mark = css(item.querySelector('.flg-timeline-mark')!).color;
+      await expect(mark, tone).toBe(css(rail[index]!.querySelector('.flg-timeline-mark')!).color);
+      if (tone === 'neutral') {
+        await expect(mark, tone).toBe(css(item.querySelector('.flg-timeline-title')!).color);
+      }
     }
   },
 };

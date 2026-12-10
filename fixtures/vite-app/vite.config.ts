@@ -2,9 +2,10 @@ import { resolve } from 'node:path';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
-// Four entries: the page of the components, `shell.html`, the frame of an application with the
-// theme script in its HTML, `grid.html`, a data grid alone, and `dates.html`, the date and time
-// pickers in a form. The first does not change when the others do.
+// Five entries: the page of the components, `shell.html`, the frame of an application with the
+// theme script in its HTML, `grid.html`, a data grid alone, `dates.html`, the date and time
+// pickers in a form, and `record.html`, the page of a record. The first does not change when the
+// others do.
 export default defineConfig({
   plugins: [react()],
   build: {
@@ -14,6 +15,7 @@ export default defineConfig({
         shell: resolve(import.meta.dirname, 'shell.html'),
         grid: resolve(import.meta.dirname, 'grid.html'),
         dates: resolve(import.meta.dirname, 'dates.html'),
+        record: resolve(import.meta.dirname, 'record.html'),
       },
     },
   },

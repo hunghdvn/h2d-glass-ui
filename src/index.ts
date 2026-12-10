@@ -257,6 +257,14 @@ export type {
   InlineEditLabels,
   InlineEditProps,
 } from './components/inline-edit';
+export { Timeline, TimelineItem } from './components/timeline';
+export type {
+  TimelineItemProps,
+  TimelineLabels,
+  TimelineProps,
+  TimelineTone,
+  TimelineVariant,
+} from './components/timeline';
 export {
   Table,
   TableBody,

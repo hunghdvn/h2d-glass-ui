@@ -1,0 +1,124 @@
+import { Meta, Source } from '@storybook/addon-docs/blocks';
+import { StoryFrame } from '../../.storybook/story-frame';
+import * as Stories from './RecordPageExample.stories';
+import customerCode from './record-page-example/CustomerRecord.tsx?raw';
+import employeeCode from './record-page-example/EmployeeRecord.tsx?raw';
+import iconsCode from './record-page-example/icons.tsx?raw';
+import headerCode from './record-page-example/RecordHeader.tsx?raw';
+import recordCss from './record-page-example/record-page.css?raw';
+import sharedCode from './record-page-example/shared.tsx?raw';
+
+export const asShown = (code) => code.replaceAll("'../../index'", "'h2d-glass-ui'");
+
+<Meta of={Stories} />
+
+# Record page
+
+The page of one customer in a CRM, and of one employee in an HRM, put together from blocks the
+library already has. There is nothing new in the library for it: the stylesheet is the example's
+own, and so is the data. This page shows both records, and gives the code of each part. The code is
+the code the stories run: it is copied from the files, not written again for the page.
+
+## The customer
+
+A head with who it is and what can be done with it, four numbers (`Stat`), and three tabs. The
+overview has the facts of the customer in a `DescriptionList`, each row a place to edit
+(`InlineEdit`), and the rating. The tab "Hoạt động" has a filter, a box for a note and a `Timeline`
+of the activity; the tab "Tài liệu" has nothing yet, and says so.
+
+<StoryFrame title="The customer" id="examples-record-page--record-page-crm" />
+
+## The employee
+
+The same head and the same four blocks of numbers, one of them with the bar of the days of leave
+that are left. The profile has the facts in a `DescriptionList` that is `inset`, in two columns, and
+beside them the career in a `Timeline` that is `gutter`, with the dates the data gives.
+
+<StoryFrame title="The employee" id="examples-record-page--record-page-hrm" />
+
+## On a phone
+
+The row of numbers falls to one column, and so does the layout of the tab, as the container gets
+narrower (the example asks its own width, with a container query, not the width of the window).
+Here it is the customer on the tab "Hoạt động".
+
+<StoryFrame title="The customer on a phone" id="examples-record-page--record-page-phone" phone />
+
+## The parts
+
+- [Stat](?path=/docs/components-stat--docs): the four numbers, with a change, a line or a bar.
+- [DescriptionList](?path=/docs/components-descriptionlist--docs): the facts, as a real `<dl>`.
+- [InlineEdit](?path=/docs/components-inlineedit--docs): a fact that is changed where it is read.
+- [Timeline](?path=/docs/components-timeline--docs): the activity of the customer, the career of the
+  employee.
+- [Rating](?path=/docs/components-rating--docs): the score the person gives, and the average.
+- [EmptyState](?path=/docs/components-emptystate--docs): a tab with nothing in it yet.
+- [Tabs](?path=/docs/components-tabs--docs): the panels of the record.
+- [SegmentedControl](?path=/docs/components-segmentedcontrol--docs): the filter of the activity.
+
+## Headings and names
+
+The page has one `h1`, the name of the record, in its head. Each `Card` is a block of the page, so
+its title is an `h2`: `CardTitle asChild` with an `h2` inside. An `EmptyState` takes the level of
+its title from `headingLevel`: `2` when it is the whole panel of a tab, as here, and `3` (or `4`
+under an `h3`) when it sits in a Card. No level is skipped on the way down.
+
+The title of an activity says what the mark says: "Trần Quốc Bảo chuyển giai đoạn Tiếp cận → Đàm
+phán", not an icon. The icons are hidden from a screen reader, and so is the Avatar, since the name
+is written beside it.
+
+## Server and client
+
+`Stat` and `EmptyState` have no hook, so a Server Component writes them as they are.
+`DescriptionList`, `Timeline` with its `TimelineItem`s, and a read-only `Rating` are client
+components, but their props can be sent from the server: strings, numbers and elements. `InlineEdit`
+is different, because it takes `onSave`, a function: it is written in a Client Component of the
+application, as the files below are, and the server sends it the values.
+
+## Time
+
+The `Timeline` groups the activity by day, in the time zone it is given. Rendered on the server,
+pass `timeZone` (the zone of the data, or of the person), so that the server and the browser write
+the same day. The example also passes `now`, the 14th of November 2026, so that "Hôm nay" is the day
+the data are of whenever the page is read. An application leaves `now` out, and the `Timeline` reads
+the clock, and moves "Hôm nay" to "Hôm qua" at midnight.
+
+## The code
+
+The record has the same head, the same words and the same row of an `InlineEdit` for both, which is
+in `shared.tsx`.
+
+### The head
+
+<Source code={asShown(headerCode)} language="tsx" />
+
+### Shared words and rows
+
+<Source code={asShown(sharedCode)} language="tsx" />
+
+### The customer
+
+The tab "Hoạt động" keeps the activity in state, as the application's store would. "Thêm ghi chú"
+puts the note after the activities that are still to come, so it is the first of "Hôm nay", and the
+group stays one group.
+
+<Source code={asShown(customerCode)} language="tsx" />
+
+### The employee
+
+<Source code={asShown(employeeCode)} language="tsx" />
+
+### The icons
+
+The icons are the application's own. The library draws none, so a page does not depend on an icon
+set:
+
+<Source code={asShown(iconsCode)} language="tsx" />
+
+### The stylesheet
+
+It is not in a layer, so it wins over the library's without `!important`. `.record-page` is the
+container whose width the rules ask, so it fills its row, as a container must: in a grid or a flex
+column a container that only asks for its own content is as wide as that content, which is nothing.
+
+<Source code={recordCss} language="css" />

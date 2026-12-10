@@ -152,6 +152,11 @@
     :is(.flg-description-item, .flg-inline-edit)::before {
       display: none;
     }
+    /* An item of a Timeline `gutter` has no band under the pointer, as a row of a List: a Badge in
+       it would fall below 4.5:1 on the band (spec phase 8 §4.4). */
+    .flg-timeline[data-variant='gutter'] .flg-timeline-item::before {
+      display: none;
+    }
     /* A row of a Table does not change its background under the pointer, and a chosen row has no
        wash: a Badge on either would fall below 4.5:1 (spec phase 4 §4.4), and the pointer is only a
        second sign. A chosen row has a frame of 2px in the solid accent instead, drawn with inner
@@ -1034,6 +1039,52 @@
     }
     .flg-inline-edit-saved {
       color: CanvasText;
+    }
+    /* The rail of a Timeline, the line from it to each card of `cards` and the segments of the
+       group labels are backgrounds of pseudo-elements, which the system would turn into the canvas:
+       they opt out, in the colour of what is not active, as the line of a Stepper (spec phase 8
+       §4.5). */
+    .flg-timeline-item::after,
+    .flg-timeline-card::before,
+    :is(.flg-timeline-group-label, .flg-timeline-group-head)::before,
+    .flg-timeline-group-head::after {
+      forced-color-adjust: none;
+      background: GrayText;
+    }
+    /* The dot of a mark with no icon, and the rule of a group label of `gutter`, are backgrounds in
+       the text colour. The rule holds nothing, and its colour is named for the audit of
+       forced-colors.test.ts (spec phase 8 §4.5). */
+    .flg-timeline-mark:empty::before,
+    .flg-timeline-group-rule {
+      forced-color-adjust: none;
+      background: CanvasText;
+      color: CanvasText;
+    }
+    /* The disc of `rail` and the tile of `cards` lose their fill and have a line in the text
+       colour, the icon too; an upcoming item keeps its dashed edge, and its hidden words. The ring
+       of `gutter`, the node of its group labels and every dashed edge take the forced border
+       colour by themselves. An Avatar keeps its own rule, with no line around it (spec phase 8
+       §4.5). */
+    .flg-timeline:is([data-variant='rail'], [data-variant='cards'])
+      .flg-timeline-mark:not(:has(> .flg-avatar)) {
+      border: 1px solid CanvasText;
+      background: none;
+      color: CanvasText;
+    }
+    .flg-timeline:is([data-variant='rail'], [data-variant='cards'])
+      .flg-timeline-item[data-upcoming]
+      > .flg-timeline-mark:not(:has(> .flg-avatar)) {
+      border-style: dashed;
+    }
+    /* A card of `cards` is a Surface, whose rule above draws it; the pill of a group label is the
+       canvas with a line in the text colour, and `gutter` has no band under the pointer (spec
+       phase 8 §4.5). */
+    .flg-timeline[data-variant='cards'] .flg-timeline-group-label {
+      border: 1px solid CanvasText;
+      background: Canvas;
+    }
+    .flg-timeline[data-variant='gutter'] .flg-timeline-item::before {
+      display: none;
     }
     /* The edge of a `lined` Table and its rules are in the text colour; the bands of its heading and
        footer, and the wash of the rows, are dropped by the system (spec phase 4 §4.5). */

@@ -239,8 +239,17 @@ when a change is announced.
   back to the edit button (to the editor if the save fails); a save made by leaving, also one that
   the editor makes in its own blur (a DatePicker), or one the user leaves while it runs, leaves the
   focus where the user put it. An editor of yours that is disabled while saving drops its focus to
-  `<body>`, and the InlineEdit takes it back when a save made with a key settles; the library's
-  text field and textarea keep it.
+  `<body>`, and the InlineEdit takes it back from there when the save settles: to the edit button
+  after a save made with a key, and to the editor after any save that fails, one made by leaving
+  too. The library's text field and textarea keep it.
+- **Timeline is a list of lists, with no headings.** Each group is an item that holds its label and
+  a list named by it, so a screen reader reads "Today, list, 2 items". An upcoming item says so
+  before its title ("Upcoming: …"). The mark beside an item is hidden from screen readers, so the
+  title must say what the icon says ("Email: …", "Lê Thu Hà added a note"). A time is a `<time>`
+  whose `title` holds the full date and time. The dashed edge of an upcoming item is row 30 of the
+  contrast table above, and the white icon on the `accent` tile of `cards` is row 4.
+
+The blocks together are on [Examples/Record page](?path=/docs/examples-record-page--docs).
 
 ## Keys
 

@@ -84,6 +84,8 @@ export const CHECKS = {
   'inline-edit-saved-text-muted': 4.5,
   'inline-edit-saved-link': 4.5,
   'inline-edit-saved-badge': 4.5,
+  'timeline-mark-icon': 3,
+  'timeline-group-pill': 4.5,
   'current-edge': 3,
   'table-row-text': 4.5,
   'table-hover-badge': 4.5,
@@ -372,6 +374,24 @@ export function measure(
       const [r, g, b, a] = color(name);
       return [r, g, b, a * opacity];
     };
+    // The icon on the mark of a Timeline (timeline.css), lowest over every tone of `rail` (its wash on
+    // the surface) and `gutter` (control-bg), and over the neutral, success and warning tiles of
+    // `cards`. The accent tile of `cards` is row 4; its danger tile is the Indicator's pair.
+    const markIcon = Math.min(
+      textOn('text-muted', composite(color('control-track'), surface)),
+      ...paintStops(resolveToken(t, 'accent-subtle')).map((stop) =>
+        textOn('accent-text', composite(stop, surface)),
+      ),
+      ...(['success', 'warning', 'danger'] as const).map((name) =>
+        textOn(name, composite(withOpacity(name, statusAlpha), surface)),
+      ),
+      ...(['text-muted', 'accent-text', 'success', 'warning', 'danger'] as const).map((name) =>
+        textOn(name, control),
+      ),
+      textOn('text-muted', composite(color('glass-tint-solid'), surface)),
+      textOn('on-status', composite(color('success'), surface)),
+      textOn('on-status', composite(color('warning'), surface)),
+    );
     // An Alert (alert.css). Its status colour is `accent-solid` for info and the status token
     // otherwise; its title is `accent-text` for info, which is darker in light. The `stripe` panel is
     // control-bg-secondary on the surface; `tinted` lays the status colour over that panel at the status
@@ -810,6 +830,9 @@ export function measure(
       'inline-edit-saved-text-muted': textOnRows('text-muted', savedFlash),
       'inline-edit-saved-link': textOnRows('accent-text', savedFlash),
       'inline-edit-saved-badge': badgesOnRows(savedFlash),
+      'timeline-mark-icon': markIcon,
+      // The words of the pill of a group of a Timeline `cards`, on the solid tint of the glass.
+      'timeline-group-pill': textOn('text', composite(color('glass-tint-solid'), surface)),
       'stepper-current-number': stepperNumber,
       'stepper-done-mark': stepperDone,
       // The accent line on the accent wash: the edge of the current dot of a `compact` Stepper (and

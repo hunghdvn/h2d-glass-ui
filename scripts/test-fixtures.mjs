@@ -24,6 +24,8 @@ const APPS = {
     gridPath: '/grid.html',
     // The date and time pickers in a form, as a fourth entry.
     datesPath: '/dates.html',
+    // The page of a record, as a fifth entry.
+    recordPath: '/record.html',
     // Vite listens on one address of the host it is given. Inside the Playwright container CI uses,
     // `localhost` also names ::1, and Vite listened there while the check below never reached it,
     // so the host is an address. Next.js listens on every interface, so `localhost` is fine there.
@@ -53,6 +55,8 @@ const APPS = {
     gridPath: '/grid',
     // The route of the date and time pickers: a Server Component with a Client Component form.
     datesPath: '/dates',
+    // The route of the record page: a Server Component with a Client Component half.
+    recordPath: '/record',
     servers: [
       {
         mode: 'production',
@@ -814,6 +818,119 @@ async function checkDates(browser, url) {
 }
 
 /**
+ * Phase 8: what the server sends for the record page, before any script has run. The Stat, the
+ * DescriptionList, the Rating and both Timelines are written in a Server Component: the Timeline reads
+ * the items written there, the one with a `now` says "Hôm nay" already, and the one without says the date.
+ */
+async function checkRecordHtml(origin, path) {
+  const problems = [];
+  const html = await (await fetch(origin + path)).text();
+  if (!html.includes('class="flg-stat')) problems.push('the server HTML has no Stat');
+  for (const text of ['1,28 tỷ ₫', '0,4 điểm']) {
+    if (!html.includes(text)) problems.push(`the server HTML lacks ${text}`);
+  }
+  if (!startTag(html, /^<a[^>]*\shref="\/record\/revenue"/))
+    problems.push('the server HTML has no link to /record/revenue');
+  if (!startTag(html, /^<dl[^>]*class="(?:[^"]*\s)?flg-description-list[\s"]/))
+    problems.push('the server HTML has no DescriptionList');
+  if (!/<dt[^>]*class="(?:[^"]*\s)?flg-description-label[\s"][^>]*id="[^>]*>[^<]*Email/.test(html))
+    problems.push('the server HTML has no label Email with an id');
+  // The HTML of a Timeline runs from its start tag to the start of the next thing on the page.
+  const indexOfList = (name) => {
+    const tag = startTag(html, new RegExp(`^<ol[^>]*\\saria-label="${name}"`));
+    return tag === undefined ? -1 : html.indexOf(tag);
+  };
+  const activity = indexOfList('Hoạt động');
+  const journal = indexOfList('Nhật ký');
+  const rating = html.indexOf('class="flg-rating', journal);
+  if (activity < 0 || journal < 0) problems.push('the server HTML lacks a Timeline');
+  else {
+    const first = html.slice(activity, journal);
+    for (const text of ['Hôm nay', 'Cuộc gọi với Nguyễn Minh Anh']) {
+      if (!first.includes(text))
+        problems.push(`the Timeline Hoạt động lacks ${text} in the server HTML`);
+    }
+    const second = html.slice(journal, rating > journal ? rating : undefined);
+    if (!second.includes('14/11/2026'))
+      problems.push('the Timeline Nhật ký lacks 14/11/2026 in the server HTML');
+    if (second.includes('Hôm nay'))
+      problems.push(
+        'the Timeline Nhật ký says Hôm nay in the server HTML, with no clock to say it by',
+      );
+  }
+  if (rating < 0 || !startTag(html.slice(rating - 200), /\srole="img"/))
+    problems.push('the server HTML has no Rating image');
+  return problems;
+}
+
+/**
+ * Phase 8: the record page in a real browser, in Ho Chi Minh City with the clock fixed: the Timeline with
+ * no `now` says "Hôm nay" once mounted, a Rating in a form sends its level and a reset clears it, an
+ * InlineEdit saves, and a grid with no match says so in its own words and gives the rows back.
+ */
+async function checkRecord(browser, url) {
+  const problems = [];
+  const context = await browser.newContext({ timezoneId: 'Asia/Ho_Chi_Minh' });
+  const page = await context.newPage();
+  await page.clock.setFixedTime(new Date('2026-11-14T05:00:00Z'));
+  listenForProblems(page, problems);
+  try {
+    await page.goto(url);
+    await page.locator('[data-hydrated]').waitFor({ timeout: 60_000 });
+    await page.waitForLoadState('networkidle');
+    await waitUntil(page, 'the first label of Nhật ký to say Hôm nay', () => {
+      const label = document.querySelector('ol[aria-label="Nhật ký"] .flg-timeline-group-label');
+      return label?.textContent?.includes('Hôm nay') === true;
+    });
+    const activity = await page.locator('ol[aria-label="Hoạt động"]').textContent();
+    if (!activity?.includes('Hôm nay'))
+      problems.push('the Timeline Hoạt động does not say Hôm nay');
+    const lines = async () => ((await page.locator('[data-form]').textContent()) ?? '').split('\n');
+    await page.getByRole('radio', { name: '4 out of 5 stars' }).click({ force: true });
+    await page.getByRole('button', { name: 'Send' }).click();
+    await waitUntil(page, 'the form to send score=4', () =>
+      (document.querySelector('[data-form]')?.textContent ?? '').split('\n').includes('score=4'),
+    ).catch(async (error) =>
+      problems.push(`${error.message}, it sent ${JSON.stringify(await lines())}`),
+    );
+    await page.getByRole('button', { name: 'Reset' }).click();
+    await page.getByRole('button', { name: 'Send' }).click();
+    await waitUntil(page, 'the form to send no score after a reset', () => {
+      const entries = (document.querySelector('[data-form]')?.textContent ?? '').split('\n');
+      return !entries.some((line) => line.startsWith('score='));
+    }).catch(async (error) =>
+      problems.push(`${error.message}, it sent ${JSON.stringify(await lines())}`),
+    );
+    await page.getByRole('button', { name: 'Sửa Email' }).click();
+    const field = page.getByRole('textbox', { name: 'Email' });
+    await field.fill('thuha@lumen.vn');
+    await field.press('Enter');
+    await waitUntil(page, 'the Email to read thuha@lumen.vn', () =>
+      [...document.querySelectorAll('dd')].some((dd) => dd.textContent?.includes('thuha@lumen.vn')),
+    ).catch((error) => problems.push(error.message));
+    await waitUntil(page, 'a live region to say Đã lưu', () =>
+      [...document.querySelectorAll('[aria-live]')].some((live) =>
+        live.textContent?.includes('Đã lưu'),
+      ),
+    ).catch((error) => problems.push(error.message));
+    await page.getByRole('textbox', { name: 'Filter Customer' }).fill('zzz');
+    await page
+      .getByRole('heading', { name: 'Không có deal nào khớp' })
+      .waitFor({ timeout: 10_000 });
+    await page.getByRole('button', { name: 'Xoá bộ lọc' }).click();
+    await waitUntil(
+      page,
+      'the three rows to show again',
+      () => document.querySelectorAll('tbody tr:not(.flg-data-grid-empty)').length >= 3,
+    ).catch((error) => problems.push(error.message));
+  } catch (error) {
+    problems.push(error instanceof Error ? error.message.split('\n')[0] : String(error));
+  }
+  await context.close();
+  return problems;
+}
+
+/**
  * Phase 7: the time and datetime columns of the data grid. The range filter of Order date takes a preset
  * (the clock is fixed at 14 November 2026), and a datetime typed in the grid's zone is written back as the
  * UTC string the row held the kind of.
@@ -1154,6 +1271,12 @@ async function testApp(name, browser) {
         ...(await checkGridDates(browser, origin + app.gridPath)),
       ];
       for (const problem of datesProblems) problems.push(label + ' dates: ' + problem);
+      // Phase 8: the record page, in the HTML of the server and in the browser.
+      const recordProblems = [
+        ...(app.serverRendered ? await checkRecordHtml(origin, app.recordPath) : []),
+        ...(await checkRecord(browser, origin + app.recordPath)),
+      ];
+      for (const problem of recordProblems) problems.push(`${label} record: ${problem}`);
       if (server.mode === 'production') {
         for (const problem of await checkTreeShaking(browser, origin, app)) {
           problems.push(`${label} tree-shaking: ${problem}`);

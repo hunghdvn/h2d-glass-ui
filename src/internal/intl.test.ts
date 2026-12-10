@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { collator, dateTimeFormat, numberFormat } from './intl';
+import { collator, dateTimeFormat, numberFormat, relativeTimeFormat } from './intl';
 import { WARN_PREFIX, resetDevWarnings } from './warn';
 
 describe('intl', () => {
@@ -73,5 +73,17 @@ describe('intl', () => {
         warn.mock.calls.filter(([message]) => String(message).includes('"vi_VN"')),
       ).toHaveLength(1);
     });
+  });
+
+  it('gives one RelativeTimeFormat per locale and numeric, through the same fallback', () => {
+    expect(relativeTimeFormat('vi-VN')).toBe(relativeTimeFormat('vi-VN'));
+    expect(relativeTimeFormat('vi-VN')).not.toBe(relativeTimeFormat('en-US'));
+    expect(relativeTimeFormat('vi-VN').resolvedOptions().numeric).toBe('auto');
+    expect(relativeTimeFormat('vi-VN', 'auto')).toBe(relativeTimeFormat('vi-VN'));
+    const always = relativeTimeFormat('vi-VN', 'always');
+    expect(always).toBe(relativeTimeFormat('vi-VN', 'always'));
+    expect(always.resolvedOptions()).toMatchObject({ numeric: 'always', numberingSystem: 'latn' });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(relativeTimeFormat('vi_VN').resolvedOptions().locale).toBe('en-US');
   });
 });

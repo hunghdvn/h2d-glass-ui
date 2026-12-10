@@ -4,7 +4,7 @@
 [![CI](https://github.com/hunghdvn/h2d-glass-ui/actions/workflows/ci.yml/badge.svg)](https://github.com/hunghdvn/h2d-glass-ui/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/npm/l/h2d-glass-ui)](LICENSE)
 
-Glassmorphism UI components for React 18.3+ and 19: 52 accessible components with light and dark
+Glassmorphism UI components for React 18.3+ and 19: 58 accessible components with light and dark
 themes, in plain CSS with no runtime styling, ready for React Server Components.
 
 <p align="center">
@@ -43,7 +43,7 @@ themes, in plain CSS with no runtime styling, ready for React Server Components.
 - **Accessible.** Keyboard and screen-reader behaviour target WCAG 2.2 AA (see
   [Accessibility](#accessibility)).
 - **Small.** Two runtime dependencies (`@floating-ui/dom` and `clsx`). Every export together is about
-  132 kB of JavaScript (107 kB of it the data grid) and 21 kB of CSS, minified and compressed with
+  139 kB of JavaScript (107 kB of it the data grid) and 25 kB of CSS, minified and compressed with
   Brotli, and the JavaScript tree-shakes to what you import: an app that does not import the data
   grid does not load it. Size limits are checked in CI.
 
@@ -100,11 +100,11 @@ With next-themes, pass `attribute="data-flg-theme"` to its `ThemeProvider`.
 
 - **Surfaces:** [Surface], [Card], [Divider]
 - **Actions:** [Button], [IconButton]
-- **Forms:** [Field], [Input], [Textarea], [Checkbox], [RadioGroup], [Switch], [Select], [Combobox], [TagInput], [Slider], [NumberInput], [SegmentedControl], [FileUpload], [Calendar], [DatePicker], [TimePicker], [DateTimePicker], [DateRangePicker], [MonthPicker]
+- **Forms:** [Field], [Input], [Textarea], [Checkbox], [RadioGroup], [Switch], [Select], [Combobox], [TagInput], [Slider], [NumberInput], [SegmentedControl], [FileUpload], [Calendar], [DatePicker], [TimePicker], [DateTimePicker], [DateRangePicker], [MonthPicker], [Rating], [InlineEdit]
 - **Overlays:** [Dialog], [Drawer], [Popover], [Tooltip], [DropdownMenu], [ContextMenu], [Toast]
 - **Navigation:** [Tabs], [Accordion], [Breadcrumb], [Pagination], [Stepper]
-- **Data display:** [Table], [DataGrid], [List], [Badge], [Avatar], [Kbd]
-- **Feedback:** [Alert], [Progress], [Skeleton], [Spinner]
+- **Data display:** [Table], [DataGrid], [List], [Badge], [Avatar], [Kbd], [Stat], [DescriptionList], [Timeline]
+- **Feedback:** [Alert], [Progress], [Skeleton], [Spinner], [EmptyState]
 - **Application frame:** [AppShell], [Nav], [Indicator], [SearchField], [ThemeSwitch], [UserMenu]
 
 The docs also have worked examples: a [sign-up form](https://hunghdvn.github.io/h2d-glass-ui/?path=/docs/examples-sign-up-form--docs),
@@ -184,6 +184,8 @@ If h2d-glass-ui saves you time, you can support its development through
 [DateTimePicker]: https://hunghdvn.github.io/h2d-glass-ui/?path=/docs/components-datetimepicker--docs
 [DateRangePicker]: https://hunghdvn.github.io/h2d-glass-ui/?path=/docs/components-daterangepicker--docs
 [MonthPicker]: https://hunghdvn.github.io/h2d-glass-ui/?path=/docs/components-monthpicker--docs
+[Rating]: https://hunghdvn.github.io/h2d-glass-ui/?path=/docs/components-rating--docs
+[InlineEdit]: https://hunghdvn.github.io/h2d-glass-ui/?path=/docs/components-inlineedit--docs
 [Dialog]: https://hunghdvn.github.io/h2d-glass-ui/?path=/docs/components-dialog--docs
 [Drawer]: https://hunghdvn.github.io/h2d-glass-ui/?path=/docs/components-drawer--docs
 [Popover]: https://hunghdvn.github.io/h2d-glass-ui/?path=/docs/components-popover--docs
@@ -202,10 +204,14 @@ If h2d-glass-ui saves you time, you can support its development through
 [Avatar]: https://hunghdvn.github.io/h2d-glass-ui/?path=/docs/components-avatar--docs
 [DataGrid]: https://hunghdvn.github.io/h2d-glass-ui/?path=/docs/components-datagrid--docs
 [Kbd]: https://hunghdvn.github.io/h2d-glass-ui/?path=/docs/components-kbd--docs
+[Stat]: https://hunghdvn.github.io/h2d-glass-ui/?path=/docs/components-stat--docs
+[DescriptionList]: https://hunghdvn.github.io/h2d-glass-ui/?path=/docs/components-descriptionlist--docs
+[Timeline]: https://hunghdvn.github.io/h2d-glass-ui/?path=/docs/components-timeline--docs
 [Alert]: https://hunghdvn.github.io/h2d-glass-ui/?path=/docs/components-alert--docs
 [Progress]: https://hunghdvn.github.io/h2d-glass-ui/?path=/docs/components-progress--docs
 [Skeleton]: https://hunghdvn.github.io/h2d-glass-ui/?path=/docs/components-skeleton--docs
 [Spinner]: https://hunghdvn.github.io/h2d-glass-ui/?path=/docs/components-spinner--docs
+[EmptyState]: https://hunghdvn.github.io/h2d-glass-ui/?path=/docs/components-emptystate--docs
 [AppShell]: https://hunghdvn.github.io/h2d-glass-ui/?path=/docs/components-appshell--docs
 [Nav]: https://hunghdvn.github.io/h2d-glass-ui/?path=/docs/components-nav--docs
 [Indicator]: https://hunghdvn.github.io/h2d-glass-ui/?path=/docs/components-indicator--docs

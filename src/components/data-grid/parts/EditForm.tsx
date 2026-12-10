@@ -80,7 +80,8 @@ function EditFormImpl<TRow>({ flat, active, ariaRowIndex, editing }: EditFormPro
     if (event.key !== 'Escape' || hasModifier(event) || event.shiftKey || isComposing(event))
       return;
     const target = event.target as Element;
-    // A calendar or a list of a field is a popup inside the form: the field closes it with this key, and the form stays.
+    // A calendar or a list of a field is a popup inside the form: the field closes it with this
+    // key, and the form stays.
     if (escapeIsEditors(target, event.currentTarget)) return;
     event.preventDefault();
     edit.cancel();

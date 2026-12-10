@@ -708,6 +708,39 @@ const CASES = [
       if (tree.props.value !== 'a@b.vn') throw new Error(`value: ${tree.props.value}`);
     },
   },
+  {
+    label: 'Timeline and TimelineItem are client components a Server Component writes straight',
+    file: '../dist/index.js',
+    exportName: 'Timeline',
+    clients: [
+      { file: '../dist/components/timeline/Timeline.js', exportName: 'Timeline' },
+      { file: '../dist/components/timeline/Timeline.js', exportName: 'TimelineItem' },
+    ],
+    element: async (C) => {
+      const { TimelineItem } = await import(new URL('../dist/index.js', import.meta.url));
+      return createElement(
+        C,
+        {
+          groupBy: 'day',
+          now: '2026-11-14T12:00:00+07:00',
+          timeZone: 'Asia/Ho_Chi_Minh',
+          locale: 'vi-VN',
+        },
+        createElement(TimelineItem, { title: 'Cuộc gọi', time: '2026-11-14T09:15:00+07:00' }),
+      );
+    },
+    expect: { type: { client: 'Timeline' } },
+    check: (tree) => {
+      const item = findNode(
+        tree.props.children,
+        (n) => n.type?.name === 'TimelineItem' && n.props.time === '2026-11-14T09:15:00+07:00',
+      );
+      if (!item) throw new Error('the TimelineItem did not come through as a client reference');
+      if (tree.props.timeZone !== 'Asia/Ho_Chi_Minh') {
+        throw new Error(`timeZone: ${tree.props.timeZone}`);
+      }
+    },
+  },
   // The parts of a table that take no hook. The Table itself is a client component, so a table built
   // in a Server Component puts these inside it; they are rendered here as React would, so a hook or
   // a context in any of them fails. A sort without `onSort` is the form a server can write.

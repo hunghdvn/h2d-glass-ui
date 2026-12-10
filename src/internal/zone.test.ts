@@ -8,7 +8,9 @@ import {
   parseInstant,
   todayIn,
   toIsoInstant,
+  wallClockAtOffset,
   wallClockOf,
+  writtenOffset,
 } from './zone';
 
 const at = Date.parse;
@@ -164,5 +166,39 @@ describe('zone', () => {
       '2026-11-14',
       '2026-11-14',
     ]);
+  });
+
+  it('writtenOffset reads the offset written in an instant, in minutes east of UTC', () => {
+    expect(
+      ['+07:00', 'Z', '-03:30', '+00:00', '-00:00', '+05:45'].map((o) =>
+        writtenOffset(`2026-11-14T10:42:00${o}`),
+      ),
+    ).toEqual([420, 0, -210, 0, 0, 345]);
+    expect(Object.is(writtenOffset('2026-11-14T10:42:00-00:00'), 0)).toBe(true);
+    for (const text of ['2026-11-14', '2026-11-14T10:42', '2026-02-30T10:00:00+07:00', '', 'x']) {
+      expect(writtenOffset(text)).toBeNull();
+    }
+  });
+
+  it('wallClockAtOffset is the clock that many minutes ahead of UTC', () => {
+    expect(wallClockAtOffset(at('2026-11-13T16:59:59Z'), 420)).toEqual({
+      date: '2026-11-13',
+      time: '23:59:59',
+    });
+    expect(wallClockAtOffset(at('2026-11-13T17:00:00Z'), 420)).toEqual({
+      date: '2026-11-14',
+      time: '00:00:00',
+    });
+    expect(wallClockAtOffset(at('2026-11-14T03:42:00Z'), 0)).toEqual({
+      date: '2026-11-14',
+      time: '03:42:00',
+    });
+    expect(wallClockAtOffset(at('2026-11-14T03:42:00Z'), -210)).toEqual({
+      date: '2026-11-14',
+      time: '00:12:00',
+    });
+    expect(wallClockAtOffset(Number.NaN, 0)).toBeNull();
+    expect(wallClockAtOffset(8.64e15 + 1, 0)).toBeNull();
+    expect(wallClockAtOffset(at('0001-01-01T00:00:00Z'), -60)).toBeNull();
   });
 });

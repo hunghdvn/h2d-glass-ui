@@ -187,8 +187,8 @@ export const EMPTY_PLACE_SELECTOR = '.flg-data-grid-empty-cell[tabindex]';
 
 /**
  * The cell of the body when the grid has no row to show and it is a place: its filter is the reason
- * (it holds the button that clears the filter), or it holds the content of `empty`; `null` for every
- * other grid. It is the place of the keyboard in the body of such a grid, and the only one.
+ * (it holds the button that clears the filter), or it holds the content of `empty`; `null` for
+ * every other grid. It is the place of the keyboard in the body of such a grid, and the only one.
  */
 export function emptyPlaceOf(table: HTMLTableElement): HTMLTableCellElement | null {
   return table.tBodies[0]?.querySelector<HTMLTableCellElement>(EMPTY_PLACE_SELECTOR) ?? null;

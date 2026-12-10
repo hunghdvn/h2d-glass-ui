@@ -305,6 +305,12 @@ export function useGridKeyboard<TRow>({
     takePending();
   }, [giveBackFocus, focusActive, takePending]);
 
+  // The empty cell that stops being a place takes the focus with it: the focus is given back as
+  // for a list of rows that changes.
+  useIsoLayoutEffect(() => {
+    giveBackFocus(focusActive);
+  }, [emptyCell, giveBackFocus, focusActive]);
+
   const choose = (target: ActivePlace): void => {
     const column = columns[target.column];
     const row = rows[target.row];

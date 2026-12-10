@@ -29,7 +29,7 @@ const D = {
   2: {
     description:
       'Focus ring on Button, IconButton, Checkbox, Radio and Switch, on the button of a Stepper ' +
-      'step, on a row of a List, on a Stat that can be pressed, on the star of a Rating that has the keyboard focus, on the sort button and the scroll frame of a Table, on the sort button, the button of a column menu, the funnel of a header filter, the button of the column chooser, the export button, the pager buttons, ' +
+      'step, on a row of a List, on a Stat that can be pressed, on the star of a Rating that has the keyboard focus, on the edit button of an InlineEdit, on the sort button and the scroll frame of a Table, on the sort button, the button of a column menu, the funnel of a header filter, the button of the column chooser, the export button, the pager buttons, ' +
       'the operator button of a filter cell, the "Clear filter" button of an empty grid, the button and the switch of the filter panel, ' +
       'the buttons of the chips of the group panel, the detail toggle and the handle of a row, ' +
       'the buttons of the column of actions of a DataGrid (Edit, Delete, Undo, Save and Cancel) and of its save bar ' +
@@ -65,7 +65,7 @@ const D = {
       'Progress `thin`, in a Stepper the number, title and description of a step not reached, the ' +
       'description of every step and the "Step N" line of a step not reached, in a List the ' +
       'description and the end cell of a row, and in a Table `striped` and `minimal` the column ' +
-      'headings and the icon of a column that is not sorted, the text of an AppShell footer, the count in the pager of a DataGrid, the hint of its form, the lock in the column chooser of a DataGrid, the "(Blanks)" line of the list of a header filter, in a Stat the label, the suffix, the comparison and the label of its bar, the description of an EmptyState, and in ' +
+      'headings and the icon of a column that is not sorted, the text of an AppShell footer, the count in the pager of a DataGrid, the hint of its form, the lock in the column chooser of a DataGrid, the "(Blanks)" line of the list of a header filter, in a Stat the label, the suffix, the comparison and the label of its bar, the description of an EmptyState, the label and the "—" of an empty value of a DescriptionList, the hint and the "Saving…" line of an InlineEdit, and in ' +
       'a Nav the title of a section and of the flyout of a group at the rail, and the count of `bar`, ' +
       'and in a UserMenu the line under the name at the top of the menu, and in the notifications ' +
       'panel of the recipe the time of a notification',
@@ -112,7 +112,7 @@ const D = {
     description:
       'Muted text of a segmented tab on its track, the description of a row of a List that can ' +
       'be pressed, the description of a pressable Stepper step, and the muted text on a row of a ' +
-      'Table or a DataGrid, under the pointer (`inset` and `plain`; `cards` in dark), the AM/PM of a time in the list of a TimePicker under the pointer, the AM/PM of a time in the time column of a DateTimePicker under the pointer, the label, the suffix and the comparison of a Stat that can be pressed, under the pointer (dark), and the count of a Nav ' +
+      'Table or a DataGrid, under the pointer (`inset` and `plain`; `cards` in dark), the AM/PM of a time in the list of a TimePicker under the pointer, the AM/PM of a time in the time column of a DateTimePicker under the pointer, the label, the suffix and the comparison of a Stat that can be pressed, under the pointer (dark), the label of a row of a DescriptionList that holds an InlineEdit under the pointer (an `inset` item whose band darkens too), and the count of a Nav ' +
       '`bar` under the pointer',
     criterion: '1.4.3',
   },
@@ -198,7 +198,7 @@ const D = {
     description:
       'Accent text on the surface: the value of a Progress `glow`, the "Step N" line of a ' +
       'done or current step in a Stepper `bars`, and the label of the group of a Nav `pill` that ' +
-      'holds the current page, and the "Mark all as read" button of the notifications recipe, and the word of the level of a Rating',
+      'holds the current page, and the "Mark all as read" button of the notifications recipe, and the word of the level of a Rating, a link in the value of a DescriptionList, and the invitation of an empty InlineEdit',
     criterion: '1.4.3',
   },
   30: {
@@ -217,7 +217,7 @@ const D = {
     description:
       'The text of a Badge on a row of a Table or a DataGrid under the pointer (the control track), of a ' +
       'Badge in the end cell of a List row that can be pressed, under the pointer, and of the ' +
-      'count Badge of an item of a Nav `pill` under the pointer, and of the chip of the change of a Stat that can be pressed, under the pointer (dark)',
+      'count Badge of an item of a Nav `pill` under the pointer, and of the chip of the change of a Stat that can be pressed, under the pointer (dark), and of a Badge in the value of a row that holds an InlineEdit, under the pointer',
     criterion: '1.4.3',
   },
   33: {
@@ -244,7 +244,7 @@ const D = {
   },
   37: {
     description:
-      'The text of a Kbd (muted text on the secondary control background) in a sentence, in a ' +
+      'The text of a Kbd (muted text on the secondary control background) in a sentence, in the hint of an InlineEdit, in a ' +
       'menu, on the highlighted item of a menu, on a `secondary` Button and in a tooltip; on a ' +
       'focused `danger` item of a menu the text has the colour of the item',
     criterion: '1.4.3',
@@ -287,6 +287,16 @@ const D = {
     description:
       'A DataGrid row marked for deletion, struck through: the muted text and the text of a Badge ' +
       'on the red wash (`--flg-highlight-danger-bg`)',
+    criterion: '1.4.3',
+  },
+  44: {
+    description:
+      'The text on the band of each item of a DescriptionList `inset` (the control track at 60%): the muted label, a link in the value, the text of a Badge in the value',
+    criterion: '1.4.3',
+  },
+  45: {
+    description:
+      'The text on the background of a row that holds an InlineEdit: a link on the band under the pointer; on the "Saved" flash (success at the status alpha, about a second) the muted label, a link and the text of a Badge',
     criterion: '1.4.3',
   },
   46: {
@@ -389,6 +399,20 @@ export const KNOWN_EXCEPTIONS: readonly KnownException[] = [
   { row: 43, theme: 'dark', check: 'grid-deleted-text', recorded: 3.16, ...D[43] },
   { row: 43, theme: 'light', check: 'grid-deleted-badge', recorded: 2.71, ...D[43] },
   { row: 43, theme: 'dark', check: 'grid-deleted-badge', recorded: 2.83, ...D[43] },
+  { row: 44, theme: 'light', check: 'description-band-text-muted', recorded: 4.48, ...D[44] },
+  { row: 44, theme: 'dark', check: 'description-band-text-muted', recorded: 3.64, ...D[44] },
+  { row: 44, theme: 'light', check: 'description-band-link', recorded: 3.48, ...D[44] },
+  { row: 44, theme: 'dark', check: 'description-band-link', recorded: 3.79, ...D[44] },
+  { row: 44, theme: 'light', check: 'description-band-badge', recorded: 3.03, ...D[44] },
+  { row: 44, theme: 'dark', check: 'description-band-badge', recorded: 3.3, ...D[44] },
+  { row: 45, theme: 'light', check: 'inline-edit-hover-link', recorded: 3.19, ...D[45] },
+  { row: 45, theme: 'dark', check: 'inline-edit-hover-link', recorded: 3.42, ...D[45] },
+  { row: 45, theme: 'light', check: 'inline-edit-saved-text-muted', recorded: 4.29, ...D[45] },
+  { row: 45, theme: 'dark', check: 'inline-edit-saved-text-muted', recorded: 3.1, ...D[45] },
+  { row: 45, theme: 'light', check: 'inline-edit-saved-link', recorded: 3.33, ...D[45] },
+  { row: 45, theme: 'dark', check: 'inline-edit-saved-link', recorded: 3.09, ...D[45] },
+  { row: 45, theme: 'light', check: 'inline-edit-saved-badge', recorded: 2.91, ...D[45] },
+  { row: 45, theme: 'dark', check: 'inline-edit-saved-badge', recorded: 2.79, ...D[45] },
   { row: 46, theme: 'light', check: 'rating-empty-star', recorded: 2.88, ...D[46] },
   { row: 46, theme: 'dark', check: 'rating-empty-star', recorded: 2.62, ...D[46] },
 ];

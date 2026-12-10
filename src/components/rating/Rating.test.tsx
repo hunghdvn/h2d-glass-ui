@@ -53,6 +53,19 @@ const press = (element: HTMLElement, pressed: string): boolean => {
   });
   return event.defaultPrevented;
 };
+// The repeat of a held key: the same keydown, with `repeat` set.
+const pressHeld = (element: HTMLElement, pressed: string): boolean => {
+  const event = createEvent.keyDown(element, {
+    key: pressed,
+    repeat: true,
+    bubbles: true,
+    cancelable: true,
+  });
+  act(() => {
+    fireEvent(element, event);
+  });
+  return event.defaultPrevented;
+};
 const said = (message: string) => `${WARN_PREFIX} ${message}`;
 // React 18 warns about a layout effect in a server render, which is the test's jsdom: a real
 // server has no document, and the library takes a plain effect there. Anything else still fails.
@@ -748,5 +761,34 @@ describe('Rating', () => {
     expect(recoverable).not.toHaveBeenCalled();
     expect(radio('3.5 out of 5 stars, Tốt')).toBeChecked();
     expect(fills()).toEqual([1, 1, 1, 0.5, 0]);
+  });
+});
+
+describe('a held Space and the form value of a read-only rating', () => {
+  it('keeps a held Space from choosing the star again after it cleared it', () => {
+    const onValueChange = vi.fn();
+    render(<Rating aria-label="Score" defaultValue={4} onValueChange={onValueChange} />);
+    const four = screen.getByRole('radio', { name: '4 out of 5 stars' });
+    expect(press(four, ' ')).toBe(true);
+    expect(pressHeld(four, ' ')).toBe(true);
+    expect(pressHeld(four, ' ')).toBe(true);
+    expect(four).not.toBeChecked();
+    expect(onValueChange).toHaveBeenCalledExactlyOnceWith(null);
+    // A new press is the browser's again: Space on a star that is not chosen chooses it.
+    expect(press(four, ' ')).toBe(false);
+  });
+
+  it('sends the read-only value with the form, also through the form attribute', () => {
+    render(
+      <>
+        <form data-testid="inside">
+          <Rating readOnly value={4.3} name="avg" />
+        </form>
+        <form id="outside" data-testid="outside" />
+        <Rating readOnly value={4} name="score" form="outside" />
+      </>,
+    );
+    expect(new FormData(screen.getByTestId('inside') as HTMLFormElement).get('avg')).toBe('4.3');
+    expect(new FormData(screen.getByTestId('outside') as HTMLFormElement).get('score')).toBe('4');
   });
 });

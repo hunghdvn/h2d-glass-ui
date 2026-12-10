@@ -1,0 +1,153 @@
+import { act, render, screen } from '@testing-library/react';
+import { useRef, useState } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { useFocusLeave } from './use-focus-leave';
+
+type ProbeProps = {
+  onLeave: () => void;
+  enabled?: boolean;
+  onInsideBlur?: () => void;
+};
+
+function Probe({ onLeave, enabled = true, onInsideBlur }: ProbeProps) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  useFocusLeave(rootRef, onLeave, enabled);
+  return (
+    <>
+      <div ref={rootRef}>
+        <input aria-label="Inside" onBlur={onInsideBlur} />
+        <div popover="manual">
+          <button type="button">Day</button>
+        </div>
+      </div>
+      <button type="button">Outside</button>
+    </>
+  );
+}
+
+const inside = () => screen.getByLabelText('Inside');
+const day = () => screen.getByText('Day', { selector: 'button' });
+const outside = () => screen.getByText('Outside');
+const task = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+
+afterEach(() => vi.restoreAllMocks());
+
+describe('useFocusLeave', () => {
+  it('calls onLeave once when the focus goes to an element outside the root', () => {
+    const onLeave = vi.fn();
+    render(<Probe onLeave={onLeave} />);
+    act(() => inside().focus());
+    act(() => outside().focus());
+    expect(onLeave).toHaveBeenCalledOnce();
+  });
+
+  it('does not count the focus going into a popup that sits in the root', async () => {
+    const onLeave = vi.fn();
+    render(<Probe onLeave={onLeave} />);
+    act(() => inside().focus());
+    act(() => day().focus());
+    await task();
+    expect(onLeave).not.toHaveBeenCalled();
+  });
+
+  it('waits a task when the focus goes nowhere, then counts it as leaving', async () => {
+    const onLeave = vi.fn();
+    render(<Probe onLeave={onLeave} />);
+    act(() => inside().focus());
+    act(() => inside().blur());
+    expect(onLeave).not.toHaveBeenCalled();
+    await task();
+    expect(onLeave).toHaveBeenCalledOnce();
+  });
+
+  it('does not count the window losing the focus as leaving', async () => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    const onLeave = vi.fn();
+    render(<Probe onLeave={onLeave} />);
+    act(() => inside().focus());
+    act(() => inside().blur());
+    await task();
+    expect(onLeave).not.toHaveBeenCalled();
+  });
+
+  it('does not count a focus that came back into the root within the task', async () => {
+    const onLeave = vi.fn();
+    render(<Probe onLeave={onLeave} />);
+    act(() => inside().focus());
+    act(() => inside().blur());
+    act(() => inside().focus());
+    await task();
+    expect(onLeave).not.toHaveBeenCalled();
+  });
+
+  it('does not count a focus that is inside the root again when the task runs', async () => {
+    const onLeave = vi.fn();
+    render(<Probe onLeave={onLeave} />);
+    act(() => inside().focus());
+    act(() => inside().blur());
+    // Focus returns without a focusout in between that clears the timer.
+    inside().focus();
+    await task();
+    expect(onLeave).not.toHaveBeenCalled();
+  });
+
+  it('listens only while enabled', () => {
+    const onLeave = vi.fn();
+    render(<Probe onLeave={onLeave} enabled={false} />);
+    act(() => inside().focus());
+    act(() => outside().focus());
+    expect(onLeave).not.toHaveBeenCalled();
+  });
+
+  it('drops a pending check when it is turned off', async () => {
+    const onLeave = vi.fn();
+    const { rerender } = render(<Probe onLeave={onLeave} />);
+    act(() => inside().focus());
+    act(() => inside().blur());
+    rerender(<Probe onLeave={onLeave} enabled={false} />);
+    await task();
+    expect(onLeave).not.toHaveBeenCalled();
+  });
+
+  it('drops a pending check when it is unmounted', async () => {
+    const onLeave = vi.fn();
+    const { unmount } = render(<Probe onLeave={onLeave} />);
+    act(() => inside().focus());
+    act(() => inside().blur());
+    unmount();
+    await task();
+    expect(onLeave).not.toHaveBeenCalled();
+  });
+
+  it('calls the onLeave of the latest render', () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    const { rerender } = render(<Probe onLeave={first} />);
+    rerender(<Probe onLeave={second} />);
+    act(() => inside().focus());
+    act(() => outside().focus());
+    expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledOnce();
+  });
+
+  it('runs after the React onBlur of a child, so onLeave sees what that handler wrote', () => {
+    const seen: string[] = [];
+    function Writer() {
+      const [, setTick] = useState(0);
+      const value = useRef('before');
+      return (
+        <Probe
+          onInsideBlur={() => {
+            value.current = 'after';
+            setTick((n) => n + 1);
+          }}
+          onLeave={() => seen.push(value.current)}
+        />
+      );
+    }
+    render(<Writer />);
+    act(() => inside().focus());
+    act(() => outside().focus());
+    expect(seen).toEqual(['after']);
+  });
+});

@@ -32,7 +32,10 @@ export interface KeyEnv<TRow> {
   headRows: number;
   /** The place past the last row, where the footer of totals is; `null` with no footer place. */
   footerAt: number | null;
-  /** Whether the empty cell is a place (the grid has no row because of its filter, or `empty` holds content). */
+  /**
+   * Whether the empty cell is a place (the grid has no row because of its filter, or `empty` holds
+   * content).
+   */
   emptyCell: boolean;
   /** The scroll frame, read when a page key asks how many rows fit. */
   frameRef: RefObject<HTMLElement | null>;
@@ -235,9 +238,10 @@ export function rowKeys<TRow>(keys: KeyContext<TRow>): boolean {
     if (rows.length > 0) selection.chooseAll();
     return true;
   }
-  // Space has no job on a group row, a detail row, the footer or the empty cell holding content, and is cancelled, or the browser scrolls a
-  // screen down with it. On the button of a detail, and on the handle of a row, it is the button's: it
-  // opens or closes the detail, or opens the row menu, and chooses no row.
+  // Space has no job on a group row, a detail row, the footer or the empty cell holding content,
+  // and is cancelled, or the browser scrolls a screen down with it. On the button of a detail, and
+  // on the handle of a row, it is the button's: it opens or closes the detail, or opens the row
+  // menu, and chooses no row.
   const service = home !== cell ? cell.getAttribute('data-service') : null;
   const onToggle = service === 'detail' || service === 'drag';
   if (

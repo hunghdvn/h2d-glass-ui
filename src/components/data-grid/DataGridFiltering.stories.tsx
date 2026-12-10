@@ -2586,7 +2586,9 @@ const DEALS: readonly Deal[] = [
   },
 ];
 
-/** The columns of N1 (b) and N2 (b): Deal 220, Khách hàng 180, Giai đoạn 120, Giá trị 150. */
+/**
+ * The columns of N1 (b) and N2 (b): Deal 220, Khách hàng 180, Giai đoạn 120, Giá trị 150.
+ */
 const DEAL_COLUMNS: DataGridColumn<Deal>[] = [
   { field: 'name', caption: 'Deal', rowHeader: true, width: 220 },
   { field: 'customer', caption: 'Khách hàng', width: 180 },
@@ -2686,11 +2688,12 @@ export const DataGridEmpty: Story = {
 };
 
 /**
- * The keyboard in the empty cell that holds the content of `empty` (spec phase 8 §6.3), with real keys:
- * the cell is the one place of the body and the one Tab stop of the grid, reached by ↓ (from the title,
- * through the filter row) and drawn with the frame of a cell that has the focus; Enter goes into its
- * button, Tab stays in the cell, Esc comes back, and Space on the button clears the filter, after
- * which the rows are back. Without trusted input (the Storybook UI) the keys are skipped.
+ * The keyboard in the empty cell that holds the content of `empty` (spec phase 8 §6.3), with real
+ * keys: the cell is the one place of the body and the one Tab stop of the grid, reached by ↓ (from
+ * the title, through the filter row) and drawn with the frame of a cell that has the focus; Enter
+ * goes into its button, Tab stays in the cell, Esc comes back, and Space on the button clears the
+ * filter, after which the rows are back. Without trusted input (the Storybook UI) the keys are
+ * skipped.
  */
 export const EmptyCellKeys: Story = {
   tags: ['no-visual'],
@@ -2710,8 +2713,8 @@ export const EmptyCellKeys: Story = {
 
     const real = await realUserEvent();
     if (!real) return;
-    // From the title of Khách hàng, ↓ goes to its filter cell and ↓ again to the empty cell, which has
-    // the focus and draws it.
+    // From the title of Khách hàng, ↓ goes to its filter cell and ↓ again to the empty cell, which
+    // has the focus and draws it.
     const customer = titleOf(root, 'Khách hàng');
     await real.click(customer);
     await expect(customer).toHaveFocus();

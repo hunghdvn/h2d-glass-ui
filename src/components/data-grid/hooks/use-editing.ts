@@ -196,9 +196,10 @@ function shownOfChange<TRow>(change: Exclude<PendingChange<TRow>, { type: 'inser
  * row as it stands with what was typed. `raw` says whether the value is as the row holds it (a custom editor's) or
  * what a default editor holds, which `fromEditorValue` turns into the row's, as the type `saved` (the row as it
  * was saved) holds: a draft whose editor was cleared holds a blank, which says no type (spec §6.3: the data does
- * not change type). A blank saved value leaves the type to `first` (the row `initNewRow()` gave, a new row only), then
- * to the draft. A new row's type is the one `initNewRow()` gave, since its saved row is the insert's data, which a
- * clear has blanked. `undefined` when a throwing `setValue` set nothing.
+ * not change type). A blank saved value leaves the type to `first` (the row `initNewRow()` gave, a
+ * new row only), then to the draft. A new row's type is the one `initNewRow()` gave, since its
+ * saved row is the insert's data, which a clear has blanked. `undefined` when a throwing `setValue`
+ * set nothing.
  */
 function nextDraft<TRow>(
   column: ResolvedColumn<TRow>,
@@ -350,7 +351,10 @@ export function useEditing<TRow>(options: EditingOptions<TRow>): Editing<TRow> {
   // with: a row whose fields are still those has been given nothing.
   const inserts = useRef<Map<DataGridKey, Insert<TRow>>>(new Map());
   const firstData = useRef<WeakSet<object>>(new WeakSet());
-  /** What `initNewRow()` gave each new row, by key: its saved row is the insert's data, which a clear has blanked. */
+  /**
+   * What `initNewRow()` gave each new row, by key: its saved row is the insert's data, which a
+   * clear has blanked.
+   */
   const firstRows = useRef(new Map<DataGridKey, Partial<TRow>>());
   const nextNew = useRef(1);
   useWriteOnCommit(() => {

@@ -240,9 +240,15 @@ export const Rating = markAsFieldGroup(
     // is not chosen, in Chromium, Firefox and WebKit; in Firefox on a group of one star too), and is
     // no second press. It comes before any other task, so the keydown marks the task it runs in.
     const arrowing = useRef(false);
+    const spaceCleared = useRef(false);
     const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>, step: number) => {
-      // Space on the chosen level is its second press; on another, the browser's.
-      if (event.key === ' ' && clear(step)) event.preventDefault();
+      // Space on the chosen level is its second press; on another, the browser's. A held Space
+      // repeats its keydown: after it cleared the level, the repeats must not let the browser
+      // choose it again on keyup.
+      if (event.key === ' ') {
+        if (!event.repeat) spaceCleared.current = clear(step);
+        if (spaceCleared.current) event.preventDefault();
+      }
       if (!event.key.startsWith('Arrow')) return;
       arrowing.current = true;
       setTimeout(() => {

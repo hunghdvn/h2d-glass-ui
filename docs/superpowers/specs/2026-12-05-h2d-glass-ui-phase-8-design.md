@@ -49,7 +49,7 @@ Các ràng buộc của giai đoạn 1–7 giữ nguyên, spec này không nhắ
 | DescriptionList: ẩn đường kẻ hàng đầu | Cùng điểm ảnh với cách của người vẽ (`margin-top: -2px; clip-path`), nhưng làm bằng `border-top: 0; padding-top: 8px` trên các mục của hàng đầu: `clip-path` cắt dải trỏ, vòng focus và lời báo của InlineEdit ở mép (mockup E đã phải bỏ nó: `.mk-p1:not(.mk-iedl)`). Hệ quả: hàng đầu có InlineEdit cao hơn mockup E 2px ít hơn (§4.3) |
 | DescriptionList: liên kết | Liên kết trong giá trị (`a[href]` không có lớp) lấy hình `.mk-link` của P1/P3 (chữ nhấn, gạch chân 40%), qua `:where()` để lớp của ứng dụng thắng |
 | InlineEdit: nhãn | Một khoá `labels.hint(keys)` nhận hai phím đã vẽ bằng Kbd (`Enter` hay `mod+Enter` của textarea, và `Esc`) thay cho `hint` + `hintMultiline` của bản quyết định, vì phím là Kbd chứ không là chữ |
-| InlineEdit: trình sửa | Props của hàm render thêm `aria-describedby` (gợi ý hay lời báo) và `size: 'sm'` (điểm DescriptionList 10). So "không đổi" bằng `Object.is`, mảng thì so từng phần tử (TagInput). Rời khỏi với giá trị sai `validate`: ở lại chế độ sửa, hiện lời báo, không lưu (như ô của grid). Vào sửa đặt con trỏ ở cuối chữ. `disabled` cùng tác dụng với `readOnly` (không làm mờ giá trị). Textarea cao **84px** (E2 `.mk-fta`; con số 80px của bản quyết định là E3) |
+| InlineEdit: trình sửa | Props của hàm render thêm `aria-describedby` (gợi ý hay lời báo) và `size: 'sm'` (điểm DescriptionList 10). So "không đổi" bằng `Object.is`, `Date` theo thời điểm, mảng thì so từng phần tử (TagInput). Rời khỏi với giá trị sai `validate`: ở lại chế độ sửa, hiện lời báo, không lưu (như ô của grid). Vào sửa đặt con trỏ ở cuối chữ. `disabled` cùng tác dụng với `readOnly` (không làm mờ giá trị). Textarea cao **84px** (E2 `.mk-fta`; con số 80px của bản quyết định là E3) |
 | InlineEdit: rời khỏi và phím | "Rời khỏi" là `focusout` mà `relatedTarget` không nằm trong gốc InlineEdit theo DOM: popup của trình sửa (Select, DatePicker) nằm trong gốc dù hiện ở top layer, nên không tính; CSS dùng `:is(:focus-within, :has(:focus))` như ô sửa của grid. Quy tắc Enter/Esc của trình sửa chuyển từ `data-grid/hooks/edit-keys.ts` sang `src/internal/editor-keys.ts`, grid và InlineEdit dùng chung (§3.7). Nút sửa hiện khi có `:focus` (không chỉ `:focus-visible`) và không bao giờ bị "✓ Saved" che: khi nút đang hiện, chữ đứng trước nút; chỉ khi nút đang ẩn lúc nghỉ thì chữ thay chỗ nút (hình E2 (j), ảnh chuẩn lưu bằng cách rời ô) (§3.7, §4.3) |
 | Timeline: thời gian | Thêm `now?: string` (như `today` của Calendar) cho story, ảnh chuẩn và trang server. Không có `timeZone`, trước khi biết múi của máy giờ được viết theo độ lệch ghi trong chính chuỗi (`+07:00`), không bỏ trống như DateTimePicker (Timeline chỉ hiển thị) (§3.4) |
 | Timeline: chữ ngày của `Intl` | Mục sắp tới viết `{ weekday: 'long', day: '2-digit', month: '2-digit' }` của `Intl` rồi `labels.dateTimeSeparator` (" · ") rồi giờ: `vi-VN` ra "Thứ Hai, 16/11 · 14:30" (có dấu phẩy), mockup vẽ "Thứ Hai 16/11 · 14:30". Lib theo `Intl`, như "Tháng 9" của MonthPicker; không có năm (§3.4) |
@@ -202,15 +202,15 @@ Chuỗi khác (kể cả ngày giờ không có độ lệch, vì lý do của s
 | `editing` | — | Lưu (Enter, Ctrl/⌘+Enter của textarea, `commit()`, rời khỏi) → `validate` sai: ở lại, lỗi `validate`; không đổi: `idle`, không gọi `onSave`; đổi: gọi `onSave` → `Promise` thì `saving`, không thì `idle` + đã lưu. Huỷ (Esc, `cancel()`) → `idle` |
 | `saving` | `onSave` trả `Promise` | Hoàn tất → `idle` + đã lưu; bị từ chối (hay `onSave` throw) → `editing`, giữ bản nháp, lời báo `error.message` (khi là `Error` có `message` khác rỗng) hay `labels.saveFailed` |
 
-- **So "không đổi":** `Object.is`; hai mảng thì cùng độ dài và từng phần tử `Object.is` (Claude chốt, cho TagInput).
+- **So "không đổi":** `Object.is`; hai `Date` thì cùng thời điểm (`getTime()`, như DataGrid so); hai mảng thì cùng độ dài và từng phần tử so như thế (Claude chốt, cho TagInput; `Date` thêm sau review PR #64). Đối tượng khác so theo tham chiếu, tài liệu nói rõ; không thêm prop `isEqual`.
 - `validate(next)` trả chuỗi khác rỗng là lỗi; `undefined` hay `''` là hợp lệ. Chỉ chạy khi lưu (không mỗi phím, như spec giai đoạn 7 §3.5); lời báo giữ tới lần lưu kế tiếp hay huỷ.
 - **Giá trị đổi từ bên ngoài** khi đang sửa: bản nháp giữ nguyên (không xử lý xung đột, ngoài phạm vi). Đang `saving` thì Esc, Enter và rời khỏi không làm gì.
 - `readOnly` hay `disabled` thành `true` khi đang sửa: bản nháp bị bỏ, về `idle` (Claude chốt).
 
 **Phím** (bắt ở gốc InlineEdit, pha nổi bọt; bỏ qua khi `defaultPrevented` hay đang gõ IME, như mọi phím của lib). Quy tắc dùng chung với chế độ `cell` của DataGrid, dời vào `src/internal/editor-keys.ts` (Plan B, grid không đổi hành vi):
 
-- **`savesOnEnter(target)`**: Enter không lưu khi nó đến từ Textarea, từ phần tử nằm trong `[aria-expanded="true"]` (popup của trình sửa đang mở: Enter là chọn mục của popup, điểm DescriptionList 3), hay từ một nút không phải trigger combobox (ngày của lịch, nút ± của NumberInput). InlineEdit lưu bằng Enter trần khi `savesOnEnter` đúng; trình sửa `'textarea'` lưu bằng Ctrl+Enter hay ⌘+Enter (`ctrlKey || metaKey`, mọi nền).
-- **`escapeIsEditors(target, root)`**: Esc thuộc về trình sửa khi `target` nằm trong `[aria-expanded="true"]` hay trong `root` đang có một popup mở (`:popover-open`, `dialog[open]`); Esc kế tiếp mới huỷ (như ô sửa của grid, spec giai đoạn 6 §6.3). Huỷ thì focus về nút sửa.
+- **`savesOnEnter(target, root)`**: Enter không lưu khi nó đến từ Textarea, từ phần tử nằm trong một `[aria-expanded="true"]` mà `root` chứa (popup của trình sửa đang mở: Enter là chọn mục của popup, điểm DescriptionList 3; một phần tử mở rộng bao ngoài cả trình sửa, như mục của cây hay hàng mở rộng, không tính — review PR #64), hay từ một nút không phải trigger combobox (ngày của lịch, nút ± của NumberInput). InlineEdit lưu bằng Enter trần khi `savesOnEnter` đúng; trình sửa `'textarea'` lưu bằng Ctrl+Enter hay ⌘+Enter (`ctrlKey || metaKey`, mọi nền).
+- **`escapeIsEditors(target, root)`**: Esc thuộc về trình sửa khi `target` nằm trong một `[aria-expanded="true"]` mà `root` chứa (như `savesOnEnter`) hay trong `root` đang có một popup mở (`:popover-open`, `dialog[open]`); Esc kế tiếp mới huỷ (như ô sửa của grid, spec giai đoạn 6 §6.3). Huỷ thì focus về nút sửa.
 
 **Rời khỏi** (`useFocusLeave(rootRef, onLeave)`, §5): `focusout` mà `relatedTarget` không nằm trong gốc theo DOM là rời khỏi. Popup của Select, DatePicker, Combobox nằm trong gốc theo DOM (lib không portal popup) dù hiện ở top layer, nên chọn trong popup không phải rời khỏi (điểm DescriptionList 3, bản quyết định §5). `relatedTarget` là `null`: chờ một task; nếu cửa sổ mất focus (`!document.hasFocus()`) thì không phải rời khỏi (người dùng quay lại chỗ đang gõ, như spec giai đoạn 7 §3.5), nếu `document.activeElement` vẫn nằm trong gốc thì không, còn lại là rời khỏi (bấm vào chỗ không nhận focus ngoài InlineEdit). Rời khỏi thì lưu như Enter; giá trị sai `validate` thì ở lại `editing` với lời báo, focus không bị kéo về (Claude chốt). **CSS** không dựa vào `:focus-within` cho trạng thái "đang có focus" (không đi qua top layer ở Chromium và WebKit, spec giai đoạn 7, `data-grid.css`): mọi quy tắc như vậy viết `:is(:focus-within, :has(:focus))`.
 
@@ -220,7 +220,7 @@ Chuỗi khác (kể cả ngày giờ không có độ lệch, vì lý do của s
 - Lưu xong hay huỷ: focus về nút sửa, **chỉ khi** focus đang nằm trong InlineEdit hay đã rơi về `<body>` vì trình sửa bị khoá (lưu do rời khỏi thì không kéo focus về).
 - Lưu thất bại: focus về trình sửa (`readOnly` của lúc lưu đã bỏ).
 
-**Thông báo:** một vùng live lịch sự riêng (`useAnnounce`) đọc `labels.saved` khi lưu xong và lời báo khi lưu thất bại (điểm DescriptionList 4). Lỗi `validate` không đọc qua vùng live: trình sửa giữ focus và có `aria-invalid` cùng `aria-describedby` trỏ vào lời báo, như Input trong Field.
+**Thông báo:** một vùng live lịch sự riêng (`useAnnounce`) đọc `labels.saved` khi lưu xong và lời báo khi lưu thất bại (điểm DescriptionList 4). Lỗi `validate` sau một phím không đọc qua vùng live: trình sửa giữ focus và có `aria-invalid` cùng `aria-describedby` trỏ vào lời báo, như Input trong Field. Lỗi `validate` khi rời khỏi thì vùng live đọc lời báo: focus đã ở chỗ khác, trình sửa vẫn mở mà không ai nói (review PR #64).
 
 **Nút sửa trong giây "đã lưu"** (Claude chốt): lưu bằng Enter đưa focus về nút sửa (trên), nên "✓ Saved" không được che nút đó. Nút sửa **không bao giờ ẩn** khi nó có focus, khi hàng dưới con trỏ hay khi `(hover: none)` (§4.3). Trong khoảng 1 giây sau khi lưu:
 
@@ -424,7 +424,7 @@ Trong mục này "kính" là các khai báo của `.flg-surface` (nền tint, vi
 #### DescriptionList `inset` (P3)
 
 - Cột cách nhau 6px, hàng cách nhau 4px. Mỗi mục: đệm `8px 12px`, bo `--flg-radius-md`, nền dải của P3 (§4.2). Không có đường kẻ.
-- `layout="horizontal"` (mặc định, P3 (a)): mục là hàng, căn trên, hai đầu, khoảng cách 16px; nhãn không co; giá trị căn cuối (`text-align: end`), đậm `--flg-weight-medium`.
+- `layout="horizontal"` (mặc định, P3 (a)): mục là hàng, căn trên, hai đầu, khoảng cách 16px; nhãn không co và rộng nhiều nhất nửa mục (`max-width: 50%`; nhãn dài hơn thì xuống dòng, để giá trị phần còn lại — review PR #64); giá trị căn cuối (`text-align: end`), đậm `--flg-weight-medium`.
 - `layout="vertical"` (P3 (c)): mục là cột, khoảng cách 2px; nhãn kiểu nhãn của Field (`--flg-text-xs` đậm `--flg-weight-medium` `line-height: 1.3`); giá trị đậm `--flg-weight-medium`.
 - `prefers-contrast: more` (Claude chốt; §4.4): dải mất nền, thay bằng viền trong 1px `--flg-control-border` (`box-shadow: inset 0 0 0 1px`), như Table `striped` có đường kẻ thay sọc.
 
@@ -569,7 +569,7 @@ Icon dùng chung ở `src/internal/icons.tsx`; đường vẽ lấy từ mockup:
 
 | File | Export | Nhiệm vụ |
 |---|---|---|
-| `editor-keys.ts` (B) | `savesOnEnter(target)`, `escapeIsEditors(target, root)` | Quy tắc Enter và Esc của một trình sửa (§3.7). `savesOnEnter` dời nguyên từ `data-grid/hooks/edit-keys.ts`; `escapeIsEditors` gom kiểm tra `[aria-expanded="true"]` và popup đang mở trong ô của `cellKeys`/`grid-keys.ts`. Grid import lại, test của grid chạy không sửa |
+| `editor-keys.ts` (B) | `inOpenControl(target, root)`, `savesOnEnter(target, root)`, `escapeIsEditors(target, root)` | Quy tắc Enter và Esc của một trình sửa (§3.7). `savesOnEnter` dời nguyên từ `data-grid/hooks/edit-keys.ts`; `escapeIsEditors` gom kiểm tra `[aria-expanded="true"]` và popup đang mở trong ô của `cellKeys`/`grid-keys.ts`. Grid import lại, test của grid chạy không sửa |
 | `use-focus-leave.ts` (B) | `useFocusLeave(rootRef, onLeave, enabled)` | "Rời khỏi" của §3.7: `focusout` với `relatedTarget` ngoài gốc theo DOM; `relatedTarget` `null` thì xét sau một task (`document.hasFocus()`, `document.activeElement`) |
 | `relative-time.ts` (C) | `relativeTime(instant, now, locale)`, `relativeUnit(ms)` | Đơn vị và số của §3.4, qua `Intl.RelativeTimeFormat` (bộ đệm theo locale trong `intl.ts`: `relativeTimeFormat(locale)`) |
 | `use-now.ts` (C) | `useNow({ given, tick })` → `number \| undefined` | "Bây giờ" của §3.4: `given` (ms) thì trả nó; không thì `undefined` tới khi mount, rồi `Date.now()`, đọc lại khi `visibilitychange` sang hiện, và mỗi 60 giây khi trang đang hiện nếu `tick` |
@@ -905,8 +905,8 @@ interface InlineEditEditorProps<T> {
   disabled: boolean;
   autoFocus: true;
   size: 'sm';
+  /** Tên luôn đến qua id (mục, prop, hay span ẩn chứa `aria-label` của InlineEdit); không có khi InlineEdit không tên (đã cảnh báo). */
   'aria-labelledby'?: string;
-  'aria-label'?: string;
   'aria-describedby': string;
 }
 type InlineEditProps<T = string> = Omit<
@@ -928,7 +928,7 @@ type InlineEditProps<T = string> = Omit<
 
 - **Mặc định:** `editor="text"`, `display` là `String(value)` (mảng nối bằng ", "; Claude chốt), `labels={ edit: "Edit", hint: ({ save, cancel }) => <>{save} to save · {cancel} to cancel</>, saving: "Saving…", saved: "Saved", saveFailed: "Couldn't save. Try again.", empty: "—" }`. Kiểu generic qua ép kiểu của `forwardRef`, như DataGrid.
 - **Rỗng** là `null`, `undefined`, `''` hay mảng rỗng.
-- **Tên:** `aria-labelledby` của prop, không thì `labelId` của `DescriptionItem` chứa nó, không thì `aria-label` (InlineEdit viết chữ đó vào một `<span hidden id>` để nút và trình sửa trỏ tới như nhau). Nút sửa: `aria-labelledby="<id của labels.edit> <id của tên>"`, đọc "Edit Email" (bản quyết định §5: "Sửa {nhãn}"); trình sửa: `aria-labelledby` của tên.
+- **Tên:** `aria-labelledby` của prop, không thì `labelId` của `DescriptionItem` chứa nó, không thì `aria-label` (InlineEdit viết chữ đó vào một `<span hidden id>` cho nút sửa và trình sửa hàm render trỏ tới; ô chữ và textarea của lib nhận thẳng `aria-label` đó, vì ô chỉ có tên từ chữ ẩn là lỗi `label-title-only` của axe; final review F3, 2026-12-07). Nút sửa: `aria-labelledby="<id của labels.edit> <id của tên>"`, đọc "Edit Email" (bản quyết định §5: "Sửa {nhãn}"); trình sửa: `aria-labelledby` của tên (trừ ô chữ và textarea của lib khi tên là `aria-label`).
 - **Cấu trúc nghỉ (E2 (a)):**
 
   ```html
@@ -946,10 +946,10 @@ type InlineEditProps<T = string> = Omit<
   ```
 
 - **Cấu trúc đang sửa (E2 (d), (f), (g)):** `div.flg-inline-edit-editor` chứa trình sửa (`Input`/`Textarea` của lib `sm`, hay kết quả của hàm render), rồi `p.flg-field-error` (khi có lời báo, `id`), rồi `p.flg-field-description.flg-inline-edit-hint` (`id`; khi đang lưu: Spinner và `labels.saving`). `aria-describedby` của trình sửa: lời báo (khi có) và gợi ý, rồi `aria-describedby` của ứng dụng.
-- **Vào sửa** (bản quyết định §5): bấm nút sửa (luôn trong thứ tự Tab); bấm vùng giá trị, trừ khi lần bấm rơi vào một phần tử tương tác bên trong (`a`, `button`, `input`, `select`, `textarea`, `label`, `[tabindex]`) hay để lại một vùng chữ được bôi đen (kéo chọn chữ không vào sửa; Claude chốt). Focus vào trình sửa (§3.7).
+- **Vào sửa** (bản quyết định §5): bấm nút sửa (luôn trong thứ tự Tab); bấm vùng giá trị, trừ khi lần bấm rơi vào một phần tử tương tác bên trong (`a`, `button`, `input`, `select`, `textarea`, `label`, `[tabindex]`) hay để lại một vùng chữ được bôi đen (kéo chọn chữ không vào sửa; Claude chốt). Nháy đúp vào sửa ở lần bấm đầu, trước khi kịp chọn một từ: không chờ xem có lần bấm thứ hai (chờ thì mọi lần bấm vào sửa chậm đi và mất phím gõ ngay sau đó; khoảng nháy đúp của hệ điều hành không đọc được); tài liệu bảo chọn chữ bằng cách kéo (review PR #64). Focus vào trình sửa (§3.7).
 - **Lưu, huỷ, rời khỏi, trạng thái đang lưu, lưu thất bại:** §3.7. `aria-invalid="true"` chỉ với lỗi `validate`; lưu thất bại không đặt `aria-invalid` (điểm DescriptionList 4).
 - **Hàm render** (điểm DescriptionList 3): `editor={({ value, commit, ...props }) => <Select {...props} value={value} onValueChange={commit}>…</Select>}` lưu ngay khi chọn; `DatePicker` cũng vậy (`onValueChange={commit}`); `NumberInput`, `Combobox`, `TagInput` dùng `onValueChange` và lưu bằng Enter hay rời khỏi. Đang lưu: `disabled: true` (trình sửa của lib bị tắt; focus rơi về `<body>` được trả về nút sửa khi xong, §3.7). Ô chữ và textarea của lib dùng `readOnly` khi đang lưu, nên giữ focus.
-- **Đọc lên:** nghỉ: giá trị như chữ thường, rồi nút "Edit Email, button". Đang sửa: "Email, edit text, minhanh@anphat, Enter to save, Esc to cancel"; lỗi `validate`: "invalid entry" và lời báo. Lưu xong: vùng live đọc "Saved" (bản quyết định §5). Lưu thất bại: vùng live đọc lời báo, trình sửa có focus và mô tả trỏ tới lời báo.
+- **Đọc lên:** nghỉ: giá trị như chữ thường, rồi nút "Edit Email, button". Đang sửa: "Email, edit text, minhanh@anphat, Enter to save, Esc to cancel"; lỗi `validate`: "invalid entry" và lời báo (khi rời khỏi: vùng live đọc lời báo). Lưu xong: vùng live đọc "Saved" (bản quyết định §5). Lưu thất bại: vùng live đọc lời báo, trình sửa có focus và mô tả trỏ tới lời báo.
 - **Công thức "Sửa cả khối"** (bản quyết định §5) ở docs: một `form` với `Field` cho mỗi trường và nút Lưu/Huỷ, khi cần duyệt cả bản ghi.
 
 **`Timeline`** và **`TimelineItem`** (Plan C)

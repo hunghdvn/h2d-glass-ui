@@ -49,6 +49,8 @@
 @import './components/stat.css';
 @import './components/empty-state.css';
 @import './components/rating.css';
+@import './components/description-list.css';
+@import './components/inline-edit.css';
 @import './components/table.css';
 @import './components/nav.css';
 @import './components/search-field.css';

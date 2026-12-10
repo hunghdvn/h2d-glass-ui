@@ -225,6 +225,22 @@ when a change is announced.
   4.3 out of 5" by default). An `aria-label` of yours replaces that name (use
   `labels.readOnly` to translate the built-in one). WebKit does not wrap the arrow keys at the ends
   of the row. The outline of an empty star is row 46 of the contrast table above.
+- **DescriptionList is a real `<dl>`.** Each pair is a `<dt>` and a `<dd>` wrapped in a `<div>`, so
+  a screen reader reads "Email, thuha@lumen.vn". An empty value is read as `labels.empty` ("—" by
+  default). The band of `inset` is row 44 of the contrast table above.
+- **InlineEdit keeps its edit button in the order of Tab.** The button is hidden by its opacity
+  only (it always shows on a screen with no hover) and is named by the field, "Edit Email". A link
+  on the band under the pointer, and the text on the flash after a save, are row 45 of the contrast
+  table above; the muted label and a Badge on the band are rows 12 and 32.
+- **InlineEdit's editor is named by the field.** The hint ("Enter to save · Esc to cancel") is its
+  description. A value that `validate` refuses sets `aria-invalid` and is described by the message.
+  "Saved" and the message of a failed save are read through one polite live region.
+- **InlineEdit leaves the focus where the user put it.** A save made with a key brings the focus
+  back to the edit button (to the editor if the save fails); a save made by leaving, also one that
+  the editor makes in its own blur (a DatePicker), or one the user leaves while it runs, leaves the
+  focus where the user put it. An editor of yours that is disabled while saving drops its focus to
+  `<body>`, and the InlineEdit takes it back when a save made with a key settles; the library's
+  text field and textarea keep it.
 
 ## Keys
 

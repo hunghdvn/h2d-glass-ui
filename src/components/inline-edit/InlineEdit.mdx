@@ -1,0 +1,358 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './InlineEdit.stories';
+
+<Meta of={Stories} />
+
+# InlineEdit
+
+One field of a record page, edited in place. At rest it is the value and an edit button that shows
+under the pointer; pressed, it becomes an editor with a hint of its keys. Enter saves, Esc cancels,
+and leaving the field saves too. Put it in the value of a `DescriptionItem`, where it takes its name
+from the label.
+
+```tsx
+import { DescriptionList, DescriptionItem, InlineEdit } from 'h2d-glass-ui';
+
+<DescriptionList>
+  <DescriptionItem label="Email">
+    <InlineEdit
+      value={contact.email}
+      onSave={(email) => updateContact({ email })}
+      display={(email) => <a href={`mailto:${email}`}>{email}</a>}
+    />
+  </DescriptionItem>
+</DescriptionList>;
+```
+
+<Canvas of={Stories.InlineEditRest} />
+
+## Props
+
+`InlineEdit`:
+
+| Prop          | Type                                                                       | Default         | Does                                                                               |
+| ------------- | -------------------------------------------------------------------------- | --------------- | ---------------------------------------------------------------------------------- |
+| `value`       | `T`                                                                        | none            | The value. `T` is read from it, a string by default                                |
+| `onSave`      | `(next: T) => void \| Promise<void>`                                       | none            | Saves a changed value. A Promise keeps the editor saving until it settles          |
+| `validate`    | `(next: T) => string \| undefined`                                         | none            | A message refuses the value; `undefined` or `''` accepts it. Asked only on a save  |
+| `display`     | `(value: T) => ReactNode`                                                  | `String(value)` | What the value looks like at rest: a link, a Badge. An array is joined with `", "` |
+| `placeholder` | `ReactNode`                                                                | none            | Invites a value when it is empty and can be edited. A string is the field's too    |
+| `editor`      | `'text' \| 'textarea' \| ((props: InlineEditEditorProps<T>) => ReactNode)` | `'text'`        | A text field, a textarea, or a control of yours. See "Your own editor"             |
+| `readOnly`    | `boolean`                                                                  | `false`         | Shows the value with no edit button, for a field the user may not change           |
+| `disabled`    | `boolean`                                                                  | `false`         | The same, for a field that cannot be changed now                                   |
+| `labels`      | `Partial<InlineEditLabels>`                                                | English         | The words it says. See below                                                       |
+
+`ref`, `className`, `style` and the other attributes of a `div` go to the root. `aria-label` and
+`aria-labelledby` name it (see "In a DescriptionItem, or with a name of its own"), and
+`aria-describedby` goes to the edit button and the editor.
+
+`labels`:
+
+| Label        | Default                                                          | Says                                                                    |
+| ------------ | ---------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `edit`       | `"Edit"`                                                         | The word before the name in the name of the edit button, "Edit Email"   |
+| `hint`       | `({ save, cancel }) => <>{save} to save · {cancel} to cancel</>` | The key hint under the editor; `save` and `cancel` are the keys, as Kbd |
+| `saving`     | `"Saving…"`                                                      | Under the editor while a save runs                                      |
+| `saved`      | `"Saved"`                                                        | Beside the value for a second after a save, and read out                |
+| `saveFailed` | `"Couldn't save. Try again."`                                    | What a failed save says when its error has no message                   |
+| `empty`      | `"—"`                                                            | An empty value that cannot be edited, or has no `placeholder`           |
+
+What an `editor` function is handed, `InlineEditEditorProps<T>`:
+
+| Prop               | Type                  | Is                                                                                  |
+| ------------------ | --------------------- | ----------------------------------------------------------------------------------- |
+| `value`            | `T`                   | The draft                                                                           |
+| `onValueChange`    | `(value: T) => void`  | Changes the draft                                                                   |
+| `commit`           | `(value?: T) => void` | Saves: with no argument the draft; with one, that value becomes the draft and saves |
+| `cancel`           | `() => void`          | Drops the draft and closes the editor                                               |
+| `invalid`          | `boolean`             | `validate` refused the draft                                                        |
+| `disabled`         | `boolean`             | A save is running                                                                   |
+| `autoFocus`        | `true`                | The editor takes the focus when it opens                                            |
+| `size`             | `'sm'`                | The size of the controls of a row                                                   |
+| `aria-labelledby`  | `string`              | The name of the field, by id. Left out when the InlineEdit has no name (it warns)   |
+| `aria-describedby` | `string`              | The message, when there is one, and the hint                                        |
+
+## Saving one field
+
+`onSave` gets the new value, only when it differs from the value the edit started from. It may save
+at once and return nothing, or return a Promise: while the Promise runs the editor is locked (a text
+field and a textarea are read only, an editor of yours gets `disabled`), the hint becomes a Spinner
+and "Saving…", and Enter and Esc do nothing. When it resolves, the InlineEdit closes, shows "Saved"
+for a second and reads it out. When it rejects, the editor (which never closed) is unlocked, with
+the draft kept and the message of the error above the hint, or `labels.saveFailed` when the error
+has none; the user tries again with Enter.
+
+Two values differ as `Object.is` says, except that two `Date`s of the same instant are the same,
+and so are two arrays whose items are, one by one. Any other object is compared by reference: an
+editor of yours that builds a new object for the value it was given saves it as a change, so give
+such a field a string, a number or an id as its value.
+
+The InlineEdit does not change `value` itself: show the new value by passing it back, as a
+controlled input does. A save that settles after the InlineEdit is gone does nothing.
+
+```tsx
+<InlineEdit
+  value={deal.phone}
+  onSave={async (phone) => {
+    await api.updateDeal(deal.id, { phone }); // throw to keep the editor open with the message
+    setDeal({ ...deal, phone });
+  }}
+/>
+```
+
+A save made with a key or by `commit()` brings the focus back to the edit button, and one that
+fails brings it back to the editor. A save made by leaving (Tab, or a press elsewhere) leaves the
+focus where the user put it, also when it is the editor that saves as the focus leaves: a
+DatePicker saves the date typed in its own blur, and that is a save made by leaving. So does a
+save that the user leaves while it runs, with one exception: an editor of yours is disabled while
+saving, which drops its focus to the page (`<body>`), so when a save made with a key or by
+`commit()` settles, the focus goes from `<body>` back to the edit button, or to the editor if the
+save failed. A press on an empty part of the page during such a save looks the same, and brings
+the focus back too. The library's text field and textarea are read only while saving and keep the
+focus, so with them the focus stays wherever the user put it.
+
+## Validation
+
+`validate` is asked only when the user saves, never on each key, and only for a changed value: a
+value that was already wrong (an email brought in from another system) closes as unchanged when the
+user opens it and leaves. A message keeps the editor open, marks the field invalid and takes the
+place of the hint; it stays until the next save or a cancel. When the save was made by leaving, the
+message is also read out, since the focus is no longer in the field it describes.
+
+```tsx
+<InlineEdit
+  value={contact.email}
+  validate={(email) => (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ? undefined : 'Invalid email')}
+  onSave={saveEmail}
+/>
+```
+
+## Display and empty values
+
+`display` draws the value at rest: a link for an email or a phone number, a Badge for a stage, a
+date in the page's format. Without it the value is written as text, and an array is joined with
+`", "`.
+
+A press on the value opens the editor too, but a press on a link or a control in it is its own (a
+`mailto:` link opens the mail app), and a drag that selects text in it opens nothing, so the value
+can be copied. Select by dragging: a double-click opens the editor on its first press, before it
+can select a word.
+
+An empty value is `null`, `undefined`, `''` or an empty array; `0` is a value. When it can be edited
+and has a `placeholder`, it shows an invitation in the accent colour, "+ Add birthday", which opens
+the editor like the button. Otherwise it shows `labels.empty`, `"—"` by default; in a
+DescriptionList it takes the list's `labels.empty` unless it has its own.
+
+## A longer text
+
+`editor="textarea"` edits a note in a Textarea 84px high. There Enter is a new line, and
+Ctrl+Enter (⌘+Enter on a Mac) saves; the hint says so.
+
+```tsx
+<InlineEdit editor="textarea" value={contact.note} onSave={saveNote} />
+```
+
+## Your own editor
+
+`editor` can be a function that draws a control of yours. Spread what it is handed on one of the
+library's controls, after taking out `commit` and `cancel`, which the control has no prop for
+(`cancel` would reach the `<input>` of a DatePicker, and React warns), and `onValueChange`, so
+that the handler you write on the control is the one it gets. A control that chooses, a Select or
+a DatePicker, saves at once with `onValueChange={commit}`:
+
+```tsx
+<InlineEdit
+  value={deal.stage}
+  onSave={saveStage}
+  display={(stage) => <Badge variant="accent">{stage}</Badge>}
+  editor={({ value, commit, cancel, onValueChange, ...props }) => (
+    <Select {...props} value={value} onValueChange={commit}>
+      <SelectItem value="Lead">Lead</SelectItem>
+      <SelectItem value="Negotiation">Negotiation</SelectItem>
+      <SelectItem value="Won">Won</SelectItem>
+    </Select>
+  )}
+/>
+```
+
+`commit(value)` makes the value the draft and saves it; `commit()` saves the draft. Hand the
+function to a prop that passes the value, as `onValueChange` does, or call it yourself:
+`onClick={() => commit()}`. Never `onClick={commit}`, which would save the click event.
+
+A DatePicker says `null` for no date, so its InlineEdit edits a `string | null`: keep an empty
+birthday as `null`, not `''`. A day chosen in its calendar saves at once, and so does a date typed
+and left, which the DatePicker reads as the focus leaves:
+
+```tsx
+<InlineEdit<string | null>
+  value={contact.birthday}
+  onSave={saveBirthday}
+  placeholder="Add birthday"
+  editor={({ value, commit, cancel, onValueChange, ...props }) => (
+    <DatePicker {...props} value={value} onValueChange={commit} />
+  )}
+/>
+```
+
+A control that is typed in, a NumberInput, a Combobox or a TagInput, changes the draft with
+`onValueChange` and saves with Enter or on leaving:
+
+```tsx
+<InlineEdit<number | null>
+  value={deal.seats}
+  onSave={saveSeats}
+  editor={({ value, commit, cancel, onValueChange, ...props }) => (
+    <NumberInput {...props} value={value} onValueChange={onValueChange} min={1} />
+  )}
+/>
+```
+
+In a Combobox, the Enter that chooses in its open list does not save; the next Enter does:
+
+```tsx
+<InlineEdit<string | null>
+  value={contact.city}
+  onSave={saveCity}
+  editor={({ value, commit, cancel, onValueChange, ...props }) => (
+    <Combobox {...props} value={value} onValueChange={onValueChange}>
+      <ComboboxItem value="Hà Nội">Hà Nội</ComboboxItem>
+      <ComboboxItem value="Huế">Huế</ComboboxItem>
+      <ComboboxItem value="Đà Nẵng">Đà Nẵng</ComboboxItem>
+    </Combobox>
+  )}
+/>
+```
+
+In a TagInput, Enter after text makes it a tag, and Enter with no text saves the tags; leaving
+makes the text a tag too, then saves:
+
+```tsx
+<InlineEdit<string[]>
+  value={contact.tags}
+  onSave={saveTags}
+  editor={({ value, commit, cancel, onValueChange, ...props }) => (
+    <TagInput {...props} value={value} onValueChange={onValueChange} />
+  )}
+/>
+```
+
+Leaving text that a control of yours refuses does not drop it: when a control in the editor is
+marked invalid with `setCustomValidity`, as a DatePicker marks a date it cannot read, the editor
+stays open with that control's message, as it does for a value that `validate` refuses.
+
+The popups of the library's controls (a listbox, a calendar) are inside the InlineEdit in the page,
+though they show in the top layer, so choosing in one is not leaving. A control of yours that
+renders its popup elsewhere in the page (a portal) leaves the InlineEdit when the focus goes into
+it, and the InlineEdit saves.
+
+## Keys
+
+| Key                       | Does                                                                                                            |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Enter                     | On the edit button, opens the editor. In a text field, saves                                                    |
+| Ctrl/⌘ + Enter            | Saves from any editor, the textarea too, but not from a control whose popup is open                             |
+| Esc                       | Cancels and puts the focus back on the edit button. When a popup of the editor is open, the first Esc closes it |
+| Tab, or a press elsewhere | Leaves the editor, which saves; a refused value keeps it open with its message                                  |
+
+An Enter that saves never submits a form around the InlineEdit, nor does any Enter in its text
+field (Shift+Enter or Alt+Enter included), nor Shift+Enter or Alt+Enter in an input of an editor of
+yours (a button of it keeps its Enter). A held Enter does not open the editor again, and when it
+has opened it from the edit button it does not go on into it (new lines in a textarea).
+
+The edit button under the pointer and with the keyboard focus:
+
+<Canvas of={Stories.InlineEditHoverFocus} />
+
+Editing: a refused email, a phone number being saved, and a note whose save failed:
+
+<Canvas of={Stories.InlineEditEditing} />
+
+A Select, open:
+
+<Canvas of={Stories.InlineEditSelect} />
+
+The second after a save, made by leaving the field: the row flashes the success colour and "Saved"
+stands where the hidden edit button was. When the button shows (it has the focus, or the row is
+under the pointer), "Saved" stands before it.
+
+<Canvas of={Stories.InlineEditSaved} />
+
+On an `inset` list, the band of the item darkens under the pointer and flashes after a save:
+
+<Canvas of={Stories.InlineEditInset} />
+
+## In a DescriptionItem, or with a name of its own
+
+In a `DescriptionItem` the InlineEdit is named by the item's label: the button reads "Edit Email"
+and the field "Email". Its rows are as high resting as editing: the item has 4px of padding and its
+label is as high as the 28px of the field.
+
+Outside a DescriptionItem, give it a name with `aria-labelledby` (the id of a text the page shows)
+or `aria-label`, for example for the name of a deal edited in the title of a Card:
+
+```tsx
+<CardTitle>
+  <InlineEdit aria-label="Deal name" value={deal.name} onSave={saveName} />
+</CardTitle>
+```
+
+With `aria-label`, the text field and the textarea are named by that label itself. An editor
+function is handed `aria-labelledby` instead, pointing at a hidden text that holds the label, and
+axe notes a field named only by a hidden text (`label-title-only`, a best practice): with an editor
+of yours, name the InlineEdit by `aria-labelledby` and a text the page shows, or accept that note.
+
+An InlineEdit that can be edited and has no name warns in development.
+
+## Edit the whole record
+
+InlineEdit saves one field at a time. When several fields must change together, or be checked
+together before they are saved, edit the whole record in a form of Fields with Save and Cancel
+buttons instead:
+
+```tsx
+<form onSubmit={saveContact}>
+  <Field label="Email" error={errors.email}>
+    <Input type="email" name="email" defaultValue={contact.email} />
+  </Field>
+  <Field label="Phone">
+    <Input type="tel" name="phone" defaultValue={contact.phone} />
+  </Field>
+  <div style={{ display: 'flex', gap: 8 }}>
+    <Button type="submit" variant="primary">
+      Save
+    </Button>
+    <Button variant="ghost" onClick={stopEditing}>
+      Cancel
+    </Button>
+  </div>
+</form>
+```
+
+## Accessibility
+
+- The edit button is always in the order of Tab and in the tree of a screen reader; it is hidden by
+  its opacity only, and shows when it has the focus. Its name is the word of `labels.edit` and the
+  name of the field, "Edit Email".
+- The editor is named by the field and described by the hint, "Enter to save · Esc to cancel"; a
+  refused value marks it invalid and describes it by the message. "Saved", the message of a failed
+  save, and the message of a value refused as the focus left are read through a live region of the
+  InlineEdit; the "Saved" on screen is hidden from screen readers.
+- A row that holds an InlineEdit has a band under the pointer and a flash of the success colour for
+  a second after a save, and some text on them is below 4.5:1 (exceptions on the Accessibility
+  page): on the band, a link (row 45), the muted label (row 12) and a Badge (row 32); on the flash,
+  the muted label, a link and a Badge (row 45). With `prefers-contrast: more` and in forced colours
+  there is no band and no flash; "Saved" and the edit button still say it.
+- With `prefers-reduced-motion: reduce` there is no flash, and "Saved" goes at once when its second
+  ends.
+- On a screen with no hover the edit button always shows.
+
+## Do and don't
+
+- Do use InlineEdit for a record that is read more often than it is changed, one field at a time.
+- Do give `display` a link for an email or a phone number, and a `placeholder` for an empty field
+  that invites a value.
+- Do pass `labels` in your language, and `validate` for a value with a shape.
+- Don't use it for fields that must change together, or a form that is filled in from the top: use
+  Fields, as in "Edit the whole record".
+- Don't leave the edit button on a field the user may not change: `readOnly` shows the value with
+  no button and no band, as for the owner in the examples.

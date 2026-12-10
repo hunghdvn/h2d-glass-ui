@@ -35,3 +35,82 @@ export function onClock(at: number = STORY_NOW): () => () => void {
     };
   };
 }
+
+/** What `holdTimeouts` hands a story. */
+export interface HeldTimeouts {
+  /** The `beforeEach` of the story: swaps the timers, and returns the cleanup. */
+  beforeEach: () => () => void;
+  /** From now on, a `setTimeout` of exactly `delay` is held instead of started. */
+  arm: () => void;
+  /** Runs the held calls, in the order they were made, and holds no more. */
+  release: () => void;
+  /** The delays of the calls being held, one per call. */
+  held: () => number[];
+}
+
+interface HeldCall {
+  handler: TimerHandler;
+  args: unknown[];
+}
+
+/**
+ * Holds the timers of one delay, for a story that must stay in a state that a timer ends, such as
+ * the second of "Saved" of an InlineEdit (`holdTimeouts(SAVED_MS)`). Its `beforeEach` swaps
+ * `globalThis.setTimeout` and `clearTimeout` for wrappers; the cleanup puts the real ones back,
+ * drops the calls being held and disarms, so the next story that shares the object starts afresh.
+ * Before `arm()` every call goes through. After it, a `setTimeout` of exactly `delay` is held: it
+ * gets an id of its own, which `clearTimeout` drops, and `release()` runs the held calls in order
+ * and holds no more. Any other delay still goes through, so animations and other timers are real.
+ *
+ * A `waitFor` or a `findBy*` of Testing Library times out with a `setTimeout` of 1000ms, which is
+ * held after `arm()` when `delay` is 1000: give each one `{ timeout: 3000 }` there, or a query that
+ * fails hangs instead.
+ *
+ * ```ts
+ * const hold = holdTimeouts(SAVED_MS);
+ * beforeEach: [onPlatform('other'), hold.beforeEach],
+ * ```
+ */
+export function holdTimeouts(delay: number): HeldTimeouts {
+  let armed = false;
+  let nextId = -1;
+  const calls = new Map<number, HeldCall>();
+  return {
+    beforeEach: () => {
+      const realSet = globalThis.setTimeout;
+      const realClear = globalThis.clearTimeout;
+      const wrappedSet = (handler: TimerHandler, timeout?: number, ...args: unknown[]) => {
+        if (!armed || timeout !== delay) return realSet(handler, timeout, ...args);
+        // Negative, so that it is never the id of a real timer.
+        const id = nextId;
+        nextId -= 1;
+        calls.set(id, { handler, args });
+        return id;
+      };
+      const wrappedClear = (id?: number) => {
+        if (id !== undefined && calls.delete(id)) return;
+        realClear(id);
+      };
+      globalThis.setTimeout = wrappedSet as typeof globalThis.setTimeout;
+      globalThis.clearTimeout = wrappedClear as typeof globalThis.clearTimeout;
+      return () => {
+        globalThis.setTimeout = realSet;
+        globalThis.clearTimeout = realClear;
+        calls.clear();
+        armed = false;
+      };
+    },
+    arm: () => {
+      armed = true;
+    },
+    release: () => {
+      armed = false;
+      const due = [...calls.values()];
+      calls.clear();
+      for (const { handler, args } of due) {
+        if (typeof handler === 'function') handler(...args);
+      }
+    },
+    held: () => [...calls.keys()].map(() => delay),
+  };
+}

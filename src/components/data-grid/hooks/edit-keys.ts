@@ -3,19 +3,9 @@ import { flushSync } from 'react-dom';
 import { flipsOnPress } from '../engine/edit';
 import { getFocusables } from '../../../internal/focus';
 import { focusInto } from '../grid-dom';
+import { escapeIsEditors, savesOnEnter } from '../../../internal/editor-keys';
 import type { DataGridKey } from '../types';
 import type { KeyContext } from './grid-keys';
-
-/**
- * The control of an editor a bare `Enter` is not a save from: a button that is not the trigger of a Select or
- * a Combobox (the calendar of a DatePicker, ✓ and ✕, the steppers of a NumberInput: `Enter` presses them),
- * a Textarea (a new line), and any control whose popup is open (`Enter` chooses in it).
- */
-function savesOnEnter(target: Element): boolean {
-  if (target.closest('textarea')) return false;
-  if (target.closest('[aria-expanded="true"]')) return false;
-  return target.tagName !== 'BUTTON' || target.getAttribute('role') === 'combobox';
-}
 
 /**
  * The cell `step` places after the place of the keys that can be edited, across the rows, and the index of its row
@@ -61,12 +51,12 @@ function cellKeys<TRow>(keys: KeyContext<TRow>): boolean {
   if (!editing || row?.kind !== 'data') return false;
   if (cell.hasAttribute('data-editing')) {
     if (event.key === 'Escape' && !hasModifier(event) && !event.shiftKey) {
-      if (target.closest('[aria-expanded="true"]')) return true;
+      if (escapeIsEditors(target, cell)) return true;
       event.preventDefault();
       editing.cancel();
       return true;
     }
-    if (event.key === 'Enter' && keys.bare && savesOnEnter(target)) {
+    if (event.key === 'Enter' && keys.bare && savesOnEnter(target, cell)) {
       event.preventDefault();
       // A held key repeats: the first press saves, and a repeat must not save again (nor the next edit it opened).
       if (!event.repeat) editing.save();
@@ -175,12 +165,12 @@ export function editKeys<TRow>(keys: KeyContext<TRow>): boolean {
   const inside = target !== cell;
   if (event.key === 'Escape' && !hasModifier(event) && !event.shiftKey) {
     // The popup of an editor is closed by the first `Esc`, which the control answers itself.
-    if (target.closest('[aria-expanded="true"]')) return true;
+    if (escapeIsEditors(target, cell)) return true;
     event.preventDefault();
     editing.cancel();
     return true;
   }
-  if (event.key === 'Enter' && keys.bare && !onActions && (!inside || savesOnEnter(target))) {
+  if (event.key === 'Enter' && keys.bare && !onActions && (!inside || savesOnEnter(target, cell))) {
     event.preventDefault();
     if (!event.repeat) editing.save();
     return true;

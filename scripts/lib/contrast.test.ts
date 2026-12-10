@@ -1359,5 +1359,6 @@ describe('the Timeline in the shared rows (spec phase 8 §4.4)', () => {
       'the dashed edge of an upcoming item of a Timeline: its mark in `rail` and `gutter`, its tile and its card in `cards`',
     );
     expect(d(32)).toContain('of a Badge in a Timeline `gutter` item under the pointer');
+    expect(d(45)).toContain('a link in the content of a Timeline `gutter` item under the pointer');
   });
 });

@@ -296,7 +296,7 @@ const D = {
   },
   45: {
     description:
-      'The text on the background of a row that holds an InlineEdit: a link on the band under the pointer; on the "Saved" flash (success at the status alpha, about a second) the muted label, a link and the text of a Badge',
+      'The text on the background of a row that holds an InlineEdit: a link on the band under the pointer, which is also a link in the content of a Timeline `gutter` item under the pointer; on the "Saved" flash (success at the status alpha, about a second) the muted label, a link and the text of a Badge',
     criterion: '1.4.3',
   },
   46: {

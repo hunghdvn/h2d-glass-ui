@@ -94,3 +94,6 @@ at once.
 Every `Surface` is its own `backdrop-filter` layer, and each blur layer costs GPU time on every
 frame it repaints. Avoid nesting many Surfaces: put plain content and controls inside one Surface
 instead of giving each its own glass.
+
+Each card of a Timeline `cards`, each row of a List `cards` and the disc of an EmptyState `disc` is a
+layer of its own: use `rail` or `gutter` for a long timeline.

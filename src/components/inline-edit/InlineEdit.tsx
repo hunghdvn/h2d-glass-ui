@@ -519,6 +519,8 @@ function InlineEditImpl<T>(
   // is, in the field. A button of the editor gets the focus, as Chromium gives it: WebKit leaves
   // the focus nowhere, which a task later would count as leaving, before the button's click (the
   // calendar button of a DatePicker). A field, a link and a popup of the editor keep their press.
+  // A press in a popup, or on a native checkbox or radio, keeps its default: useFocusLeave keeps
+  // the edit open where WebKit sends the focus nowhere.
   const handleMouseDown = (event: MouseEvent<HTMLDivElement>) => {
     if (phase === 'idle') return;
     const root = event.currentTarget;

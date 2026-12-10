@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useRef, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useFocusLeave } from './use-focus-leave';
@@ -16,8 +16,10 @@ function Probe({ onLeave, enabled = true, onInsideBlur }: ProbeProps) {
     <>
       <div ref={rootRef}>
         <input aria-label="Inside" onBlur={onInsideBlur} />
+        <input type="checkbox" aria-label="Done" />
         <div popover="manual">
           <button type="button">Day</button>
+          <span>Hint</span>
         </div>
       </div>
       <button type="button">Outside</button>
@@ -149,5 +151,69 @@ describe('useFocusLeave', () => {
     act(() => inside().focus());
     act(() => outside().focus());
     expect(seen).toEqual(['after']);
+  });
+});
+
+describe('a press inside the root that leaves the focus nowhere (WebKit)', () => {
+  // WebKit does not focus a pressed button, checkbox or radio: the focus leaves with no
+  // relatedTarget. jsdom moves no focus on a press either, so the blur below is WebKit's.
+  const press = (element: Element) => {
+    fireEvent.pointerDown(element);
+    fireEvent.mouseDown(element);
+  };
+  const done = () => screen.getByLabelText('Done');
+
+  it('is not leaving, and gives the focus to the pressed button of a popup', async () => {
+    const onLeave = vi.fn();
+    render(<Probe onLeave={onLeave} />);
+    act(() => inside().focus());
+    press(day());
+    act(() => inside().blur());
+    await task();
+    expect(onLeave).not.toHaveBeenCalled();
+    expect(day()).toHaveFocus();
+  });
+
+  it('is not leaving for a native checkbox, which gets the focus', async () => {
+    const onLeave = vi.fn();
+    render(<Probe onLeave={onLeave} />);
+    act(() => inside().focus());
+    press(done());
+    act(() => inside().blur());
+    await task();
+    expect(onLeave).not.toHaveBeenCalled();
+    expect(done()).toHaveFocus();
+  });
+
+  it('gives the focus back to where it was when what was pressed cannot take it', async () => {
+    const onLeave = vi.fn();
+    render(<Probe onLeave={onLeave} />);
+    act(() => inside().focus());
+    press(screen.getByText('Hint'));
+    act(() => inside().blur());
+    await task();
+    expect(onLeave).not.toHaveBeenCalled();
+    expect(inside()).toHaveFocus();
+  });
+
+  it('still leaves for a press outside the root', async () => {
+    const onLeave = vi.fn();
+    render(<Probe onLeave={onLeave} />);
+    act(() => inside().focus());
+    press(outside());
+    act(() => inside().blur());
+    await task();
+    expect(onLeave).toHaveBeenCalledOnce();
+  });
+
+  it('still leaves when the focus goes nowhere a task after a press inside', async () => {
+    const onLeave = vi.fn();
+    render(<Probe onLeave={onLeave} />);
+    act(() => inside().focus());
+    press(day());
+    await task();
+    act(() => inside().blur());
+    await task();
+    expect(onLeave).toHaveBeenCalledOnce();
   });
 });

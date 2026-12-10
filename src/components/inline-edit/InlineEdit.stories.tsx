@@ -12,7 +12,10 @@ import { DatePicker } from '../date-picker/DatePicker';
 import { DescriptionItem, DescriptionList } from '../description-list/DescriptionList';
 import type { DescriptionListProps } from '../description-list/DescriptionList';
 import { Select, SelectItem } from '../select/Select';
+import { SegmentedControl } from '../segmented-control/SegmentedControl';
+import { SegmentedControlItem } from '../segmented-control/SegmentedControlItem';
 import { Surface } from '../surface/Surface';
+import { Switch } from '../switch/Switch';
 import { InlineEdit, SAVED_MS } from './InlineEdit';
 import type { InlineEditEditorProps, InlineEditLabels, InlineEditProps } from './InlineEdit';
 
@@ -1108,5 +1111,136 @@ export const InlineEditLongValue: Story = {
     await userEvent.click(buttonOf(alone)!);
     await openField(alone);
     await expect(box(alone.querySelector('.flg-input')!).width).toBeLessThanOrEqual(324);
+  },
+};
+
+const pressInside = { birthday: fn(), phase: fn(), verified: fn() };
+const PHASES = ['Tiếp cận', 'Đàm phán', 'Chốt'];
+
+/** A SegmentedControl that saves when the edit is left, not at the press (no `commit`). */
+function phaseEditor({
+  value,
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  commit: _commit,
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  cancel: _cancel,
+  onValueChange,
+  ...props
+}: InlineEditEditorProps<string>) {
+  return (
+    <SegmentedControl {...props} value={value} onValueChange={onValueChange}>
+      {PHASES.map((phase) => (
+        <SegmentedControlItem key={phase} value={phase}>
+          {phase}
+        </SegmentedControlItem>
+      ))}
+    </SegmentedControl>
+  );
+}
+
+function verifiedEditor({
+  value,
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  commit: _commit,
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  cancel: _cancel,
+  onValueChange,
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  size: _size,
+  ...props
+}: InlineEditEditorProps<boolean>) {
+  return <Switch {...props} checked={value} onCheckedChange={onValueChange} />;
+}
+
+/**
+ * A press inside the editor that moves the focus nowhere is not leaving. WebKit does not focus a
+ * pressed button or a native checkbox or radio, so the focus goes nowhere on each press here;
+ * before the fix in useFocusLeave a task later counted that as leaving. The calendar button and
+ * "Next month" of a DatePicker, the radio of a SegmentedControl and a Switch keep the edit open;
+ * a press outside then saves it.
+ */
+export const InlineEditPressInside: Story = {
+  tags: ['no-visual'],
+  beforeEach: [onClock(), onPlatform('other')],
+  render: () => (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'flex-start' }}>
+      <Slice data-testid="press-inside">
+        <Field<string | null>
+          label="Ngày sinh nhật"
+          initial={null}
+          placeholder="Thêm ngày sinh nhật"
+          editor={birthdayEditor}
+          display={dayMonthYear}
+          save={pressInside.birthday}
+        />
+        <Field<string>
+          label="Giai đoạn"
+          initial="Tiếp cận"
+          editor={phaseEditor}
+          save={pressInside.phase}
+        />
+        <Field<boolean>
+          label="Đã xác minh"
+          initial={false}
+          editor={verifiedEditor}
+          display={(on) => (on ? 'Có' : 'Không')}
+          save={pressInside.verified}
+        />
+      </Slice>
+      <button type="button">Ngoài</button>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const real = await realUserEvent();
+    if (!real) return;
+    for (const spy of Object.values(pressInside)) spy.mockClear();
+    const slice = part(canvasElement, 'press-inside');
+    const outside = canvasElement.querySelector<HTMLButtonElement>(
+      'button[type="button"]:not([class])',
+    )!;
+    await expect(outside).toHaveTextContent('Ngoài');
+
+    const birthday = itemOf(slice, 'Ngày sinh nhật');
+    await real.click(buttonOf(birthday)!);
+    await openField(birthday);
+    await real.click(birthday.querySelector<HTMLElement>('button[aria-label="Choose date"]')!);
+    const dialog = birthday.querySelector<HTMLElement>('[role="dialog"]')!;
+    await waitFor(() => expect(dialog.matches(':popover-open')).toBe(true));
+    await real.click(dialog.querySelector<HTMLElement>('button[aria-label="Next month"]')!);
+    await aMoment();
+    await expect(editOf(birthday)).toHaveAttribute('data-state', 'editing');
+    await expect(pressInside.birthday).not.toHaveBeenCalled();
+    await expect(editOf(birthday).contains(document.activeElement)).toBe(true);
+    await real.click(dialog.querySelector<HTMLElement>('button[data-date="2026-12-20"]')!);
+    await waitFor(() => expect(editOf(birthday)).toHaveAttribute('data-state', 'idle'));
+    await expect(pressInside.birthday).toHaveBeenCalledOnce();
+    await expect(pressInside.birthday).toHaveBeenCalledWith('2026-12-20');
+
+    const phase = itemOf(slice, 'Giai đoạn');
+    await real.click(buttonOf(phase)!);
+    await waitFor(() => expect(editOf(phase).contains(document.activeElement)).toBe(true));
+    await real.click(phase.querySelector<HTMLElement>('input[value="Chốt"]')!.closest('label')!);
+    await aMoment();
+    await expect(editOf(phase)).toHaveAttribute('data-state', 'editing');
+    await expect(pressInside.phase).not.toHaveBeenCalled();
+    await expect(editOf(phase).contains(document.activeElement)).toBe(true);
+    // WebKit does not focus the button "Ngoài": the focus after this press is not asserted.
+    await real.click(outside);
+    await waitFor(() => expect(editOf(phase)).toHaveAttribute('data-state', 'idle'));
+    await expect(pressInside.phase).toHaveBeenCalledOnce();
+    await expect(pressInside.phase).toHaveBeenCalledWith('Chốt');
+
+    const verified = itemOf(slice, 'Đã xác minh');
+    await real.click(buttonOf(verified)!);
+    await waitFor(() => expect(editOf(verified).contains(document.activeElement)).toBe(true));
+    await real.click(verified.querySelector<HTMLElement>('.flg-switch')!);
+    await aMoment();
+    await expect(editOf(verified)).toHaveAttribute('data-state', 'editing');
+    await expect(pressInside.verified).not.toHaveBeenCalled();
+    await expect(editOf(verified).contains(document.activeElement)).toBe(true);
+    await real.click(outside);
+    await waitFor(() => expect(editOf(verified)).toHaveAttribute('data-state', 'idle'));
+    await expect(pressInside.verified).toHaveBeenCalledOnce();
+    await expect(pressInside.verified).toHaveBeenCalledWith(true);
   },
 };

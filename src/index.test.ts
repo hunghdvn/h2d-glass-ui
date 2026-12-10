@@ -140,6 +140,8 @@ describe('public API', () => {
       'ThemeScript',
       'ThemeSwitch',
       'TimePicker',
+      'Timeline',
+      'TimelineItem',
       'Toaster',
       'Tooltip',
       'TooltipContent',

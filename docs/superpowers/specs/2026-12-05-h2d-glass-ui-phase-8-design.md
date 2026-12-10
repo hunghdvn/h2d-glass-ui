@@ -1003,10 +1003,10 @@ type TimelineItemProps = {
 ```
 
 - **Mặc định:** `variant="rail"`, `groupBy="none"` (Claude chốt: không tự chèn nhãn), `timeFormat` `'time'` khi `groupBy="day"` và `'datetime'` khi `groupBy` là `'month'` hay `'none'` (bản quyết định §6: nhãn nhóm theo tháng không nói ngày, nên giờ trần không đủ), `locale="en-US"`, `size="md"`, `labels` như trên, `tone="neutral"`.
-- **Cấu trúc (`rail`, có nhóm):**
+- **Cấu trúc (`rail`, có nhóm; gốc mang `data-time-format` là `timeFormat` đã chọn, để CSS của `gutter` hẹp biết cột giờ có ngày):**
 
   ```html
-  <ol class="flg-timeline" role="list" data-variant="rail" data-size="md" data-has-end>
+  <ol class="flg-timeline" role="list" data-variant="rail" data-size="md" data-time-format="time" data-has-end>
     <li class="flg-timeline-group" data-upcoming>
       <div class="flg-timeline-group-label" id=":r7:-0">Upcoming</div>
       <ol class="flg-timeline-items" role="list" aria-labelledby=":r7:-0">

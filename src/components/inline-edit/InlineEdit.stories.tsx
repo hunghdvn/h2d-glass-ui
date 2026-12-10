@@ -1244,3 +1244,75 @@ export const InlineEditPressInside: Story = {
     await expect(pressInside.verified).toHaveBeenCalledWith(true);
   },
 };
+
+const pressPanel = { stage: fn(), phase: fn() };
+
+/**
+ * A press on a button of the editor, inside a focusable ancestor (a Tabs panel, a Dialog). WebKit
+ * focuses no pressed button: it sends the focus to the nearest focusable ancestor, which is outside
+ * the InlineEdit. That is not leaving: the Select opens, the SegmentedControl keeps its edit.
+ */
+export const InlineEditPressInsidePanel: Story = {
+  tags: ['no-visual'],
+  beforeEach: [onClock(), onPlatform('other')],
+  render: () => (
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+    <div tabIndex={0} role="group" aria-label="Panel" data-testid="press-panel">
+      <Slice style={{ paddingBottom: 64 }}>
+        <Field<string>
+          label="Giai đoạn"
+          initial="Đàm phán"
+          editor={stageEditor}
+          save={pressPanel.stage}
+        />
+        <Field<string>
+          label="Bước"
+          initial="Tiếp cận"
+          editor={phaseEditor}
+          save={pressPanel.phase}
+        />
+      </Slice>
+      <button type="button">Ngoài</button>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const real = await realUserEvent();
+    if (!real) return;
+    for (const spy of Object.values(pressPanel)) spy.mockClear();
+    const panel = part(canvasElement, 'press-panel');
+    const outside = panel.querySelector<HTMLButtonElement>('button[type="button"]:not([class])')!;
+    await expect(outside).toHaveTextContent('Ngoài');
+
+    const stage = itemOf(panel, 'Giai đoạn');
+    await real.click(buttonOf(stage)!);
+    const trigger = await waitFor(() => {
+      const found = stage.querySelector<HTMLElement>('[role="combobox"]');
+      expect(found).toHaveFocus();
+      return found!;
+    });
+    await real.click(trigger);
+    await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'true'));
+    await expect(editOf(stage)).toHaveAttribute('data-state', 'editing');
+    const listbox = stage.querySelector<HTMLElement>('[role="listbox"]')!;
+    await settled(listbox);
+    const option = Array.from(listbox.querySelectorAll<HTMLElement>('[role="option"]')).find(
+      (one) => one.textContent === 'Chốt',
+    )!;
+    await real.click(option);
+    await waitFor(() => expect(editOf(stage)).toHaveAttribute('data-state', 'idle'));
+    await expect(pressPanel.stage).toHaveBeenCalledOnce();
+    await expect(pressPanel.stage).toHaveBeenCalledWith('Chốt');
+
+    const phase = itemOf(panel, 'Bước');
+    await real.click(buttonOf(phase)!);
+    await waitFor(() => expect(editOf(phase).contains(document.activeElement)).toBe(true));
+    await real.click(phase.querySelector<HTMLElement>('input[value="Chốt"]')!.closest('label')!);
+    await aMoment();
+    await expect(editOf(phase)).toHaveAttribute('data-state', 'editing');
+    await expect(pressPanel.phase).not.toHaveBeenCalled();
+    await real.click(outside);
+    await waitFor(() => expect(editOf(phase)).toHaveAttribute('data-state', 'idle'));
+    await expect(pressPanel.phase).toHaveBeenCalledOnce();
+    await expect(pressPanel.phase).toHaveBeenCalledWith('Chốt');
+  },
+};

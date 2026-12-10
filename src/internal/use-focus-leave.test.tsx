@@ -217,3 +217,68 @@ describe('a press inside the root that leaves the focus nowhere (WebKit)', () =>
     expect(onLeave).toHaveBeenCalledOnce();
   });
 });
+
+describe('a press inside the root whose focus goes to a focusable ancestor (WebKit)', () => {
+  // WebKit focuses no pressed button: the focus goes to the nearest focusable ancestor, so the
+  // focusout has a relatedTarget outside the root.
+  function PanelProbe({ onLeave }: { onLeave: () => void }) {
+    const rootRef = useRef<HTMLDivElement>(null);
+    useFocusLeave(rootRef, onLeave, true);
+    return (
+      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+      <div tabIndex={0} data-testid="panel">
+        <div ref={rootRef}>
+          <input aria-label="Inside" />
+          <button type="button">Trigger</button>
+          <span>Hint</span>
+        </div>
+        <button type="button">Outside</button>
+      </div>
+    );
+  }
+  const press = (element: Element) => {
+    fireEvent.pointerDown(element);
+    fireEvent.mouseDown(element);
+  };
+  const panel = () => screen.getByTestId('panel');
+
+  it('is not leaving, and gives the focus to the pressed button', async () => {
+    const onLeave = vi.fn();
+    render(<PanelProbe onLeave={onLeave} />);
+    const trigger = screen.getByText('Trigger', { selector: 'button' });
+    act(() => inside().focus());
+    press(trigger);
+    act(() => panel().focus());
+    await task();
+    expect(onLeave).not.toHaveBeenCalled();
+    expect(trigger).toHaveFocus();
+  });
+
+  it('gives the focus back to where it was when a non-control was pressed', async () => {
+    const onLeave = vi.fn();
+    render(<PanelProbe onLeave={onLeave} />);
+    act(() => inside().focus());
+    press(screen.getByText('Hint'));
+    act(() => panel().focus());
+    await task();
+    expect(onLeave).not.toHaveBeenCalled();
+    expect(inside()).toHaveFocus();
+  });
+
+  it('still leaves at once when the focus goes to the ancestor with no press', () => {
+    const onLeave = vi.fn();
+    render(<PanelProbe onLeave={onLeave} />);
+    act(() => inside().focus());
+    act(() => panel().focus());
+    expect(onLeave).toHaveBeenCalledOnce();
+  });
+
+  it('still leaves for a press outside the root', () => {
+    const onLeave = vi.fn();
+    render(<PanelProbe onLeave={onLeave} />);
+    act(() => inside().focus());
+    press(screen.getByText('Outside', { selector: 'button' }));
+    act(() => panel().focus());
+    expect(onLeave).toHaveBeenCalledOnce();
+  });
+});

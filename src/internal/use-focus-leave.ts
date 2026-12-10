@@ -17,9 +17,10 @@ import { useWriteOnCommit } from './use-write-on-commit';
  * document has no focus or the focus is back inside the root. A pending check is dropped when
  * `enabled` turns false, on unmount, and when a newer `focusout` arrives from the root.
  *
- * WebKit focuses no button, checkbox or radio that is pressed: the focus leaves for nowhere. A press
- * inside the root is not leaving, and the focus is given to what was pressed, as the other engines
- * do, so that a later press outside still leaves.
+ * WebKit focuses no button, checkbox or radio that is pressed: the focus leaves for nowhere, or to a
+ * focusable ancestor outside the root (a Tabs panel, a Dialog). A press inside the root is not
+ * leaving whichever of the two the `focusout` says, and the focus is given to what was pressed, as
+ * the other engines do, so that a later press outside still leaves.
  */
 export function useFocusLeave(
   rootRef: RefObject<HTMLElement | null>,
@@ -58,8 +59,9 @@ export function useFocusLeave(
       clear();
       const byPress = pressed;
       const next = event.relatedTarget;
-      if (next instanceof Node) {
-        if (!root.contains(next)) onLeaveRef.current();
+      if (next instanceof Node && root.contains(next)) return;
+      if (next instanceof Node && !byPress) {
+        onLeaveRef.current();
         return;
       }
       timer = setTimeout(() => {

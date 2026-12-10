@@ -251,8 +251,7 @@ export const RecordPageHrmFlows: Story = {
       expect(found).toHaveFocus();
       return found!;
     }, WAIT);
-    // The key opens the list in every engine: a press on the trigger does not in Safari.
-    await real.keyboard('{ArrowDown}');
+    await real.click(trigger);
     await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'true'), WAIT);
     const listbox = department.querySelector<HTMLElement>('[role="listbox"]')!;
     await settled(listbox);

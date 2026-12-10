@@ -210,3 +210,32 @@ export function toIsoInstant(ms: number): string | null {
   const year = date.getUTCFullYear();
   return year >= 1 && year <= 9999 ? date.toISOString() : null;
 }
+
+/**
+ * The offset written in an ISO 8601 date-time, in minutes east of UTC ('+07:00' is 420, 'Z' and
+ * '-00:00' are 0); `null` for any text `parseInstant` refuses.
+ */
+export function writtenOffset(text: string): number | null {
+  if (parseInstant(text) === null) return null;
+  const match = DATETIME.exec(text);
+  if (!match || match[6]) return 0;
+  const minutes = Number(match[8]) * 60 + Number(match[9]);
+  // `|| 0`: '-00:00' must not give -0.
+  return (match[7] === '-' ? -minutes : minutes) || 0;
+}
+
+/**
+ * The day and the time on a clock `minutes` ahead of UTC at `instant`; `null` when the instant is
+ * not one a `Date` holds or the day falls outside years 1 to 9999.
+ */
+export function wallClockAtOffset(instant: number, minutes: number): WallClock | null {
+  if (!(Math.abs(instant) <= MAX_INSTANT)) return null;
+  const date = new Date(instant + minutes * 60_000);
+  const year = date.getUTCFullYear();
+  if (Number.isNaN(year) || year < 1 || year > 9999) return null;
+  const two = (n: number) => String(n).padStart(2, '0');
+  return {
+    date: toIso(year, date.getUTCMonth() + 1, date.getUTCDate()),
+    time: `${two(date.getUTCHours())}:${two(date.getUTCMinutes())}:${two(date.getUTCSeconds())}`,
+  };
+}

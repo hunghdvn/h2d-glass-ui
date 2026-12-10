@@ -28,12 +28,12 @@ function usableLocale(locale: string): string {
   return FALLBACK_LOCALE;
 }
 
-type Formatter = Intl.DateTimeFormat | Intl.NumberFormat | Intl.Collator;
+type Formatter = Intl.DateTimeFormat | Intl.NumberFormat | Intl.Collator | Intl.RelativeTimeFormat;
 
 const cache = new Map<string, Formatter>();
 
 function cached<T extends Formatter>(
-  kind: 'date' | 'number' | 'collator',
+  kind: 'date' | 'number' | 'collator' | 'relative',
   locale: string,
   options: object | undefined,
   make: (locale: string) => T,
@@ -66,4 +66,22 @@ export function numberFormat(
 /** An `Intl.Collator` for the locale and options, the same object for the same pair. */
 export function collator(locale: string, options?: Intl.CollatorOptions): Intl.Collator {
   return cached('collator', locale, options, (usable) => new Intl.Collator(usable, options));
+}
+
+/**
+ * An `Intl.RelativeTimeFormat` for the locale, the same object for the same locale. `numeric: 'auto'`
+ * writes "yesterday" for -1 day, and the digits are Latin whatever the locale (spec phase 8 §3.4).
+ */
+export function relativeTimeFormat(locale: string): Intl.RelativeTimeFormat {
+  // The lib typings of RelativeTimeFormatOptions lack `numberingSystem`, which the constructor reads.
+  const options: Intl.RelativeTimeFormatOptions & { numberingSystem: string } = {
+    numeric: 'auto',
+    numberingSystem: 'latn',
+  };
+  return cached(
+    'relative',
+    locale,
+    options,
+    (usable) => new Intl.RelativeTimeFormat(usable, options),
+  );
 }

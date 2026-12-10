@@ -234,6 +234,7 @@ export const Timeline = forwardRef<HTMLOListElement, TimelineProps>(function Tim
             upcoming,
             zone,
             now: clock,
+            today,
             locale,
             separator: words.dateTimeSeparator,
           });

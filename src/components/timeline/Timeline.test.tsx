@@ -511,6 +511,32 @@ describe('Timeline zones', () => {
     expect(groups[0]!.textContent).not.toContain('b');
   });
 
+  // The review of PR #65: Thursday 13:00 seen on Saturday at noon is in the 12/11 group, so it is
+  // two days back, not "yesterday"; and the same instants move a day in New York.
+  it.each([
+    [ZONE, ['Hôm qua', '12/11/2026', '20/09/2026'], ['Hôm qua', 'Hôm kia', '1 tháng trước']],
+    ['America/New_York', ['12/11/2026', '19/09/2026'], ['Hôm kia', 'Hôm kia', '1 tháng trước']],
+  ])('counts the days of a relative time as its day group in %s', (zone, groups, texts) => {
+    render(
+      <Timeline
+        groupBy="day"
+        timeFormat="relative"
+        locale="vi-VN"
+        labels={VI}
+        now={NOW}
+        timeZone={zone}
+      >
+        <TimelineItem title="a" time="2026-11-12T23:00:00-05:00" />
+        <TimelineItem title="b" time="2026-11-12T13:00:00+07:00" />
+        <TimelineItem title="c" time="2026-09-20T09:00:00+07:00" />
+      </Timeline>,
+    );
+    expect(labels()).toEqual(groups);
+    expect(
+      [...document.querySelectorAll('.flg-timeline-head > time')].map((t) => t.textContent),
+    ).toEqual(texts);
+  });
+
   it.each(['Pacific/Kiritimati', 'Pacific/Pago_Pago'])(
     'writes a date-only item as a date under relative in %s',
     (zone) => {

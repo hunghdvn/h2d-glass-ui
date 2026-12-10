@@ -4,7 +4,7 @@
  * it; it never warns (the component does).
  */
 
-import { addDays, formatDate, isIsoDate } from '../../internal/date';
+import { addDays, compareIso, daysBetween, formatDate, isIsoDate } from '../../internal/date';
 import { formatTime, hourCycleOf } from '../../internal/time';
 import { relativeTime } from '../../internal/relative-time';
 import {
@@ -27,6 +27,11 @@ export interface TimeWordsOptions {
   upcoming: boolean;
   zone: string | undefined;
   now: number | undefined;
+  /**
+   * The day of `now` that the day groups use, from which a relative time counts its days. Without
+   * it a relative time counts whole days of elapsed time.
+   */
+  today: string | undefined;
   locale: string;
   separator: string;
 }
@@ -82,7 +87,7 @@ export function defaultTimeFormat(groupBy: 'none' | 'day' | 'month'): TimelineTi
 
 /** The words of a time for its `timeFormat`, and the parts a `gutter` draws on two lines. */
 export function timeWords(time: TimelineTime, options: TimeWordsOptions): TimeWords {
-  const { format, groupBy, upcoming, zone, now, locale, separator } = options;
+  const { format, groupBy, upcoming, zone, now, today, locale, separator } = options;
   if (time.kind === 'date') {
     if (upcoming) {
       return { text: formatDate(time.day, locale, WEEKDAY), clock: null, day: null };
@@ -101,7 +106,13 @@ export function timeWords(time: TimelineTime, options: TimeWordsOptions): TimeWo
   const day = formatDate(wall.date, locale);
   if (format === 'date') return { text: day, clock: null, day: null };
   if (format === 'relative' && now !== undefined) {
-    return { text: relativeTime(time.instant, now, locale), clock: null, day: null };
+    // Days on the calendar of the groups (spec phase 8 §3.4), so an item under the group of the
+    // day before yesterday never reads "yesterday".
+    const days =
+      today === undefined
+        ? undefined
+        : compareIso(wall.date, today) * (daysBetween(today, wall.date) - 1);
+    return { text: relativeTime(time.instant, now, locale, days), clock: null, day: null };
   }
   return { text: day + separator + clock, clock, day };
 }

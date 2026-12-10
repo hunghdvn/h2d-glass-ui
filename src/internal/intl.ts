@@ -69,13 +69,17 @@ export function collator(locale: string, options?: Intl.CollatorOptions): Intl.C
 }
 
 /**
- * An `Intl.RelativeTimeFormat` for the locale, the same object for the same locale. `numeric: 'auto'`
- * writes "yesterday" for -1 day, and the digits are Latin whatever the locale (spec phase 8 §3.4).
+ * An `Intl.RelativeTimeFormat` for the locale and `numeric`, the same object for the same pair.
+ * `numeric: 'auto'` writes "yesterday" for -1 day, `'always'` "1 week ago" for -1 week, and the
+ * digits are Latin whatever the locale (spec phase 8 §3.4).
  */
-export function relativeTimeFormat(locale: string): Intl.RelativeTimeFormat {
+export function relativeTimeFormat(
+  locale: string,
+  numeric: 'auto' | 'always' = 'auto',
+): Intl.RelativeTimeFormat {
   // The lib typings of RelativeTimeFormatOptions lack `numberingSystem`, which the constructor reads.
   const options: Intl.RelativeTimeFormatOptions & { numberingSystem: string } = {
-    numeric: 'auto',
+    numeric,
     numberingSystem: 'latn',
   };
   return cached(

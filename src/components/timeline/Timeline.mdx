@@ -132,10 +132,13 @@ offset (`'2026-11-14T10:42:00+07:00'`). Any other string is left out, with a war
 | `'datetime'` (the default otherwise)        | The date and the time: "11/14/2026 · 10:42 AM". `gutter` puts the date under the time  | As `'date'`                                                         |
 | `'relative'`                                | "5 minutes ago", "yesterday", "in 2 hours", once now is known; before, as `'datetime'` | As `'date'`                                                         |
 
-A relative time counts in seconds under a minute ("now"), then minutes, hours, days ("yesterday"),
-weeks under 30 days, months of 30 days under a year, and years. Without `now` it grows by itself:
-the Timeline reads the clock again every minute while the page shows. The words are those of `Intl`
-in your `locale`, which writes a comma after the weekday ("Monday, 11/16", "Thứ Hai, 16/11").
+A relative time counts in seconds under a minute ("now"), then minutes, and hours under a day. From
+a day on it counts the days of the calendar in the zone, as the day groups do, so an item under the
+group of the day before yesterday says "2 days ago", not "yesterday": days under a week
+("yesterday", "2 days ago"), weeks under 30 days ("1 week ago"), months of 30 days under a year
+("1 month ago"), and years. Without `now` it grows by itself: the Timeline reads the clock again
+every minute while the page shows. The words are those of `Intl` in your `locale`, which writes a
+comma after the weekday ("Monday, 11/16", "Thứ Hai, 16/11").
 
 ## On the server
 

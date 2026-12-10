@@ -75,10 +75,14 @@ describe('intl', () => {
     });
   });
 
-  it('gives one RelativeTimeFormat per locale, with numeric auto, through the same fallback', () => {
+  it('gives one RelativeTimeFormat per locale and numeric, through the same fallback', () => {
     expect(relativeTimeFormat('vi-VN')).toBe(relativeTimeFormat('vi-VN'));
     expect(relativeTimeFormat('vi-VN')).not.toBe(relativeTimeFormat('en-US'));
     expect(relativeTimeFormat('vi-VN').resolvedOptions().numeric).toBe('auto');
+    expect(relativeTimeFormat('vi-VN', 'auto')).toBe(relativeTimeFormat('vi-VN'));
+    const always = relativeTimeFormat('vi-VN', 'always');
+    expect(always).toBe(relativeTimeFormat('vi-VN', 'always'));
+    expect(always.resolvedOptions()).toMatchObject({ numeric: 'always', numberingSystem: 'latn' });
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     expect(relativeTimeFormat('vi_VN').resolvedOptions().locale).toBe('en-US');
   });

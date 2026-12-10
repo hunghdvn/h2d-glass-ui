@@ -721,6 +721,14 @@ export const TimelineOptions: Story = {
     await expect(all(rail, '.flg-timeline-group')).toHaveLength(3);
     await expect(all(rail, '.flg-timeline-mark:empty')).toHaveLength(5);
     await expect(itemsOf(rail)[1]).toHaveAttribute('data-tone', 'danger');
+    // Days of the calendar, and weeks and months counted (review of PR #65).
+    await expect(all(rail, '.flg-timeline-head > time').map((time) => time.textContent)).toEqual([
+      '1 giờ trước',
+      '1 tuần trước',
+      '3 tuần trước',
+      '1 tháng trước',
+      '1 tháng trước',
+    ]);
     const gutter = part(canvasElement, 'b');
     await expect(all(gutter, '.flg-timeline-when .flg-timeline-day')).toHaveLength(3);
     const cards = part(canvasElement, 'c');

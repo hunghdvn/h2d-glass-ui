@@ -23,6 +23,7 @@ const words = (time: TimelineTime, format: TimelineTimeFormat, locale: string, m
     upcoming: false,
     zone: ZONE,
     now: NOW,
+    today: undefined,
     locale,
     separator: ' · ',
     ...more,
@@ -95,6 +96,28 @@ describe('timeWords', () => {
     expect(words(I, 'time', 'vi-VN')).toMatchObject({ clock: '10:42', day: null });
     expect(words(I, 'relative', 'vi-VN')).toMatchObject({ clock: null, day: null });
     expect(words(I, 'relative', 'vi-VN', { now: undefined }).text).toBe('14/11/2026 · 10:42');
+  });
+
+  it('counts the days of a relative time on the calendar of the zone, as the groups do', () => {
+    const today = '2026-11-14';
+    // The review of PR #65: Thursday 13:00 is 47 hours before Saturday noon, and two days.
+    const thursday = readTime('2026-11-12T13:00:00+07:00')!;
+    expect(dayOf(thursday, ZONE)).toBe('2026-11-12');
+    expect(words(thursday, 'relative', 'vi-VN', { today }).text).toBe('Hôm kia');
+    expect(words(thursday, 'relative', 'en-US', { today }).text).toBe('2 days ago');
+    const september = readTime('2026-09-20T09:00:00+07:00')!;
+    expect(words(september, 'relative', 'vi-VN', { today }).text).toBe('1 tháng trước');
+    const week = readTime('2026-11-07T12:00:00+07:00')!;
+    expect(words(week, 'relative', 'vi-VN', { today }).text).toBe('1 tuần trước');
+    // 25 hours back: the day before in Hồ Chí Minh City, two days before in New York, where now
+    // is midnight of the 14th; with no zone yet, the written offsets say two days, as the groups.
+    const late = readTime('2026-11-12T23:00:00-05:00')!;
+    expect(words(late, 'relative', 'vi-VN', { today }).text).toBe('Hôm qua');
+    const newYork = { zone: 'America/New_York', today };
+    expect(words(late, 'relative', 'vi-VN', newYork).text).toBe('Hôm kia');
+    expect(words(late, 'relative', 'vi-VN', { zone: undefined, today }).text).toBe('Hôm kia');
+    // Without a today, whole days of elapsed time.
+    expect(words(thursday, 'relative', 'vi-VN').text).toBe('Hôm qua');
   });
 
   it('writes Latin digits for the weekday line', () => {

@@ -190,6 +190,27 @@ export const RecordPageCrmFlows: Story = {
     await expect(first).toHaveTextContent('Gọi lại thứ Hai');
     await expect(within(today()).getAllByRole('listitem')).toHaveLength(3);
 
+    // "Xoá" from the keyboard: the focus goes to the next "…", then to the filter when none is left,
+    // and a filter that has nothing says so.
+    await userEvent.click(within(filter).getByText('Ghi chú'));
+    await waitFor(() => expect(titles()).toHaveLength(2), WAIT);
+    const deleteFirst = async () => {
+      canvasElement.querySelector<HTMLElement>('[aria-label="Thao tác khác"]')!.focus();
+      await userEvent.keyboard('{Enter}');
+      const remove = await page.findByRole('menuitem', { name: 'Xoá' }, WAIT);
+      remove.focus();
+      await userEvent.keyboard('{Enter}');
+    };
+    await deleteFirst();
+    await waitFor(() => expect(titles()).toHaveLength(1), WAIT);
+    await waitFor(() => expect(document.activeElement).toHaveAccessibleName('Thao tác khác'), WAIT);
+    await deleteFirst();
+    const none = await page.findByRole('heading', { name: 'Không có hoạt động nào', level: 2 });
+    await expect(none).toBeVisible();
+    await expect(titles()).toHaveLength(0);
+    await waitFor(() => expect(filter.contains(document.activeElement)).toBe(true), WAIT);
+    await checkHeadings(canvasElement);
+
     // The documents.
     await userEvent.click(page.getByRole('tab', { name: 'Tài liệu' }));
     const empty = await page.findByRole('heading', { name: 'Chưa có tài liệu', level: 2 });
@@ -214,6 +235,26 @@ export const RecordPageCrmFlows: Story = {
       WAIT,
     );
     await checkHeadings(canvasElement);
+  },
+};
+
+/**
+ * The record fills the row of a parent that is a grid, or a column of flex: a container that asks
+ * for no width is as wide as its content there, which is nothing.
+ */
+export const RecordPageInGrid: Story = {
+  tags: ['no-visual'],
+  parameters: A_PAGE,
+  render: () => (
+    <main style={{ display: 'grid', width: 900 }}>
+      <CustomerRecord />
+    </main>
+  ),
+  play: async ({ canvasElement }) => {
+    const main = canvasElement.querySelector('main')!;
+    const page = canvasElement.querySelector<HTMLElement>('.record-page')!;
+    await expect(main.getBoundingClientRect().width).toBe(900);
+    await expect(page.getBoundingClientRect().width).toBe(900);
   },
 };
 

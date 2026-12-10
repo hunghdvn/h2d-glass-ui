@@ -1,13 +1,18 @@
-/* The CSS of the example "Record page". Nothing here is in the library: it lays the blocks out, and the
-   numbers are the example's own. It is not in a layer, so it wins over the library's without
-   `!important`. */
+/* The CSS of the example "Record page". Nothing here is in the library: it lays the blocks out,
+   and the numbers are the example's own. It is not in a layer, so it wins over the library's
+   without `!important`. */
 
 /* `.record-page` is the container of the queries below, so its own padding is `.record-body`'s. */
 .record-page {
   container: record-page / inline-size;
   box-sizing: border-box;
+  /* A container has no width of its own: it fills its row, in a grid or a flex column too. */
+  width: 100%;
+  width: -webkit-fill-available;
+  width: -moz-available;
+  width: stretch;
   max-width: 1200px;
-  margin: 0 auto;
+  margin-inline: auto;
 }
 .record-body {
   display: grid;

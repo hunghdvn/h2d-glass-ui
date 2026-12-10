@@ -3,6 +3,7 @@ import { StoryFrame } from '../../.storybook/story-frame';
 import * as Stories from './RecordPageExample.stories';
 import customerCode from './record-page-example/CustomerRecord.tsx?raw';
 import employeeCode from './record-page-example/EmployeeRecord.tsx?raw';
+import iconsCode from './record-page-example/icons.tsx?raw';
 import headerCode from './record-page-example/RecordHeader.tsx?raw';
 import recordCss from './record-page-example/record-page.css?raw';
 import sharedCode from './record-page-example/shared.tsx?raw';
@@ -98,7 +99,7 @@ in `shared.tsx`.
 ### The customer
 
 The tab "Hoạt động" keeps the activity in state, as the application's store would. "Thêm ghi chú"
-puts the note after the meetings that are still to come, so it is the first of "Hôm nay", and the
+puts the note after the activities that are still to come, so it is the first of "Hôm nay", and the
 group stays one group.
 
 <Source code={asShown(customerCode)} language="tsx" />
@@ -107,9 +108,17 @@ group stays one group.
 
 <Source code={asShown(employeeCode)} language="tsx" />
 
+### The icons
+
+The icons are the application's own. The library draws none, so a page does not depend on an icon
+set:
+
+<Source code={asShown(iconsCode)} language="tsx" />
+
 ### The stylesheet
 
 It is not in a layer, so it wins over the library's without `!important`. `.record-page` is the
-container whose width the rules ask.
+container whose width the rules ask, so it fills its row, as a container must: in a grid or a flex
+column a container that only asks for its own content is as wide as that content, which is nothing.
 
 <Source code={recordCss} language="css" />

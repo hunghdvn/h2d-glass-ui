@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import {
   Avatar,
@@ -72,11 +72,13 @@ interface Activity {
   time: string;
   /** The words of the note that the person typed. */
   text?: string;
+  /** Still to come: the Timeline shows it apart, under "Sắp tới". */
+  upcoming?: boolean;
 }
 
 /** The activity of the customer, newest first. What the app keeps in its store, not in the page. */
 const ACTIVITY: Activity[] = [
-  { id: 'meeting', kind: 'meeting', time: '2026-11-16T14:30:00+07:00' },
+  { id: 'meeting', kind: 'meeting', time: '2026-11-16T14:30:00+07:00', upcoming: true },
   { id: 'stage', kind: 'stage', time: '2026-11-14T10:42:00+07:00' },
   { id: 'call', kind: 'call', time: '2026-11-14T09:15:00+07:00' },
   { id: 'email', kind: 'email', time: '2026-11-13T16:20:00+07:00' },
@@ -189,11 +191,11 @@ function Facts() {
 }
 
 /** The "…" of an activity that is over: Sửa does nothing here, Xoá takes the activity away. */
-function ActivityMenu({ onDelete }: { onDelete: () => void }) {
+function ActivityMenu({ id, onDelete }: { id: string; onDelete: () => void }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <IconButton variant="ghost" size="sm" aria-label="Thao tác khác">
+        <IconButton variant="ghost" size="sm" aria-label="Thao tác khác" data-activity={id}>
           <MoreVerticalIcon />
         </IconButton>
       </DropdownMenuTrigger>
@@ -213,6 +215,10 @@ function Activities() {
   const [filter, setFilter] = useState<string>('all');
   const [text, setText] = useState('');
   const count = useRef(0);
+  const filterRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  // Where the focus goes once an activity is deleted: the "…" of this activity, or the filter.
+  const focusAfter = useRef<string | null | undefined>(undefined);
 
   const addNote = (event: FormEvent) => {
     event.preventDefault();
@@ -223,23 +229,45 @@ function Activities() {
       id: `new-${count.current}`,
       kind: 'note',
       title: 'Bạn thêm ghi chú',
+      // An application writes the real time here: new Date().toISOString().
       time: EXAMPLE_NOW,
       text: note,
     };
-    // After the meetings that are still to come, so that "Hôm nay" stays one group.
+    // After the activities that are still to come, so that "Hôm nay" stays one group.
     setItems((all) => {
-      const at = all.findIndex((one) => one.kind !== 'meeting');
+      const at = all.findIndex((one) => !one.upcoming);
       const first = at === -1 ? all.length : at;
       return [...all.slice(0, first), added, ...all.slice(first)];
     });
     setText('');
   };
-  const remove = (id: string) => setItems((all) => all.filter((one) => one.id !== id));
   const shown = items.filter((one) => filter === 'all' || one.kind === filter);
+  const remove = (id: string) => {
+    // The "…" that was pressed leaves with its activity, and the focus with it: it goes to the next
+    // activity's "…", else the previous one's, else the filter.
+    const at = shown.findIndex((one) => one.id === id);
+    focusAfter.current = (shown[at + 1] ?? shown[at - 1])?.id ?? null;
+    setItems((all) => all.filter((one) => one.id !== id));
+  };
+  useEffect(() => {
+    const id = focusAfter.current;
+    if (id === undefined) return;
+    focusAfter.current = undefined;
+    const target =
+      id === null
+        ? filterRef.current?.querySelector<HTMLElement>('input:checked')
+        : listRef.current?.querySelector<HTMLElement>(`[data-activity="${id}"]`);
+    target?.focus();
+  }, [items]);
 
   return (
     <div className="record-activity">
-      <SegmentedControl aria-label="Lọc hoạt động" value={filter} onValueChange={setFilter}>
+      <SegmentedControl
+        ref={filterRef}
+        aria-label="Lọc hoạt động"
+        value={filter}
+        onValueChange={setFilter}
+      >
         {FILTERS.map((one) => (
           <SegmentedControlItem key={one.value} value={one.value}>
             {one.label}
@@ -258,124 +286,136 @@ function Activities() {
           Thêm ghi chú
         </Button>
       </form>
-      <Timeline
-        variant="rail"
-        groupBy="day"
-        locale="vi-VN"
-        labels={TIMELINE_LABELS}
-        now={EXAMPLE_NOW}
-        timeZone={EXAMPLE_ZONE}
-      >
-        {shown.map((one) => {
-          const end = <ActivityMenu onDelete={() => remove(one.id)} />;
-          switch (one.kind) {
-            case 'meeting':
-              return (
-                <TimelineItem
-                  key={one.id}
-                  upcoming
-                  icon={<CalendarIcon />}
-                  title="Hẹn gặp Công ty TNHH An Phát"
-                  time={one.time}
-                  meta="Trần Quốc Bảo · Tại văn phòng An Phát"
-                />
-              );
-            case 'stage':
-              return (
-                <TimelineItem
-                  key={one.id}
-                  tone="accent"
-                  icon={<ArrowRightIcon />}
-                  title={
-                    <>
-                      Trần Quốc Bảo <span className="record-verb">chuyển giai đoạn</span>{' '}
-                      <strong>Tiếp cận → Đàm phán</strong>
-                    </>
-                  }
-                  time={one.time}
-                  end={end}
-                />
-              );
-            case 'call':
-              return (
-                <TimelineItem
-                  key={one.id}
-                  icon={<PhoneIcon />}
-                  title="Cuộc gọi với Nguyễn Minh Anh"
-                  time={one.time}
-                  meta="12 phút · Gọi đi"
-                  end={end}
-                >
-                  <p>Khách muốn giảm 5% nếu ký 2 năm. Gửi lại báo giá trước thứ Hai.</p>
-                </TimelineItem>
-              );
-            case 'email':
-              return (
-                <TimelineItem
-                  key={one.id}
-                  icon={<MailIcon />}
-                  title="Email: Báo giá gia hạn 2027"
-                  time={one.time}
-                  meta="Gửi tới minhanh@anphat.vn"
-                  end={end}
-                >
-                  <p className="record-muted">
-                    Kính gửi chị Minh Anh, Lumen gửi chị báo giá gia hạn hợp đồng năm 2027 cho 120
-                    tài khoản, đơn giá giữ nguyên như năm 2026. Nếu ký 2 năm, bên em áp dụng thêm ưu
-                    đãi như đã trao đổi qua điện thoại…
-                  </p>
-                  <a className="record-file" href="#bao-gia-2027">
-                    <FileIcon />
-                    BaoGia_2027.pdf<span>· 284 KB</span>
-                  </a>
-                </TimelineItem>
-              );
-            case 'note':
-              return one.text === undefined ? (
-                <TimelineItem
-                  key={one.id}
-                  icon={<Avatar alt="" fallback="LH" />}
-                  title={
-                    <>
-                      Lê Thu Hà <span className="record-verb">thêm ghi chú</span>
-                    </>
-                  }
-                  time={one.time}
-                  end={end}
-                >
-                  <p>
-                    Khách đang so sánh với gói của đối thủ (rẻ hơn khoảng 8%).
-                    <br />
-                    Nên nhấn mạnh hỗ trợ 24/7 và phần tích hợp chấm công làm riêng cho An Phát.
-                    <br />
-                    Chị Minh Anh cần trình giám đốc duyệt trước 20/11.
-                  </p>
-                </TimelineItem>
-              ) : (
-                <TimelineItem
-                  key={one.id}
-                  icon={<NoteIcon />}
-                  title={one.title ?? ''}
-                  time={one.time}
-                  end={end}
-                >
-                  <p>{one.text}</p>
-                </TimelineItem>
-              );
-            case 'deal':
-              return (
-                <TimelineItem
-                  key={one.id}
-                  tone="success"
-                  icon={<PlusIcon />}
-                  title="Tạo deal Gia hạn hợp đồng 2027 — 1.200.000.000 ₫"
-                  time={one.time}
-                  end={end}
-                />
-              );
-          }
-        })}
-      </Timeline>
+      <div ref={listRef}>
+        {shown.length === 0 ? (
+          <EmptyState
+            variant="row"
+            size="sm"
+            headingLevel={2}
+            title="Không có hoạt động nào"
+            description="Chọn bộ lọc khác, hoặc thêm một ghi chú."
+          />
+        ) : (
+          <Timeline
+            variant="rail"
+            groupBy="day"
+            locale="vi-VN"
+            labels={TIMELINE_LABELS}
+            now={EXAMPLE_NOW}
+            timeZone={EXAMPLE_ZONE}
+          >
+            {shown.map((one) => {
+              const end = <ActivityMenu id={one.id} onDelete={() => remove(one.id)} />;
+              switch (one.kind) {
+                case 'meeting':
+                  return (
+                    <TimelineItem
+                      key={one.id}
+                      upcoming={one.upcoming}
+                      icon={<CalendarIcon />}
+                      title="Hẹn gặp Công ty TNHH An Phát"
+                      time={one.time}
+                      meta="Trần Quốc Bảo · Tại văn phòng An Phát"
+                    />
+                  );
+                case 'stage':
+                  return (
+                    <TimelineItem
+                      key={one.id}
+                      tone="accent"
+                      icon={<ArrowRightIcon />}
+                      title={
+                        <>
+                          Trần Quốc Bảo <span className="record-verb">chuyển giai đoạn</span>{' '}
+                          <strong>Tiếp cận → Đàm phán</strong>
+                        </>
+                      }
+                      time={one.time}
+                      end={end}
+                    />
+                  );
+                case 'call':
+                  return (
+                    <TimelineItem
+                      key={one.id}
+                      icon={<PhoneIcon />}
+                      title="Cuộc gọi với Nguyễn Minh Anh"
+                      time={one.time}
+                      meta="12 phút · Gọi đi"
+                      end={end}
+                    >
+                      <p>Khách muốn giảm 5% nếu ký 2 năm. Gửi lại báo giá trước thứ Hai.</p>
+                    </TimelineItem>
+                  );
+                case 'email':
+                  return (
+                    <TimelineItem
+                      key={one.id}
+                      icon={<MailIcon />}
+                      title="Email: Báo giá gia hạn 2027"
+                      time={one.time}
+                      meta="Gửi tới minhanh@anphat.vn"
+                      end={end}
+                    >
+                      <p className="record-muted">
+                        Kính gửi chị Minh Anh, Lumen gửi chị báo giá gia hạn hợp đồng năm 2027 cho
+                        120 tài khoản, đơn giá giữ nguyên như năm 2026. Nếu ký 2 năm, bên em áp dụng
+                        thêm ưu đãi như đã trao đổi qua điện thoại…
+                      </p>
+                      <a className="record-file" href="#bao-gia-2027">
+                        <FileIcon />
+                        BaoGia_2027.pdf<span>· 284 KB</span>
+                      </a>
+                    </TimelineItem>
+                  );
+                case 'note':
+                  return one.text === undefined ? (
+                    <TimelineItem
+                      key={one.id}
+                      icon={<Avatar alt="" fallback="LH" />}
+                      title={
+                        <>
+                          Lê Thu Hà <span className="record-verb">thêm ghi chú</span>
+                        </>
+                      }
+                      time={one.time}
+                      end={end}
+                    >
+                      <p>
+                        Khách đang so sánh với gói của đối thủ (rẻ hơn khoảng 8%).
+                        <br />
+                        Nên nhấn mạnh hỗ trợ 24/7 và phần tích hợp chấm công làm riêng cho An Phát.
+                        <br />
+                        Chị Minh Anh cần trình giám đốc duyệt trước 20/11.
+                      </p>
+                    </TimelineItem>
+                  ) : (
+                    <TimelineItem
+                      key={one.id}
+                      icon={<NoteIcon />}
+                      title={one.title ?? ''}
+                      time={one.time}
+                      end={end}
+                    >
+                      <p>{one.text}</p>
+                    </TimelineItem>
+                  );
+                case 'deal':
+                  return (
+                    <TimelineItem
+                      key={one.id}
+                      tone="success"
+                      icon={<PlusIcon />}
+                      title="Tạo deal Gia hạn hợp đồng 2027 — 1.200.000.000 ₫"
+                      time={one.time}
+                      end={end}
+                    />
+                  );
+              }
+            })}
+          </Timeline>
+        )}
+      </div>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { createRef } from 'react';
+import { createRef, memo } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { act } from 'react';
@@ -180,5 +180,23 @@ describe('DescriptionList', () => {
     });
     expect(error).not.toHaveBeenCalled();
     host.remove();
+  });
+
+  it('hands its consumers the same context while its words and the label stay the same', () => {
+    let renders = 0;
+    const Spy = memo(function Spy() {
+      useDescriptionItem();
+      renders += 1;
+      return null;
+    });
+    const spy = <Spy />;
+    const Page = ({ n }: { n: number }) => (
+      <DescriptionList data-n={n}>
+        <DescriptionItem label="Email">{spy}</DescriptionItem>
+      </DescriptionList>
+    );
+    const { rerender } = render(<Page n={1} />);
+    rerender(<Page n={2} />);
+    expect(renders).toBe(1);
   });
 });

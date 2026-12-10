@@ -1,7 +1,7 @@
 'use client';
 
 import { clsx } from 'clsx';
-import { createContext, forwardRef, useContext, useEffect, useId } from 'react';
+import { createContext, forwardRef, useContext, useEffect, useId, useMemo } from 'react';
 import type { HTMLAttributes, ReactNode } from 'react';
 import { dataAttr } from '../../internal/data-attr';
 import { hasContent } from '../../internal/has-content';
@@ -79,9 +79,10 @@ export const DescriptionList = forwardRef<HTMLDListElement, DescriptionListProps
     const size = sizeProp === 'sm' || sizeProp === 'md' ? sizeProp : 'md';
     if (size !== sizeProp) devWarn("<DescriptionList> size is 'sm' or 'md'; 'md' is used.");
     const words = withDefaults(DEFAULT_LABELS, labels);
+    const listValue = useMemo(() => ({ labels: { empty: words.empty } }), [words.empty]);
 
     return (
-      <ListContext.Provider value={{ labels: words }}>
+      <ListContext.Provider value={listValue}>
         <dl
           ref={ref}
           className={clsx('flg-description-list', className)}
@@ -112,6 +113,7 @@ export const DescriptionItem = forwardRef<HTMLDivElement, DescriptionItemProps>(
       }
     }, [inList]);
     const empty = (list?.labels ?? DEFAULT_LABELS).empty;
+    const itemValue = useMemo(() => ({ labelId, empty }), [labelId, empty]);
 
     return (
       <div
@@ -124,7 +126,7 @@ export const DescriptionItem = forwardRef<HTMLDivElement, DescriptionItemProps>(
           {label}
         </dt>
         <dd className="flg-description-value">
-          <ItemContext.Provider value={{ labelId, empty }}>
+          <ItemContext.Provider value={itemValue}>
             {hasContent(children) ? (
               children
             ) : (

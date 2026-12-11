@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
-import type { ReactNode } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { expect, fn, waitFor, within } from 'storybook/test';
-import { MoreIcon } from '../../../.storybook/icons';
+import { MoreIcon, TrashIcon } from '../../../.storybook/icons';
 import { realUserEventFor } from '../../../.storybook/real-input';
 import { afterLayout, withViewport } from '../../../.storybook/viewport';
 import {
@@ -1428,5 +1428,196 @@ export const KanbanCollapse: Story = {
     await expect(fixed.getByRole('button', { name: 'Chốt thua, 5 thẻ' })).toBe(fixedStrip);
     await expect(fixedStrip).toHaveFocus();
     await expect(fixedStrip).toHaveAttribute('aria-expanded', 'false');
+  },
+};
+
+/** The columns of the story that deletes cards, and their cards. */
+const QUEUE = ['h1', 'h2', 'h3', 'h4', 'h5'];
+const DONE = ['x1', 'x2'];
+
+/**
+ * A board whose app deletes cards in two ways: Delete on the link of a card, which the story hears
+ * on the board (so nothing else takes the focus first), and the button "Xoá" in a card.
+ */
+function FocusLossBoard() {
+  const [columns, setColumns] = useState({ queue: QUEUE, done: DONE });
+  const remove = (value: string) =>
+    setColumns((all) => ({
+      queue: all.queue.filter((one) => one !== value),
+      done: all.done.filter((one) => one !== value),
+    }));
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const href = event.target instanceof HTMLElement ? event.target.getAttribute('href') : null;
+    if (event.key !== 'Delete' || !href?.startsWith('#xoa-')) return;
+    event.preventDefault();
+    remove(href.slice('#xoa-'.length));
+  };
+  const cardsOf = (values: string[]) =>
+    values.map((value) => (
+      <KanbanCard
+        key={value}
+        value={value}
+        title={`Việc ${value}`}
+        href={`#xoa-${value}`}
+        description="Phòng Kinh doanh"
+        meta={day('18/11')}
+        end={
+          <IconButton
+            variant="ghost"
+            size="sm"
+            aria-label={`Xoá Việc ${value}`}
+            onClick={() => remove(value)}
+          >
+            <TrashIcon />
+          </IconButton>
+        }
+      />
+    ));
+  return (
+    <main style={{ width: 612 }}>
+      <Kanban aria-label="Xoá thẻ" onKeyDown={onKeyDown} {...vi}>
+        <KanbanColumn value="queue" title="Hàng đợi">
+          {cardsOf(columns.queue)}
+        </KanbanColumn>
+        <KanbanColumn value="done" title="Đã xong" tone="success">
+          {cardsOf(columns.done)}
+        </KanbanColumn>
+      </Kanban>
+    </main>
+  );
+}
+
+/**
+ * The focus when the app deletes the card that has it (spec §3.7), with real keys (612px, two
+ * columns of 300px). Delete on a card's link, which the story handles on the board: the focus goes
+ * to the card now at its place, and from the last card to the one above it. Then Enter on the
+ * button "Xoá" inside a card: the same, though the focus was on the button and not on the card's
+ * link. The last card of a column that cannot collapse gives the focus to the column itself.
+ */
+export const KanbanFocusLoss: Story = {
+  tags: ['no-visual'],
+  render: () => <FocusLossBoard />,
+  play: async ({ canvasElement }) => {
+    const real = await realUserEventFor('KanbanFocusLoss: Delete and Enter of a real keyboard');
+    if (!real) return;
+    const root = rootOf(canvasElement);
+    const link = (title: string) => linkOf(card(root, title))!;
+    const gone = (title: string) => waitFor(() => expect(() => card(root, title)).toThrow(), WAIT);
+    const focusOn = (title: string) => waitFor(() => expect(link(title)).toHaveFocus(), WAIT);
+
+    // Delete on a card: the card now at its place takes the focus.
+    link('Việc h2').focus();
+    await real.keyboard('{Delete}');
+    await gone('Việc h2');
+    await focusOn('Việc h3');
+    // On the last card: the place is kept in the column, so the card above it.
+    link('Việc h5').focus();
+    await real.keyboard('{Delete}');
+    await gone('Việc h5');
+    await focusOn('Việc h4');
+
+    // The button in a card, which has the focus itself: the same.
+    within(root).getByRole('button', { name: 'Xoá Việc h1' }).focus();
+    await real.keyboard('{Enter}');
+    await gone('Việc h1');
+    await focusOn('Việc h3');
+    within(root).getByRole('button', { name: 'Xoá Việc x2' }).focus();
+    await real.keyboard('{Enter}');
+    await gone('Việc x2');
+    await focusOn('Việc x1');
+    // The last card of a column with no collapse button: the column, until the focus leaves it.
+    within(root).getByRole('button', { name: 'Xoá Việc x1' }).focus();
+    await real.keyboard('{Enter}');
+    await gone('Việc x1');
+    const done = column(root, 'Đã xong');
+    await waitFor(() => expect(done).toHaveFocus(), WAIT);
+    await expect(done).toHaveAttribute('tabindex', '-1');
+    link('Việc h3').focus();
+    await expect(done).not.toHaveAttribute('tabindex');
+  },
+};
+
+/** A board of plain cards whose bodies take the focus, and one whose row of columns takes it. */
+function FocusRingsBoards() {
+  return (
+    <main style={{ display: 'flex', flexDirection: 'column', gap: 16, width: 612 }}>
+      <div style={{ width: 612, height: 260 }}>
+        <Kanban aria-label="Vòng của cột" {...vi}>
+          <KanbanColumn value="notes" title="Ghi chú">
+            {tasks('p', times(5, 'plain'))}
+          </KanbanColumn>
+          <KanbanColumn value="links" title="Liên kết" tone="accent">
+            {tasks('k', ['link'])}
+          </KanbanColumn>
+        </Kanban>
+      </div>
+      <div style={{ width: 612 }}>
+        <Kanban aria-label="Vòng của hàng cột" {...vi}>
+          {['Mục 1', 'Mục 2', 'Mục 3'].map((title, at) => (
+            <KanbanColumn key={title} value={title} title={title}>
+              {tasks(`r${at + 1}-`, ['plain'])}
+            </KanbanColumn>
+          ))}
+        </Kanban>
+      </div>
+    </main>
+  );
+}
+
+/**
+ * Where the ring of a box that takes the focus is drawn (spec §3.5, §3.7). A body of plain cards
+ * that overflows (a board 260px tall) has its ring round its column, as a strip has, and keeps its
+ * fades. A row of columns that overflows with nothing inside for Tab (three columns of plain cards
+ * in 612px) has its ring round the board, and a column given the focus itself has one round it.
+ * And a press on the words of a plain card stays on the card, where on a card that opens something
+ * it falls through to the link.
+ */
+export const KanbanFocusRings: Story = {
+  tags: ['no-visual'],
+  render: () => <FocusRingsBoards />,
+  play: async ({ canvasElement }) => {
+    const [first, second] = all(canvasElement, '.flg-kanban') as [HTMLElement, HTMLElement];
+    const ring = async (element: Element, what: string) => {
+      await expect(css(element).outlineStyle, `the ring of ${what}`).toBe('solid');
+      await expect(css(element).outlineWidth).toBe('2px');
+      await expect(css(element).outlineOffset).toBe('2px');
+    };
+
+    // The body of "Ghi chú": its column has the ring, it keeps its fades, and the ring is not cut.
+    const notes = column(first, 'Ghi chú');
+    const body = bodyOf(notes);
+    await waitFor(() => expect(body).toHaveAttribute('tabindex', '0'), WAIT);
+    body.focus({ focusVisible: true });
+    await expect(body).toHaveFocus();
+    await ring(notes, 'the column of a body with the focus');
+    await expect(css(body).outlineStyle).toBe('none');
+    await expect(masked(body), 'the body keeps its fades').toBe(true);
+    await staysInside(notes, first.querySelector('.flg-kanban-scroller')!, 4, 'the ring');
+    body.blur();
+    await expect(css(notes).outlineStyle).toBe('none');
+
+    // A column given the focus itself, as the board does when its last card goes.
+    const links = column(first, 'Liên kết');
+    links.setAttribute('tabindex', '-1');
+    links.focus({ focusVisible: true });
+    await expect(links).toHaveFocus();
+    await ring(links, 'a column with the focus');
+    links.blur();
+    links.removeAttribute('tabindex');
+
+    // The row of the second board: the board has the ring.
+    const row = second.querySelector<HTMLElement>('.flg-kanban-scroller')!;
+    await waitFor(() => expect(row).toHaveAttribute('tabindex', '0'), WAIT);
+    row.focus({ focusVisible: true });
+    await expect(row).toHaveFocus();
+    await ring(second, 'the board of a row with the focus');
+    await expect(css(row).outlineStyle).toBe('none');
+    row.blur();
+
+    // The rows under the title pass a press through only on a card that opens something.
+    const plain = card(first, 'Việc p1').querySelector('.flg-kanban-card-sub')!;
+    await expect(css(plain).pointerEvents).toBe('auto');
+    const linked = card(first, 'Việc k1').querySelector('.flg-kanban-card-sub')!;
+    await expect(css(linked).pointerEvents).toBe('none');
   },
 };

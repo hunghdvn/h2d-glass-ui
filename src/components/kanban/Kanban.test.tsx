@@ -2,13 +2,15 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { createRef, useMemo, useState } from 'react';
 import type { MouseEvent, ReactElement, ReactNode } from 'react';
 import { hydrateRoot } from 'react-dom/client';
+import type { Root } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { WARN_PREFIX, resetDevWarnings } from '../../internal/warn';
 import { Avatar } from '../avatar/Avatar';
 import { Badge } from '../badge/Badge';
 import { Kanban, KanbanCard, KanbanColumn } from './Kanban';
 import type { KanbanCardLinkProps, KanbanProps } from './Kanban';
+import { pointOf } from './kanban-dom';
 
 const said = (m: string) => `${WARN_PREFIX} ${m}`;
 const VI = {
@@ -70,14 +72,16 @@ const onServer = (element: ReactElement): string => {
   expect(others).toEqual([]);
   return html;
 };
+/** Hydrates `html` in a host of its own in the body; the test unmounts it and takes it away. */
 const hydrate = async (html: string, element: ReactElement) => {
   const host = document.createElement('div');
   host.innerHTML = html;
   document.body.append(host);
+  let root!: Root;
   await act(async () => {
-    hydrateRoot(host, element);
+    root = hydrateRoot(host, element);
   });
-  return host;
+  return { host, root };
 };
 
 beforeEach(() => {
@@ -373,6 +377,16 @@ describe('Kanban', () => {
     },
   );
 
+  it.each([['300'], [' 300 '], ['0'], ['12.5'], ['1e3']])(
+    'ignores a columnWidth that is a bare number in a string, %j, and warns once (W5)',
+    (width) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      render(<Deals columnWidth={width} />);
+      expect(root().style.getPropertyValue('--flg-kanban-column-width')).toBe('');
+      expect(warn.mock.calls.filter(([m]) => m === said(W5))).toHaveLength(1);
+    },
+  );
+
   it('forwards the ref to the root div and names the group', () => {
     const ref = createRef<HTMLDivElement>();
     render(
@@ -510,7 +524,11 @@ describe('Kanban', () => {
     host.innerHTML = html;
     const before = host.querySelectorAll('section.flg-kanban-column').length;
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const hydrated = await hydrate(html, element);
+    const { host: hydrated, root: hydratedRoot } = await hydrate(html, element);
+    onTestFinished(() => {
+      act(() => hydratedRoot.unmount());
+      hydrated.remove();
+    });
     expect(error).not.toHaveBeenCalled();
     expect(hydrated.querySelectorAll('section.flg-kanban-column')).toHaveLength(before);
   });
@@ -527,7 +545,6 @@ const Board = (card: ReactElement, props: Partial<KanbanProps> = {}) => (
   </Kanban>
 );
 const TITLE = 'Gia hạn hợp đồng 2027';
-// A test above leaves a hydrated host in the body, so look inside this board's column.
 const item = () => column('Cột').querySelector<HTMLElement>('li.flg-kanban-card')!;
 
 describe('cards', () => {
@@ -980,6 +997,14 @@ describe('arrow keys', () => {
     expect(document.activeElement).toBe(within(container).getByRole('link', { name: 'i2' }));
     expect(press('ArrowDown')).toBe(false);
     expect(document.activeElement).toBe(within(container).getByRole('link', { name: 'i2' }));
+    // The inner board cancels its keys, so the outer one never reads them: it must not take the
+    // inner card for a place of its own either.
+    const outer = within(container).getByRole('group', { name: 'Outer' });
+    expect(pointOf(outer, within(container).getByRole('link', { name: 'i2' }))).toBeNull();
+    expect(pointOf(outer, within(container).getByRole('link', { name: 'y' }))).toEqual({
+      column: 0,
+      card: 1,
+    });
   });
 });
 
@@ -1191,5 +1216,167 @@ describe('focus', () => {
       host.querySelector('.flg-kanban'),
     ]);
     expect(host.querySelector('[tabindex]')).toBeNull();
+  });
+});
+
+describe('focus inside a card', () => {
+  type Columns = Record<string, Kind[]>;
+  /**
+   * A board whose cards each hold two buttons of the app's: one that removes the card and one that
+   * moves it to the next column. `kinds` gives each column its cards: a link or a plain card.
+   */
+  function Board({ start, collapsible = false }: { start: Columns; collapsible?: boolean }) {
+    const [columns, setColumns] = useState(() =>
+      Object.entries(start).map(([key, kinds]) => ({
+        key,
+        cards: kinds.map((kind, i) => ({ id: `${key}${i}`, kind })),
+      })),
+    );
+    const remove = (id: string) =>
+      setColumns((all) => all.map((c) => ({ ...c, cards: c.cards.filter((x) => x.id !== id) })));
+    const move = (id: string) =>
+      setColumns((all) => {
+        const from = all.findIndex((c) => c.cards.some((x) => x.id === id));
+        const moved = all[from]!.cards.find((x) => x.id === id)!;
+        return all.map((c, i) => ({
+          ...c,
+          cards:
+            i === from
+              ? c.cards.filter((x) => x.id !== id)
+              : i === from + 1
+                ? [moved, ...c.cards]
+                : c.cards,
+        }));
+      });
+    return (
+      <Kanban aria-label="Inside">
+        {columns.map((c) => (
+          <KanbanColumn key={c.key} value={c.key} title={c.key} collapsible={collapsible}>
+            {c.cards.map(({ id, kind }) => (
+              <KanbanCard
+                key={id}
+                value={id}
+                title={id}
+                href={kind === 'link' ? `#${id}` : undefined}
+                meta={
+                  <button type="button" onClick={() => move(id)}>
+                    Move {id}
+                  </button>
+                }
+                end={
+                  <button type="button" onClick={() => remove(id)}>
+                    Remove {id}
+                  </button>
+                }
+              />
+            ))}
+          </KanbanColumn>
+        ))}
+      </Kanban>
+    );
+  }
+  /** Presses a button of the app's in a card as a keyboard user does: the focus is on it. */
+  const pressIn = (container: HTMLElement, name: string) => {
+    const button = within(container).getByRole('button', { name });
+    focusOn(button);
+    fireEvent.click(button);
+  };
+
+  it('gives the focus to the card now at its place when a button in the card removes it', () => {
+    const { container } = render(<Board start={{ a: ['link', 'link', 'link'] }} />);
+    pressIn(container, 'Remove a1');
+    expect(document.activeElement).toBe(within(container).getByRole('link', { name: 'a2' }));
+    // The last card: the place is kept in the column.
+    pressIn(container, 'Remove a2');
+    expect(document.activeElement).toBe(within(container).getByRole('link', { name: 'a0' }));
+  });
+
+  it('follows a card that a button in it moves to another column', () => {
+    const { container } = render(<Board start={{ a: ['link', 'link'], b: ['link'] }} />);
+    const before = within(container).getByRole('link', { name: 'a1' });
+    pressIn(container, 'Move a1');
+    const moved = within(container).getByRole('link', { name: 'a1' });
+    expect(moved).not.toBe(before);
+    expect(moved.closest('section')).toBe(within(container).getByRole('region', { name: 'b' }));
+    expect(document.activeElement).toBe(moved);
+  });
+
+  it('gives the focus to the nearest card when a button in a plain card removes it', () => {
+    const { container } = render(<Board start={{ a: ['link', 'plain', 'plain', 'link'] }} />);
+    pressIn(container, 'Remove a1');
+    // a2, now at its place, is plain: the nearest that takes the focus, the one below first.
+    expect(document.activeElement).toBe(within(container).getByRole('link', { name: 'a3' }));
+  });
+
+  it('gives the focus to the collapse button, else to the column, after the last card', () => {
+    const first = render(<Board start={{ a: ['plain'] }} collapsible />);
+    pressIn(first.container, 'Remove a0');
+    expect(document.activeElement).toBe(
+      within(first.container).getByRole('button', { name: 'Collapse a' }),
+    );
+    first.unmount();
+    const { container } = render(<Board start={{ a: ['plain'] }} />);
+    pressIn(container, 'Remove a0');
+    const section = within(container).getByRole('region', { name: 'a' });
+    expect(document.activeElement).toBe(section);
+    expect(section).toHaveAttribute('tabindex', '-1');
+  });
+
+  it('holds its own card around a board drawn inside it, not the cards of that board', () => {
+    const outer = (ids: string[]) => (
+      <Kanban aria-label="Outer">
+        <KanbanColumn value="a" title="A">
+          {ids.map((id) => (
+            <KanbanCard key={id} value={id} title={id} href={`#${id}`}>
+              <Kanban aria-label={`Inner ${id}`}>
+                <KanbanColumn value="i" title={`I ${id}`}>
+                  {links([`${id}-i1`, `${id}-i2`])}
+                </KanbanColumn>
+              </Kanban>
+            </KanbanCard>
+          ))}
+        </KanbanColumn>
+      </Kanban>
+    );
+    const { container, rerender } = render(outer(['x', 'y']));
+    focusOn(within(container).getByRole('link', { name: 'x-i2' }));
+    rerender(outer(['y']));
+    expect(document.activeElement).toBe(within(container).getByRole('link', { name: 'y' }));
+  });
+});
+
+describe('focus after opening a column with no collapse button', () => {
+  it('gives the focus to the column, with a tabindex of -1 until the focus leaves it', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { container } = render(
+      <Kanban aria-label="No button">
+        <KanbanColumn value="a" title="A" defaultCollapsed>
+          {links(['a1'])}
+        </KanbanColumn>
+        <KanbanColumn value="b" title="B">
+          {links(['b1'])}
+        </KanbanColumn>
+      </Kanban>,
+    );
+    const strip = within(container).getByRole('button', { name: 'A, 1 card' });
+    focusOn(strip);
+    fireEvent.click(strip);
+    const section = within(container).getByRole('region', { name: 'A' });
+    // Collapsed without `collapsible` (W12): once open, it has no button to collapse it.
+    expect(within(section).queryByRole('button')).toBeNull();
+    expect(document.activeElement).toBe(section);
+    expect(section).toHaveAttribute('tabindex', '-1');
+    focusOn(within(container).getByRole('link', { name: 'b1' }));
+    expect(section).not.toHaveAttribute('tabindex');
+  });
+});
+
+describe('the strip', () => {
+  it('is named by its button only: its name has no tooltip of its own', () => {
+    render(<Deals />);
+    const strip = screen.getByRole('button', { name: 'Chốt thua, 5 thẻ' });
+    const name = strip.querySelector('.flg-kanban-strip-name')!;
+    expect(name).toHaveTextContent('Chốt thua');
+    expect(name).not.toHaveAttribute('title');
   });
 });

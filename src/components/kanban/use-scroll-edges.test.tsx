@@ -170,6 +170,24 @@ describe('useScrollEdges', () => {
     expect(box).toHaveAttribute('data-overflow');
   });
 
+  it('looks again when the box loses the focus, not when a control inside it does', async () => {
+    fakeResizeObservers();
+    const sizes = mockLayout({ box: 100, content: 300 });
+    render(<Probe link />);
+    const box = screen.getByTestId('box');
+    expect(box).toHaveAttribute('data-overflow');
+    // The content shrinks, and nothing reports it: only a look would see it.
+    sizes.content = 80;
+    const link = box.querySelector('a')!;
+    act(() => link.focus());
+    act(() => link.blur());
+    await nextFrame();
+    expect(box).toHaveAttribute('data-overflow');
+    fireEvent.focusOut(box);
+    await nextFrame();
+    expect(box).not.toHaveAttribute('data-overflow');
+  });
+
   it('measures again when the content resizes', async () => {
     const observers = fakeResizeObservers();
     const sizes = mockLayout({ box: 100, content: 80 });

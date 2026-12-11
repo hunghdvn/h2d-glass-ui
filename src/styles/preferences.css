@@ -160,6 +160,15 @@
     .flg-kanban-card[data-current] .flg-kanban-card-title {
       color: var(--flg-text);
     }
+    /* A card of a Kanban, and the frame of one still loading, is the opaque tint of this mode. The
+       solid tint of the glass lets 6% of the border under it show through, which is the text colour
+       here: the card would turn grey and an accent Badge on it fall to 4.47:1 (spec phase 9 §4.4).
+       The forced-colours rule for the same parts comes later and wins. */
+    .flg-kanban-card,
+    .flg-kanban-skeleton {
+      background-image:
+        linear-gradient(var(--flg-glass-tint), var(--flg-glass-tint)), var(--flg-glass-border);
+    }
     /* The band of an `inset` item becomes a frame: a Badge on it would fall below 4.5:1 (spec
        phase 8 §4.4). */
     .flg-description-list[data-variant='inset'] > .flg-description-item {

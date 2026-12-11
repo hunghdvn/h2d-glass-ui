@@ -1362,3 +1362,55 @@ describe('the Timeline in the shared rows (spec phase 8 §4.4)', () => {
     expect(d(45)).toContain('a link in the content of a Timeline `gutter` item under the pointer');
   });
 });
+
+describe('the cards of a Kanban (spec phase 9 §4.4)', () => {
+  it.each([
+    ['kanban-card-text-muted', 4.5, [7.48, 7.02, 7.65, 10.43]],
+    ['kanban-card-status-text', 4.5, [7.91, 12.97, 8.09, 13.4]],
+    ['kanban-card-badge', 4.5, [4.84, 7.05, 4.94, 7.31]],
+    ['kanban-card-hover-text-muted', 4.5, [7.85, 5.67, 7.65, 10.43]],
+    ['kanban-card-hover-badge', 4.5, [5.06, 5.31, 4.94, 7.31]],
+    ['kanban-card-current-title', 4.5, [4.84, 7.05, 14.94, 14.23]],
+    ['kanban-card-current-text-muted', 4.5, [6.22, 5.88, 7.65, 10.43]],
+    ['kanban-card-current-badge', 4.5, [4.09, 5.55, 4.94, 7.31]],
+    ['kanban-card-current-outline', 3, [3.73, 3.29, 6.07, 7.42]],
+    ['kanban-card-rating', 3, [3.57, 3.9, 6.07, 7.42]],
+  ] as const)('measures %s', (check, threshold, expected) => {
+    expect(CHECKS[check]).toBe(threshold);
+    expect([
+      measure(values, 'light', 'default')[check],
+      measure(values, 'dark', 'default')[check],
+      measure(values, 'light', 'contrast-more')[check],
+      measure(values, 'dark', 'contrast-more')[check],
+    ]).toEqual(expected);
+  });
+  it('records row 47 in light only and passes everything else', () => {
+    expect(evaluate(values, KNOWN_EXCEPTIONS).findings).toEqual([]);
+    expect(
+      KNOWN_EXCEPTIONS.filter((e) => e.row === 47).map((e) => [e.check, e.theme, e.recorded]),
+    ).toEqual([['kanban-card-current-badge', 'light', 4.09]]);
+    expect(KNOWN_EXCEPTIONS.filter((e) => e.row > 47)).toEqual([]);
+  });
+});
+
+describe('the Kanban in the shared rows (spec phase 9 §4.4)', () => {
+  const d = (row: number) => KNOWN_EXCEPTIONS.find((e) => e.row === row)!.description;
+  it('names the Kanban in the rows it shares', () => {
+    expect(d(2)).toContain(
+      'on a card of a Kanban, the collapse button of a column and the strip of a collapsed column',
+    );
+    expect(d(6)).toContain(
+      'in a Kanban the count and the summary of a column, the words and the icon of an empty column, the count and the icon of a collapsed column, and the `ghost` buttons of the head and the foot of a column at rest',
+    );
+    expect(d(12)).toContain(
+      'the count on the strip of a collapsed Kanban column under the pointer (dark)',
+    );
+    expect(d(14)).toContain('the 1.5px outline of the current card of a Kanban');
+    expect(d(19)).toBe(
+      'Dashed edge of a FileUpload zone, and of the box of an empty column of a Kanban, against the surface',
+    );
+    expect(d(47)).toBe(
+      'The text of a Badge on the current card of a Kanban (`--flg-selected-bg` over the solid tint of the card)',
+    );
+  });
+});

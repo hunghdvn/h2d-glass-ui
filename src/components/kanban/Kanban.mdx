@@ -1,0 +1,304 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './Kanban.stories';
+
+<Meta of={Stories} />
+
+# Kanban
+
+A board of columns with a card in each: the deals of a pipeline, the candidates of a hiring round.
+The `Kanban` lays out the columns side by side; each `KanbanColumn` is a pane of glass with a head
+(a name, a count, a total), a list of cards and an optional foot; each `KanbanCard` is one deal or
+one candidate, with a title, a line under it and a row of facts. This board only shows the cards:
+you keep the data, and the board reads it from its children.
+
+```tsx
+import { Badge, Kanban, KanbanCard, KanbanColumn } from 'h2d-glass-ui';
+
+<Kanban aria-label="Sales pipeline">
+  {stages.map((stage) => (
+    <KanbanColumn key={stage.id} value={stage.id} title={stage.name} tone={stage.tone}>
+      {deals
+        .filter((deal) => deal.stage === stage.id)
+        .map((deal) => (
+          <KanbanCard
+            key={deal.id}
+            value={deal.id}
+            title={deal.name}
+            description={deal.company}
+            href={`/deals/${deal.id}`}
+            meta={<strong>{deal.amount}</strong>}
+          />
+        ))}
+    </KanbanColumn>
+  ))}
+</Kanban>;
+```
+
+<Canvas of={Stories.KanbanBoard} />
+
+## Props
+
+`Kanban`:
+
+| Prop           | Type                                           | Default   | Does                                                                       |
+| -------------- | ---------------------------------------------- | --------- | -------------------------------------------------------------------------- |
+| `columnWidth`  | `number \| string`                             | `300`     | The width of a column from 600px of the board up; a number is pixels       |
+| `headingLevel` | `2 \| 3 \| 4 \| 5 \| 6`                        | `3`       | The heading level of the column names                                      |
+| `renderLink`   | `(props: KanbanCardLinkProps) => ReactElement` | none      | The link of the cards that have an `href` and no `renderLink` of their own |
+| `locale`       | `string`                                       | `'en-US'` | The language of the numbers in the counts                                  |
+| `labels`       | `Partial<KanbanLabels>`                        | English   | The words of the board. See below                                          |
+| `children`     | `ReactNode`                                    | none      | The `KanbanColumn` elements, written in the component of the board         |
+
+`ref`, `className`, `style` and the other attributes of a `div` go to the root. An `aria-label` or
+`aria-labelledby` on the root gives it `role="group"`, so that the name is read.
+
+`labels` takes eight keys. The numbers arrive already formatted by `locale`.
+
+| Key               | Type                                        | Default                                                         |
+| ----------------- | ------------------------------------------- | --------------------------------------------------------------- |
+| `cardCount`       | `(count: number, text: string) => string`   | `"4 cards"`, `"1 card"`                                         |
+| `limit`           | `(text: string) => string`                  | `"limit 3"`                                                     |
+| `overLimit`       | `(text: string) => string`                  | `"over the limit of 3"`                                         |
+| `loading`         | `string`                                    | `"Loading"`                                                     |
+| `emptyColumn`     | `string`                                    | `"No cards"`                                                    |
+| `collapseColumn`  | `(column: string) => string`                | `"Collapse Won"`                                                |
+| `collapsedColumn` | `(column: string, count: string) => string` | `"Won, 5 cards"`; `count` is the `cardCount` text, or `loading` |
+| `locked`          | `string`                                    | `"Locked"`                                                      |
+
+`KanbanColumn`:
+
+| Prop                 | Type                                                          | Default              | Does                                                                       |
+| -------------------- | ------------------------------------------------------------- | -------------------- | -------------------------------------------------------------------------- |
+| `value`              | `string \| number`                                            | none                 | The key of the column, unique on the board                                 |
+| `title`              | `ReactNode`                                                   | none                 | The name of the column; text where possible, else give `textValue`         |
+| `textValue`          | `string`                                                      | none                 | The name as text, read when `title` is not text                            |
+| `tone`               | `'neutral' \| 'accent' \| 'success' \| 'warning' \| 'danger'` | `'neutral'`          | The colour of the dot before the name                                      |
+| `count`              | `number`                                                      | The cards given      | The number of cards by your count, for a paged column                      |
+| `summary`            | `ReactNode`                                                   | none                 | The line under the name: a total of money                                  |
+| `limit`              | `number`                                                      | none                 | The most cards the column should hold: going over warns, it does not block |
+| `actions`            | `ReactNode`                                                   | none                 | Your buttons at the head, before the collapse button                       |
+| `footer`             | `ReactNode`                                                   | none                 | Your button under the list: "Add deal", "Show more"                        |
+| `empty`              | `ReactNode`                                                   | `labels.emptyColumn` | What an empty column says                                                  |
+| `loading`            | `boolean`                                                     | `false`              | Three Skeleton cards take the place of the cards and their count           |
+| `collapsible`        | `boolean`                                                     | `false`              | Adds a button that collapses the column to a strip                         |
+| `collapsed`          | `boolean`                                                     | none                 | Controlled: whether the column is a strip. Pass `onCollapsedChange` too    |
+| `defaultCollapsed`   | `boolean`                                                     | `false`              | The first state of an uncontrolled column                                  |
+| `onCollapsedChange`  | `(collapsed: boolean) => void`                                | none                 | Called with the state the user asks for                                    |
+| `children`           | `ReactNode`                                                   | none                 | The `KanbanCard` elements, written in the component of the board           |
+| `className`, `style` |                                                               |                      | Go to the `<section>` of the column                                        |
+
+`KanbanCard`:
+
+| Prop                 | Type                                             | Default | Does                                                                      |
+| -------------------- | ------------------------------------------------ | ------- | ------------------------------------------------------------------------- |
+| `value`              | `string \| number`                               | none    | The key of the card, unique on the board                                  |
+| `title`              | `ReactNode`                                      | none    | One line; a link or a button when there is `href` or `onSelect`           |
+| `textValue`          | `string`                                         | none    | The title as text, read when `title` is not text                          |
+| `description`        | `ReactNode`                                      | none    | The line under the title, cut with an ellipsis: the company, the source   |
+| `badge`              | `ReactNode`                                      | none    | At the end of the description line, never shrunk: a "High priority" Badge |
+| `meta`               | `ReactNode`                                      | none    | The row of facts: an amount, a date, a status, a Rating                   |
+| `end`                | `ReactNode`                                      | none    | At the end of the meta row: an Avatar                                     |
+| `children`           | `ReactNode`                                      | none    | Extra content under the meta row                                          |
+| `href`               | `string`                                         | none    | Makes the title a link                                                    |
+| `renderLink`         | `(props: KanbanCardLinkProps) => ReactElement`   | none    | The link of this card, in place of the board's `renderLink`               |
+| `onSelect`           | `(event: MouseEvent<HTMLButtonElement>) => void` | none    | Makes the title a button; ignored when there is an `href`                 |
+| `current`            | `boolean`                                        | `false` | The card that is open in a Drawer beside the board                        |
+| `locked`             | `boolean`                                        | `false` | Signed off: a padlock and a hidden "Locked" after the title               |
+| `className`, `style` |                                                  |         | Go to the `<li>` of the card                                              |
+
+A `KanbanColumn` and a `KanbanCard` are read by their board and never rendered on their own, so
+they take no `ref`, as a `TimelineItem` of a Timeline.
+
+## Your data, read from the children
+
+The board keeps no data. It reads its columns from `children`, and the cards of each column from the
+children of the column, and draws them. So write each `KanbanColumn` in the component that renders
+the Kanban, and each `KanbanCard` in the component that renders its column: map your data to
+elements, as above, or call a function that returns one.
+
+```tsx
+function dealCard(deal: Deal) {
+  return <KanbanCard key={deal.id} value={deal.id} title={deal.name} />;
+}
+
+<KanbanColumn value="won" title="Won">
+  {won.map(dealCard)}
+</KanbanColumn>;
+```
+
+A component of your own that renders a `KanbanColumn` or a `KanbanCard` is not read: the board
+leaves it out and warns in development. Give each column a `value` of its own, and each card one
+too: two with the same `value` warn, and the later one is drawn.
+
+## The head of a column
+
+`title` names the column, and `tone` colours the dot before it. The dot is a mark, not a word: name
+the stage in the title as well. `summary` is the line under the name, such as the total of the
+deals. `actions` holds your buttons (an `IconButton` `ghost` `sm`, such as "Add deal" or a "…"
+menu), placed before the collapse button.
+
+The count shows the number of cards the board read. For a paged column, where only the first cards
+are on the page, pass `count` with the real total. `limit` says how many cards the column should
+hold: past it the count turns into a warning Badge ("4 / 3") and a screen reader hears "over the
+limit of 3". It does not block anything.
+
+## The foot, an empty column, loading
+
+`footer` is your button under the list: "Add deal", or "Show more" for a paged column. A column with
+no cards, and not loading, says `empty` (by default `labels.emptyColumn`, "No cards") in place of
+the list, even when `count` is above 0. `loading` shows three Skeleton cards in place of the cards
+and a Skeleton in place of the count; a screen reader hears "Loading" and the list is `aria-busy`.
+
+<Canvas of={Stories.KanbanColumnStates} />
+
+## Collapsing a column
+
+`collapsible` adds a button at the end of the head. Pressing it folds the column into a strip, a
+single button with the dot, the count and the name written up the side, which opens it again. A
+collapsed column does not render its cards, but it still counts them.
+
+- Uncontrolled: the column follows `defaultCollapsed` until the user first presses its button; after
+  that the board keeps what the user chose.
+- Controlled: pass `collapsed` and `onCollapsedChange`, and the column is as you say. Without
+  `onCollapsedChange` the column cannot change.
+
+Collapsing moves the focus to the strip, and opening moves it back to the collapse button.
+
+<Canvas of={Stories.KanbanStrip} />
+
+## The card
+
+`title` is one line. `description` is the line under it, cut with an ellipsis (the company of a
+deal, the source of a candidate), and `badge` ends that line without shrinking. `meta` is a row of
+facts that wraps when it must, and `end` closes it. `children` goes under the meta row, for anything
+that is more than a line.
+
+In `meta`, a `<strong>` has the style of an amount, and an icon in a `<span>` sits beside its text
+in the muted colour. The colours of a state, such as an overdue date, are yours to give:
+
+```tsx
+<KanbanCard
+  value="c2"
+  title="Maintenance 2027"
+  description="Tan Thuan Port"
+  meta={
+    <>
+      <strong>180,000,000 ₫</strong>
+      <span>·</span>
+      <span style={{ color: 'var(--flg-danger)', fontWeight: 500 }}>
+        <AlertCircleIcon />
+        10/11 · Overdue 4 days
+      </span>
+    </>
+  }
+  end={<Avatar size="sm" alt="Tran Quoc Bao" fallback="TB" />}
+/>
+```
+
+<Canvas of={Stories.KanbanCards} />
+
+<Canvas of={Stories.KanbanCardKinds} />
+
+<Canvas of={Stories.KanbanCardsHrm} />
+
+## Opening a card
+
+A card with an `href` has a link for its title; the link is stretched over the whole card. Pass
+`renderLink` on the board, or on a card, to put your router's link in its place:
+
+```tsx
+import Link from 'next/link';
+
+function renderLink({ href, ...props }: KanbanCardLinkProps) {
+  return <Link href={href} {...props} />;
+}
+
+<Kanban renderLink={renderLink}>…</Kanban>;
+```
+
+`onSelect` makes the title a button instead, for a card that opens a Drawer in your page. With both,
+the `href` wins and `onSelect` is ignored, with a warning in development. A card with neither is
+plain: the board is read-only, so it takes no focus, though its text is read.
+
+`current` marks the card that is open in a Drawer beside the board: it is drawn as the open one
+and has `aria-current="true"`.
+
+<Canvas of={Stories.KanbanCardCurrent} />
+
+## On the server
+
+`Kanban`, `KanbanColumn` and `KanbanCard` are client components, and a Server Component page writes
+the read-only board directly, with its cards and its columns: the HTML from the server holds
+everything. What cannot cross from the server is a function: `renderLink`, `onSelect`,
+`onCollapsedChange`, and a `labels` that has functions. Pass those only from a client component. To
+use a router link as the board's `renderLink`, wrap the board in a client component of your own that
+defines it.
+
+## Height
+
+A board with a parent of no height is as tall as its tallest column, and the columns do not scroll.
+Give the parent a height (a flex column that fills the page, `height: 100%`, a fixed `height`) and
+the columns fill it: each column body scrolls on its own, the head and the foot stay, and a soft
+fade marks the edge that has more under it.
+
+The row of columns keeps 6px of room at its sides for the glass shadow of the columns, and 16px
+below, by negative margins. So a board that sits flush with the edge of its container overflows it
+by 6px: give the container that much room, or some padding, if it must not scroll sideways.
+
+<Canvas of={Stories.KanbanOptions} />
+
+## Narrow widths
+
+Below 600px of the board's own width, a column is 85% of the board and the columns snap, so that one
+is centred and its neighbours show at the sides. `columnWidth` counts only from 600px up. It is a
+container query on the board itself, so the HTML from the server is already right, and the board
+need not be the width of the screen.
+
+<Canvas of={Stories.KanbanPhone} />
+
+## Keyboard
+
+- **Tab** goes to each card that opens something (an `href` or an `onSelect`), then to the buttons
+  of your `actions` and `footer`. A plain card is not a stop.
+- **Up** and **Down** move to the card above and below in the column; **Home** and **End** go to
+  the first and the last.
+- **Left** and **Right** move to the next column that has a card to go to, and onto a collapsed
+  column's strip. The focus lands on the card nearest in position.
+
+## Performance
+
+Keep the `KanbanCard` element of a card that did not change the same one between renders (a
+`useMemo` of the card, or a list of elements kept in state), so that the board skips it. Each card
+is memoized by its props.
+
+The board's `renderLink` must be a stable function (at the module level, or from `useCallback`):
+every card receives it, so a function written inline in the JSX re-renders every card on every
+render of your app.
+
+Each column has one layer of glass, and the cards have none: a board of 12 columns is 12 layers.
+
+## Accessibility
+
+- Each column is a region named by its heading, with a list of its cards named the same, so a screen
+  reader reads "Negotiation, list, 4 items".
+- The count is read in words: "4 cards, over the limit of 3". The digits and the warning Badge are
+  hidden. A loading column reads "Loading".
+- A collapsed column is one button named for the column and its count ("Lost, 5 cards"), with
+  `aria-expanded="false"`.
+- The padlock of a locked card has a hidden "Locked", which also describes the link of the card.
+- A column body, or the board, that overflows with nothing to focus inside takes the focus itself,
+  so that the keyboard can scroll it.
+- The text of a Badge on the current card is row 47 of the exceptions on the Accessibility page.
+  With `prefers-contrast: more` the cards are opaque, and in forced colours the current card has
+  an outline drawn inside it.
+
+## Do and don't
+
+- Do put the stage in the title: the colour of the dot is not read.
+- Do give every card a title that says what it is: a plain deal name and a company, not an icon.
+- Do pass `count` for a paged column, so that the number is the real one.
+- Do give the board a height when it fills a page, so that the columns scroll and the head stays.
+- Don't wrap `KanbanColumn` or `KanbanCard` in a component of your own; map your data to them.
+- Don't write `renderLink` inline: keep it at the module level or in `useCallback`.
+- Don't use `limit` to stop users from adding cards: it only warns.
+- Don't put a glass layer on each card: the glass is the column's.

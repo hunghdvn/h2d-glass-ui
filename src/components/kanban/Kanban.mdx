@@ -128,7 +128,8 @@ function dealCard(deal: Deal) {
 
 A component of your own that renders a `KanbanColumn` or a `KanbanCard` is not read: the board
 leaves it out and warns in development. Give each column a `value` of its own, and each card one
-too: two with the same `value` warn, and the later one is drawn.
+too: with two of the same `value` both are drawn, and a warning in development asks you to give
+each its own.
 
 ## The head of a column
 
@@ -162,7 +163,9 @@ collapsed column does not render its cards, but it still counts them.
 - Controlled: pass `collapsed` and `onCollapsedChange`, and the column is as you say. Without
   `onCollapsedChange` the column cannot change.
 
-Collapsing moves the focus to the strip, and opening moves it back to the collapse button.
+When the button that was pressed had the focus, collapsing moves it to the strip and opening moves
+it back to the collapse button. A click in Safari does not focus a button, and a controlled column
+that your app keeps as it was leaves the focus where it was.
 
 <Canvas of={Stories.KanbanStrip} />
 
@@ -243,7 +246,8 @@ fade marks the edge that has more under it.
 
 The row of columns keeps 6px of room at its sides for the glass shadow of the columns, and 16px
 below, by negative margins. So a board that sits flush with the edge of its container overflows it
-by 6px: give the container that much room, or some padding, if it must not scroll sideways.
+by 6px: give the container that much room, or some padding, if it must not scroll sideways. The 6px
+at the sides is there from 600px of the board up; below that the sides have no margin.
 
 <Canvas of={Stories.KanbanOptions} />
 
@@ -258,8 +262,9 @@ need not be the width of the screen.
 
 ## Keyboard
 
-- **Tab** goes to each card that opens something (an `href` or an `onSelect`), then to the buttons
-  of your `actions` and `footer`. A plain card is not a stop.
+- **Tab** goes through a column in the order of the page: the buttons of your `actions` and the
+  collapse button in the head, then each card that opens something (an `href` or an `onSelect`),
+  then your `footer`. A plain card is not a stop.
 - **Up** and **Down** move to the card above and below in the column; **Home** and **End** go to
   the first and the last.
 - **Left** and **Right** move to the next column that has a card to go to, and onto a collapsed
@@ -280,7 +285,8 @@ Each column has one layer of glass, and the cards have none: a board of 12 colum
 ## Accessibility
 
 - Each column is a region named by its heading, with a list of its cards named the same, so a screen
-  reader reads "Negotiation, list, 4 items".
+  reader reads roughly "Negotiation, list, 4 items" (how each one says it is still to be checked
+  with NVDA and VoiceOver).
 - The count is read in words: "4 cards, over the limit of 3". The digits and the warning Badge are
   hidden. A loading column reads "Loading".
 - A collapsed column is one button named for the column and its count ("Lost, 5 cards"), with

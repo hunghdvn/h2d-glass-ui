@@ -3,7 +3,7 @@ import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { PAGE_RULES } from '../../.storybook/app-shell-demo';
 import { onClock } from '../../.storybook/clock';
 import { onPlatform } from '../../.storybook/platform';
-import { realUserEvent, settled } from '../../.storybook/real-input';
+import { realUserEventFor, settled } from '../../.storybook/real-input';
 import { withViewport } from '../../.storybook/viewport';
 import { CustomerRecord } from './record-page-example/CustomerRecord';
 import { EmployeeRecord } from './record-page-example/EmployeeRecord';
@@ -334,7 +334,7 @@ export const RecordPageHrmFlows: Story = {
     await expect(career.querySelector('.flg-timeline-when')).toHaveTextContent('03/03/2021');
 
     // A choice made in a Select needs a real pointer.
-    const real = await realUserEvent();
+    const real = await realUserEventFor('RecordPageHrmFlows: the department chosen in a Select');
     if (!real) return;
     const department = rowOf(canvasElement, 'Phòng ban');
     await real.click(department.querySelector<HTMLElement>('.flg-inline-edit-button')!);

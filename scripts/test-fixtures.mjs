@@ -821,45 +821,58 @@ async function checkDates(browser, url) {
  * Phase 8: what the server sends for the record page, before any script has run. The Stat, the
  * DescriptionList, the Rating and both Timelines are written in a Server Component: the Timeline reads
  * the items written there, the one with a `now` says "Hôm nay" already, and the one without says the date.
+ * The HTML is read as the DOM it parses to, with scripts off, so a check reads an attribute of the element
+ * it names, whatever the order the server wrote them in. Each read counts first, so a page that lacks the
+ * element reports the problem at once instead of waiting out the locator's timeout.
  */
-async function checkRecordHtml(origin, path) {
+async function checkRecordHtml(browser, origin, path) {
   const problems = [];
-  const html = await (await fetch(origin + path)).text();
-  if (!html.includes('class="flg-stat')) problems.push('the server HTML has no Stat');
-  for (const text of ['1,28 tỷ ₫', '0,4 điểm']) {
-    if (!html.includes(text)) problems.push(`the server HTML lacks ${text}`);
-  }
-  if (!startTag(html, /^<a[^>]*\shref="\/record\/revenue"/))
-    problems.push('the server HTML has no link to /record/revenue');
-  if (!startTag(html, /^<dl[^>]*class="(?:[^"]*\s)?flg-description-list[\s"]/))
-    problems.push('the server HTML has no DescriptionList');
-  if (!/<dt[^>]*class="(?:[^"]*\s)?flg-description-label[\s"][^>]*id="[^>]*>[^<]*Email/.test(html))
-    problems.push('the server HTML has no label Email with an id');
-  // The HTML of a Timeline runs from its start tag to the start of the next thing on the page.
-  const indexOfList = (name) => {
-    const tag = startTag(html, new RegExp(`^<ol[^>]*\\saria-label="${name}"`));
-    return tag === undefined ? -1 : html.indexOf(tag);
-  };
-  const activity = indexOfList('Hoạt động');
-  const journal = indexOfList('Nhật ký');
-  const rating = html.indexOf('class="flg-rating', journal);
-  if (activity < 0 || journal < 0) problems.push('the server HTML lacks a Timeline');
-  else {
-    const first = html.slice(activity, journal);
-    for (const text of ['Hôm nay', 'Cuộc gọi với Nguyễn Minh Anh']) {
-      if (!first.includes(text))
-        problems.push(`the Timeline Hoạt động lacks ${text} in the server HTML`);
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  try {
+    const page = await context.newPage();
+    await page.goto(origin + path);
+    const body = page.locator('body');
+    if ((await page.locator('.flg-stat').count()) === 0)
+      problems.push('the server HTML has no Stat');
+    const text = (await body.count()) > 0 ? await body.innerText() : '';
+    for (const wanted of ['1,28 tỷ ₫', '0,4 điểm']) {
+      if (!text.includes(wanted)) problems.push(`the server HTML lacks ${wanted}`);
     }
-    const second = html.slice(journal, rating > journal ? rating : undefined);
-    if (!second.includes('14/11/2026'))
-      problems.push('the Timeline Nhật ký lacks 14/11/2026 in the server HTML');
-    if (second.includes('Hôm nay'))
-      problems.push(
-        'the Timeline Nhật ký says Hôm nay in the server HTML, with no clock to say it by',
-      );
+    if ((await page.locator('a[href="/record/revenue"]').count()) === 0)
+      problems.push('the server HTML has no link to /record/revenue');
+    if ((await page.locator('dl.flg-description-list').count()) === 0)
+      problems.push('the server HTML has no DescriptionList');
+    const label = page.locator('dt.flg-description-label', { hasText: 'Email' });
+    if ((await label.count()) === 0 || !(await label.first().getAttribute('id')))
+      problems.push('the server HTML has no label Email with an id');
+    // A list holds no script, and its text is read as written: innerText would apply the
+    // stylesheet's text-transform to a group label.
+    const textOf = async (name) => {
+      const list = page.locator(`ol[aria-label="${name}"]`);
+      return (await list.count()) === 0 ? undefined : await list.first().textContent();
+    };
+    const first = await textOf('Hoạt động');
+    const second = await textOf('Nhật ký');
+    if (first === undefined || second === undefined)
+      problems.push('the server HTML lacks a Timeline');
+    else {
+      for (const wanted of ['Hôm nay', 'Cuộc gọi với Nguyễn Minh Anh']) {
+        if (!first.includes(wanted))
+          problems.push(`the Timeline Hoạt động lacks ${wanted} in the server HTML`);
+      }
+      if (!second.includes('14/11/2026'))
+        problems.push('the Timeline Nhật ký lacks 14/11/2026 in the server HTML');
+      if (second.includes('Hôm nay'))
+        problems.push(
+          'the Timeline Nhật ký says Hôm nay in the server HTML, with no clock to say it by',
+        );
+    }
+    // The class and the role are on the one element: an Avatar has role="img" as well.
+    if ((await page.locator('.flg-rating[role="img"]').count()) === 0)
+      problems.push('the server HTML has no Rating image');
+  } finally {
+    await context.close();
   }
-  if (rating < 0 || !startTag(html.slice(rating - 200), /\srole="img"/))
-    problems.push('the server HTML has no Rating image');
   return problems;
 }
 
@@ -1273,7 +1286,7 @@ async function testApp(name, browser) {
       for (const problem of datesProblems) problems.push(label + ' dates: ' + problem);
       // Phase 8: the record page, in the HTML of the server and in the browser.
       const recordProblems = [
-        ...(app.serverRendered ? await checkRecordHtml(origin, app.recordPath) : []),
+        ...(app.serverRendered ? await checkRecordHtml(browser, origin, app.recordPath) : []),
         ...(await checkRecord(browser, origin + app.recordPath)),
       ];
       for (const problem of recordProblems) problems.push(`${label} record: ${problem}`);

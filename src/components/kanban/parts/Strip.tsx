@@ -56,7 +56,7 @@ export function StripView({
           <span className="flg-kanban-strip-count" aria-hidden="true">
             {column.loading ? <Skeleton shape="rect" width={12} height={18} /> : text}
           </span>
-          <span className="flg-kanban-strip-name" title={column.name} aria-hidden="true">
+          <span className="flg-kanban-strip-name" aria-hidden="true">
             {column.name}
           </span>
         </button>

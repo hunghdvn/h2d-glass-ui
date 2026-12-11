@@ -138,6 +138,27 @@
       .flg-stat.flg-surface[data-interactive]:hover::before {
         background: none;
       }
+      /* A card of a Kanban that can be pressed keeps its lift and its shadow under the pointer but
+         not the hover background, as a `cards` List: a Badge on it would fall below 4.5:1 (spec
+         phase 9 §4.4). */
+      .flg-kanban-card[data-interactive]:not([data-current]):hover::before {
+        background: none;
+      }
+      /* The strip of a collapsed column of a Kanban the same: it lifts, and its button keeps no
+         hover background (spec phase 9 §4.4). */
+      .flg-kanban-strip:hover .flg-kanban-strip-button {
+        background: none;
+      }
+    }
+    /* The current card of a Kanban has no background: it would be the solid accent of this mode,
+       on which a Badge falls to 1.0:1. Its edge stays (spec phase 9 §4.4). */
+    .flg-kanban-card[data-current]::before {
+      background: none;
+    }
+    /* And its title, without that background under it, is in the text colour (spec phase 9
+       §4.4). */
+    .flg-kanban-card[data-current] .flg-kanban-card-title {
+      color: var(--flg-text);
     }
     /* The band of an `inset` item becomes a frame: a Badge on it would fall below 4.5:1 (spec
        phase 8 §4.4). */
@@ -1085,6 +1106,75 @@
     }
     .flg-timeline[data-variant='gutter'] .flg-timeline-item::before {
       display: none;
+    }
+    /* A column and a strip of a Kanban are Surfaces, which the rule above draws. A card is drawn as
+       one too: the canvas, a line in the text colour and no shadow; and so is the frame of a card
+       still loading (spec phase 9 §4.5). */
+    .flg-kanban-card,
+    .flg-kanban-skeleton {
+      background-image: none;
+      background-color: Canvas;
+      border-color: CanvasText;
+      color: CanvasText;
+      box-shadow: none;
+    }
+    /* A card has no hover or current background (spec phase 9 §4.5). */
+    .flg-kanban-card::before {
+      background: none;
+    }
+    /* Nor has the button of a strip under the pointer (spec phase 9 §4.5). */
+    @media (hover: hover) {
+      .flg-kanban-strip:hover .flg-kanban-strip-button {
+        background: none;
+      }
+    }
+    /* The current card has an outline drawn inside it, as the current row of a List has (spec
+       phase 9 §4.5). */
+    .flg-kanban-card[data-current] {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+    /* A card whose title has the focus keeps the focus: its ring is outside, in the text colour. It
+       comes after the rule above and outweighs it, so a current card with the focus shows the
+       focus, the only sign of it here (spec phase 9 §4.5). */
+    .flg-kanban-card:has(> .flg-kanban-card-head > .flg-kanban-card-title:focus-visible) {
+      outline: 2px solid CanvasText;
+      outline-offset: 2px;
+    }
+    /* The dot of a tone is a background, which the system would drop: it opts out, in the text
+       colour, and the tone is in the name of the column. It holds nothing, and its colour is named
+       for the audit of forced-colors.test.ts (spec phase 9 §4.5). */
+    .flg-kanban-dot {
+      forced-color-adjust: none;
+      background: CanvasText;
+      color: CanvasText;
+    }
+    /* The body of a column does not fade at its edges, and the scrollbars are the system's (spec
+       phase 9 §4.5). */
+    .flg-kanban-column-body {
+      -webkit-mask-image: none;
+      mask-image: none;
+      scrollbar-color: auto;
+    }
+    /* The row of columns has the scrollbar of the system too (spec phase 9 §4.5). */
+    .flg-kanban-scroller {
+      scrollbar-color: auto;
+    }
+    /* The dashed edge of an empty column is the only mark of the cell: it is in the text colour,
+       and so are its words and icon (spec phase 9 §4.5). */
+    .flg-kanban-empty {
+      border-color: CanvasText;
+      color: CanvasText;
+    }
+    /* The lock of a card is in the text colour (spec phase 9 §4.5). */
+    .flg-kanban-card-lock {
+      color: CanvasText;
+    }
+    /* The icon of a strip is muted by a colour set on the <svg> itself, which an <svg> keeps in
+       forced colours: it takes the colour of its button instead, as icons do (spec phase 9
+       §4.5). */
+    .flg-kanban-strip-button > svg {
+      color: inherit;
     }
     /* The edge of a `lined` Table and its rules are in the text colour; the bands of its heading and
        footer, and the wash of the rows, are dropped by the system (spec phase 4 §4.5). */

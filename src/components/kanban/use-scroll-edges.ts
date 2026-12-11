@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import type { RefObject } from 'react';
-import { getTabbableKinds } from '../../internal/focus';
+import { isTabbableKind } from '../../internal/focus';
 import { useIsoLayoutEffect } from '../../internal/use-iso-layout-effect';
 
 export interface ScrollEdgesOptions {
@@ -11,6 +11,18 @@ export interface ScrollEdgesOptions {
 }
 
 const GROUP = ['tabindex', 'role', 'aria-labelledby', 'aria-label'] as const;
+
+/**
+ * Whether anything inside `box` is a Tab stop (`isTabbableKind`, as `getTabbableKinds` reads
+ * them), stopping at the first: a column of links answers at its first card. `tabIndex` is read
+ * first, as it is cheap and every Tab stop has one of 0 or more.
+ */
+function holdsTabStop(box: HTMLElement): boolean {
+  for (const element of box.getElementsByTagName('*')) {
+    if ((element as HTMLElement).tabIndex >= 0 && isTabbableKind(element)) return true;
+  }
+  return false;
+}
 
 /**
  * Marks a scroll box for its fades, straight on the DOM and without a render (spec §3.12):
@@ -63,7 +75,7 @@ export function useScrollEdges(
       write('data-at-start', overflow && scrolled <= 1 ? '' : null);
       write('data-at-end', overflow && scrolled + room >= size - 1 ? '' : null);
       if (!overflow) tabbable = null;
-      else if (all || tabbable === null) tabbable = getTabbableKinds(box).length > 0;
+      else if (all || tabbable === null) tabbable = holdsTabStop(box);
       // Taking the stop off the box that has the focus would drop the focus to the page.
       const keep = written.has('tabindex') && box.ownerDocument.activeElement === box;
       if ((overflow && !tabbable) || keep) {
@@ -88,7 +100,11 @@ export function useScrollEdges(
       });
     };
     const onScroll = () => schedule(false);
-    const onFocusOut = () => schedule(true);
+    // Only the focus leaving the box itself changes its stop: a control inside that loses it
+    // (the arrow keys going from card to card) changes nothing that Tab reaches.
+    const onFocusOut = (event: FocusEvent) => {
+      if (event.target === box) schedule(true);
+    };
     box.addEventListener('scroll', onScroll, { passive: true });
     box.addEventListener('focusout', onFocusOut);
     // The look waits for a frame here too: a look that changes the box's size within the report

@@ -3,7 +3,7 @@
 > Liên kết tới các spec trước giữ tên file cũ (`fl-glass-ui`), để các plan đã thực thi vẫn trỏ đúng.
 
 - **Ngày:** 2026-12-11
-- **Trạng thái:** Chờ duyệt
+- **Trạng thái:** Đã duyệt (2026-12-11, kèm dòng tương phản 47–49 và chấm `accent` 2.29 ở theme tối giữ như mockup)
 - **Phạm vi spec này:** Giai đoạn 9: ba component mới `Kanban`, `KanbanColumn`, `KanbanCard`; ba icon mới; một thay đổi nội bộ của `MenuRadioItem` (dấu ✓ cho menu dời, không đổi API công khai); trang docs "Examples/Pipeline"; bản phát hành `0.8.0`.
 - **Spec trước:** [`2026-10-01-fl-glass-ui-phase-0-1-design.md`](2026-10-01-fl-glass-ui-phase-0-1-design.md) ("spec 0+1"), [`2026-10-05-fl-glass-ui-phase-2-design.md`](2026-10-05-fl-glass-ui-phase-2-design.md) ("spec giai đoạn 2"), [`2026-11-02-fl-glass-ui-phase-3-design.md`](2026-11-02-fl-glass-ui-phase-3-design.md) ("spec giai đoạn 3"), [`2026-11-06-h2d-glass-ui-phase-4-design.md`](2026-11-06-h2d-glass-ui-phase-4-design.md) ("spec giai đoạn 4"), [`2026-11-10-h2d-glass-ui-phase-5-design.md`](2026-11-10-h2d-glass-ui-phase-5-design.md) ("spec giai đoạn 5"), [`2026-11-13-h2d-glass-ui-phase-6-design.md`](2026-11-13-h2d-glass-ui-phase-6-design.md) ("spec giai đoạn 6"), [`2026-11-28-h2d-glass-ui-css-entry-points-design.md`](2026-11-28-h2d-glass-ui-css-entry-points-design.md) ("spec CSS lõi"), [`2026-12-01-h2d-glass-ui-phase-7-design.md`](2026-12-01-h2d-glass-ui-phase-7-design.md) ("spec giai đoạn 7") và [`2026-12-05-h2d-glass-ui-phase-8-design.md`](2026-12-05-h2d-glass-ui-phase-8-design.md) ("spec giai đoạn 8"). Mọi quy ước ở chín spec đó vẫn áp dụng, trừ chỗ spec này ghi rõ là thay thế.
 

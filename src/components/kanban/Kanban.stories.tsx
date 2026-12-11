@@ -1,8 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { expect, fn, waitFor } from 'storybook/test';
+import { expect, fn, waitFor, within } from 'storybook/test';
 import { MoreIcon } from '../../../.storybook/icons';
-import { withViewport } from '../../../.storybook/viewport';
+import { realUserEventFor } from '../../../.storybook/real-input';
+import { afterLayout, withViewport } from '../../../.storybook/viewport';
 import {
   AlertCircleIcon,
   CalendarIcon,
@@ -941,5 +943,490 @@ export const KanbanOptions: Story = {
       await expect(badge.scrollWidth).toBeLessThanOrEqual(badge.clientWidth);
     }
     await expect(box(long.querySelector('.flg-kanban-card-meta')!).height).toBeGreaterThan(24);
+  },
+};
+
+// ---------------------------------------------------------------------------------------------------
+// The behaviour (spec §7 layer 2): what jsdom has no layout or focus for, in the real engines. The
+// keys and presses are real (Playwright, `.storybook/real-input.ts`): without them a story skips
+// the part that needs them. The boards are in a `main`, and the story's own buttons in a `nav`.
+
+type TaskKind = 'link' | 'plain';
+
+/** A card of KC1's three rows, 88px tall: a link, or a plain card that takes no focus. */
+const task = (value: string, kind: TaskKind) => (
+  <KanbanCard
+    key={value}
+    value={value}
+    title={`Việc ${value}`}
+    href={kind === 'link' ? `#task-${value}` : undefined}
+    description="Phòng Kinh doanh"
+    meta={day('18/11')}
+  />
+);
+const tasks = (prefix: string, kinds: readonly TaskKind[]) =>
+  kinds.map((kind, at) => task(`${prefix}${at + 1}`, kind));
+const times = (count: number, kind: TaskKind): TaskKind[] =>
+  Array.from({ length: count }, () => kind);
+
+/** The link of a card, which is its focus point; null on a plain card. */
+const linkOf = (item: Element) =>
+  item.querySelector<HTMLElement>(':scope > .flg-kanban-card-head > a.flg-kanban-card-title');
+/** The vertical middle of a box, as the board measures it for ←/→. */
+const middle = (element: Element) => box(element).top + box(element).height / 2;
+/** The horizontal middle of a box. */
+const middleX = (element: Element) => box(element).left + box(element).width / 2;
+
+/**
+ * Where ←/→ from `from` (a card's `<li>` or a strip's button) lands in the open column `section`,
+ * by the board's rule (spec §3.5): the link of the card whose middle is nearest, the upper one on a
+ * tie. Measured as the board measures it, before the key is pressed.
+ */
+function nearestIn(section: Element, from: Element): HTMLElement {
+  const y = middle(from);
+  let best: HTMLElement | null = null;
+  let gap = Number.POSITIVE_INFINITY;
+  for (const item of all(section, 'li.flg-kanban-card')) {
+    const link = linkOf(item);
+    if (!link) continue;
+    const next = Math.abs(middle(item) - y);
+    if (next < gap) [best, gap] = [link, next];
+  }
+  if (!best) throw new Error('No card of the column takes the focus.');
+  return best;
+}
+
+/** That the box of `inner`, grown by `by` on each side, is inside the box of `outer` (±0.5px). */
+async function staysInside(inner: Element, outer: Element, by: number, what: string) {
+  const a = box(inner);
+  const b = box(outer);
+  const out = Math.max(
+    b.left - (a.left - by),
+    a.right + by - b.right,
+    b.top - (a.top - by),
+    a.bottom + by - b.bottom,
+  );
+  await expect(out, `${what} runs ${out}px out`).toBeLessThanOrEqual(0.5);
+}
+
+/** Whether a scroll box fades at an edge (either spelling of the mask). */
+const masked = (element: Element) =>
+  ['mask-image', '-webkit-mask-image'].some((name) => {
+    const value = css(element).getPropertyValue(name);
+    return value !== '' && value !== 'none';
+  });
+
+/**
+ * The arrow keys on a real keyboard (spec §3.5), on the columns of the unit test that crosses the
+ * board: ↑/↓, Home and End in a column; → past an empty, a loading and an all-plain column to the
+ * card whose middle is nearest, then onto a strip, which takes no ↑/↓, and on past it; a key with
+ * Shift is left to the browser. ↓ at the last card that takes the focus is cancelled, so its column
+ * does not scroll: the last card of "Xong" is plain, so that one is in view at the top of a body
+ * that can still scroll (a focused card partly hidden, WebKit scrolls into view on its own, late).
+ * The board is 360px tall with columns of 220px: 1436px wide, so its row does not scroll.
+ */
+export const KanbanArrowKeys: Story = {
+  tags: ['no-visual'],
+  render: () => (
+    <main style={{ width: 1436, height: 360 }}>
+      <Kanban aria-label="Việc của nhóm" columnWidth={220} {...vi}>
+        <KanbanColumn value="todo" title="Cần làm">
+          {tasks('a', ['link', 'link', 'link'])}
+        </KanbanColumn>
+        <KanbanColumn value="review" title="Chờ duyệt" empty="Không có việc chờ duyệt" />
+        <KanbanColumn value="sync" title="Đồng bộ" loading>
+          {tasks('l', ['link', 'link'])}
+        </KanbanColumn>
+        <KanbanColumn value="notes" title="Ghi chú">
+          {tasks('p', ['plain', 'plain'])}
+        </KanbanColumn>
+        <KanbanColumn value="doing" title="Đang làm">
+          {tasks('b', ['link', 'link', 'plain', 'link'])}
+        </KanbanColumn>
+        <KanbanColumn value="paused" title="Tạm dừng" collapsible defaultCollapsed>
+          {tasks('s', ['link'])}
+        </KanbanColumn>
+        <KanbanColumn value="done" title="Xong">
+          {tasks('c', ['link', 'link', 'link', 'plain'])}
+        </KanbanColumn>
+      </Kanban>
+    </main>
+  ),
+  play: async ({ canvasElement }) => {
+    const real = await realUserEventFor('KanbanArrowKeys: the arrow keys of a real keyboard');
+    if (!real) return;
+    const root = rootOf(canvasElement);
+    const link = (title: string) => linkOf(card(root, title))!;
+    // Whether the board cancelled the last key: the page hears it after the board.
+    let cancelled: boolean | null = null;
+    const note = (event: KeyboardEvent) => {
+      cancelled = event.defaultPrevented;
+    };
+    const press = async (keys: string, to: HTMLElement, cancels = true) => {
+      cancelled = null;
+      await real.keyboard(keys);
+      await expect(to).toHaveFocus();
+      await expect(cancelled, `${keys} is ${cancels ? '' : 'not '}cancelled`).toBe(cancels);
+    };
+    window.addEventListener('keydown', note);
+    try {
+      // Up and down a column, to its ends and no further.
+      link('Việc a1').focus();
+      await press('{ArrowDown}', link('Việc a2'));
+      await press('{ArrowDown}', link('Việc a3'));
+      await press('{ArrowDown}', link('Việc a3'));
+      await press('{ArrowUp}', link('Việc a2'));
+      await press('{Home}', link('Việc a1'));
+      await press('{End}', link('Việc a3'));
+
+      // → skips "Chờ duyệt" (empty), "Đồng bộ" (loading) and "Ghi chú" (plain cards only). From
+      // the third card, as in the unit test: b2 and b4 are as near (b3 is plain), and b2 is the
+      // upper.
+      const doing = column(root, 'Đang làm');
+      await press('{ArrowRight}', nearestIn(doing, link('Việc a3').closest('li')!));
+      // ↓ skips the plain card.
+      await press('{Home}', link('Việc b1'));
+      await press('{ArrowDown}', link('Việc b2'));
+      await press('{ArrowDown}', link('Việc b4'));
+      const strip = within(root).getByRole('button', { name: 'Tạm dừng, 1 thẻ' });
+      await press('{ArrowRight}', strip);
+      await press('{ArrowDown}', strip, false);
+      await press('{ArrowUp}', strip, false);
+      const done = column(root, 'Xong');
+      await press('{ArrowRight}', nearestIn(done, strip));
+
+      // The last card of "Xong" that takes the focus, in view, with the body at its top.
+      const body = bodyOf(done);
+      await expect(body).toHaveAttribute('data-overflow');
+      await expect(body).toHaveAttribute('data-at-start');
+      await press('{End}', link('Việc c3'));
+      await expect(body.scrollTop).toBe(0);
+      await press('{ArrowDown}', link('Việc c3'));
+      await afterLayout();
+      await afterLayout();
+      await expect(body.scrollTop, 'the body of "Xong" did not scroll').toBe(0);
+
+      await press('{Shift>}{ArrowDown}{/Shift}', link('Việc c3'), false);
+      await press('{ArrowRight}', link('Việc c3'));
+      await press('{ArrowLeft}', strip);
+    } finally {
+      window.removeEventListener('keydown', note);
+    }
+  },
+};
+
+/**
+ * Narrow widths (spec §3.11), with the frame set to a width in the play. At 599px a column is 85%
+ * of the board (509.15px) and the row snaps; at 600px it is 300px and nothing snaps. A
+ * `columnWidth` of "20rem" is 320px at 600px, and gives way to the narrow width at 599px (Review
+ * Focus 4). At 360px the real → and ← take the focus to the card beside, its column comes to the
+ * middle, and the row snaps there. The frame starts at 600px; the two boards are as wide as it.
+ */
+export const KanbanNarrowKeys: Story = {
+  tags: ['no-visual'],
+  render: () => (
+    <main style={{ display: 'flex', flexDirection: 'column', gap: 16, width: 600 }}>
+      <Kanban aria-label="Pipeline bán hàng" {...vi}>
+        {PIPELINE}
+      </Kanban>
+      <Kanban aria-label="Chuyên viên kinh doanh" columnWidth="20rem" {...vi}>
+        <KanbanColumn value="interview" title="Phỏng vấn" tone="accent">
+          {INTERVIEW}
+        </KanbanColumn>
+        <KanbanColumn value="hired" title="Nhận việc" tone="success" empty="Chưa có ứng viên" />
+      </Kanban>
+    </main>
+  ),
+  play: async ({ canvasElement }) => {
+    const frame = canvasElement.querySelector<HTMLElement>('main')!;
+    const [pipeline, people] = all(canvasElement, '.flg-kanban') as [HTMLElement, HTMLElement];
+    const open = (board: Element) => all(board, 'section.flg-kanban-column:not(.flg-kanban-strip)');
+    const rowOf = (board: Element) => board.querySelector<HTMLElement>('.flg-kanban-scroller')!;
+    const at = async (width: number) => {
+      frame.style.width = `${width}px`;
+      await afterLayout();
+      await near(box(pipeline).width, width, 'the board');
+    };
+
+    await at(599);
+    for (const board of [pipeline, people]) {
+      for (const section of open(board))
+        await near(box(section).width, 509.15, 'a column at 599px');
+      await expect(css(rowOf(board)).scrollSnapType).toContain('mandatory');
+    }
+    await at(600);
+    for (const section of open(pipeline)) await near(box(section).width, 300, 'a column at 600px');
+    for (const section of open(people)) await near(box(section).width, 320, 'a column of 20rem');
+    for (const board of [pipeline, people]) {
+      await expect(css(rowOf(board)).scrollSnapType).toBe('none');
+    }
+
+    await at(360);
+    const real = await realUserEventFor('KanbanNarrowKeys: the arrow keys of a real keyboard');
+    if (!real) return;
+    const row = rowOf(pipeline);
+    const [first, second, third] = open(pipeline) as [HTMLElement, HTMLElement, HTMLElement];
+    const centred = (section: HTMLElement, name: string) =>
+      waitFor(() => {
+        const gap = middleX(section) - middleX(row);
+        expect(Math.abs(gap), `"${name}" is ${gap}px from the middle of the row`).toBeLessThan(1);
+      }, WAIT);
+    const focusIn = (section: HTMLElement, name: string) =>
+      waitFor(() => {
+        const focused = document.activeElement;
+        expect(focused?.matches('a.flg-kanban-card-title'), 'a card has the focus').toBe(true);
+        expect(section.contains(focused), `the focus is in "${name}"`).toBe(true);
+      }, WAIT);
+
+    await centred(first, 'Tiềm năng');
+    linkOf(all(first, 'li.flg-kanban-card')[0]!)!.focus();
+    await real.keyboard('{ArrowRight}');
+    await focusIn(second, 'Tiếp cận');
+    await centred(second, 'Tiếp cận');
+    await real.keyboard('{ArrowRight}');
+    await focusIn(third, 'Đàm phán');
+    await centred(third, 'Đàm phán');
+    await real.keyboard('{ArrowLeft}');
+    await focusIn(second, 'Tiếp cận');
+    await centred(second, 'Tiếp cận');
+    // The engines' own scroll to a focused element already centres it, so the row is also shown to
+    // snap: scrolled 60px off, it comes back to the column in the middle.
+    row.scrollLeft += 60;
+    await centred(second, 'Tiếp cận');
+  },
+};
+
+/** The story's own button adds cards to "Ít". */
+function ScrollEdgesBoards() {
+  const [few, setFew] = useState(1);
+  return (
+    <>
+      <nav aria-label="Story">
+        <Button onClick={() => setFew((count) => count + 1)}>Thêm thẻ</Button>
+      </nav>
+      <main style={{ display: 'flex', flexDirection: 'column', gap: 16, width: 924 }}>
+        <div style={{ width: 924, height: 320 }}>
+          <Kanban aria-label="Mép cuộn" {...vi}>
+            <KanbanColumn value="prospect" title="Tiềm năng">
+              {tasks('p', times(6, 'plain'))}
+            </KanbanColumn>
+            <KanbanColumn value="negotiation" title="Đàm phán" tone="accent">
+              {tasks('n', times(6, 'link'))}
+            </KanbanColumn>
+            <KanbanColumn value="few" title="Ít">
+              {tasks('f', times(few, 'plain'))}
+            </KanbanColumn>
+          </Kanban>
+        </div>
+        <div style={{ width: 668 }}>
+          <Kanban aria-label="Mép cuộn, không chiều cao" {...vi}>
+            <KanbanColumn value="lost" title="Chốt thua" tone="danger" collapsible defaultCollapsed>
+              {lostCards('l')}
+            </KanbanColumn>
+            <KanbanColumn value="contact" title="Tiếp cận">
+              {CONTACT.map((deal) => dealCard(deal))}
+            </KanbanColumn>
+            <KanbanColumn value="interview" title="Phỏng vấn" tone="accent">
+              {INTERVIEW}
+            </KanbanColumn>
+          </Kanban>
+        </div>
+      </main>
+    </>
+  );
+}
+
+/**
+ * The edges of the scroll boxes (spec §3.5, §3.12). A board 320px tall (924px wide): "Tiềm năng"
+ * has six plain cards, so its body overflows with nothing inside for Tab and is a named group with
+ * a stop of its own; "Đàm phán" overflows with six links, which are its stops; "Ít" grows with the
+ * story's button. The focus ring of a card at the top of a body, and of a strip at the start of
+ * the row, is not cut. A board with no height (668px wide) has columns as tall as the longest, and
+ * no body overflows.
+ */
+export const KanbanScrollEdges: Story = {
+  tags: ['no-visual'],
+  render: () => <ScrollEdgesBoards />,
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement);
+    const [edges, free] = all(canvasElement, '.flg-kanban') as [HTMLElement, HTMLElement];
+    for (const section of all(edges, 'section.flg-kanban-column')) {
+      await near(box(section).height, 320, 'a column of a board 320px tall');
+    }
+
+    const prospect = bodyOf(column(edges, 'Tiềm năng'));
+    await waitFor(() => expect(prospect).toHaveAttribute('data-overflow'), WAIT);
+    await expect(prospect).toHaveAttribute('data-at-start');
+    await expect(prospect).not.toHaveAttribute('data-at-end');
+    await expect(masked(prospect), 'the body of "Tiềm năng" fades').toBe(true);
+    await expect(page.getByRole('group', { name: 'Tiềm năng' })).toBe(prospect);
+    await expect(prospect.tabIndex).toBe(0);
+    const negotiation = bodyOf(column(edges, 'Đàm phán'));
+    await expect(negotiation).toHaveAttribute('data-overflow');
+    await expect(negotiation).not.toHaveAttribute('tabindex');
+
+    prospect.scrollTop = prospect.scrollHeight;
+    await waitFor(() => expect(prospect).toHaveAttribute('data-at-end'), WAIT);
+    await expect(prospect).not.toHaveAttribute('data-at-start');
+
+    // The ring of the first card of "Đàm phán" (2px wide, 2px out) is inside its body, which clips
+    // what is painted outside it.
+    const first = all(negotiation, 'li.flg-kanban-card')[0]!;
+    const firstLink = linkOf(first)!;
+    firstLink.focus({ focusVisible: true });
+    await expect(firstLink).toHaveFocus();
+    await expect(css(first).outlineStyle).toBe('solid');
+    await staysInside(first, negotiation, 4, 'the ring of the first card of "Đàm phán"');
+    // And the ring of a strip at the start of a row is inside the row.
+    const strip = free.querySelector<HTMLElement>('.flg-kanban-strip')!;
+    strip.querySelector<HTMLElement>('.flg-kanban-strip-button')!.focus({ focusVisible: true });
+    await expect(css(strip).outlineStyle).toBe('solid');
+    await staysInside(
+      strip,
+      free.querySelector('.flg-kanban-scroller')!,
+      4,
+      'the ring of the strip',
+    );
+
+    const sections = all(free, 'section.flg-kanban-column');
+    await expect(sections).toHaveLength(3);
+    for (const section of sections) {
+      await near(
+        box(section).height,
+        box(sections[0]!).height,
+        'a column of a board with no height',
+      );
+    }
+    for (const body of all(free, '.flg-kanban-column-body')) {
+      await expect(body).not.toHaveAttribute('data-overflow');
+    }
+
+    const few = bodyOf(column(edges, 'Ít'));
+    await expect(few).not.toHaveAttribute('data-overflow');
+    const real = await realUserEventFor('KanbanScrollEdges: the presses of the button "Thêm thẻ"');
+    if (!real) return;
+    const add = page.getByRole('button', { name: 'Thêm thẻ' });
+    for (let count = 0; count < 5; count += 1) await real.click(add);
+    await waitFor(() => expect(all(few, 'li.flg-kanban-card')).toHaveLength(6), WAIT);
+    await waitFor(() => expect(few).toHaveAttribute('data-overflow'), WAIT);
+    await expect(page.getByRole('group', { name: 'Ít' })).toBe(few);
+  },
+};
+
+/** The queries of one board. */
+type Board = ReturnType<typeof within>;
+
+/** What the app hears from the column it holds in its state, and from the one it never changes. */
+const heldChange = fn();
+const fixedChange = fn();
+
+/** A board whose column holds its own state, one whose app holds it, one whose app never moves. */
+function CollapseBoards() {
+  const [collapsed, setCollapsed] = useState(false);
+  return (
+    <main style={{ display: 'flex', flexDirection: 'column', gap: 16, width: 600 }}>
+      <Kanban aria-label="Cột tự giữ" {...vi}>
+        <KanbanColumn value="prospect" title="Tiềm năng" collapsible defaultCollapsed={false}>
+          {PROSPECT.map((deal) => dealCard(deal))}
+        </KanbanColumn>
+      </Kanban>
+      <Kanban aria-label="Ứng dụng giữ" {...vi}>
+        <KanbanColumn
+          value="negotiation"
+          title="Đàm phán"
+          tone="accent"
+          collapsible
+          collapsed={collapsed}
+          onCollapsedChange={(next) => {
+            heldChange(next);
+            setCollapsed(next);
+          }}
+        >
+          {NEGOTIATION.map((deal) => dealCard(deal))}
+        </KanbanColumn>
+      </Kanban>
+      <Kanban aria-label="Ứng dụng không đổi" {...vi}>
+        <KanbanColumn
+          value="lost"
+          title="Chốt thua"
+          tone="danger"
+          collapsible
+          collapsed
+          onCollapsedChange={fixedChange}
+        >
+          {lostCards('l')}
+        </KanbanColumn>
+      </Kanban>
+    </main>
+  );
+}
+
+/**
+ * Collapsing (spec §3.7), with real presses, on three boards of 600px. A press of a collapse button
+ * that has the focus gives the focus to the strip, and a press of the strip gives it to the
+ * collapse button of the column that opened. WebKit gives no focus to a button that is clicked, so
+ * there a click moves none, and the focus is put on a button as a keyboard user has it and pressed
+ * with Enter. A controlled column hears `true`, then `false`; a column the app never changes stays
+ * a strip, and the focus stays on it.
+ */
+export const KanbanCollapse: Story = {
+  tags: ['no-visual'],
+  render: () => <CollapseBoards />,
+  play: async ({ canvasElement }) => {
+    heldChange.mockClear();
+    fixedChange.mockClear();
+    const real = await realUserEventFor('KanbanCollapse: real presses of the collapse buttons');
+    if (!real) return;
+    const boards = all(canvasElement, '.flg-kanban').map((board) => within(board));
+    const [own, held, fixed] = boards as [Board, Board, Board];
+    const button = (board: Board, name: string) =>
+      waitFor(() => board.getByRole('button', { name }), WAIT);
+    /** A real click, and whether the button had the focus when it was clicked. */
+    const click = async (target: HTMLElement) => {
+      let focused = false;
+      const note = () => {
+        focused = target.ownerDocument.activeElement === target;
+      };
+      target.addEventListener('click', note, { once: true });
+      await real.click(target);
+      return focused;
+    };
+
+    // The column that holds its own state: a click, then the keys.
+    const collapse = await button(own, 'Thu gọn cột Tiềm năng');
+    const focusedAtClick = await click(collapse);
+    let strip = await button(own, 'Tiềm năng, 4 thẻ');
+    await expect(strip).toHaveAttribute('aria-expanded', 'false');
+    if (focusedAtClick) await waitFor(() => expect(strip).toHaveFocus(), WAIT);
+    else await expect(strip).not.toHaveFocus();
+    strip.focus();
+    await real.keyboard('{Enter}');
+    const reopened = await button(own, 'Thu gọn cột Tiềm năng');
+    await waitFor(() => expect(reopened).toHaveFocus(), WAIT);
+    await real.keyboard('{Enter}');
+    strip = await button(own, 'Tiềm năng, 4 thẻ');
+    await waitFor(() => expect(strip).toHaveFocus(), WAIT);
+    await expect(strip).toHaveAttribute('aria-expanded', 'false');
+
+    // The column the app holds: it hears `true`, then `false`.
+    await click(await button(held, 'Thu gọn cột Đàm phán'));
+    await click(await button(held, 'Đàm phán, 4 thẻ'));
+    await button(held, 'Thu gọn cột Đàm phán');
+    await expect(heldChange.mock.calls).toEqual([[true], [false]]);
+
+    // The column the app never changes: it hears `false`, and stays a strip with the focus.
+    const fixedStrip = await button(fixed, 'Chốt thua, 5 thẻ');
+    const focusedOnFixed = await click(fixedStrip);
+    await expect(fixedChange).toHaveBeenLastCalledWith(false);
+    await expect(fixed.getByRole('button', { name: 'Chốt thua, 5 thẻ' })).toBe(fixedStrip);
+    if (focusedOnFixed) await expect(fixedStrip).toHaveFocus();
+    fixedStrip.focus();
+    await real.keyboard('{Enter}');
+    await expect(fixedChange).toHaveBeenCalledTimes(2);
+    await expect(fixedChange).toHaveBeenLastCalledWith(false);
+    await afterLayout();
+    await expect(fixed.getByRole('button', { name: 'Chốt thua, 5 thẻ' })).toBe(fixedStrip);
+    await expect(fixedStrip).toHaveFocus();
+    await expect(fixedStrip).toHaveAttribute('aria-expanded', 'false');
   },
 };

@@ -1,0 +1,129 @@
+import { clsx } from 'clsx';
+import { useId } from 'react';
+import type { ReactElement } from 'react';
+import { dataAttr } from '../../../internal/data-attr';
+import { hasContent } from '../../../internal/has-content';
+import { InboxIcon, PanelCollapseIcon, StatusIcon } from '../../../internal/icons';
+import { Badge } from '../../badge/Badge';
+import { IconButton } from '../../icon-button/IconButton';
+import { Skeleton } from '../../skeleton/Skeleton';
+import type { BoardColumn } from '../kanban-structure';
+import { countWords } from '../labels';
+import type { KanbanLabels } from '../labels';
+import type { KanbanProps } from '../types';
+import { CardView } from './Card';
+
+const SKELETONS = [0, 1, 2];
+
+/** An open column: the head with its count, the cards, the footer. */
+export function ColumnView({
+  column,
+  headingLevel,
+  labels,
+  locale,
+  renderLink,
+  onToggle,
+}: {
+  column: BoardColumn;
+  headingLevel: 2 | 3 | 4 | 5 | 6;
+  labels: KanbanLabels;
+  locale: string;
+  renderLink: KanbanProps['renderLink'];
+  onToggle: (column: BoardColumn, next: boolean, pressed: HTMLElement) => void;
+}): ReactElement {
+  const id = useId();
+  const titleId = `${id}-title`;
+  const Heading = `h${headingLevel}` as 'h3';
+  const { props } = column;
+  const { visible, hidden, over } = countWords(labels, locale, column.count, column.limit);
+  const empty = column.cards.length === 0 && !column.loading;
+  const collapsible = props.collapsible === true;
+  const hasActions = hasContent(props.actions) || collapsible;
+  return (
+    <section
+      className={clsx('flg-kanban-column', 'flg-surface', props.className)}
+      style={props.style}
+      data-tone={column.tone}
+      data-over-limit={dataAttr(over)}
+      aria-labelledby={titleId}
+    >
+      <header className="flg-kanban-column-head">
+        <div className="flg-kanban-column-row">
+          <span className="flg-kanban-dot" aria-hidden="true" />
+          <Heading className="flg-kanban-column-title" id={titleId}>
+            {props.title}
+          </Heading>
+          <span className="flg-kanban-count">
+            <span aria-hidden="true">
+              {column.loading ? (
+                <Skeleton shape="rect" width={18} height={12} />
+              ) : over ? (
+                <Badge variant="warning">
+                  <StatusIcon status="warning" aria-hidden="true" />
+                  {visible}
+                </Badge>
+              ) : (
+                visible
+              )}
+            </span>
+            <span className="flg-visually-hidden">{column.loading ? labels.loading : hidden}</span>
+          </span>
+          {hasActions ? (
+            <div className="flg-kanban-column-actions">
+              {props.actions}
+              {collapsible ? (
+                <IconButton
+                  variant="ghost"
+                  size="sm"
+                  data-collapse=""
+                  aria-label={labels.collapseColumn(column.name)}
+                  onClick={(event) => onToggle(column, true, event.currentTarget)}
+                >
+                  <PanelCollapseIcon aria-hidden="true" />
+                </IconButton>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+        {hasContent(props.summary) ? (
+          <div className="flg-kanban-column-summary">{props.summary}</div>
+        ) : null}
+      </header>
+      <div className="flg-kanban-column-body">
+        {empty ? (
+          <div className="flg-kanban-empty">
+            <InboxIcon aria-hidden="true" />
+            <span>{hasContent(props.empty) ? props.empty : labels.emptyColumn}</span>
+          </div>
+        ) : null}
+        {/* Safari drops the list semantics of a list with `list-style: none`; the role says it again. */}
+        {/* eslint-disable-next-line jsx-a11y/no-redundant-roles */}
+        <ol
+          className="flg-kanban-cards"
+          role="list"
+          aria-labelledby={titleId}
+          aria-busy={column.loading ? 'true' : undefined}
+          aria-hidden={empty ? 'true' : undefined}
+        >
+          {column.loading
+            ? SKELETONS.map((n) => (
+                <li key={n} className="flg-kanban-skeleton" aria-hidden="true">
+                  <Skeleton shape="rect" width="72%" height={9} />
+                  <Skeleton shape="rect" width="48%" height={9} />
+                  <div>
+                    <Skeleton shape="rect" width="40%" height={9} />
+                    <Skeleton shape="circle" size={24} />
+                  </div>
+                </li>
+              ))
+            : column.cards.map((card) => (
+                <CardView key={card.reactKey} card={card} renderLink={renderLink} />
+              ))}
+        </ol>
+      </div>
+      {hasContent(props.footer) ? (
+        <div className="flg-kanban-column-footer">{props.footer}</div>
+      ) : null}
+    </section>
+  );
+}

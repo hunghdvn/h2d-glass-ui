@@ -37,7 +37,12 @@ function widthOf(columnWidth: unknown): string | null {
   if (typeof columnWidth === 'number') {
     return Number.isFinite(columnWidth) && columnWidth > 0 ? `${columnWidth}px` : null;
   }
-  if (typeof columnWidth === 'string') return columnWidth.trim() === '' ? null : columnWidth;
+  if (typeof columnWidth === 'string') {
+    const text = columnWidth.trim();
+    // A number with no unit ("300") is no CSS length: the columns would fall back to the width of
+    // their content without a word, so it is refused as a bad number is.
+    return text === '' || !Number.isNaN(Number(text)) ? null : columnWidth;
+  }
   return null;
 }
 

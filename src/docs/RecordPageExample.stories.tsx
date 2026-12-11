@@ -190,8 +190,8 @@ export const RecordPageCrmFlows: Story = {
     await expect(first).toHaveTextContent('Gọi lại thứ Hai');
     await expect(within(today()).getAllByRole('listitem')).toHaveLength(3);
 
-    // "Xoá" from the keyboard: the focus goes to the next "…", then to the filter when none is left,
-    // and a filter that has nothing says so.
+    // "Xoá" from the keyboard: the focus goes to the next "…", then to the box of a new note when none
+    // is left, and a filter that has nothing says so.
     await userEvent.click(within(filter).getByText('Ghi chú'));
     await waitFor(() => expect(titles()).toHaveLength(2), WAIT);
     const deleteFirst = async () => {
@@ -208,7 +208,10 @@ export const RecordPageCrmFlows: Story = {
     const none = await page.findByRole('heading', { name: 'Không có hoạt động nào', level: 2 });
     await expect(none).toBeVisible();
     await expect(titles()).toHaveLength(0);
-    await waitFor(() => expect(filter.contains(document.activeElement)).toBe(true), WAIT);
+    await waitFor(
+      () => expect(document.activeElement).toBe(page.getByRole('textbox', { name: 'Ghi chú mới' })),
+      WAIT,
+    );
     await checkHeadings(canvasElement);
 
     // The documents.
@@ -235,6 +238,54 @@ export const RecordPageCrmFlows: Story = {
       WAIT,
     );
     await checkHeadings(canvasElement);
+  },
+};
+
+/**
+ * Every activity that is over is deleted from the keyboard until only the meeting to come is left:
+ * the focus goes to the "…" at the same place each time, then to the box of a new note, never to
+ * the page.
+ */
+export const RecordPageDeleteAll: Story = {
+  tags: ['no-visual'],
+  parameters: A_PAGE,
+  beforeEach: [onClock(), onPlatform('other')],
+  render: () => (
+    <main>
+      <CustomerRecord defaultTab="activity" />
+    </main>
+  ),
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement);
+    const menus = () => Array.from(canvasElement.querySelectorAll<HTMLElement>('[data-activity]'));
+    const deleteAt = async (at: number) => {
+      menus()[at]!.focus();
+      await userEvent.keyboard('{Enter}');
+      const remove = await page.findByRole('menuitem', { name: 'Xoá' }, WAIT);
+      remove.focus();
+      await userEvent.keyboard('{Enter}');
+    };
+    await waitFor(() => expect(menus()).toHaveLength(5), WAIT);
+    for (const [at, left] of [
+      [2, 4],
+      [3, 3],
+      [0, 2],
+      [0, 1],
+    ] as const) {
+      await deleteAt(at);
+      await waitFor(() => expect(menus()).toHaveLength(left), WAIT);
+      await waitFor(
+        () => expect(document.activeElement).toBe(menus()[Math.min(at, left - 1)]),
+        WAIT,
+      );
+    }
+    await deleteAt(0);
+    await waitFor(() => expect(menus()).toHaveLength(0), WAIT);
+    await waitFor(
+      () => expect(document.activeElement).toBe(page.getByRole('textbox', { name: 'Ghi chú mới' })),
+      WAIT,
+    );
+    await expect(canvasElement.querySelectorAll('.flg-timeline-item')).toHaveLength(1);
   },
 };
 

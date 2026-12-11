@@ -752,3 +752,444 @@ describe('cards', () => {
     expect(spy).toHaveBeenCalledTimes(first + 2);
   });
 });
+
+type Kind = 'link' | 'plain';
+/** Cards named `${prefix}${i}`: a link where the kind says so, plain text otherwise. */
+const deck = (prefix: string, kinds: Kind[]) =>
+  kinds.map((kind, i) => (
+    <KanbanCard
+      key={i}
+      value={`${prefix}${i}`}
+      title={`${prefix}${i}`}
+      href={kind === 'link' ? `#${prefix}${i}` : undefined}
+    />
+  ));
+const links = (ids: string[]) =>
+  ids.map((id) => <KanbanCard key={id} value={id} title={id} href={`#${id}`} />);
+
+/**
+ * jsdom lays nothing out. The k-th card of each column spans 100k to 100k + 80px from the top; the
+ * button of a strip spans 0 to 400px.
+ */
+function mockRects() {
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    let top = 0;
+    let height = 0;
+    if (this.matches('li.flg-kanban-card')) {
+      top = 100 * Array.from(this.parentElement!.children).indexOf(this);
+      height = 80;
+    } else if (this.matches('button.flg-kanban-strip-button')) {
+      height = 400;
+    }
+    return {
+      top,
+      bottom: top + height,
+      height,
+      left: 0,
+      right: 0,
+      width: 0,
+      x: 0,
+      y: top,
+    } as DOMRect;
+  });
+}
+
+/** Presses a key where the focus is; false when the board cancelled it. */
+const press = (key: string, init: Record<string, unknown> = {}) =>
+  fireEvent.keyDown(document.activeElement!, { key, ...init });
+const focusOn = (el: HTMLElement) => act(() => el.focus());
+
+describe('arrow keys', () => {
+  it('moves among the links of a column, and holds at its ends', () => {
+    const { container } = render(
+      <Kanban aria-label="Keys">
+        <KanbanColumn value="a" title="A">
+          {links(['a1', 'a2', 'a3'])}
+        </KanbanColumn>
+      </Kanban>,
+    );
+    const link = (name: string) => within(container).getByRole('link', { name });
+    focusOn(link('a2'));
+    expect(press('ArrowDown')).toBe(false);
+    expect(document.activeElement).toBe(link('a3'));
+    // At the end the key does nothing, and is still cancelled so the column does not scroll.
+    expect(press('ArrowDown')).toBe(false);
+    expect(document.activeElement).toBe(link('a3'));
+    expect(press('Home')).toBe(false);
+    expect(document.activeElement).toBe(link('a1'));
+    expect(press('ArrowUp')).toBe(false);
+    expect(document.activeElement).toBe(link('a1'));
+    expect(press('End')).toBe(false);
+    expect(document.activeElement).toBe(link('a3'));
+    expect(press('ArrowUp')).toBe(false);
+    expect(document.activeElement).toBe(link('a2'));
+  });
+
+  it('skips the plain cards of a read-only board', () => {
+    const { container } = render(
+      <Kanban aria-label="Keys">
+        <KanbanColumn value="a" title="A">
+          {deck('a', ['link', 'plain', 'link'])}
+        </KanbanColumn>
+      </Kanban>,
+    );
+    focusOn(within(container).getByRole('link', { name: 'a0' }));
+    press('ArrowDown');
+    expect(document.activeElement).toBe(within(container).getByRole('link', { name: 'a2' }));
+    press('ArrowUp');
+    expect(document.activeElement).toBe(within(container).getByRole('link', { name: 'a0' }));
+  });
+
+  it('crosses to the nearest card, past empty, loading and plain columns, and stops at a strip', () => {
+    mockRects();
+    const { container } = render(
+      <Kanban aria-label="Keys">
+        <KanbanColumn value="a" title="A">
+          {deck('a', ['link', 'link', 'link'])}
+        </KanbanColumn>
+        <KanbanColumn value="empty" title="Empty" />
+        <KanbanColumn value="loading" title="Loading" loading>
+          {deck('l', ['link', 'link'])}
+        </KanbanColumn>
+        <KanbanColumn value="plain" title="Plain">
+          {deck('p', ['plain', 'plain'])}
+        </KanbanColumn>
+        <KanbanColumn value="b" title="B">
+          {deck('b', ['link', 'link', 'plain', 'link'])}
+        </KanbanColumn>
+        <KanbanColumn value="strip" title="Strip" collapsible defaultCollapsed>
+          {deck('s', ['link'])}
+        </KanbanColumn>
+        <KanbanColumn value="c" title="C">
+          {deck('c', ['link', 'link', 'link', 'link'])}
+        </KanbanColumn>
+      </Kanban>,
+    );
+    const link = (name: string) => within(container).getByRole('link', { name });
+    // a2's middle is at 240px: b2 (240px) is plain, so b1 (140px) and b3 (340px) are as near, and
+    // the upper one wins.
+    focusOn(link('a2'));
+    expect(press('ArrowRight')).toBe(false);
+    expect(document.activeElement).toBe(link('b1'));
+    expect(press('ArrowLeft')).toBe(false);
+    expect(document.activeElement).toBe(link('a1'));
+    press('ArrowRight');
+    expect(press('ArrowRight')).toBe(false);
+    const strip = within(container).getByRole('button', { name: 'Strip, 1 card' });
+    expect(document.activeElement).toBe(strip);
+    // The strip's middle is at 200px: c2 (240px) is nearer than c1 (140px).
+    expect(press('ArrowRight')).toBe(false);
+    expect(document.activeElement).toBe(link('c2'));
+    expect(press('ArrowRight')).toBe(false);
+    expect(document.activeElement).toBe(link('c2'));
+    press('ArrowLeft');
+    expect(document.activeElement).toBe(strip);
+    // A strip takes no other key.
+    expect(press('Home')).toBe(true);
+    expect(document.activeElement).toBe(strip);
+  });
+
+  it('goes from strip to strip when every column is collapsed (Review Focus 5)', () => {
+    mockRects();
+    const { container } = render(
+      <Kanban aria-label="Keys">
+        {['a', 'b', 'c'].map((v) => (
+          <KanbanColumn key={v} value={v} title={v.toUpperCase()} collapsible defaultCollapsed>
+            {deck(v, ['link'])}
+          </KanbanColumn>
+        ))}
+      </Kanban>,
+    );
+    const strip = (name: string) => within(container).getByRole('button', { name });
+    focusOn(strip('A, 1 card'));
+    expect(press('ArrowRight')).toBe(false);
+    expect(document.activeElement).toBe(strip('B, 1 card'));
+    expect(press('ArrowDown')).toBe(true);
+    expect(press('ArrowUp')).toBe(true);
+    expect(document.activeElement).toBe(strip('B, 1 card'));
+    press('ArrowRight');
+    expect(press('ArrowRight')).toBe(false);
+    expect(document.activeElement).toBe(strip('C, 1 card'));
+    press('ArrowLeft');
+    press('ArrowLeft');
+    expect(press('ArrowLeft')).toBe(false);
+    expect(document.activeElement).toBe(strip('A, 1 card'));
+  });
+
+  it('leaves keys with a modifier, from elsewhere, default-prevented or composing alone', () => {
+    const onKeyDown = vi.fn();
+    const { container, rerender } = render(
+      <Kanban aria-label="Keys" onKeyDown={onKeyDown}>
+        <KanbanColumn value="a" title="A" collapsible>
+          {links(['a1', 'a2'])}
+        </KanbanColumn>
+      </Kanban>,
+    );
+    const a1 = within(container).getByRole('link', { name: 'a1' });
+    focusOn(a1);
+    for (const modifier of ['shiftKey', 'ctrlKey', 'altKey', 'metaKey']) {
+      expect(press('ArrowDown', { [modifier]: true })).toBe(true);
+      expect(document.activeElement).toBe(a1);
+    }
+    expect(press('ArrowDown', { isComposing: true })).toBe(true);
+    expect(document.activeElement).toBe(a1);
+    expect(press('Enter')).toBe(true);
+    expect(onKeyDown).toHaveBeenCalledTimes(6);
+    // The app's own handler runs first, and a key it cancelled is its own.
+    rerender(
+      <Kanban aria-label="Keys" onKeyDown={(event) => event.preventDefault()}>
+        <KanbanColumn value="a" title="A" collapsible>
+          {links(['a1', 'a2'])}
+        </KanbanColumn>
+      </Kanban>,
+    );
+    press('ArrowDown');
+    expect(document.activeElement).toBe(a1);
+    focusOn(within(container).getByRole('button', { name: 'Collapse A' }));
+    rerender(
+      <Kanban aria-label="Keys">
+        <KanbanColumn value="a" title="A" collapsible>
+          {links(['a1', 'a2'])}
+        </KanbanColumn>
+      </Kanban>,
+    );
+    expect(press('ArrowDown')).toBe(true);
+    expect(press('ArrowRight')).toBe(true);
+    expect(document.activeElement).toBe(
+      within(container).getByRole('button', { name: 'Collapse A' }),
+    );
+  });
+
+  it('leaves the keys of a board inside a card to that board', () => {
+    const { container } = render(
+      <Kanban aria-label="Outer">
+        <KanbanColumn value="a" title="A">
+          <KanbanCard value="x" title="x" href="#x">
+            <Kanban aria-label="Inner">
+              <KanbanColumn value="i" title="I">
+                {links(['i1', 'i2'])}
+              </KanbanColumn>
+            </Kanban>
+          </KanbanCard>
+          <KanbanCard value="y" title="y" href="#y" />
+        </KanbanColumn>
+      </Kanban>,
+    );
+    focusOn(within(container).getByRole('link', { name: 'i1' }));
+    press('ArrowDown');
+    expect(document.activeElement).toBe(within(container).getByRole('link', { name: 'i2' }));
+    expect(press('ArrowDown')).toBe(false);
+    expect(document.activeElement).toBe(within(container).getByRole('link', { name: 'i2' }));
+  });
+});
+
+describe('focus', () => {
+  it('moves the focus from the collapse button to the strip, and back', () => {
+    const { container } = render(
+      <Kanban aria-label="Toggle">
+        <KanbanColumn value="n" title="Đàm phán" collapsible>
+          {links(['n1'])}
+        </KanbanColumn>
+      </Kanban>,
+    );
+    const collapse = () => within(container).getByRole('button', { name: 'Collapse Đàm phán' });
+    const strip = () => within(container).getByRole('button', { name: 'Đàm phán, 1 card' });
+    focusOn(collapse());
+    fireEvent.click(collapse());
+    expect(document.activeElement).toBe(strip());
+    fireEvent.click(strip());
+    expect(document.activeElement).toBe(collapse());
+    // A press while the focus is elsewhere leaves it there.
+    act(() => collapse().blur());
+    fireEvent.click(collapse());
+    expect(strip()).toBeInTheDocument();
+    expect(document.activeElement).toBe(document.body);
+    fireEvent.click(strip());
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('keeps the focus where it was when a controlled column is not collapsed', () => {
+    const onCollapsedChange = vi.fn();
+    const board = (collapsed: boolean) => (
+      <Kanban aria-label="Held">
+        <KanbanColumn
+          value="n"
+          title="Đàm phán"
+          collapsible
+          collapsed={collapsed}
+          onCollapsedChange={onCollapsedChange}
+        >
+          {links(['n1'])}
+        </KanbanColumn>
+      </Kanban>
+    );
+    const { container, rerender } = render(board(false));
+    const collapse = within(container).getByRole('button', { name: 'Collapse Đàm phán' });
+    focusOn(collapse);
+    fireEvent.click(collapse);
+    expect(onCollapsedChange).toHaveBeenCalledWith(true);
+    expect(document.activeElement).toBe(collapse);
+    // The request was for the commit of the press (ruling R3): the app collapsing the column at a
+    // later commit does not act on it.
+    rerender(board(true));
+    expect(within(container).getByRole('button', { name: 'Đàm phán, 1 card' })).not.toBe(
+      document.activeElement,
+    );
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('follows a card that the app moves, and a column the app collapses', () => {
+    const board = (contact: string[], negotiation: string[], collapsed = false) => (
+      <Kanban aria-label="Moving">
+        <KanbanColumn
+          value="contact"
+          title="Tiếp cận"
+          collapsible
+          collapsed={collapsed}
+          onCollapsedChange={() => {}}
+        >
+          {links(contact)}
+        </KanbanColumn>
+        <KanbanColumn value="negotiation" title="Đàm phán">
+          {links(negotiation)}
+        </KanbanColumn>
+      </Kanban>
+    );
+    const { container, rerender } = render(board(['c1'], ['n1', 'n2', 'n3']));
+    const n2 = within(container).getByRole('link', { name: 'n2' });
+    focusOn(n2);
+    rerender(board(['c1', 'n2'], ['n1', 'n3']));
+    const moved = within(container).getByRole('link', { name: 'n2' });
+    expect(moved).not.toBe(n2);
+    expect(moved.closest('section')).toBe(
+      within(container).getByRole('region', { name: 'Tiếp cận' }),
+    );
+    expect(document.activeElement).toBe(moved);
+    rerender(board(['c1', 'n2'], ['n1', 'n3'], true));
+    expect(document.activeElement).toBe(
+      within(container).getByRole('button', { name: 'Tiếp cận, 2 cards' }),
+    );
+  });
+
+  it('gives the focus to the card now at its place when the focused card goes', () => {
+    const board = (cards: ReactNode) => (
+      <Kanban aria-label="Gone">
+        <KanbanColumn value="n" title="Đàm phán">
+          {cards}
+        </KanbanColumn>
+        <KanbanColumn value="m" title="Other">
+          {links(['m1'])}
+        </KanbanColumn>
+      </Kanban>
+    );
+    const { container, rerender } = render(board(links(['n1', 'n2', 'n3', 'n4'])));
+    const link = (name: string) => within(container).getByRole('link', { name });
+    focusOn(link('n2'));
+    rerender(board(links(['n1', 'n3', 'n4'])));
+    expect(document.activeElement).toBe(link('n3'));
+    // The last card goes: the place is kept in the column.
+    focusOn(link('n4'));
+    rerender(board(links(['n1', 'n3'])));
+    expect(document.activeElement).toBe(link('n3'));
+    // A card that moved up keeps its new place: k4 is the third card once k1 goes.
+    rerender(board(links(['k1', 'k2', 'k3', 'k4', 'k5', 'k6'])));
+    focusOn(link('k4'));
+    rerender(board(links(['k2', 'k3', 'k4', 'k5', 'k6'])));
+    expect(document.activeElement).toBe(link('k4'));
+    rerender(board(links(['k2', 'k3', 'k5', 'k6'])));
+    expect(document.activeElement).toBe(link('k5'));
+    // The card at that place is plain: the nearest that takes the focus, the one below first.
+    rerender(board(deck('x', ['link', 'link', 'plain', 'link'])));
+    focusOn(link('x1'));
+    rerender(board(deck('x', ['link', 'link', 'plain', 'link']).filter((_, i) => i !== 1)));
+    expect(document.activeElement).toBe(link('x3'));
+    rerender(board(deck('y', ['link', 'link', 'plain', 'plain', 'link'])));
+    focusOn(link('y1'));
+    rerender(
+      board(deck('y', ['link', 'link', 'plain', 'plain', 'link']).filter((_, i) => i !== 1)),
+    );
+    expect(document.activeElement).toBe(link('y0'));
+  });
+
+  it('gives the focus to the collapse button, else to the column, when no card is left', () => {
+    const board = (a: string[], b: string[] | null) => (
+      <Kanban aria-label="Last">
+        <KanbanColumn value="a" title="A" collapsible>
+          {links(a)}
+        </KanbanColumn>
+        {b ? (
+          <KanbanColumn value="b" title="B">
+            {links(b)}
+          </KanbanColumn>
+        ) : null}
+      </Kanban>
+    );
+    const { container, rerender } = render(board(['a1'], ['b1']));
+    focusOn(within(container).getByRole('link', { name: 'a1' }));
+    rerender(board([], ['b1']));
+    const collapse = within(container).getByRole('button', { name: 'Collapse A' });
+    expect(document.activeElement).toBe(collapse);
+    focusOn(within(container).getByRole('link', { name: 'b1' }));
+    rerender(board([], []));
+    const section = within(container).getByRole('region', { name: 'B' });
+    expect(document.activeElement).toBe(section);
+    expect(section).toHaveAttribute('tabindex', '-1');
+    focusOn(collapse);
+    expect(section).not.toHaveAttribute('tabindex');
+    // A column that went with its card leaves the focus where the page put it.
+    rerender(board([], ['b1']));
+    focusOn(within(container).getByRole('link', { name: 'b1' }));
+    rerender(board([], null));
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('counts a loading column as one with no card (R13)', () => {
+    const board = (loading: boolean, collapsible: boolean) => (
+      <Kanban aria-label="Loading">
+        <KanbanColumn value="a" title="A" loading={loading} collapsible={collapsible}>
+          {links(['a1', 'a2'])}
+        </KanbanColumn>
+      </Kanban>
+    );
+    const { container, rerender } = render(board(false, true));
+    focusOn(within(container).getByRole('link', { name: 'a1' }));
+    rerender(board(true, true));
+    expect(document.activeElement).toBe(
+      within(container).getByRole('button', { name: 'Collapse A' }),
+    );
+    rerender(board(false, false));
+    focusOn(within(container).getByRole('link', { name: 'a2' }));
+    rerender(board(true, false));
+    expect(document.activeElement).toBe(within(container).getByRole('region', { name: 'A' }));
+  });
+
+  it('leaves the focus on the page when it had left the board before the card went', async () => {
+    const board = (ids: string[]) => (
+      <Kanban aria-label="Away">
+        <KanbanColumn value="a" title="A">
+          {links(ids)}
+        </KanbanColumn>
+      </Kanban>
+    );
+    const { container, rerender } = render(board(['a1', 'a2']));
+    const a1 = within(container).getByRole('link', { name: 'a1' });
+    focusOn(a1);
+    // A press on the page outside any control: the focus goes to the body, the link stays.
+    await act(async () => {
+      a1.blur();
+    });
+    rerender(board(['a2']));
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('writes no edge or focus attribute in the server HTML', () => {
+    const html = onServer(<Deals />);
+    expect(html).not.toMatch(/data-overflow|data-at-|tabindex="0"/);
+    const host = document.createElement('div');
+    host.innerHTML = html;
+    expect([...host.querySelectorAll('[role="group"]')]).toEqual([
+      host.querySelector('.flg-kanban'),
+    ]);
+    expect(host.querySelector('[tabindex]')).toBeNull();
+  });
+});

@@ -1,0 +1,208 @@
+import { useCallback, useMemo, useReducer, useRef } from 'react';
+import type { RefObject } from 'react';
+import { useIsoLayoutEffect } from '../../internal/use-iso-layout-effect';
+import {
+  cardItems,
+  collapseButtonOf,
+  columnSections,
+  focusPointOf,
+  pointOf,
+  stripButtonOf,
+} from './kanban-dom';
+import type { Board, BoardColumn } from './kanban-structure';
+import type { KanbanKey } from './types';
+
+/** The focus point of a card that has the focus, and where that card was at the last commit. */
+interface Held {
+  element: HTMLElement;
+  card: KanbanKey;
+  column: KanbanKey;
+  index: number;
+}
+
+/** Where the focus goes at the commit after a press of a collapse button or a strip. */
+interface Pending {
+  column: KanbanKey;
+  collapsed: boolean;
+}
+
+/** Keys compare as a Set does (SameValueZero), as the board's duplicate check does. */
+const sameKey = (a: KanbanKey, b: KanbanKey) => a === b || (Number.isNaN(a) && Number.isNaN(b));
+
+const columnIndex = (board: Board, key: KanbanKey) =>
+  board.columns.findIndex((column) => sameKey(column.key, key));
+
+/** Where a card's focus point is on `board`, read from the DOM; null when `element` is not one. */
+function heldAt(root: HTMLElement, board: Board, element: HTMLElement): Held | null {
+  const at = pointOf(root, element);
+  if (at === null || at.card === null) return null;
+  const column: BoardColumn | undefined = board.columns[at.column];
+  const card = column?.cards[at.card];
+  return column && card ? { element, card: card.key, column: column.key, index: at.card } : null;
+}
+
+/**
+ * Gives a column's section the focus for this once: it takes a `tabindex` of -1, which goes when
+ * the focus leaves it (or at once, when it cannot take the focus).
+ */
+function focusSection(section: HTMLElement): void {
+  const release = (event?: FocusEvent) => {
+    if (event && event.target !== section) return;
+    section.removeAttribute('tabindex');
+    section.removeEventListener('focusout', release);
+  };
+  section.setAttribute('tabindex', '-1');
+  section.addEventListener('focusout', release);
+  section.focus();
+  if (section.ownerDocument.activeElement !== section) release();
+}
+
+/**
+ * The focus of a card whose focus point left the DOM with it, in the order of Claude chốt 9:
+ * (a) the card is still on the board in a collapsed column → that column's strip; (b) the card is
+ * still on the board with a focus point → that one; (c) its old column is collapsed → the strip;
+ * (d) its old column has a card that takes the focus → the card at its place (clamped to the
+ * last), else the nearest that does, the one below first; (e) none, and the column has a collapse
+ * button → that; (f) the old column is still there → its section; (g) it is gone → nothing. A
+ * loading column draws no card, so it has none (ruling R13).
+ */
+function refocus(root: HTMLElement, board: Board, lost: Held): void {
+  const sections = columnSections(root);
+  for (let c = 0; c < board.columns.length; c += 1) {
+    const column = board.columns[c]!;
+    const k = column.cards.findIndex((card) => sameKey(card.key, lost.card));
+    if (k < 0) continue;
+    const section = sections[c];
+    if (!section) break;
+    const target = column.collapsed
+      ? stripButtonOf(section)
+      : column.loading
+        ? null
+        : focusPointOf(cardItems(section)[k]);
+    if (target) {
+      target.focus(); // (a), (b)
+      return;
+    }
+    break; // On the board, but nothing of it takes the focus: on to its old column.
+  }
+  const c = columnIndex(board, lost.column);
+  const column = board.columns[c];
+  const section = sections[c];
+  if (!column || !section) return; // (g)
+  if (column.collapsed) {
+    stripButtonOf(section)?.focus(); // (c)
+    return;
+  }
+  const points = (column.loading ? [] : cardItems(section)).map(focusPointOf);
+  if (points.some((point) => point !== null)) {
+    const at = Math.min(lost.index, points.length - 1);
+    for (let d = 0; d < points.length; d += 1) {
+      for (const i of d === 0 ? [at] : [at + d, at - d]) {
+        const point = points[i];
+        if (point) {
+          point.focus(); // (d)
+          return;
+        }
+      }
+    }
+  }
+  const collapse = collapseButtonOf(section);
+  if (collapse)
+    collapse.focus(); // (e)
+  else focusSection(section); // (f)
+}
+
+/**
+ * Keeps the keyboard focus on a board (spec §3.7). When the focus point of a card that has the
+ * focus leaves the DOM and the focus drops to the page, it goes to the nearest place on the board
+ * (Claude chốt 9). After a press of a collapse button or a strip that had the focus, the focus goes
+ * to the strip, or to the collapse button of the column that opened, if the very next commit
+ * draws the column that way; otherwise the request is dropped (Claude chốt 10, ruling R3).
+ *
+ * Plan B adds the requests that follow a move to the same layout effect, after `pending`.
+ */
+export function useCardFocus(
+  rootRef: RefObject<HTMLDivElement | null>,
+  board: Board,
+): { focusAfterToggle(column: KanbanKey, collapsed: boolean): void } {
+  /** The board of the last commit. */
+  const latest = useRef(board);
+  const held = useRef<Held | null>(null);
+  const pending = useRef<Pending | null>(null);
+  // A press asks for a commit of its own, so the request is judged at the commit of the press
+  // even when a controlled column's app leaves its state as it was (ruling R3).
+  const [, commit] = useReducer((n: number) => n + 1, 0);
+
+  useIsoLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root) return undefined;
+    const onFocusIn = (event: FocusEvent) => {
+      const target = event.target;
+      held.current = target instanceof HTMLElement ? heldAt(root, latest.current, target) : null;
+    };
+    const onFocusOut = (event: FocusEvent) => {
+      const next = event.relatedTarget;
+      if (next instanceof Node && root.contains(next)) return; // focusin says where it went
+      if (next !== null) {
+        held.current = null;
+        return;
+      }
+      // No relatedTarget: the element may have left the DOM (some engines blur it), or the window
+      // lost the focus; both keep `held`. A press on the page outside any control does too, and
+      // must not, or a later removal would pull the focus back from the page: once this event is
+      // done, an element still in the DOM that is not the active one lets go.
+      const record = held.current;
+      if (record === null) return;
+      queueMicrotask(() => {
+        const { element } = record;
+        if (held.current !== record || !element.isConnected) return;
+        if (element.ownerDocument.activeElement !== element) held.current = null;
+      });
+    };
+    root.addEventListener('focusin', onFocusIn);
+    root.addEventListener('focusout', onFocusOut);
+    return () => {
+      root.removeEventListener('focusin', onFocusIn);
+      root.removeEventListener('focusout', onFocusOut);
+      held.current = null;
+    };
+  }, [rootRef]);
+
+  // Every commit.
+  useIsoLayoutEffect(() => {
+    latest.current = board;
+    const root = rootRef.current;
+    const request = pending.current;
+    pending.current = null;
+    if (!root) return;
+    if (request) {
+      const c = columnIndex(board, request.column);
+      const column = board.columns[c];
+      const section = columnSections(root)[c];
+      if (column && section && column.collapsed === request.collapsed) {
+        // A column collapsed without `collapsible` opens with no collapse button (W12): its
+        // section takes the focus instead, rather than the page.
+        const collapse = request.collapsed ? null : collapseButtonOf(section);
+        if (request.collapsed) stripButtonOf(section)?.focus();
+        else if (collapse) collapse.focus();
+        else focusSection(section);
+      }
+    }
+    const now = held.current;
+    if (now === null) return;
+    if (now.element.isConnected) {
+      // Still there: note where it is now, so a removal later starts from its latest place.
+      held.current = heldAt(root, board, now.element) ?? now;
+      return;
+    }
+    held.current = null;
+    const active = root.ownerDocument.activeElement;
+    if (active === null || active === root.ownerDocument.body) refocus(root, board, now);
+  });
+
+  const focusAfterToggle = useCallback((column: KanbanKey, collapsed: boolean) => {
+    pending.current = { column, collapsed };
+    commit();
+  }, []);
+  return useMemo(() => ({ focusAfterToggle }), [focusAfterToggle]);
+}

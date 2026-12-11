@@ -1,0 +1,113 @@
+import { useRef } from 'react';
+import type { RefObject } from 'react';
+import { getTabbableKinds } from '../../internal/focus';
+import { useIsoLayoutEffect } from '../../internal/use-iso-layout-effect';
+
+export interface ScrollEdgesOptions {
+  /** The axis the box scrolls along. */
+  axis: 'x' | 'y';
+  /** The name of the box while it is a group that Tab reaches. */
+  name: { 'aria-labelledby'?: string; 'aria-label'?: string };
+}
+
+const GROUP = ['tabindex', 'role', 'aria-labelledby', 'aria-label'] as const;
+
+/**
+ * Marks a scroll box for its fades, straight on the DOM and without a render (spec §3.12):
+ * `data-overflow` while its content is more than 1px longer than the box, and while it is,
+ * `data-at-start` and `data-at-end` within 1px of either edge. A box that overflows with nothing
+ * inside that Tab reaches (plain cards) becomes a named group with a tab stop of its own, so the
+ * keyboard can scroll it in every engine (spec §3.5, Claude chốt 4); while it has the focus it
+ * keeps that stop, and loses it at the first look after the focus leaves.
+ *
+ * The first look is in the layout effect of the mount, before the first paint. After that, a
+ * scroll, a resize of the box or its content (where there is a ResizeObserver), a commit of the
+ * owner and the focus leaving the box each ask for one look in the next animation frame. Nothing
+ * is written on the server; on unmount, the hook takes off what it wrote and nothing else.
+ */
+export function useScrollEdges(
+  boxRef: RefObject<HTMLElement | null>,
+  contentRef: RefObject<HTMLElement | null>,
+  options: ScrollEdgesOptions,
+): void {
+  const optionsRef = useRef(options);
+  const scheduleRef = useRef<((all: boolean) => void) | null>(null);
+  // Each commit of the owner can change the content, and with it what Tab reaches inside.
+  useIsoLayoutEffect(() => {
+    optionsRef.current = options;
+    scheduleRef.current?.(true);
+  });
+  useIsoLayoutEffect(() => {
+    const box = boxRef.current;
+    if (!box) return undefined;
+    const content = contentRef.current;
+    const written = new Set<string>();
+    const write = (name: string, value: string | null) => {
+      if (value === null) {
+        if (written.delete(name)) box.removeAttribute(name);
+        return;
+      }
+      if (box.getAttribute(name) !== value) box.setAttribute(name, value);
+      written.add(name);
+    };
+    // Whether something inside is a Tab stop, as last looked; a scroll does not change it.
+    let tabbable: boolean | null = null;
+    const look = (all: boolean) => {
+      const { axis, name } = optionsRef.current;
+      const size = axis === 'x' ? box.scrollWidth : box.scrollHeight;
+      const room = axis === 'x' ? box.clientWidth : box.clientHeight;
+      const scrolled = axis === 'x' ? box.scrollLeft : box.scrollTop;
+      // 1px is rounding, not something to scroll (as in Tabs and Table).
+      const overflow = size - room > 1;
+      write('data-overflow', overflow ? '' : null);
+      write('data-at-start', overflow && scrolled <= 1 ? '' : null);
+      write('data-at-end', overflow && scrolled + room >= size - 1 ? '' : null);
+      if (!overflow) tabbable = null;
+      else if (all || tabbable === null) tabbable = getTabbableKinds(box).length > 0;
+      // Taking the stop off the box that has the focus would drop the focus to the page.
+      const keep = written.has('tabindex') && box.ownerDocument.activeElement === box;
+      if ((overflow && !tabbable) || keep) {
+        write('tabindex', '0');
+        write('role', 'group');
+        write('aria-labelledby', name['aria-labelledby'] ?? null);
+        write('aria-label', name['aria-label'] ?? null);
+      } else {
+        for (const attribute of GROUP) write(attribute, null);
+      }
+    };
+    let frame: number | null = null;
+    let all = false;
+    const schedule = (everything: boolean) => {
+      all ||= everything;
+      if (frame !== null) return;
+      frame = requestAnimationFrame(() => {
+        frame = null;
+        const whole = all;
+        all = false;
+        look(whole);
+      });
+    };
+    const onScroll = () => schedule(false);
+    const onFocusOut = () => schedule(true);
+    box.addEventListener('scroll', onScroll, { passive: true });
+    box.addEventListener('focusout', onFocusOut);
+    // The look waits for a frame here too: a look that changes the box's size within the report
+    // would make the observer report again in the same frame, a "loop" error.
+    let observer: ResizeObserver | undefined;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(() => schedule(true));
+      observer.observe(box);
+      if (content && content !== box) observer.observe(content);
+    }
+    scheduleRef.current = schedule;
+    look(true);
+    return () => {
+      scheduleRef.current = null;
+      if (frame !== null) cancelAnimationFrame(frame);
+      observer?.disconnect();
+      box.removeEventListener('scroll', onScroll);
+      box.removeEventListener('focusout', onFocusOut);
+      for (const name of written) box.removeAttribute(name);
+    };
+  }, [boxRef, contentRef]);
+}

@@ -1,5 +1,5 @@
 import { clsx } from 'clsx';
-import { useId } from 'react';
+import { useId, useRef } from 'react';
 import type { ReactElement } from 'react';
 import { dataAttr } from '../../../internal/data-attr';
 import { hasContent } from '../../../internal/has-content';
@@ -11,6 +11,7 @@ import type { BoardColumn } from '../kanban-structure';
 import { countWords } from '../labels';
 import type { KanbanLabels } from '../labels';
 import type { KanbanProps } from '../types';
+import { useScrollEdges } from '../use-scroll-edges';
 import { CardView } from './Card';
 
 const SKELETONS = [0, 1, 2];
@@ -39,6 +40,10 @@ export function ColumnView({
   const empty = column.cards.length === 0 && !column.loading;
   const collapsible = props.collapsible === true;
   const hasActions = hasContent(props.actions) || collapsible;
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLOListElement>(null);
+  // The fades at the ends of the body, and a stop for Tab on a body of plain cards that overflows.
+  useScrollEdges(bodyRef, listRef, { axis: 'y', name: { 'aria-labelledby': titleId } });
   return (
     <section
       className={clsx('flg-kanban-column', 'flg-surface', props.className)}
@@ -89,7 +94,7 @@ export function ColumnView({
           <div className="flg-kanban-column-summary">{props.summary}</div>
         ) : null}
       </header>
-      <div className="flg-kanban-column-body">
+      <div ref={bodyRef} className="flg-kanban-column-body">
         {empty ? (
           <div className="flg-kanban-empty">
             <InboxIcon aria-hidden="true" />
@@ -99,6 +104,7 @@ export function ColumnView({
         {/* Safari drops the list semantics of a list with `list-style: none`; the role says it again. */}
         {/* eslint-disable-next-line jsx-a11y/no-redundant-roles */}
         <ol
+          ref={listRef}
           className="flg-kanban-cards"
           role="list"
           aria-labelledby={titleId}

@@ -1,12 +1,14 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import { createRef, useState } from 'react';
-import type { ReactElement, ReactNode } from 'react';
+import { createRef, useMemo, useState } from 'react';
+import type { MouseEvent, ReactElement, ReactNode } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { WARN_PREFIX, resetDevWarnings } from '../../internal/warn';
+import { Avatar } from '../avatar/Avatar';
+import { Badge } from '../badge/Badge';
 import { Kanban, KanbanCard, KanbanColumn } from './Kanban';
-import type { KanbanProps } from './Kanban';
+import type { KanbanCardLinkProps, KanbanProps } from './Kanban';
 
 const said = (m: string) => `${WARN_PREFIX} ${m}`;
 const VI = {
@@ -511,5 +513,242 @@ describe('Kanban', () => {
     const hydrated = await hydrate(html, element);
     expect(error).not.toHaveBeenCalled();
     expect(hydrated.querySelectorAll('section.flg-kanban-column')).toHaveLength(before);
+  });
+});
+
+const W16 = '<KanbanCard> has both href and onSelect; the href wins and onSelect is ignored.';
+const W17 = '<KanbanCard> renderLink has no effect without href.';
+
+const Board = (card: ReactElement, props: Partial<KanbanProps> = {}) => (
+  <Kanban aria-label="Pipeline" {...props}>
+    <KanbanColumn value="c" title="Cột">
+      {card}
+    </KanbanColumn>
+  </Kanban>
+);
+const TITLE = 'Gia hạn hợp đồng 2027';
+// A test above leaves a hydrated host in the body, so look inside this board's column.
+const item = () => column('Cột').querySelector<HTMLElement>('li.flg-kanban-card')!;
+
+describe('cards', () => {
+  it('draws a link card as KC1, its parts in order', () => {
+    render(
+      Board(
+        <KanbanCard
+          value="d"
+          title={TITLE}
+          href="/deals/42"
+          description="Công ty A"
+          badge={<Badge variant="warning">Ưu tiên cao</Badge>}
+          meta={<strong>1.200.000.000 ₫</strong>}
+          end={<Avatar alt="An" fallback="A" />}
+        >
+          <p>x</p>
+        </KanbanCard>,
+      ),
+    );
+    const li = item();
+    expect(li.hasAttribute('data-interactive')).toBe(true);
+    expect([...li.children].map((c) => c.className)).toEqual([
+      'flg-kanban-card-head',
+      'flg-kanban-card-sub',
+      'flg-kanban-card-meta',
+      'flg-kanban-card-content',
+    ]);
+    const link = screen.getByRole('link', { name: TITLE });
+    expect(link.getAttribute('href')).toBe('/deals/42');
+    expect(link.className).toBe('flg-kanban-card-title');
+    expect(link.id.endsWith('-title')).toBe(true);
+    const meta = li.querySelector('.flg-kanban-card-meta')!;
+    expect(meta.querySelector(':scope > strong')).not.toBeNull();
+    expect(meta.lastElementChild!.className).toBe('flg-kanban-card-end');
+  });
+
+  it('leaves out the parts with nothing in them', () => {
+    const { rerender } = render(Board(<KanbanCard value="d" title="T" />));
+    expect(item().querySelector('.flg-kanban-card-sub')).toBeNull();
+    expect(item().querySelector('.flg-kanban-card-meta')).toBeNull();
+    rerender(Board(<KanbanCard value="d" title="T" badge="B" />));
+    const sub = item().querySelector('.flg-kanban-card-sub')!;
+    expect([...sub.children].map((c) => c.className)).toEqual(['flg-kanban-card-badge']);
+    rerender(Board(<KanbanCard value="d" title="T" end="E" />));
+    const meta = item().querySelector('.flg-kanban-card-meta')!;
+    expect([...meta.children].map((c) => c.className)).toEqual(['flg-kanban-card-end']);
+    for (const empty of [false, '', null]) {
+      rerender(
+        Board(
+          <KanbanCard value="d" title="T">
+            {empty}
+          </KanbanCard>,
+        ),
+      );
+      expect(item().querySelector('.flg-kanban-card-content')).toBeNull();
+    }
+  });
+
+  it('makes the title a button with onSelect', () => {
+    let seen: EventTarget | null = null;
+    let native: unknown = null;
+    const onSelect = vi.fn((e: MouseEvent<HTMLButtonElement>) => {
+      seen = e.currentTarget;
+      native = e.nativeEvent;
+    });
+    render(Board(<KanbanCard value="d" title={TITLE} onSelect={onSelect} />));
+    const button = screen.getByRole('button', { name: TITLE });
+    expect(button.getAttribute('type')).toBe('button');
+    expect(button.className).toBe('flg-kanban-card-title');
+    expect(item().hasAttribute('data-interactive')).toBe(true);
+    fireEvent.click(button);
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(seen).toBe(button);
+    expect(native instanceof MouseEvent).toBe(true);
+  });
+
+  it('prefers the href when a card has both, and warns (W16)', () => {
+    const onSelect = vi.fn();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    render(Board(<KanbanCard value="d" title={TITLE} href="/x" onSelect={onSelect} />));
+    expect(warn).toHaveBeenCalledWith(said(W16));
+    const link = screen.getByRole('link', { name: TITLE });
+    fireEvent.click(link);
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: TITLE })).toBeNull();
+    warn.mockRestore();
+  });
+
+  it('draws a card with neither as plain text, which the keyboard skips on a read-only board', () => {
+    render(Board(<KanbanCard value="d" title={TITLE} description="D" end="E" />));
+    const li = item();
+    const title = li.querySelector('.flg-kanban-card-title')!;
+    expect(title.tagName).toBe('SPAN');
+    expect(title.id.endsWith('-title')).toBe(true);
+    expect(li.hasAttribute('tabindex')).toBe(false);
+    expect(li.hasAttribute('data-interactive')).toBe(false);
+    expect(li.querySelector('[tabindex]')).toBeNull();
+  });
+
+  it("hands renderLink the props of the link, the card's own before the board's", () => {
+    const boardLink = vi.fn((p: KanbanCardLinkProps) => (
+      <a {...p} data-board="">
+        {p.children}
+      </a>
+    ));
+    const cardLink = vi.fn((p: KanbanCardLinkProps) => (
+      <a {...p} data-card="">
+        {p.children}
+      </a>
+    ));
+    const { rerender } = render(
+      Board(<KanbanCard value="d" title={TITLE} href="/deals/42" />, { renderLink: boardLink }),
+    );
+    expect(boardLink).toHaveBeenCalledWith({
+      href: '/deals/42',
+      className: 'flg-kanban-card-title',
+      id: expect.stringMatching(/-title$/),
+      children: TITLE,
+    });
+    expect(item().querySelector('[data-board]')).not.toBeNull();
+    boardLink.mockClear();
+    rerender(
+      Board(<KanbanCard value="d" title={TITLE} href="/deals/42" renderLink={cardLink} />, {
+        renderLink: boardLink,
+      }),
+    );
+    expect(cardLink).toHaveBeenCalled();
+    expect(boardLink).not.toHaveBeenCalled();
+    expect(item().querySelector('[data-card]')).not.toBeNull();
+  });
+
+  it('warns for a renderLink without href (W17) and draws a span', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const renderLink = vi.fn((p: KanbanCardLinkProps) => <a {...p}>{p.children}</a>);
+    render(Board(<KanbanCard value="d" title={TITLE} renderLink={renderLink} />));
+    expect(warn).toHaveBeenCalledWith(said(W17));
+    expect(renderLink).not.toHaveBeenCalled();
+    expect(item().querySelector('span.flg-kanban-card-title')).not.toBeNull();
+    warn.mockRestore();
+  });
+
+  it('marks the current card on its focus point, else on the item', () => {
+    const { rerender } = render(Board(<KanbanCard value="d" title={TITLE} href="/x" current />));
+    expect(screen.getByRole('link', { name: TITLE }).getAttribute('aria-current')).toBe('true');
+    expect(item().hasAttribute('data-current')).toBe(true);
+    expect(item().hasAttribute('aria-current')).toBe(false);
+    rerender(Board(<KanbanCard value="d" title={TITLE} current />));
+    expect(item().getAttribute('aria-current')).toBe('true');
+    expect(item().hasAttribute('data-current')).toBe(true);
+  });
+
+  it('locks a card with a hidden word that describes its focus point', () => {
+    const { rerender } = render(Board(<KanbanCard value="d" title={TITLE} href="/x" locked />));
+    const head = item().querySelector('.flg-kanban-card-head')!;
+    const lock = head.querySelector(':scope > .flg-kanban-card-lock')!;
+    expect(head.firstElementChild!.className).toBe('flg-kanban-card-title');
+    expect(head.lastElementChild).toBe(lock);
+    expect(lock.querySelector('svg')!.getAttribute('aria-hidden')).toBe('true');
+    const word = lock.querySelector('.flg-visually-hidden')!;
+    expect(word.textContent).toBe('Locked');
+    expect(screen.getByRole('link', { name: TITLE }).getAttribute('aria-describedby')).toBe(
+      word.id,
+    );
+    expect(item().hasAttribute('data-locked')).toBe(true);
+    rerender(
+      Board(<KanbanCard value="d" title={TITLE} href="/x" locked />, {
+        labels: { locked: 'Đã khoá' },
+      }),
+    );
+    expect(item().querySelector('.flg-visually-hidden')!.textContent).toBe('Đã khoá');
+    rerender(Board(<KanbanCard value="d" title={TITLE} locked />));
+    expect(item().querySelector('[aria-describedby]')).toBeNull();
+  });
+
+  it('renders a card again only when its own props change (§3.12)', () => {
+    const spy = vi.fn((p: KanbanCardLinkProps) => <a {...p}>{p.children}</a>);
+    let flip = () => {};
+    let bump = () => {};
+    let swap = () => {};
+    let renew = () => {};
+    function App() {
+      const [open, setOpen] = useState(true);
+      const [tick, setTick] = useState(0);
+      const [link, setLink] = useState<KanbanProps['renderLink']>(undefined);
+      const [version, setVersion] = useState(0);
+      flip = () => setOpen((o) => !o);
+      bump = () => setTick((t) => t + 1);
+      swap = () => setLink(() => (p: KanbanCardLinkProps) => <a {...p}>{p.children}</a>);
+      renew = () => setVersion((v) => v + 1);
+      const card = useMemo(
+        () => <KanbanCard value="d" title={TITLE} href="/x" renderLink={spy} />,
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [version],
+      );
+      return (
+        <Kanban aria-label="B" renderLink={link} data-tick={tick}>
+          <KanbanColumn value="a" title="A">
+            {card}
+          </KanbanColumn>
+          <KanbanColumn
+            value="b"
+            title="B"
+            collapsible
+            collapsed={!open}
+            onCollapsedChange={() => {}}
+          >
+            <KanbanCard value="e" title="E" />
+          </KanbanColumn>
+        </Kanban>
+      );
+    }
+    render(<App />);
+    const first = spy.mock.calls.length;
+    expect(first).toBeGreaterThan(0);
+    act(() => flip());
+    expect(spy).toHaveBeenCalledTimes(first);
+    act(() => bump());
+    expect(spy).toHaveBeenCalledTimes(first);
+    act(() => renew());
+    expect(spy).toHaveBeenCalledTimes(first + 1);
+    act(() => swap());
+    expect(spy).toHaveBeenCalledTimes(first + 2);
   });
 });

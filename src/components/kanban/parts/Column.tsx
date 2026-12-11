@@ -117,7 +117,12 @@ export function ColumnView({
                 </li>
               ))
             : column.cards.map((card) => (
-                <CardView key={card.reactKey} card={card} renderLink={renderLink} />
+                <CardView
+                  key={card.reactKey}
+                  card={card.props}
+                  boardRenderLink={renderLink}
+                  lockedLabel={labels.locked}
+                />
               ))}
         </ol>
       </div>

@@ -99,7 +99,7 @@ export const Kanban = forwardRef<HTMLDivElement, KanbanProps>(function Kanban(
   const rootRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const mergedRef = useMemo(() => mergeRefs(ref, rootRef), [ref]);
-  const { focusAfterToggle } = useCardFocus(rootRef, board);
+  const { focusAfterToggle, release } = useCardFocus(rootRef, board);
   // A row of columns that overflows with nothing inside for Tab (every column a plain one that
   // fits) is a stop of its own, named as the board is (spec §3.5).
   useScrollEdges(scrollerRef, scrollerRef, {
@@ -127,6 +127,7 @@ export const Kanban = forwardRef<HTMLDivElement, KanbanProps>(function Kanban(
       setToggled((previous) => new Map(previous).set(column.key, next));
     }
     if (pressed.ownerDocument.activeElement === pressed) focusAfterToggle(column.key, next);
+    else release(pressed);
     column.props.onCollapsedChange?.(next);
   };
 

@@ -8,6 +8,7 @@ import {
   columnSections,
   focusPointOf,
   stripButtonOf,
+  toggleOf,
 } from './kanban-dom';
 import type { Board, BoardColumn } from './kanban-structure';
 import type { KanbanKey } from './types';
@@ -16,12 +17,22 @@ import type { KanbanKey } from './types';
  * The element of a card that has the focus (its focus point, or a control of the app's in it), and
  * where that card was at the last commit.
  */
-interface Held {
+interface HeldCard {
+  kind: 'card';
   element: HTMLElement;
   card: KanbanKey;
   column: KanbanKey;
   index: number;
 }
+
+/** The collapse button or the strip that has the focus, and its column. */
+interface HeldToggle {
+  kind: 'collapse' | 'strip';
+  element: HTMLElement;
+  column: KanbanKey;
+}
+
+type Held = HeldCard | HeldToggle;
 
 /** Where the focus goes at the commit after a press of a collapse button or a strip. */
 interface Pending {
@@ -36,15 +47,21 @@ const columnIndex = (board: Board, key: KanbanKey) =>
   board.columns.findIndex((column) => sameKey(column.key, key));
 
 /**
- * Where the card of `board` that holds `element` is, read from the DOM; null when no card of this
- * board holds it.
+ * What of `board` `element` is, read from the DOM: in a card (and where the card is), or the
+ * collapse button or the strip of a column; null for anything else.
  */
 function heldAt(root: HTMLElement, board: Board, element: HTMLElement): Held | null {
   const at = cardOf(root, element);
-  if (at === null) return null;
+  if (at === null) {
+    const toggle = toggleOf(root, element);
+    const owner = toggle && board.columns[toggle.column];
+    return toggle && owner ? { kind: toggle.kind, element, column: owner.key } : null;
+  }
   const column: BoardColumn | undefined = board.columns[at.column];
   const card = column?.cards[at.card];
-  return column && card ? { element, card: card.key, column: column.key, index: at.card } : null;
+  return column && card
+    ? { kind: 'card', element, card: card.key, column: column.key, index: at.card }
+    : null;
 }
 
 /**
@@ -64,6 +81,18 @@ function focusSection(section: HTMLElement): void {
 }
 
 /**
+ * Gives the focus to the button of a column as it is drawn now: the strip of a collapsed column,
+ * else the collapse button, else (a column collapsed without `collapsible`, W12, has none once
+ * open) its section.
+ */
+function focusToggle(section: HTMLElement, collapsed: boolean): void {
+  const collapse = collapsed ? null : collapseButtonOf(section);
+  if (collapsed) stripButtonOf(section)?.focus();
+  else if (collapse) collapse.focus();
+  else focusSection(section);
+}
+
+/**
  * The focus of a card whose element that had the focus (its focus point, or a control of the
  * app's in it) left the DOM, in the order of Claude chốt 9: (a) the card is still on the board in
  * a collapsed column → that column's strip; (b) the card is still on the board with a focus point
@@ -73,7 +102,7 @@ function focusSection(section: HTMLElement): void {
  * still there → its section; (g) it is gone → nothing. A loading column draws no card, so it has
  * none.
  */
-function refocus(root: HTMLElement, board: Board, lost: Held): void {
+function refocus(root: HTMLElement, board: Board, lost: HeldCard): void {
   const sections = columnSections(root);
   for (let c = 0; c < board.columns.length; c += 1) {
     const column = board.columns[c]!;
@@ -125,14 +154,19 @@ function refocus(root: HTMLElement, board: Board, lost: Held): void {
  * page, it goes to the nearest place on the board (Claude chốt 9). After a press of a collapse
  * button or a strip that had the focus, the focus goes to the strip, or to the collapse button of
  * the column that opened, if the very next commit draws the column that way; otherwise the request
- * is dropped (Claude chốt 10).
+ * is dropped (Claude chốt 10). A collapse button or a strip that has the focus and leaves the DOM
+ * at a later commit (the app changed the column itself) hands the focus to its column's button as
+ * it is drawn then: the strip, else the collapse button, else the column's section.
  *
  * Plan B adds the requests that follow a move to the same layout effect, after `pending`.
  */
 export function useCardFocus(
   rootRef: RefObject<HTMLDivElement | null>,
   board: Board,
-): { focusAfterToggle(column: KanbanKey, collapsed: boolean): void } {
+): {
+  focusAfterToggle(column: KanbanKey, collapsed: boolean): void;
+  release(element: HTMLElement): void;
+} {
   /** The board of the last commit. */
   const latest = useRef(board);
   const held = useRef<Held | null>(null);
@@ -188,12 +222,7 @@ export function useCardFocus(
       const column = board.columns[c];
       const section = columnSections(root)[c];
       if (column && section && column.collapsed === request.collapsed) {
-        // A column collapsed without `collapsible` opens with no collapse button (W12): its
-        // section takes the focus instead, rather than the page.
-        const collapse = request.collapsed ? null : collapseButtonOf(section);
-        if (request.collapsed) stripButtonOf(section)?.focus();
-        else if (collapse) collapse.focus();
-        else focusSection(section);
+        focusToggle(section, request.collapsed);
       }
     }
     const now = held.current;
@@ -205,12 +234,27 @@ export function useCardFocus(
     }
     held.current = null;
     const active = root.ownerDocument.activeElement;
-    if (active === null || active === root.ownerDocument.body) refocus(root, board, now);
+    if (active !== null && active !== root.ownerDocument.body) return;
+    if (now.kind === 'card') {
+      refocus(root, board, now);
+      return;
+    }
+    // A collapse button or a strip that went with the focus: the column changed at a commit of the
+    // app's own, later than a press (an `onCollapsedChange` that waits). The column's button as
+    // it is drawn now takes the focus; a column that went takes nothing.
+    const c = columnIndex(board, now.column);
+    const section = columnSections(root)[c];
+    if (board.columns[c] && section) focusToggle(section, board.columns[c].collapsed);
   });
 
   const focusAfterToggle = useCallback((column: KanbanKey, collapsed: boolean) => {
     pending.current = { column, collapsed };
     commit();
   }, []);
-  return useMemo(() => ({ focusAfterToggle }), [focusAfterToggle]);
+  // A button pressed without the focus (a click in Safari, or after the focus left it in the same
+  // task, before the hook let it go) is not where the focus is: it is not held.
+  const release = useCallback((element: HTMLElement) => {
+    if (held.current?.element === element) held.current = null;
+  }, []);
+  return useMemo(() => ({ focusAfterToggle, release }), [focusAfterToggle, release]);
 }

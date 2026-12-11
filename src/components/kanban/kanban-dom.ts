@@ -85,6 +85,24 @@ export function cardOf(
   return null;
 }
 
+/**
+ * Which button of a column of the board of `root` `target` is: the collapse button of an open
+ * column, or the button of a strip. `null` for anything else, the buttons of a board inside a card
+ * included.
+ */
+export function toggleOf(
+  root: HTMLElement,
+  target: EventTarget | null,
+): { column: number; kind: 'collapse' | 'strip' } | null {
+  if (!(target instanceof Element)) return null;
+  const section = target.closest<HTMLElement>('.flg-kanban-column');
+  const column = section ? columnSections(root).indexOf(section) : -1;
+  if (!section || column < 0) return null;
+  if (target === stripButtonOf(section)) return { column, kind: 'strip' };
+  if (target === collapseButtonOf(section)) return { column, kind: 'collapse' };
+  return null;
+}
+
 /** The element at a place of the board: a card's focus point, or a strip's button. */
 export function elementAt(root: HTMLElement, point: NavPoint): HTMLElement | null {
   const section = columnSections(root)[point.column];

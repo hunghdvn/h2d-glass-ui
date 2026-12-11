@@ -1033,7 +1033,7 @@ describe('focus', () => {
     expect(document.activeElement).toBe(document.body);
   });
 
-  it('keeps the focus where it was when a controlled column is not collapsed', () => {
+  it('keeps the focus where it was when a controlled column is not collapsed', async () => {
     const onCollapsedChange = vi.fn();
     const board = (collapsed: boolean) => (
       <Kanban aria-label="Held">
@@ -1054,8 +1054,10 @@ describe('focus', () => {
     fireEvent.click(collapse);
     expect(onCollapsedChange).toHaveBeenCalledWith(true);
     expect(document.activeElement).toBe(collapse);
-    // The request was for the commit of the press (ruling R3): the app collapsing the column at a
-    // later commit does not act on it.
+    // The request was for the commit of the press (ruling R3): once the focus has gone to the page,
+    // the app collapsing the column at a later commit does not act on it, or the focus would be
+    // pulled back to the strip.
+    await act(async () => collapse.blur());
     rerender(board(true));
     expect(within(container).getByRole('button', { name: 'Đàm phán, 1 card' })).not.toBe(
       document.activeElement,
@@ -1378,5 +1380,65 @@ describe('the strip', () => {
     const name = strip.querySelector('.flg-kanban-strip-name')!;
     expect(name).toHaveTextContent('Chốt thua');
     expect(name).not.toHaveAttribute('title');
+  });
+});
+
+describe('a collapse button or a strip that leaves with the focus', () => {
+  const board = (column: { collapsed: boolean; collapsible?: boolean } | null) => (
+    <Kanban aria-label="Later">
+      {column ? (
+        <KanbanColumn
+          value="n"
+          title="Đàm phán"
+          collapsible={column.collapsible ?? true}
+          collapsed={column.collapsed}
+          onCollapsedChange={() => {}}
+        >
+          {links(['n1'])}
+        </KanbanColumn>
+      ) : null}
+      <KanbanColumn value="m" title="Other">
+        {links(['m1'])}
+      </KanbanColumn>
+    </Kanban>
+  );
+  const button = (container: HTMLElement, name: string) =>
+    within(container).getByRole('button', { name });
+
+  it('gives the focus to the strip when the app collapses the column at a later commit', () => {
+    const { container, rerender } = render(board({ collapsed: false }));
+    const collapse = button(container, 'Collapse Đàm phán');
+    focusOn(collapse);
+    // The app leaves the column as it is at the press, and collapses it later.
+    fireEvent.click(collapse);
+    expect(document.activeElement).toBe(collapse);
+    rerender(board({ collapsed: true }));
+    expect(document.activeElement).toBe(button(container, 'Đàm phán, 1 card'));
+  });
+
+  it('gives the focus to the collapse button when the app opens the column later', () => {
+    const { container, rerender } = render(board({ collapsed: true }));
+    focusOn(button(container, 'Đàm phán, 1 card'));
+    rerender(board({ collapsed: false }));
+    expect(document.activeElement).toBe(button(container, 'Collapse Đàm phán'));
+  });
+
+  it('leaves the focus on the page when the column goes with its button', () => {
+    const { container, rerender } = render(board({ collapsed: false }));
+    focusOn(button(container, 'Collapse Đàm phán'));
+    rerender(board(null));
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('gives the focus to a column opened later that has no collapse button', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { container, rerender } = render(board({ collapsed: true, collapsible: false }));
+    focusOn(button(container, 'Đàm phán, 1 card'));
+    rerender(board({ collapsed: false, collapsible: false }));
+    const section = within(container).getByRole('region', { name: 'Đàm phán' });
+    expect(document.activeElement).toBe(section);
+    expect(section).toHaveAttribute('tabindex', '-1');
+    focusOn(within(container).getByRole('link', { name: 'm1' }));
+    expect(section).not.toHaveAttribute('tabindex');
   });
 });

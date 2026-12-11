@@ -188,17 +188,21 @@
     );
   }
   /* A body of plain cards that overflows, and a row of columns with nothing inside for Tab, take
-     the focus themselves (spec §3.5): their ring is the one of a Table's frame. A mask clips what
-     is painted outside the box, the ring with it, so a body with the focus has no fades. */
+     the focus themselves (spec §3.5), and so does a column whose card went with the focus on it
+     (spec §3.7). The ring of a body is drawn round its column, as the ring of a strip is, so the
+     mask of the fades, which clips what the body paints outside itself, does not cut it. The ring
+     of the row is drawn round the board: the row sits 6px out at the sides and 16px out below, so
+     a ring of its own would be uneven, and cut where the board meets the edge of its parent. */
   .flg-kanban-column-body:focus-visible,
   .flg-kanban-scroller:focus-visible {
+    outline: none;
+  }
+  .flg-kanban:has(> .flg-kanban-scroller:focus-visible),
+  .flg-kanban-column:has(> .flg-kanban-column-body:focus-visible),
+  .flg-kanban-column:focus-visible {
     outline: 2px solid var(--flg-focus-outline-color);
     outline-offset: 2px;
     box-shadow: var(--flg-focus-ring);
-  }
-  .flg-kanban-column-body[data-overflow]:focus-visible {
-    -webkit-mask-image: none;
-    mask-image: none;
   }
   .flg-kanban-cards {
     position: relative;
@@ -355,15 +359,20 @@
   }
 
   /* The rows under the title are layers above the stretched link: once positioned they paint above
-     the title's `::after`. A press on their words falls through to the link, and only what can be
-     pressed takes the pointer back (as the end cell of a ListItem does). */
+     the title's `::after`. On a card that can be pressed, a press on their words falls through to
+     the link, and only what can be pressed takes the pointer back (as the end cell of a ListItem
+     does); a plain card has no link to fall through to, and its rows keep the pointer. */
   .flg-kanban-card-sub,
   .flg-kanban-card-meta,
   .flg-kanban-card-content {
     position: relative;
+  }
+  .flg-kanban-card[data-interactive]
+    > :is(.flg-kanban-card-sub, .flg-kanban-card-meta, .flg-kanban-card-content) {
     pointer-events: none;
   }
-  :is(.flg-kanban-card-sub, .flg-kanban-card-meta, .flg-kanban-card-content)
+  .flg-kanban-card[data-interactive]
+    > :is(.flg-kanban-card-sub, .flg-kanban-card-meta, .flg-kanban-card-content)
     :where(a, button, input, select, textarea, label, [tabindex], .flg-slider, dialog, [popover]) {
     pointer-events: auto;
   }

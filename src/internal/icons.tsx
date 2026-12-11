@@ -340,6 +340,34 @@ export function PanelIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
+/**
+ * A panel with its bar on the left and an arrow pointing into the bar: the button that collapses a
+ * column of a Kanban.
+ */
+export function PanelCollapseIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg {...strokeIcon} {...props}>
+      <rect x="3" y="3" width="18" height="18" rx="2" />
+      <path d="M9 3v18" />
+      <path d="m16 15-3-3 3-3" />
+    </svg>
+  );
+}
+
+/**
+ * A panel with its bar on the left and an arrow pointing out of the bar: the strip of a collapsed
+ * Kanban column, which opens it.
+ */
+export function PanelExpandIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg {...strokeIcon} {...props}>
+      <rect x="3" y="3" width="18" height="18" rx="2" />
+      <path d="M9 3v18" />
+      <path d="m14 9 3 3-3 3" />
+    </svg>
+  );
+}
+
 /** A line with an arrowhead at each end: "Fit width to content" in a DataGrid column menu. */
 export function MoveHorizontalIcon(props: SVGProps<SVGSVGElement>) {
   return (

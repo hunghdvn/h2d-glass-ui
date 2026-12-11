@@ -63,6 +63,28 @@ export function pointOf(root: HTMLElement, target: EventTarget | null): NavPoint
   return card < 0 ? null : { column, card };
 }
 
+/**
+ * The place on the board of `root` of the card that holds `target`: its focus point or anything
+ * else in it, a control of the app's. The cards of a board drawn inside a card are passed over for
+ * the card of this board around them. `null` outside every card of this board.
+ */
+export function cardOf(
+  root: HTMLElement,
+  target: EventTarget | null,
+): { column: number; card: number } | null {
+  if (!(target instanceof Element)) return null;
+  const sections = columnSections(root);
+  let item = target.closest<HTMLElement>('li.flg-kanban-card');
+  while (item && root.contains(item)) {
+    const section = item.closest<HTMLElement>('.flg-kanban-column');
+    const column = section ? sections.indexOf(section) : -1;
+    const card = section && column >= 0 ? cardItems(section).indexOf(item) : -1;
+    if (card >= 0) return { column, card };
+    item = item.parentElement?.closest<HTMLElement>('li.flg-kanban-card') ?? null;
+  }
+  return null;
+}
+
 /** The element at a place of the board: a card's focus point, or a strip's button. */
 export function elementAt(root: HTMLElement, point: NavPoint): HTMLElement | null {
   const section = columnSections(root)[point.column];

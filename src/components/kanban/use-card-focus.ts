@@ -3,16 +3,19 @@ import type { RefObject } from 'react';
 import { useIsoLayoutEffect } from '../../internal/use-iso-layout-effect';
 import {
   cardItems,
+  cardOf,
   collapseButtonOf,
   columnSections,
   focusPointOf,
-  pointOf,
   stripButtonOf,
 } from './kanban-dom';
 import type { Board, BoardColumn } from './kanban-structure';
 import type { KanbanKey } from './types';
 
-/** The focus point of a card that has the focus, and where that card was at the last commit. */
+/**
+ * The element of a card that has the focus (its focus point, or a control of the app's in it), and
+ * where that card was at the last commit.
+ */
 interface Held {
   element: HTMLElement;
   card: KanbanKey;
@@ -32,10 +35,13 @@ const sameKey = (a: KanbanKey, b: KanbanKey) => a === b || (Number.isNaN(a) && N
 const columnIndex = (board: Board, key: KanbanKey) =>
   board.columns.findIndex((column) => sameKey(column.key, key));
 
-/** Where a card's focus point is on `board`, read from the DOM; null when `element` is not one. */
+/**
+ * Where the card of `board` that holds `element` is, read from the DOM; null when no card of this
+ * board holds it.
+ */
 function heldAt(root: HTMLElement, board: Board, element: HTMLElement): Held | null {
-  const at = pointOf(root, element);
-  if (at === null || at.card === null) return null;
+  const at = cardOf(root, element);
+  if (at === null) return null;
   const column: BoardColumn | undefined = board.columns[at.column];
   const card = column?.cards[at.card];
   return column && card ? { element, card: card.key, column: column.key, index: at.card } : null;
@@ -58,13 +64,14 @@ function focusSection(section: HTMLElement): void {
 }
 
 /**
- * The focus of a card whose focus point left the DOM with it, in the order of Claude chốt 9:
- * (a) the card is still on the board in a collapsed column → that column's strip; (b) the card is
- * still on the board with a focus point → that one; (c) its old column is collapsed → the strip;
- * (d) its old column has a card that takes the focus → the card at its place (clamped to the
- * last), else the nearest that does, the one below first; (e) none, and the column has a collapse
- * button → that; (f) the old column is still there → its section; (g) it is gone → nothing. A
- * loading column draws no card, so it has none (ruling R13).
+ * The focus of a card whose element that had the focus (its focus point, or a control of the
+ * app's in it) left the DOM, in the order of Claude chốt 9: (a) the card is still on the board in
+ * a collapsed column → that column's strip; (b) the card is still on the board with a focus point
+ * → that one; (c) its old column is collapsed → the strip; (d) its old column has a card that
+ * takes the focus → the card at its place (clamped to the last), else the nearest that does, the
+ * one below first; (e) none, and the column has a collapse button → that; (f) the old column is
+ * still there → its section; (g) it is gone → nothing. A loading column draws no card, so it has
+ * none.
  */
 function refocus(root: HTMLElement, board: Board, lost: Held): void {
   const sections = columnSections(root);
@@ -113,11 +120,12 @@ function refocus(root: HTMLElement, board: Board, lost: Held): void {
 }
 
 /**
- * Keeps the keyboard focus on a board (spec §3.7). When the focus point of a card that has the
- * focus leaves the DOM and the focus drops to the page, it goes to the nearest place on the board
- * (Claude chốt 9). After a press of a collapse button or a strip that had the focus, the focus goes
- * to the strip, or to the collapse button of the column that opened, if the very next commit
- * draws the column that way; otherwise the request is dropped (Claude chốt 10, ruling R3).
+ * Keeps the keyboard focus on a board (spec §3.7). When the element of a card that has the focus
+ * (its focus point, or a control of the app's in it) leaves the DOM and the focus drops to the
+ * page, it goes to the nearest place on the board (Claude chốt 9). After a press of a collapse
+ * button or a strip that had the focus, the focus goes to the strip, or to the collapse button of
+ * the column that opened, if the very next commit draws the column that way; otherwise the request
+ * is dropped (Claude chốt 10).
  *
  * Plan B adds the requests that follow a move to the same layout effect, after `pending`.
  */
@@ -130,7 +138,7 @@ export function useCardFocus(
   const held = useRef<Held | null>(null);
   const pending = useRef<Pending | null>(null);
   // A press asks for a commit of its own, so the request is judged at the commit of the press
-  // even when a controlled column's app leaves its state as it was (ruling R3).
+  // even when a controlled column's app leaves its state as it was.
   const [, commit] = useReducer((n: number) => n + 1, 0);
 
   useIsoLayoutEffect(() => {

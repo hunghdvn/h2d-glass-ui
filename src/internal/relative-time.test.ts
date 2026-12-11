@@ -109,5 +109,6 @@ describe('relative-time', () => {
   it('writes Latin digits whatever the locale', () => {
     const now = Date.parse('2026-11-14T12:00:00+07:00');
     expect(relativeTime(now - 5 * M, now, 'ar-EG')).toContain('5');
+    expect(relativeTime(now - 5 * M, now, 'ar-EG')).not.toMatch(/[٠-٩۰-۹]/);
   });
 });

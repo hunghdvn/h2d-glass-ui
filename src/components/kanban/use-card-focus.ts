@@ -94,13 +94,13 @@ function focusToggle(section: HTMLElement, collapsed: boolean): void {
 
 /**
  * The focus of a card whose element that had the focus (its focus point, or a control of the
- * app's in it) left the DOM, in the order of Claude chốt 9: (a) the card is still on the board in
- * a collapsed column → that column's strip; (b) the card is still on the board with a focus point
- * → that one; (c) its old column is collapsed → the strip; (d) its old column has a card that
- * takes the focus → the card at its place (clamped to the last), else the nearest that does, the
- * one below first; (e) none, and the column has a collapse button → that; (f) the old column is
- * still there → its section; (g) it is gone → nothing. A loading column draws no card, so it has
- * none.
+ * app's in it) a commit of the board took out of the DOM, in the order of Claude chốt 9: (a) the
+ * card is still on the board in a collapsed column → that column's strip; (b) the card is still on
+ * the board with a focus point → that one; (c) its old column is collapsed → the strip; (d) its old
+ * column has a card that takes the focus → the card at its place (clamped to the last), else the
+ * nearest that does, the one below first; (e) none, and the column has a collapse button → that;
+ * (f) the old column is still there → its section; (g) it is gone → nothing. A loading column draws
+ * no card, so it has none.
  */
 function refocus(root: HTMLElement, board: Board, lost: HeldCard): void {
   const sections = columnSections(root);
@@ -149,14 +149,20 @@ function refocus(root: HTMLElement, board: Board, lost: HeldCard): void {
 }
 
 /**
- * Keeps the keyboard focus on a board (spec §3.7). When the element of a card that has the focus
- * (its focus point, or a control of the app's in it) leaves the DOM and the focus drops to the
- * page, it goes to the nearest place on the board (Claude chốt 9). After a press of a collapse
- * button or a strip that had the focus, the focus goes to the strip, or to the collapse button of
- * the column that opened, if the very next commit draws the column that way; otherwise the request
- * is dropped (Claude chốt 10). A collapse button or a strip that has the focus and leaves the DOM
- * at a later commit (the app changed the column itself) hands the focus to its column's button as
- * it is drawn then: the strip, else the collapse button, else the column's section.
+ * Keeps the keyboard focus on a board (spec §3.7). When a commit of the board takes out the element
+ * of a card that has the focus (its focus point, or a control of the app's in it) and the focus
+ * drops to the page, it goes to the nearest place on the board (Claude chốt 9). After a press of a
+ * collapse button or a strip that had the focus, the focus goes to the strip, or to the collapse
+ * button of the column that opened, if the very next commit draws the column that way; otherwise
+ * the request is dropped (Claude chốt 10). A collapse button or a strip that has the focus and
+ * leaves the DOM at a later commit (the app changed the column itself) hands the focus to its
+ * column's button as it is drawn then: the strip, else the collapse button, else the column's
+ * section.
+ *
+ * The board moves the focus only when its own commit took the held element out. One that leaves
+ * outside a commit of the board (a control of the app's that its own render took out of a card) is
+ * let go, and the focus stays where the page put it. The cost: a removal by the app followed in the
+ * same task by a commit of the board (before the microtask) counts as the board's.
  *
  * Plan B adds the requests that follow a move to the same layout effect, after `pending`.
  */
@@ -190,9 +196,11 @@ export function useCardFocus(
         return;
       }
       // No relatedTarget: the element may have left the DOM (some engines blur it), or the window
-      // lost the focus; both keep `held`. A press on the page outside any control does too, and
-      // must not, or a later removal would pull the focus back from the page: once this event is
-      // done, an element still in the DOM that is not the active one lets go.
+      // lost the focus. The window keeps `held`; an element that left is the commit's to judge,
+      // or the observer below lets go of it when no commit of the board took it out. A press on
+      // the page outside any control has no relatedTarget either, and must not keep it, or a later
+      // removal would pull the focus back from the page: once this event is done, an element
+      // still in the DOM that is not the active one lets go.
       const record = held.current;
       if (record === null) return;
       queueMicrotask(() => {
@@ -203,9 +211,21 @@ export function useCardFocus(
     };
     root.addEventListener('focusin', onFocusIn);
     root.addEventListener('focusout', onFocusOut);
+    // A held element that left the DOM outside a commit of the board (a control of the app's that
+    // its own render took out of a card) is let go. A commit's DOM changes and its layout effects
+    // run in one task, so the effect below has judged a removal of the board's own before this
+    // runs, in a microtask.
+    const observer =
+      typeof MutationObserver === 'undefined'
+        ? null
+        : new MutationObserver(() => {
+            if (held.current !== null && !held.current.element.isConnected) held.current = null;
+          });
+    observer?.observe(root, { childList: true, subtree: true });
     return () => {
       root.removeEventListener('focusin', onFocusIn);
       root.removeEventListener('focusout', onFocusOut);
+      observer?.disconnect();
       held.current = null;
     };
   }, [rootRef]);
@@ -239,9 +259,9 @@ export function useCardFocus(
       refocus(root, board, now);
       return;
     }
-    // A collapse button or a strip that went with the focus: the column changed at a commit of the
-    // app's own, later than a press (an `onCollapsedChange` that waits). The column's button as
-    // it is drawn now takes the focus; a column that went takes nothing.
+    // A collapse button or a strip that this commit took out with the focus: the app changed the
+    // column later than a press (an `onCollapsedChange` that waits). The column's button as it is
+    // drawn now takes the focus; a column that went takes nothing.
     const c = columnIndex(board, now.column);
     const section = columnSections(root)[c];
     if (board.columns[c] && section) focusToggle(section, board.columns[c].collapsed);

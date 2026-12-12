@@ -1345,6 +1345,81 @@ describe('focus inside a card', () => {
     rerender(outer(['y']));
     expect(document.activeElement).toBe(within(container).getByRole('link', { name: 'y' }));
   });
+
+  /** A control of the app's with a state of its own: once pressed it is the text "Done". */
+  function DoneButton({ id, onDone }: { id: string; onDone?: () => void }) {
+    const [done, setDone] = useState(false);
+    if (done) return <span>Done</span>;
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          setDone(true);
+          onDone?.();
+        }}
+      >
+        Mark {id} done
+      </button>
+    );
+  }
+  /**
+   * A board whose cards each hold a DoneButton. `other` is the title of the second column, which a
+   * test changes to commit the board again (a refresh of its data); with `moveOnDone` the press
+   * also moves the card to the second column.
+   */
+  function MarkBoard({ other, moveOnDone = false }: { other: string; moveOnDone?: boolean }) {
+    const [columns, setColumns] = useState({ a: ['a0', 'a1'], b: ['b0'] });
+    const move = (id: string) =>
+      setColumns((all) => ({ a: all.a.filter((one) => one !== id), b: [id, ...all.b] }));
+    const cardsOf = (ids: string[]) =>
+      ids.map((id) => (
+        <KanbanCard
+          key={id}
+          value={id}
+          title={id}
+          href={`#${id}`}
+          meta={<DoneButton id={id} onDone={moveOnDone ? () => move(id) : undefined} />}
+        />
+      ));
+    return (
+      <Kanban aria-label="Marks">
+        <KanbanColumn value="a" title="a">
+          {cardsOf(columns.a)}
+        </KanbanColumn>
+        <KanbanColumn value="b" title={other}>
+          {cardsOf(columns.b)}
+        </KanbanColumn>
+      </Kanban>
+    );
+  }
+
+  it('lets go of a control that the app takes out of a card on its own, and a later commit of the board leaves the focus alone', async () => {
+    const { container, rerender } = render(<MarkBoard other="b" />);
+    const button = within(container).getByRole('button', { name: 'Mark a0 done' });
+    focusOn(button);
+    fireEvent.click(button);
+    // Only the control rendered again: the board had no commit, and the focus is on the page.
+    await act(async () => {});
+    expect(within(container).getByText('Done')).toBeInTheDocument();
+    expect(document.activeElement).toBe(document.body);
+    // A refresh of the board's data, later: the focus stays where the page has it.
+    rerender(<MarkBoard other="b, refreshed" />);
+    expect(document.activeElement).toBe(document.body);
+    rerender(<MarkBoard other="b, refreshed again" />);
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('still follows the card when one press hides the control and moves the card', () => {
+    const { container } = render(<MarkBoard other="b" moveOnDone />);
+    const button = within(container).getByRole('button', { name: 'Mark a0 done' });
+    focusOn(button);
+    // One handler, one batched commit, which is the board's: the card that went with the control
+    // is followed to its new column (Claude chốt 9 (b)).
+    fireEvent.click(button);
+    const moved = within(container).getByRole('link', { name: 'a0' });
+    expect(moved.closest('section')).toBe(within(container).getByRole('region', { name: 'b' }));
+    expect(document.activeElement).toBe(moved);
+  });
 });
 
 describe('focus after opening a column with no collapse button', () => {

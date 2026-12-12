@@ -1436,11 +1436,35 @@ const QUEUE = ['h1', 'h2', 'h3', 'h4', 'h5'];
 const DONE = ['x1', 'x2'];
 
 /**
+ * A control of the app's with a state of its own: once pressed it is the text "Xong", and a reload
+ * of the board's data lands in a later task.
+ */
+function MarkDone({ onDone }: { onDone: () => void }) {
+  const [done, setDone] = useState(false);
+  if (done) return <span>Xong</span>;
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      onClick={() => {
+        setDone(true);
+        setTimeout(onDone, 0);
+      }}
+    >
+      Đánh dấu xong
+    </Button>
+  );
+}
+
+/**
  * A board whose app deletes cards in two ways: Delete on the link of a card, which the story hears
- * on the board (so nothing else takes the focus first), and the button "Xoá" in a card.
+ * on the board (so nothing else takes the focus first), and the button "Xoá" in a card. Card h4
+ * also holds "Đánh dấu xong" (MarkDone), whose reload the foot of "Hàng đợi" counts.
  */
 function FocusLossBoard() {
   const [columns, setColumns] = useState({ queue: QUEUE, done: DONE });
+  const [reloads, setReloads] = useState(0);
+  const reload = () => setReloads((count) => count + 1);
   const remove = (value: string) =>
     setColumns((all) => ({
       queue: all.queue.filter((one) => one !== value),
@@ -1471,12 +1495,18 @@ function FocusLossBoard() {
             <TrashIcon />
           </IconButton>
         }
-      />
+      >
+        {value === 'h4' ? <MarkDone onDone={reload} /> : null}
+      </KanbanCard>
     ));
   return (
     <main style={{ width: 612 }}>
       <Kanban aria-label="Xoá thẻ" onKeyDown={onKeyDown} {...vi}>
-        <KanbanColumn value="queue" title="Hàng đợi">
+        <KanbanColumn
+          value="queue"
+          title="Hàng đợi"
+          footer={reloads > 0 ? <span>Đã tải lại {reloads}</span> : undefined}
+        >
           {cardsOf(columns.queue)}
         </KanbanColumn>
         <KanbanColumn value="done" title="Đã xong" tone="success">
@@ -1492,7 +1522,10 @@ function FocusLossBoard() {
  * columns of 300px). Delete on a card's link, which the story handles on the board: the focus goes
  * to the card now at its place, and from the last card to the one above it. Then Enter on the
  * button "Xoá" inside a card: the same, though the focus was on the button and not on the card's
- * link. The last card of a column that cannot collapse gives the focus to the column itself.
+ * link. The last card of a column that cannot collapse gives the focus to the column itself. And
+ * Enter on "Đánh dấu xong", a control that the app's own render takes out of its card (the card
+ * stays): the focus is left on the page, and the reload of the board that lands later does not
+ * pull it back to the card.
  */
 export const KanbanFocusLoss: Story = {
   tags: ['no-visual'],
@@ -1534,6 +1567,15 @@ export const KanbanFocusLoss: Story = {
     await expect(done).toHaveAttribute('tabindex', '-1');
     link('Việc h3').focus();
     await expect(done).not.toHaveAttribute('tabindex');
+
+    // A control that the app takes out of its card on its own, then a reload of the board in a
+    // later task: the board leaves the focus where the page put it.
+    within(root).getByRole('button', { name: 'Đánh dấu xong' }).focus();
+    await real.keyboard('{Enter}');
+    await waitFor(() => expect(within(root).getByText('Đã tải lại 1')).toBeVisible(), WAIT);
+    await expect(within(card(root, 'Việc h4')).getByText('Xong')).toBeVisible();
+    await expect(link('Việc h4')).not.toHaveFocus();
+    await expect(document.activeElement).toBe(document.body);
   },
 };
 

@@ -244,10 +244,12 @@ Give the parent a height (a flex column that fills the page, `height: 100%`, a f
 the columns fill it: each column body scrolls on its own, the head and the foot stay, and a soft
 fade marks the edge that has more under it.
 
-The row of columns keeps 6px of room at its sides for the glass shadow of the columns, and 16px
-below, by negative margins. So a board that sits flush with the edges of its container overflows
-it by 6px at the sides (from 600px of the board up; below that the sides have no margin) and by
-16px below: give the container that much room, or some padding, if it must not scroll.
+The row of columns keeps room for the focus rings and the glass shadow of the columns, by negative
+margins that leave the columns where they would be without it: 6px above and at the sides, and 16px
+below. So a board that sits flush with the edges of its container reaches past them by as much:
+6px at the top, 6px at the sides from 600px of the board up (below that the sides have no margin),
+and 16px below. Give the container that much padding if it must neither scroll nor cut a ring or the
+shadow.
 
 <Canvas of={Stories.KanbanOptions} />
 
@@ -294,6 +296,10 @@ Each column has one layer of glass, and the cards have none: a board of 12 colum
 - The padlock of a locked card has a hidden "Locked", which also describes the link of the card.
 - A column body, or the board, that overflows with nothing to focus inside takes the focus itself,
   so that the keyboard can scroll it.
+- When a change of the board's cards or columns removes the card or the control that has the
+  focus, the focus goes to the nearest card, else the column's collapse button, else the column. A
+  control that your app takes out of a card on its own (the card stays) leaves the focus to your
+  app.
 - The text of a Badge on the current card is row 47 of the exceptions on the Accessibility page.
   With `prefers-contrast: more` the cards are opaque, and in forced colours the current card has
   an outline drawn inside it.

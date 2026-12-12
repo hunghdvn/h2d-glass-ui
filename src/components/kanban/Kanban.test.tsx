@@ -1054,9 +1054,9 @@ describe('focus', () => {
     fireEvent.click(collapse);
     expect(onCollapsedChange).toHaveBeenCalledWith(true);
     expect(document.activeElement).toBe(collapse);
-    // The request was for the commit of the press (ruling R3): once the focus has gone to the page,
-    // the app collapsing the column at a later commit does not act on it, or the focus would be
-    // pulled back to the strip.
+    // The request was for the commit of the press (Claude chốt 10): once the focus has gone to the
+    // page, the app collapsing the column at a later commit does not act on it, or the focus would
+    // be pulled back to the strip.
     await act(async () => collapse.blur());
     rerender(board(true));
     expect(within(container).getByRole('button', { name: 'Đàm phán, 1 card' })).not.toBe(

@@ -191,8 +191,9 @@
      the focus themselves (spec §3.5), and so does a column whose card went with the focus on it
      (spec §3.7). The ring of a body is drawn round its column, as the ring of a strip is, so the
      mask of the fades, which clips what the body paints outside itself, does not cut it. The ring
-     of the row is drawn round the board: the row sits 6px out at the sides and 16px out below, so
-     a ring of its own would be uneven, and cut where the board meets the edge of its parent. */
+     of the row is drawn round the board: the row sits 6px out at the top and the sides (the sides
+     from 600px of the board up) and 16px out below, so a ring of its own would be uneven, and cut
+     where the board meets the edge of its parent. */
   .flg-kanban-column-body:focus-visible,
   .flg-kanban-scroller:focus-visible {
     outline: none;

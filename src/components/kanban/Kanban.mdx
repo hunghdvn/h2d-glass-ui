@@ -244,12 +244,14 @@ Give the parent a height (a flex column that fills the page, `height: 100%`, a f
 the columns fill it: each column body scrolls on its own, the head and the foot stay, and a soft
 fade marks the edge that has more under it.
 
-The row of columns keeps room for the focus rings and the glass shadow of the columns, by negative
-margins that leave the columns where they would be without it: 6px above and at the sides, and 16px
-below. So a board that sits flush with the edges of its container reaches past them by as much:
-6px at the top, 6px at the sides from 600px of the board up (below that the sides have no margin),
-and 16px below. Give the container that much padding if it must neither scroll nor cut a ring or the
-shadow.
+The row of columns keeps room for the focus rings and the glass shadow of the columns, so that the
+shadow fades out before the row clips it, by negative margins that leave the columns where they
+would be without it: 12px above, 24px at the sides and 36px below. So a board that sits flush with
+the edges of its container reaches past them by as much: 12px at the top, 24px at the sides from
+600px of the board up (below that the sides have no margin), and 36px below. Give the container
+that much padding if it must neither scroll nor cut a ring or the shadow. A column scrolled sideways
+shows for those 24px past the edge of the board before the row cuts it, and the horizontal scrollbar
+of the row sits at the bottom of the room below, under the shadow.
 
 <Canvas of={Stories.KanbanOptions} />
 

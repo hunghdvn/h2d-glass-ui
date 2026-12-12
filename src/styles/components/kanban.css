@@ -28,16 +28,18 @@
   }
 
   /* The row of columns (KB1 `.mk-k1-board`). Its padding leaves room for the focus ring of a column
-     or a card at an edge and for the shadow of the glass, and its negative margin of the same size
-     keeps the columns where they would be without it. Its edges do not fade: a column cut at an
-     edge says enough. */
+     or a card at an edge and for the shadow of the glass, which fades out within it before the row
+     clips it: 12px above, 24px at the sides and 36px below (the owner's choice, 2026-12-12). Its
+     negative margin of the same size keeps the columns where they would be without it, and its
+     scrollbar sits at the bottom of that room. Its edges do not fade: a column cut at an edge says
+     enough. */
   .flg-kanban-scroller {
     display: flex;
     flex: 1;
     align-items: stretch;
     gap: 12px;
-    margin: -6px -6px -16px;
-    padding: 6px 6px 16px;
+    margin: -12px -24px -36px;
+    padding: 12px 24px 36px;
     overflow-x: auto;
     overflow-y: hidden;
     overscroll-behavior-x: contain;
@@ -191,9 +193,9 @@
      the focus themselves (spec §3.5), and so does a column whose card went with the focus on it
      (spec §3.7). The ring of a body is drawn round its column, as the ring of a strip is, so the
      mask of the fades, which clips what the body paints outside itself, does not cut it. The ring
-     of the row is drawn round the board: the row sits 6px out at the top and the sides (the sides
-     from 600px of the board up) and 16px out below, so a ring of its own would be uneven, and cut
-     where the board meets the edge of its parent. */
+     of the row is drawn round the board: the row sits 12px out at the top, 24px at the sides (from
+     600px of the board up) and 36px below, so a ring of its own would be uneven, and cut where the
+     board meets the edge of its parent. */
   .flg-kanban-column-body:focus-visible,
   .flg-kanban-scroller:focus-visible {
     outline: none;

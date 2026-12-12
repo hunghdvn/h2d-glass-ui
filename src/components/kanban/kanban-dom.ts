@@ -1,0 +1,112 @@
+import type { NavPoint } from './kanban-nav';
+
+/**
+ * Finds the parts of a board in its DOM by their place, never by an id: the columns, their cards
+ * and the elements that take the focus. Each step goes from a parent to its own children, so a
+ * board drawn inside a card is never taken for this one.
+ */
+
+/** The children of `parent` that match `selector`. */
+function childrenOf(parent: Element | null | undefined, selector: string): HTMLElement[] {
+  if (!parent) return [];
+  return Array.from(parent.children).filter((child): child is HTMLElement =>
+    child.matches(selector),
+  );
+}
+
+/** The sections of the columns and strips of a board, in the order of its columns. */
+export function columnSections(root: HTMLElement): HTMLElement[] {
+  return childrenOf(childrenOf(root, '.flg-kanban-scroller')[0], '.flg-kanban-column');
+}
+
+/** The `<li>` of the cards of an open column, in their order; none while it is loading. */
+export function cardItems(section: HTMLElement): HTMLElement[] {
+  const body = childrenOf(section, '.flg-kanban-column-body')[0];
+  return childrenOf(childrenOf(body, 'ol.flg-kanban-cards')[0], 'li.flg-kanban-card');
+}
+
+/** The element of a card that takes the focus: its title when that is a link or a button. */
+export function focusPointOf(item: HTMLElement | null | undefined): HTMLElement | null {
+  const head = childrenOf(item, '.flg-kanban-card-head')[0];
+  const title = childrenOf(head, '.flg-kanban-card-title')[0];
+  return title && (title.tagName === 'A' || title.tagName === 'BUTTON') ? title : null;
+}
+
+/** The button of a collapsed column's strip, which opens it. */
+export function stripButtonOf(section: HTMLElement): HTMLElement | null {
+  const heading = childrenOf(section, '.flg-kanban-strip-heading')[0];
+  return childrenOf(heading, 'button.flg-kanban-strip-button')[0] ?? null;
+}
+
+/** The collapse button at the head of an open column. */
+export function collapseButtonOf(section: HTMLElement): HTMLElement | null {
+  const head = childrenOf(section, '.flg-kanban-column-head')[0];
+  const row = childrenOf(head, '.flg-kanban-column-row')[0];
+  const actions = childrenOf(row, '.flg-kanban-column-actions')[0];
+  return childrenOf(actions, '[data-collapse]')[0] ?? null;
+}
+
+/**
+ * Where `target` is on the board of `root`: the focus point of a card, or the button of a strip.
+ * `null` for anything else, a board inside a card included.
+ */
+export function pointOf(root: HTMLElement, target: EventTarget | null): NavPoint | null {
+  if (!(target instanceof HTMLElement)) return null;
+  const section = target.closest<HTMLElement>('.flg-kanban-column');
+  if (!section) return null;
+  const column = columnSections(root).indexOf(section);
+  if (column < 0) return null;
+  if (target === stripButtonOf(section)) return { column, card: null };
+  const item = target.closest<HTMLElement>('li.flg-kanban-card');
+  if (!item || focusPointOf(item) !== target) return null;
+  const card = cardItems(section).indexOf(item);
+  return card < 0 ? null : { column, card };
+}
+
+/**
+ * The place on the board of `root` of the card that holds `target`: its focus point or anything
+ * else in it, a control of the app's. The cards of a board drawn inside a card are passed over for
+ * the card of this board around them. `null` outside every card of this board.
+ */
+export function cardOf(
+  root: HTMLElement,
+  target: EventTarget | null,
+): { column: number; card: number } | null {
+  if (!(target instanceof Element)) return null;
+  const sections = columnSections(root);
+  let item = target.closest<HTMLElement>('li.flg-kanban-card');
+  while (item && root.contains(item)) {
+    const section = item.closest<HTMLElement>('.flg-kanban-column');
+    const column = section ? sections.indexOf(section) : -1;
+    const card = section && column >= 0 ? cardItems(section).indexOf(item) : -1;
+    if (card >= 0) return { column, card };
+    item = item.parentElement?.closest<HTMLElement>('li.flg-kanban-card') ?? null;
+  }
+  return null;
+}
+
+/**
+ * Which button of a column of the board of `root` `target` is: the collapse button of an open
+ * column, or the button of a strip. `null` for anything else, the buttons of a board inside a card
+ * included.
+ */
+export function toggleOf(
+  root: HTMLElement,
+  target: EventTarget | null,
+): { column: number; kind: 'collapse' | 'strip' } | null {
+  if (!(target instanceof Element)) return null;
+  const section = target.closest<HTMLElement>('.flg-kanban-column');
+  const column = section ? columnSections(root).indexOf(section) : -1;
+  if (!section || column < 0) return null;
+  if (target === stripButtonOf(section)) return { column, kind: 'strip' };
+  if (target === collapseButtonOf(section)) return { column, kind: 'collapse' };
+  return null;
+}
+
+/** The element at a place of the board: a card's focus point, or a strip's button. */
+export function elementAt(root: HTMLElement, point: NavPoint): HTMLElement | null {
+  const section = columnSections(root)[point.column];
+  if (!section) return null;
+  if (point.card === null) return stripButtonOf(section);
+  return focusPointOf(cardItems(section)[point.card]);
+}

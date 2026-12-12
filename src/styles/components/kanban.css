@@ -1,0 +1,577 @@
+/* Kanban (spec phase 9 §4.3, mockups KB1 for the board and its columns, KM1 for narrow widths, KC1
+   for the cards): a board of columns of cards. The root is a container, so the narrow form is
+   already right in the HTML from the server; the row of columns inside it is what scrolls sideways.
+   A column and a collapsed strip are panes of glass (`.flg-surface`); a card is a tint over the
+   glass of its column and blurs nothing (spec §3.12). The parts read `data-tone`, `data-overflow`,
+   `data-at-start`, `data-at-end`, `data-interactive` and `data-current`, never `aria-current`,
+   which sits on the link or button of a card that has one. */
+@layer flg.components {
+  /* A container sizes itself from outside, never from its content, so in a flex row it would shrink
+     to nothing: it fills the row instead, as a Stepper does. It is as tall as its parent when the
+     parent has a height, else as tall as its columns. `columnWidth` sets the width of a column on
+     the root, over this default (KB1 `.mk-k1-col`). */
+  .flg-kanban {
+    --flg-kanban-column-width: 300px;
+    container: flg-kanban / inline-size;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    width: 100%;
+    width: -webkit-fill-available;
+    width: -moz-available;
+    width: stretch;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    color: var(--flg-text);
+    font-family: var(--flg-font-sans);
+  }
+
+  /* The row of columns (KB1 `.mk-k1-board`). Its padding leaves room for the focus ring of a column
+     or a card at an edge and for the shadow of the glass, which fades out within it before the row
+     clips it: 12px above, 24px at the sides and 36px below (the owner's choice, 2026-12-12). Its
+     negative margin of the same size keeps the columns where they would be without it, and its
+     scrollbar sits at the bottom of that room. Its edges do not fade: a column cut at an edge says
+     enough. */
+  .flg-kanban-scroller {
+    display: flex;
+    flex: 1;
+    align-items: stretch;
+    gap: 12px;
+    margin: -12px -24px -36px;
+    padding: 12px 24px 36px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--flg-text-muted) 45%, transparent) transparent;
+  }
+
+  /* A column (KB1 `.mk-k1-col`), and a strip, which is one too. Its tone is the colour of its dot
+     (KB1 `.mk-cell [data-tone]`), a colour of text; the dot is decoration, and the name of the
+     column says the stage. */
+  .flg-kanban-column {
+    --flg-kanban-tone: var(--flg-text-muted);
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    width: var(--flg-kanban-column-width);
+    min-height: 0;
+    isolation: isolate;
+  }
+  .flg-kanban-column[data-tone='accent'] {
+    --flg-kanban-tone: var(--flg-accent-solid);
+  }
+  .flg-kanban-column[data-tone='success'] {
+    --flg-kanban-tone: var(--flg-success);
+  }
+  .flg-kanban-column[data-tone='warning'] {
+    --flg-kanban-tone: var(--flg-warning);
+  }
+  .flg-kanban-column[data-tone='danger'] {
+    --flg-kanban-tone: var(--flg-danger);
+  }
+
+  /* The head of a column (KB1 `.mk-k1-head`, `.mk-k1-row`): the dot, the name, the count and the
+     buttons on one row, the summary under it in line with the name. */
+  .flg-kanban-column-head {
+    padding: 10px 8px 6px 14px;
+  }
+  .flg-kanban-column-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 28px;
+  }
+  .flg-kanban-dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--flg-kanban-tone);
+  }
+  .flg-kanban-column-title {
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    color: var(--flg-text);
+    font: var(--flg-weight-semibold) var(--flg-text-md) / 1.3 var(--flg-font-sans);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* The count (KB1 `.mk-k1-count`), and the warning Badge of a column over its limit
+     (`.mk-k1-over`), which takes the even digits from here. */
+  .flg-kanban-count {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    color: var(--flg-text-muted);
+    font-size: var(--flg-text-sm);
+    font-variant-numeric: tabular-nums;
+  }
+  .flg-kanban-count .flg-badge > svg {
+    flex: none;
+    width: 11px;
+    height: 11px;
+  }
+  /* The buttons of the head (KB1 `.mk-acts`): the app's, then the collapse button. A ghost button
+     here, and under the cards, is muted at rest (KB1 `.mk-acts .flg-button`, `.mk-k1-foot
+     .flg-button`). The variant in the selector is what makes it outweigh the colour that button.css
+     gives a ghost button; `:where()` keeps the rest of it at nothing, so an app can override it. */
+  .flg-kanban-column-actions {
+    display: flex;
+    flex: none;
+    gap: 2px;
+    margin-left: auto;
+  }
+  :where(.flg-kanban-column-actions, .flg-kanban-column-footer) .flg-button[data-variant='ghost'] {
+    color: var(--flg-text-muted);
+  }
+  @media (hover: hover) {
+    :where(.flg-kanban-column-actions, .flg-kanban-column-footer)
+      .flg-button[data-variant='ghost']:not(:disabled, [aria-disabled='true']):hover {
+      color: var(--flg-text);
+    }
+  }
+  :where(.flg-kanban-column-actions, .flg-kanban-column-footer)
+    .flg-button[data-variant='ghost']:focus-visible {
+    color: var(--flg-text);
+  }
+  /* The line under the name (KB1 `.mk-k1-sum`), in line with the name: after the dot and its
+     gap. */
+  .flg-kanban-column-summary {
+    display: flex;
+    align-items: center;
+    min-height: 16px;
+    padding-left: 14px;
+    color: var(--flg-text-muted);
+    font-size: var(--flg-text-xs);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* The body (KB1 `.mk-k1-body`, `.mk-scroll`): the cards scroll in it under the head when the
+     board has a height. A card that gets the focus is scrolled clear of the fades. */
+  .flg-kanban-column-body {
+    flex: 1;
+    min-height: 0;
+    padding: 4px 10px 8px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scroll-padding-block: 28px;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--flg-text-muted) 45%, transparent) transparent;
+  }
+  /* An edge with cards still hidden behind it fades out over 28px (KB1 (a): "Tiềm năng" scrolled
+     to its end fades at the top, "Đàm phán" at its start at the bottom). The last rule, for both
+     edges, is as specific as the two before it and comes after them. */
+  .flg-kanban-column-body[data-overflow]:not([data-at-end]) {
+    -webkit-mask-image: linear-gradient(to top, transparent 0, #000 28px);
+    mask-image: linear-gradient(to top, transparent 0, #000 28px);
+  }
+  .flg-kanban-column-body[data-overflow]:not([data-at-start]) {
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 28px);
+    mask-image: linear-gradient(to bottom, transparent 0, #000 28px);
+  }
+  .flg-kanban-column-body[data-overflow]:not([data-at-start], [data-at-end]) {
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      #000 28px,
+      #000 calc(100% - 28px),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      #000 28px,
+      #000 calc(100% - 28px),
+      transparent 100%
+    );
+  }
+  /* A body of plain cards that overflows, and a row of columns with nothing inside for Tab, take
+     the focus themselves (spec §3.5), and so does a column whose card went with the focus on it
+     (spec §3.7). The ring of a body is drawn round its column, as the ring of a strip is, so the
+     mask of the fades, which clips what the body paints outside itself, does not cut it. The ring
+     of the row is drawn round the board: the row sits 12px out at the top, 24px at the sides (from
+     600px of the board up) and 36px below, so a ring of its own would be uneven, and cut where the
+     board meets the edge of its parent. */
+  .flg-kanban-column-body:focus-visible,
+  .flg-kanban-scroller:focus-visible {
+    outline: none;
+  }
+  .flg-kanban:has(> .flg-kanban-scroller:focus-visible),
+  .flg-kanban-column:has(> .flg-kanban-column-body:focus-visible),
+  .flg-kanban-column:focus-visible {
+    outline: 2px solid var(--flg-focus-outline-color);
+    outline-offset: 2px;
+    box-shadow: var(--flg-focus-ring);
+  }
+  .flg-kanban-cards {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  /* The app's button under the cards (KB1 `.mk-k1-foot`): the width of the column, its words at the
+     start. Without a footer the body keeps its padding of 8px at the bottom. */
+  .flg-kanban-column-footer {
+    padding: 2px 8px 8px;
+  }
+  :where(.flg-kanban-column-footer) .flg-button {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  /* An empty column (KB1 (b) `.mk-k1-empty`): a dashed cell the size of a card, which grows with
+     long words of the app's. */
+  .flg-kanban-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    box-sizing: border-box;
+    min-height: 88px;
+    padding: 12px;
+    border: 1.5px dashed var(--flg-dropzone-border);
+    border-radius: var(--flg-radius-md);
+    color: var(--flg-text-muted);
+    font-size: var(--flg-text-sm);
+    text-align: center;
+  }
+  .flg-kanban-empty > svg {
+    flex: none;
+    width: 18px;
+    height: 18px;
+  }
+
+  /* A card (KC1 `.mk-kc`, `.mk-c1`): the solid tint of the glass inside the border of the glass, as
+     the tiles of a Timeline of `cards`, and the shadow of a card of a `cards` List; no blur. A card
+     still loading (KB1 (b) `.mk-skcard`) has the same frame. */
+  .flg-kanban-card,
+  .flg-kanban-skeleton {
+    position: relative;
+    isolation: isolate;
+    box-sizing: border-box;
+    min-width: 0;
+    padding: 9px 12px 10px;
+    border: 1px solid transparent;
+    border-radius: var(--flg-radius-md);
+    background-image:
+      linear-gradient(var(--flg-glass-tint-solid), var(--flg-glass-tint-solid)),
+      var(--flg-glass-border);
+    background-origin: padding-box, border-box;
+    background-clip: padding-box, border-box;
+    box-shadow: var(--flg-list-card-shadow);
+  }
+  .flg-kanban-card {
+    color: var(--flg-text);
+    font-size: var(--flg-text-xs);
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      box-shadow var(--flg-duration-fast) var(--flg-ease),
+      translate var(--flg-duration-fast) var(--flg-ease);
+  }
+  /* The hover and current backgrounds, under the content and over the tint, as in a `cards` List.
+     The card is its own stacking context, so the layer stays above the tint. */
+  .flg-kanban-card::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    transition: background-color var(--flg-duration-normal) var(--flg-ease);
+  }
+  /* The rows of a card still loading (spec phase 9, Claude's choice 8): a bar in the middle of the
+     line of the title, a bar 6px under it for the description, and the meta row: a bar and the
+     circle of an Avatar. */
+  .flg-kanban-skeleton > .flg-skeleton:first-child {
+    margin-top: 4.5px;
+  }
+  .flg-kanban-skeleton > .flg-skeleton + .flg-skeleton {
+    margin-top: 6px;
+  }
+  .flg-kanban-skeleton > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 24px;
+    margin-top: 12px;
+  }
+
+  /* The title (KC1 `.mk-t`): one line, cut with an ellipsis. Its padding at the end keeps the
+     corner free for the lock. A link or a button takes no outline: the ring is drawn on the
+     card. */
+  .flg-kanban-card-title {
+    display: block;
+    box-sizing: border-box;
+    min-width: 0;
+    margin: 0;
+    padding: 0 16px 0 0;
+    overflow: hidden;
+    color: var(--flg-text);
+    font-size: var(--flg-text-sm);
+    font-weight: var(--flg-weight-semibold);
+    line-height: 18px;
+    text-decoration: none;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  button.flg-kanban-card-title {
+    appearance: none;
+    width: 100%;
+    border: 0;
+    background: none;
+    font-family: inherit;
+    text-align: start;
+  }
+  :is(a, button).flg-kanban-card-title {
+    cursor: pointer;
+    outline: none;
+  }
+  /* The link stretched over the card: a press anywhere on it is a press of the title. It is placed
+     against the card, since the title is not positioned, so the title's `overflow: hidden` does not
+     cut it (as in a ListItem). */
+  :is(a, button).flg-kanban-card-title::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: var(--flg-radius-md);
+  }
+  /* The lock of a card that cannot move (KC1 (e) `.mk-c1-lock`), in the corner of the title. A
+     press on it falls through to the link. */
+  .flg-kanban-card-lock {
+    position: absolute;
+    top: 8px;
+    right: 9px;
+    display: grid;
+    width: 14px;
+    height: 14px;
+    color: var(--flg-text-muted);
+    pointer-events: none;
+  }
+  .flg-kanban-card-lock > svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  /* The rows under the title are layers above the stretched link: once positioned they paint above
+     the title's `::after`. On a card that can be pressed, a press on their words falls through to
+     the link, and only what can be pressed takes the pointer back (as the end cell of a ListItem
+     does); a plain card has no link to fall through to, and its rows keep the pointer. */
+  .flg-kanban-card-sub,
+  .flg-kanban-card-meta,
+  .flg-kanban-card-content {
+    position: relative;
+  }
+  .flg-kanban-card[data-interactive]
+    > :is(.flg-kanban-card-sub, .flg-kanban-card-meta, .flg-kanban-card-content) {
+    pointer-events: none;
+  }
+  .flg-kanban-card[data-interactive]
+    > :is(.flg-kanban-card-sub, .flg-kanban-card-meta, .flg-kanban-card-content)
+    :where(a, button, input, select, textarea, label, [tabindex], .flg-slider, dialog, [popover]) {
+    pointer-events: auto;
+  }
+  /* The line under the title (KC1 `.mk-c1-sub`, `.mk-ell`): the description, cut with an ellipsis,
+     and a Badge at its end that does not shrink. */
+  .flg-kanban-card-sub {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 1px;
+    color: var(--flg-text-muted);
+    font-size: var(--flg-text-xs);
+    line-height: 18px;
+  }
+  .flg-kanban-card-description {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .flg-kanban-card-badge {
+    display: inline-flex;
+    flex: none;
+    margin-left: auto;
+  }
+  /* The meta row (KC1 `.mk-c1-meta`): what does not fit goes to a new line (spec phase 9, Claude's
+     choice 7), so a long amount in a narrow column stays in the card. `end` is at its end. */
+  .flg-kanban-card-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    min-height: 24px;
+    margin-top: 6px;
+    color: var(--flg-text-muted);
+    line-height: 16px;
+  }
+  .flg-kanban-card-end {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    margin-left: auto;
+  }
+  /* What an app most often writes in the meta row, as KC1 draws it: an amount in `strong`
+     (`.mk-amt`) and a plain `span` that starts with an icon (`.mk-ico`). `:where()` keeps them as
+     weak as a selector of the app's, which overrides them. */
+  :where(.flg-kanban-card-meta) > strong {
+    color: var(--flg-text);
+    font-weight: var(--flg-weight-medium);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  :where(.flg-kanban-card-meta) > span:not([class]):has(> svg) {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+  }
+  :where(.flg-kanban-card-meta) > span:not([class]):has(> svg) > svg {
+    flex: none;
+    width: 12px;
+    height: 12px;
+  }
+  /* The app's own content, under the meta row. */
+  .flg-kanban-card-content {
+    margin-top: 8px;
+  }
+
+  /* A card that can be pressed lifts under the pointer (KC1 (b) `.is-hover`); the current card
+     keeps its own background. */
+  @media (hover: hover) {
+    .flg-kanban-card[data-interactive]:hover {
+      translate: 0 -1px;
+      box-shadow: var(--flg-list-card-shadow-hover);
+    }
+    .flg-kanban-card[data-interactive]:not([data-current]):hover::before {
+      background: var(--flg-list-card-hover-bg);
+    }
+  }
+  /* The card that is open beside the board (KC1 (d) `.is-current`). */
+  .flg-kanban-card[data-current] {
+    outline: 1.5px solid var(--flg-accent-solid);
+    outline-offset: -1px;
+  }
+  .flg-kanban-card[data-current]::before {
+    background: var(--flg-selected-bg);
+  }
+  .flg-kanban-card[data-current] .flg-kanban-card-title {
+    color: var(--flg-selected-text);
+  }
+  /* The ring of a card whose title has the keyboard focus (KC1 (c) `.is-focus`), raised over the
+     next card's shadow. After the outline of the current card, which it takes the place of: the
+     background and the colour of the title stay. */
+  .flg-kanban-card:has(> .flg-kanban-card-head > .flg-kanban-card-title:focus-visible) {
+    z-index: 1;
+    outline: 2px solid var(--flg-focus-outline-color);
+    outline-offset: 2px;
+    box-shadow: var(--flg-focus-ring);
+  }
+
+  /* The strip of a collapsed column (KB1 `.mk-k1-strip`): one button the height of the strip, with
+     the icon, the dot, the count and the name written downwards (`.mk-k1-sbtn`, `.mk-vert`). After
+     the width of a column, which it takes the place of. */
+  .flg-kanban-strip {
+    width: 44px;
+    transition:
+      box-shadow var(--flg-duration-fast) var(--flg-ease),
+      translate var(--flg-duration-fast) var(--flg-ease);
+  }
+  .flg-kanban-strip-heading {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    margin: 0;
+  }
+  .flg-kanban-strip-button {
+    appearance: none;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    min-height: 0;
+    margin: 0;
+    padding: 12px 0;
+    border: 0;
+    border-radius: calc(var(--flg-radius-lg) - 1px);
+    background: none;
+    color: var(--flg-text);
+    font: var(--flg-weight-semibold) var(--flg-text-md) / 1.3 var(--flg-font-sans);
+    cursor: pointer;
+    transition: background-color var(--flg-duration-fast) var(--flg-ease);
+  }
+  .flg-kanban-strip-button > svg {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    color: var(--flg-text-muted);
+  }
+  .flg-kanban-strip-count {
+    color: var(--flg-text-muted);
+    font-size: var(--flg-text-sm);
+    font-weight: var(--flg-weight-regular);
+    font-variant-numeric: tabular-nums;
+  }
+  .flg-kanban-strip-name {
+    min-height: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    writing-mode: vertical-rl;
+  }
+  /* The ring goes round the whole strip when its button has the keyboard focus (KB1 (c)). */
+  .flg-kanban-strip-button:focus-visible {
+    outline: none;
+  }
+  .flg-kanban-strip:has(.flg-kanban-strip-button:focus-visible) {
+    outline: 2px solid var(--flg-focus-outline-color);
+    outline-offset: 2px;
+    box-shadow: var(--flg-focus-ring);
+  }
+  /* Under the pointer the strip lifts as a card does (KB1 (b) `.mk-hover`). */
+  @media (hover: hover) {
+    .flg-kanban-strip:hover {
+      translate: 0 -1px;
+      box-shadow: var(--flg-list-card-shadow-hover);
+    }
+    .flg-kanban-strip:hover .flg-kanban-strip-button {
+      background: var(--flg-list-card-hover-bg);
+    }
+    .flg-kanban-strip:hover .flg-kanban-strip-button > svg {
+      color: var(--flg-text);
+    }
+  }
+
+  /* Under 600px of the board (KM1 `.mk-snap`, `.mk-ph-col`, `.mk-ph-strip`; spec §3.11): a column
+     is 85% of the board and the row snaps one to the middle, 7.5% from each edge, so the columns
+     beside it show at the edges. The row keeps no negative margin at the sides here: with one, the
+     first and last columns could not come to the middle (spec phase 9, Claude's choice 5). A strip
+     keeps its 44px. `cqi` is the board's, the nearest container. */
+  @container flg-kanban (width < 600px) {
+    .flg-kanban-scroller {
+      gap: 8px;
+      margin-inline: 0;
+      padding-inline: 7.5cqi;
+      scroll-padding-inline: 7.5cqi;
+      scroll-snap-type: x mandatory;
+    }
+    .flg-kanban-column:not(.flg-kanban-strip) {
+      width: 85cqi;
+    }
+    .flg-kanban-column {
+      scroll-snap-align: center;
+    }
+  }
+}

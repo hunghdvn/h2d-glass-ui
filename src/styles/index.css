@@ -52,6 +52,7 @@
 @import './components/description-list.css';
 @import './components/inline-edit.css';
 @import './components/timeline.css';
+@import './components/kanban.css';
 @import './components/table.css';
 @import './components/nav.css';
 @import './components/search-field.css';

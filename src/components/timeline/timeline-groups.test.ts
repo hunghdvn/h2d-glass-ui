@@ -25,6 +25,17 @@ const NEWEST = [
 ];
 
 describe('groupItems', () => {
+  it('puts the upcoming group first by month too', () => {
+    expect(
+      group([t('u', '2026-11-16', true), t('a', '2026-11-14'), t('b', '2026-10-31')], 'month')
+        .groups,
+    ).toEqual([
+      ['upcoming', ['u']],
+      ['2026-11', ['a']],
+      ['2026-10', ['b']],
+    ]);
+  });
+
   it('groups by day newest first, the upcoming group first (spec phase 8 §3.4)', () => {
     expect(group(NEWEST)).toEqual({
       before: [],

@@ -251,6 +251,24 @@ when a change is announced.
 
 The blocks together are on [Examples/Record page](?path=/docs/examples-record-page--docs).
 
+## A Kanban board
+
+- **Each column is a region with a heading and a list.** The name of the column is its heading, the
+  region and the list are named by it, so a screen reader reads roughly "Negotiation, list, 4
+  items" (still to be checked with NVDA and VoiceOver).
+- **The count is said in words.** The digits and the warning Badge are hidden; a screen reader hears
+  "4 cards, over the limit of 3", or "Loading".
+- **A collapsed column is one button.** Its name says the column and its count ("Done, 5 cards"),
+  and it is collapsed (`aria-expanded="false"`); pressing it, or the collapse button, moves the
+  focus to the other when it had the focus.
+- **One Tab stop for each card that opens something.** The link or the button of the title is
+  stretched over the card; the arrow keys move between cards and onto collapsed columns; a plain
+  card of a read-only board is not a stop, and a column that overflows with nothing to focus takes
+  the focus itself so that it scrolls.
+- **A locked card and the current one say so.** The padlock has the hidden word "Locked", which also
+  describes the card's link; the current card has `aria-current="true"`. The text of a Badge on
+  the current card is row 47 of the contrast table above.
+
 ## Keys
 
 - **Kbd reads symbol names.** A combination drawn with symbols is read by the names of the keys,

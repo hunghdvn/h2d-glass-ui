@@ -86,6 +86,16 @@ export const CHECKS = {
   'inline-edit-saved-badge': 4.5,
   'timeline-mark-icon': 3,
   'timeline-group-pill': 4.5,
+  'kanban-card-text-muted': 4.5,
+  'kanban-card-status-text': 4.5,
+  'kanban-card-badge': 4.5,
+  'kanban-card-hover-text-muted': 4.5,
+  'kanban-card-hover-badge': 4.5,
+  'kanban-card-current-title': 4.5,
+  'kanban-card-current-text-muted': 4.5,
+  'kanban-card-current-badge': 4.5,
+  'kanban-card-current-outline': 3,
+  'kanban-card-rating': 3,
   'current-edge': 3,
   'table-row-text': 4.5,
   'table-hover-badge': 4.5,
@@ -522,6 +532,16 @@ export function measure(
           ),
         ),
       );
+    // The card of a Kanban (kanban.css, spec phase 9 §4.4): the solid tint of the glass on the surface; under
+    // the pointer `list-card-hover-bg` over it; the current card is washed with `selected-bg` (which may
+    // be a gradient). Contrast-more takes both washes away (preferences.css).
+    const cardBg = composite(color('glass-tint-solid'), surface);
+    const cardHover =
+      mode === 'contrast-more' ? [cardBg] : [composite(color('list-card-hover-bg'), cardBg)];
+    const cardCurrent =
+      mode === 'contrast-more'
+        ? [cardBg]
+        : paintStops(resolveToken(t, 'selected-bg')).map((stop) => composite(stop, cardBg));
     // The band of each item of a DescriptionList `inset` (description-list.css): the control
     // track at 60% on the surface. Contrast-more draws a frame instead (preferences.css).
     const descriptionBand =
@@ -833,6 +853,39 @@ export function measure(
       'timeline-mark-icon': markIcon,
       // The words of the pill of a group of a Timeline `cards`, on the solid tint of the glass.
       'timeline-group-pill': textOn('text', composite(color('glass-tint-solid'), surface)),
+      // The cards of a Kanban (spec phase 9 §4.4): the muted text, the status colours and the Badges on the
+      // card; the same two under the pointer; the title, the muted text and the Badges on the current card.
+      'kanban-card-text-muted': textOnRows('text-muted', [cardBg]),
+      'kanban-card-status-text': Math.min(
+        ...['danger', 'warning', 'success'].map((name) => textOnRows(name, [cardBg])),
+      ),
+      'kanban-card-badge': badgesOnRows([cardBg]),
+      'kanban-card-hover-text-muted': textOnRows('text-muted', cardHover),
+      'kanban-card-hover-badge': badgesOnRows(cardHover),
+      'kanban-card-current-title':
+        mode === 'contrast-more'
+          ? textOnRows('text', [cardBg])
+          : textOnRows('selected-text', cardCurrent),
+      'kanban-card-current-text-muted': textOnRows('text-muted', cardCurrent),
+      'kanban-card-current-badge': badgesOnRows(cardCurrent),
+      // The 1.5px accent outline of the current card, against each of its backgrounds.
+      'kanban-card-current-outline': Math.min(
+        ...cardCurrent.map((bg) => contrastRatio(composite(color('accent-solid'), bg), bg)),
+      ),
+      // The stars of the rating on a card: the empty outline against the card and against the glass
+      // inside the star, and the filled star (the accent gradient) against the card.
+      'kanban-card-rating': Math.min(
+        ...paintStops(resolveToken(t, 'rating-empty')).flatMap((stop) => [
+          contrastRatio(composite(stop, cardBg), cardBg),
+          contrastRatio(
+            composite(stop, composite(color('control-bg'), cardBg)),
+            composite(color('control-bg'), cardBg),
+          ),
+        ]),
+        ...paintStops(resolveToken(t, 'accent-gradient')).map((stop) =>
+          contrastRatio(composite(stop, cardBg), cardBg),
+        ),
+      ),
       'stepper-current-number': stepperNumber,
       'stepper-done-mark': stepperDone,
       // The accent line on the accent wash: the edge of the current dot of a `compact` Stepper (and

@@ -5,12 +5,32 @@
 // no such input, and this returns null: play functions skip the steps that need it.
 import type { userEvent as vitestUserEvent } from 'vitest/browser';
 
+declare const __FLG_REAL_INPUT__: string | undefined;
+
 export type RealUserEvent = typeof vitestUserEvent;
 
 export async function realUserEvent(): Promise<RealUserEvent | null> {
   if (!(globalThis as { __vitest_browser__?: boolean }).__vitest_browser__) return null;
   const { userEvent } = await import('vitest/browser');
   return userEvent;
+}
+
+/**
+ * Real input for the part of a play function named by `part`. Without it the part is skipped, and
+ * the console says which; in a run that CI marks as needing real input (vitest.config.ts) the play
+ * function fails instead, so that a broken bridge to Playwright cannot pass such a story silently.
+ */
+export async function realUserEventFor(part: string): Promise<RealUserEvent | null> {
+  const real = await realUserEvent();
+  if (real) return real;
+  if (typeof __FLG_REAL_INPUT__ !== 'undefined' && __FLG_REAL_INPUT__ === 'required') {
+    throw new Error(
+      `${part} needs real input, and this run has none: CI runs the stories in Vitest browser mode, ` +
+        'whose userEvent drives Playwright.',
+    );
+  }
+  console.info(`Skipped without real input: ${part}.`);
+  return null;
 }
 
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));

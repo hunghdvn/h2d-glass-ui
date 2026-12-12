@@ -200,5 +200,11 @@ describe('zone', () => {
     expect(wallClockAtOffset(Number.NaN, 0)).toBeNull();
     expect(wallClockAtOffset(8.64e15 + 1, 0)).toBeNull();
     expect(wallClockAtOffset(at('0001-01-01T00:00:00Z'), -60)).toBeNull();
+    expect(wallClockAtOffset(at('2026-11-14T03:42:00Z'), Number.NaN)).toBeNull();
+    expect(wallClockAtOffset(at('9999-12-31T23:30:00Z'), 60)).toBeNull();
+    expect(wallClockAtOffset(at('9999-12-31T23:30:00Z'), 29)).toEqual({
+      date: '9999-12-31',
+      time: '23:59:00',
+    });
   });
 });

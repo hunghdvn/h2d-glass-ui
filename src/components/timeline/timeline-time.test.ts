@@ -120,8 +120,34 @@ describe('timeWords', () => {
     expect(words(thursday, 'relative', 'vi-VN').text).toBe('Hôm qua');
   });
 
-  it('writes Latin digits for the weekday line', () => {
-    expect(words(U, 'time', 'ar-EG', { upcoming: true }).day).toBe('الاثنين، 16\u200f/11');
+  it('writes Latin digits for the weekday line, around whatever words the runtime ICU writes', () => {
+    const day = words(U, 'time', 'ar-EG', { upcoming: true }).day!;
+    const at = Date.UTC(2026, 10, 16);
+    const intl = (options: Intl.DateTimeFormatOptions) =>
+      new Intl.DateTimeFormat('ar-EG', { ...options, calendar: 'gregory', timeZone: 'UTC' }).format(
+        at,
+      );
+    expect(day).toBe(
+      intl({ weekday: 'long', day: '2-digit', month: '2-digit', numberingSystem: 'latn' }),
+    );
+    expect(day).toContain('16');
+    expect(day).toContain('11');
+    expect(day).not.toMatch(/[٠-٩۰-۹]/);
+    expect(day).toContain(intl({ weekday: 'long' }));
+  });
+
+  it('writes nothing for a year the wall clock cannot hold, and a title with its weekday', () => {
+    const last = readTime('9999-12-31T23:30:00Z')!;
+    expect(words(last, 'datetime', 'vi-VN', { zone: 'Pacific/Kiritimati' })).toEqual({
+      text: '',
+      clock: null,
+      day: null,
+    });
+    expect(timeTitle(last, 'Pacific/Kiritimati', 'vi-VN')).toBe('');
+    expect(dayOf(last, 'Pacific/Kiritimati')).toBeNull();
+    expect(timeTitle(readTime('2026-11-13T22:30:00-05:00')!, undefined, 'vi-VN')).toBe(
+      'Thứ Sáu, 13/11/2026 22:30',
+    );
   });
 
   it('writes the clock of the zone, or of the written offset with no zone', () => {

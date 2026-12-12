@@ -35,6 +35,7 @@ const CLIENT_MODULES: readonly string[] = [
   'src/components/description-list/DescriptionList.tsx',
   'src/components/inline-edit/InlineEdit.tsx',
   'src/components/timeline/Timeline.tsx',
+  'src/components/kanban/Kanban.tsx',
   'src/components/table/Table.tsx',
   'src/components/data-grid/DataGrid.tsx',
   'src/components/app-shell/AppShell.tsx',

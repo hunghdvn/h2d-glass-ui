@@ -598,6 +598,50 @@ describe('Timeline clock', () => {
     render(<Deal />);
     expect(vi.getTimerCount()).toBe(0);
   });
+
+  it('ticks under relative with a past moment and no now, with no day groups', () => {
+    vi.useFakeTimers();
+    render(
+      <Timeline timeFormat="relative" timeZone={ZONE}>
+        <TimelineItem title="a" time="2026-11-14T10:42:00+07:00" />
+      </Timeline>,
+    );
+    expect(vi.getTimerCount()).toBe(1);
+  });
+
+  it('holds no timer under relative when only upcoming and date-only items are there', () => {
+    vi.useFakeTimers();
+    render(
+      <Timeline timeFormat="relative" timeZone={ZONE}>
+        <TimelineItem upcoming title="a" time="2026-11-16T14:30:00+07:00" />
+        <TimelineItem title="b" time="2021-03-03" />
+      </Timeline>,
+    );
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('holds no timer without day groups or relative time', () => {
+    vi.useFakeTimers();
+    render(
+      <Timeline timeFormat="datetime" timeZone={ZONE}>
+        <TimelineItem title="a" time="2026-11-14T10:42:00+07:00" />
+      </Timeline>,
+    );
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('reads the clock when now is not an instant', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.parse('2026-11-14T05:00:00Z'));
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    render(
+      <Timeline groupBy="day" now="2026-11-14T12:00" timeZone={ZONE} labels={VI} locale="vi-VN">
+        <TimelineItem title="x" time="2026-11-14T10:42:00+07:00" />
+      </Timeline>,
+    );
+    expect(labels()).toEqual(['Hôm nay']);
+    expect(vi.getTimerCount()).toBe(1);
+  });
 });
 
 describe('Timeline warnings', () => {

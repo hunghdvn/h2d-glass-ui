@@ -258,6 +258,16 @@ export type {
   InlineEditProps,
 } from './components/inline-edit';
 export { Timeline, TimelineItem } from './components/timeline';
+export { Kanban, KanbanCard, KanbanColumn } from './components/kanban';
+export type {
+  KanbanCardLinkProps,
+  KanbanCardProps,
+  KanbanColumnProps,
+  KanbanKey,
+  KanbanLabels,
+  KanbanProps,
+  KanbanTone,
+} from './components/kanban';
 export type {
   TimelineItemProps,
   TimelineLabels,

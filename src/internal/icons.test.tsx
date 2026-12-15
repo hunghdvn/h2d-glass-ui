@@ -29,6 +29,8 @@ import {
   MonitorIcon,
   OperatorIcon,
   MoonIcon,
+  PanelCollapseIcon,
+  PanelExpandIcon,
   PanelIcon,
   AlertCircleIcon,
   PencilIcon,
@@ -554,5 +556,28 @@ describe('shared icons', () => {
     expect(svg.getAttribute('aria-hidden')).toBe('true');
     expect(svg.hasAttribute('fill')).toBe(false);
     expect(svg.hasAttribute('stroke')).toBe(false);
+  });
+
+  it.each([
+    [PanelCollapseIcon, 'm16 15-3-3 3-3'],
+    [PanelExpandIcon, 'm14 9 3 3-3 3'],
+  ] as const)('%o pins the frame, the bar and the arrow of KB1', (Icon, arrow) => {
+    const { container } = render(<Icon />);
+    const svg = container.querySelector('svg')!;
+    expect(svg.getAttribute('viewBox')).toBe('0 0 24 24');
+    expect(svg.getAttribute('aria-hidden')).toBe('true');
+    expect(svg.getAttribute('stroke-width')).toBe('2');
+    const rect = container.querySelector('rect')!;
+    expect(['x', 'y', 'width', 'height', 'rx'].map((name) => rect.getAttribute(name))).toEqual([
+      '3',
+      '3',
+      '18',
+      '18',
+      '2',
+    ]);
+    expect([...container.querySelectorAll('path')].map((path) => path.getAttribute('d'))).toEqual([
+      'M9 3v18',
+      arrow,
+    ]);
   });
 });

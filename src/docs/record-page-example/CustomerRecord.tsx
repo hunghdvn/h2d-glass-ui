@@ -215,10 +215,12 @@ function Activities() {
   const [filter, setFilter] = useState<string>('all');
   const [text, setText] = useState('');
   const count = useRef(0);
-  const filterRef = useRef<HTMLDivElement>(null);
+  const noteRef = useRef<HTMLTextAreaElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  // Where the focus goes once an activity is deleted: the "…" of this activity, or the filter.
-  const focusAfter = useRef<string | null | undefined>(undefined);
+  // The "…" that was pressed leaves with its activity, and the focus with it: it goes to the "…" now
+  // at the same place, else to the last one, else to the box of a new note. The meeting to come has
+  // no "…".
+  const focusAfter = useRef<number | undefined>(undefined);
 
   const addNote = (event: FormEvent) => {
     event.preventDefault();
@@ -243,31 +245,28 @@ function Activities() {
   };
   const shown = items.filter((one) => filter === 'all' || one.kind === filter);
   const remove = (id: string) => {
-    // The "…" that was pressed leaves with its activity, and the focus with it: it goes to the next
-    // activity's "…", else the previous one's, else the filter.
-    const at = shown.findIndex((one) => one.id === id);
-    focusAfter.current = (shown[at + 1] ?? shown[at - 1])?.id ?? null;
+    const menus = Array.from(
+      listRef.current?.querySelectorAll<HTMLElement>('[data-activity]') ?? [],
+    );
+    focusAfter.current = Math.max(
+      0,
+      menus.findIndex((menu) => menu.dataset.activity === id),
+    );
     setItems((all) => all.filter((one) => one.id !== id));
   };
   useEffect(() => {
-    const id = focusAfter.current;
-    if (id === undefined) return;
+    const at = focusAfter.current;
+    if (at === undefined) return;
     focusAfter.current = undefined;
-    const target =
-      id === null
-        ? filterRef.current?.querySelector<HTMLElement>('input:checked')
-        : listRef.current?.querySelector<HTMLElement>(`[data-activity="${id}"]`);
-    target?.focus();
+    const menus = Array.from(
+      listRef.current?.querySelectorAll<HTMLElement>('[data-activity]') ?? [],
+    );
+    (menus[Math.min(at, menus.length - 1)] ?? noteRef.current)?.focus();
   }, [items]);
 
   return (
     <div className="record-activity">
-      <SegmentedControl
-        ref={filterRef}
-        aria-label="Lọc hoạt động"
-        value={filter}
-        onValueChange={setFilter}
-      >
+      <SegmentedControl aria-label="Lọc hoạt động" value={filter} onValueChange={setFilter}>
         {FILTERS.map((one) => (
           <SegmentedControlItem key={one.value} value={one.value}>
             {one.label}
@@ -276,6 +275,7 @@ function Activities() {
       </SegmentedControl>
       <form className="record-note" onSubmit={addNote}>
         <Textarea
+          ref={noteRef}
           aria-label="Ghi chú mới"
           placeholder="Viết ghi chú về khách hàng…"
           rows={2}

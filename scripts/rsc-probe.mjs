@@ -741,6 +741,72 @@ const CASES = [
       }
     },
   },
+  {
+    label:
+      'Kanban, KanbanColumn and KanbanCard are client components a Server Component writes straight, read-only',
+    file: '../dist/index.js',
+    exportName: 'Kanban',
+    clients: [
+      { file: '../dist/components/kanban/Kanban.js', exportName: 'Kanban' },
+      { file: '../dist/components/kanban/Kanban.js', exportName: 'KanbanColumn' },
+      { file: '../dist/components/kanban/Kanban.js', exportName: 'KanbanCard' },
+    ],
+    element: async (C) => {
+      const { KanbanColumn, KanbanCard } = await import(
+        new URL('../dist/index.js', import.meta.url)
+      );
+      return createElement(
+        C,
+        { 'aria-label': 'Pipeline', locale: 'vi-VN', headingLevel: 2 },
+        createElement(
+          KanbanColumn,
+          {
+            value: 'won',
+            title: 'Chốt thắng',
+            tone: 'success',
+            summary: '245 tr ₫',
+            collapsible: true,
+          },
+          createElement(KanbanCard, {
+            value: 7,
+            title: 'Hệ thống chấm công',
+            href: '/deals/7',
+            current: true,
+            locked: true,
+            description: 'Siêu thị Mai Linh',
+            meta: createElement('strong', null, '150.000.000 ₫'),
+          }),
+        ),
+        createElement(KanbanColumn, {
+          value: 'lost',
+          title: 'Chốt thua',
+          collapsible: true,
+          defaultCollapsed: true,
+        }),
+      );
+    },
+    expect: { type: { client: 'Kanban' } },
+    check: (tree) => {
+      const card = findNode(
+        tree.props.children,
+        (n) =>
+          n.type?.name === 'KanbanCard' &&
+          n.props.href === '/deals/7' &&
+          n.props.current === true &&
+          n.props.locked === true,
+      );
+      if (!card) throw new Error('the KanbanCard did not come through as a client reference');
+      const lost = findNode(
+        tree.props.children,
+        (n) =>
+          n.type?.name === 'KanbanColumn' &&
+          n.props.value === 'lost' &&
+          n.props.defaultCollapsed === true,
+      );
+      if (!lost) throw new Error('the KanbanColumn did not come through as a client reference');
+      if (tree.props.locale !== 'vi-VN') throw new Error(`locale: ${tree.props.locale}`);
+    },
+  },
   // The parts of a table that take no hook. The Table itself is a client component, so a table built
   // in a Server Component puts these inside it; they are rendered here as React would, so a hook or
   // a context in any of them fails. A sort without `onSort` is the form a server can write.

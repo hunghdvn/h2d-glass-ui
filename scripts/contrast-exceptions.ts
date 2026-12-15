@@ -29,7 +29,7 @@ const D = {
   2: {
     description:
       'Focus ring on Button, IconButton, Checkbox, Radio and Switch, on the button of a Stepper ' +
-      'step, on a row of a List, on a Stat that can be pressed, on the star of a Rating that has the keyboard focus, on the edit button of an InlineEdit, on the sort button and the scroll frame of a Table, on the sort button, the button of a column menu, the funnel of a header filter, the button of the column chooser, the export button, the pager buttons, ' +
+      'step, on a row of a List, on a Stat that can be pressed, on the star of a Rating that has the keyboard focus, on the edit button of an InlineEdit, on a card of a Kanban, the collapse button of a column and the strip of a collapsed column, on the sort button and the scroll frame of a Table, on the sort button, the button of a column menu, the funnel of a header filter, the button of the column chooser, the export button, the pager buttons, ' +
       'the operator button of a filter cell, the "Clear filter" button of an empty grid, the button and the switch of the filter panel, ' +
       'the buttons of the chips of the group panel, the detail toggle and the handle of a row, ' +
       'the buttons of the column of actions of a DataGrid (Edit, Delete, Undo, Save and Cancel) and of its save bar ' +
@@ -65,7 +65,7 @@ const D = {
       'Progress `thin`, in a Stepper the number, title and description of a step not reached, the ' +
       'description of every step and the "Step N" line of a step not reached, in a List the ' +
       'description and the end cell of a row, and in a Table `striped` and `minimal` the column ' +
-      'headings and the icon of a column that is not sorted, the text of an AppShell footer, the count in the pager of a DataGrid, the hint of its form, the lock in the column chooser of a DataGrid, the "(Blanks)" line of the list of a header filter, in a Stat the label, the suffix, the comparison and the label of its bar, the description of an EmptyState, the label and the "—" of an empty value of a DescriptionList, the hint and the "Saving…" line of an InlineEdit, in a Timeline the time, the line under the title, the label of a group of `rail`, the day line of `gutter` and the title of an upcoming item, and in ' +
+      'headings and the icon of a column that is not sorted, the text of an AppShell footer, the count in the pager of a DataGrid, the hint of its form, the lock in the column chooser of a DataGrid, the "(Blanks)" line of the list of a header filter, in a Stat the label, the suffix, the comparison and the label of its bar, the description of an EmptyState, the label and the "—" of an empty value of a DescriptionList, the hint and the "Saving…" line of an InlineEdit, in a Timeline the time, the line under the title, the label of a group of `rail`, the day line of `gutter` and the title of an upcoming item, in a Kanban the count and the summary of a column, the words and the icon of an empty column, the count and the icon of a collapsed column, and the `ghost` buttons of the head and the foot of a column at rest, and in ' +
       'a Nav the title of a section and of the flyout of a group at the rail, and the count of `bar`, ' +
       'and in a UserMenu the line under the name at the top of the menu, and in the notifications ' +
       'panel of the recipe the time of a notification',
@@ -112,7 +112,7 @@ const D = {
     description:
       'Muted text of a segmented tab on its track, the description of a row of a List that can ' +
       'be pressed, the description of a pressable Stepper step, and the muted text on a row of a ' +
-      'Table or a DataGrid, under the pointer (`inset` and `plain`; `cards` in dark), the AM/PM of a time in the list of a TimePicker under the pointer, the AM/PM of a time in the time column of a DateTimePicker under the pointer, the label, the suffix and the comparison of a Stat that can be pressed, under the pointer (dark), the label of a row of a DescriptionList that holds an InlineEdit under the pointer (an `inset` item whose band darkens too), the day line and the line under the title of a Timeline `gutter` item under the pointer, and the time and the title of an upcoming one, and the count of a Nav ' +
+      'Table or a DataGrid, under the pointer (`inset` and `plain`; `cards` in dark), the AM/PM of a time in the list of a TimePicker under the pointer, the AM/PM of a time in the time column of a DateTimePicker under the pointer, the label, the suffix and the comparison of a Stat that can be pressed, under the pointer (dark), the label of a row of a DescriptionList that holds an InlineEdit under the pointer (an `inset` item whose band darkens too), the day line and the line under the title of a Timeline `gutter` item under the pointer, and the time and the title of an upcoming one, the count on the strip of a collapsed Kanban column under the pointer (dark), and the count of a Nav ' +
       '`bar` under the pointer',
     criterion: '1.4.3',
   },
@@ -124,7 +124,7 @@ const D = {
       'the current item of a Nav `bar` at the rail, and the dot of an unread notification in the ' +
       'recipe, and the 2px guide that a column being resized draws down a DataGrid and the 3px drop ' +
       'line of a column or a row being dragged, and the border of its group panel and the 3px bar that shows the ' +
-      'slot while a title or a chip is over it, and the border of the chosen preset chip of a DateRangePicker, and the 1px inner edge of the current month of a MonthPicker, against the surface',
+      'slot while a title or a chip is over it, and the border of the chosen preset chip of a DateRangePicker, and the 1px inner edge of the current month of a MonthPicker, and the 1.5px outline of the current card of a Kanban, against the surface',
     criterion: '1.4.11',
   },
   15: { description: 'Tick dots under a Slider track, against the surface', criterion: '1.4.11' },
@@ -142,7 +142,11 @@ const D = {
     description: 'A day of the month before or after in a Calendar, muted text at half opacity',
     criterion: '1.4.3',
   },
-  19: { description: 'Dashed edge of a FileUpload zone against the surface', criterion: '1.4.11' },
+  19: {
+    description:
+      'Dashed edge of a FileUpload zone, and of the box of an empty column of a Kanban, against the surface',
+    criterion: '1.4.11',
+  },
   20: {
     description:
       'The browse word of a FileUpload zone, accent text on the zone background, and the number ' +
@@ -304,6 +308,11 @@ const D = {
       'The outline of an empty star of a Rating (the muted text at 70%) against the surface and against the glass inside the star',
     criterion: '1.4.11',
   },
+  47: {
+    description:
+      'The text of a Badge on the current card of a Kanban (`--flg-selected-bg` over the solid tint of the card)',
+    criterion: '1.4.3',
+  },
 } as const satisfies Record<number, ExceptionRowInfo>;
 
 /** Spec §4.9. The default theme keeps the approved mockup values, so these gaps are accepted. */
@@ -415,4 +424,5 @@ export const KNOWN_EXCEPTIONS: readonly KnownException[] = [
   { row: 45, theme: 'dark', check: 'inline-edit-saved-badge', recorded: 2.79, ...D[45] },
   { row: 46, theme: 'light', check: 'rating-empty-star', recorded: 2.88, ...D[46] },
   { row: 46, theme: 'dark', check: 'rating-empty-star', recorded: 2.62, ...D[46] },
+  { row: 47, theme: 'light', check: 'kanban-card-current-badge', recorded: 4.09, ...D[47] },
 ];

@@ -1,0 +1,245 @@
+'use client';
+
+import { clsx } from 'clsx';
+import { forwardRef, useMemo, useRef, useState } from 'react';
+import type { CSSProperties, KeyboardEvent } from 'react';
+import { markPart } from '../../internal/collect-children';
+import { composeEventHandlers } from '../../internal/compose-event-handlers';
+import { mergeRefs } from '../../internal/merge-refs';
+import { devWarn } from '../../internal/warn';
+import { withDefaults } from '../../internal/with-defaults';
+import { cardItems, columnSections, elementAt, pointOf, stripButtonOf } from './kanban-dom';
+import { cardAbove, cardBelow, edgeCard, sideTarget } from './kanban-nav';
+import type { NavPoint } from './kanban-nav';
+import { readBoard } from './kanban-structure';
+import type { BoardColumn } from './kanban-structure';
+import { defaultKanbanLabels } from './labels';
+import { ColumnView } from './parts/Column';
+import { StripView } from './parts/Strip';
+import type { KanbanCardProps, KanbanColumnProps, KanbanKey, KanbanProps } from './types';
+import { useCardFocus } from './use-card-focus';
+import { useScrollEdges } from './use-scroll-edges';
+
+export type {
+  KanbanCardLinkProps,
+  KanbanCardProps,
+  KanbanColumnProps,
+  KanbanKey,
+  KanbanProps,
+  KanbanTone,
+} from './types';
+export type { KanbanLabels } from './labels';
+
+const LEVELS: readonly unknown[] = [2, 3, 4, 5, 6];
+
+/** The width a `columnWidth` gives, or `null` when it is not a usable length. */
+function widthOf(columnWidth: unknown): string | null {
+  if (typeof columnWidth === 'number') {
+    return Number.isFinite(columnWidth) && columnWidth > 0 ? `${columnWidth}px` : null;
+  }
+  if (typeof columnWidth === 'string') {
+    const text = columnWidth.trim();
+    // A number with no unit ("300") is no CSS length: the columns would fall back to the width of
+    // their content without a word, so it is refused as a bad number is.
+    return text === '' || !Number.isNaN(Number(text)) ? null : columnWidth;
+  }
+  return null;
+}
+
+/**
+ * Measures the vertical middles of the board's places for ←/→ (spec §3.5): the middle of a card's
+ * `<li>`, or of a strip's button, read when the key is pressed. The places of one press are looked
+ * up once.
+ */
+function centres(root: HTMLElement): (point: NavPoint) => number {
+  const sections = columnSections(root);
+  const items = new Map<number, HTMLElement[]>();
+  return (point) => {
+    const section = sections[point.column];
+    if (!section) return 0;
+    let box: HTMLElement | null | undefined;
+    if (point.card === null) {
+      box = stripButtonOf(section);
+    } else {
+      let cards = items.get(point.column);
+      if (!cards) {
+        cards = cardItems(section);
+        items.set(point.column, cards);
+      }
+      box = cards[point.card];
+    }
+    if (!box) return 0;
+    const { top, height } = box.getBoundingClientRect();
+    return top + height / 2;
+  };
+}
+
+/**
+ * A board of columns of cards, read-only here. The columns and cards are read from `children`
+ * without rendering them, so write them in the component that renders the Kanban.
+ */
+export const Kanban = forwardRef<HTMLDivElement, KanbanProps>(function Kanban(
+  {
+    children,
+    columnWidth,
+    headingLevel: levelProp = 3,
+    renderLink,
+    locale = 'en-US',
+    labels,
+    className,
+    style,
+    onKeyDown,
+    ...props
+  },
+  ref,
+) {
+  const words = withDefaults(defaultKanbanLabels, labels);
+  const [toggled, setToggled] = useState<ReadonlyMap<KanbanKey, boolean>>(() => new Map());
+  const board = readBoard(children, devWarn, toggled);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const mergedRef = useMemo(() => mergeRefs(ref, rootRef), [ref]);
+  const { focusAfterToggle, release } = useCardFocus(rootRef, board);
+  // A row of columns that overflows with nothing inside for Tab (every column a plain one that
+  // fits) is a stop of its own, named as the board is (spec §3.5).
+  useScrollEdges(scrollerRef, scrollerRef, {
+    axis: 'x',
+    name: { 'aria-labelledby': props['aria-labelledby'], 'aria-label': props['aria-label'] },
+  });
+
+  let headingLevel = levelProp;
+  if (!LEVELS.includes(levelProp)) {
+    devWarn('<Kanban> headingLevel is 2, 3, 4, 5 or 6; 3 is used.');
+    headingLevel = 3;
+  }
+  let width: string | null = null;
+  if (columnWidth !== undefined) {
+    width = widthOf(columnWidth);
+    if (width === null) {
+      devWarn('<Kanban> columnWidth is a number of pixels above 0 or a CSS length; 300px is used.');
+    }
+  }
+
+  // `pressed` is the button that was pressed: the focus follows to the strip, or to the collapse
+  // button of the column that opened, only when it was on that button (spec §3.7).
+  const toggle = (column: BoardColumn, next: boolean, pressed: HTMLElement) => {
+    if (column.props.collapsed === undefined) {
+      setToggled((previous) => new Map(previous).set(column.key, next));
+    }
+    if (pressed.ownerDocument.activeElement === pressed) focusAfterToggle(column.key, next);
+    else release(pressed);
+    column.props.onCollapsedChange?.(next);
+  };
+
+  // The arrow keys of spec §3.5, caught at the root on their way up from a card's focus point or a
+  // strip's button. A key the board handles is cancelled even where it goes nowhere (an edge), so
+  // the column and the page do not scroll instead. `board` is the one of the last commit.
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.defaultPrevented || event.nativeEvent.isComposing) return;
+    // Plan B: the move keys go before this line.
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const root = rootRef.current;
+    if (!root) return;
+    const at = pointOf(root, event.target);
+    if (at === null) return;
+    let target: NavPoint | null;
+    if (at.card !== null) {
+      const here = { column: at.column, card: at.card };
+      const inColumn = (card: number | null) =>
+        card === null ? null : { column: at.column, card };
+      switch (event.key) {
+        case 'ArrowUp':
+          target = inColumn(cardAbove(board, here));
+          break;
+        case 'ArrowDown':
+          target = inColumn(cardBelow(board, here));
+          break;
+        case 'Home':
+          target = inColumn(edgeCard(board, at.column, 'first'));
+          break;
+        case 'End':
+          target = inColumn(edgeCard(board, at.column, 'last'));
+          break;
+        case 'ArrowLeft':
+          target = sideTarget(board, at, -1, centres(root));
+          break;
+        case 'ArrowRight':
+          target = sideTarget(board, at, 1, centres(root));
+          break;
+        default:
+          return;
+      }
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      target = sideTarget(board, at, event.key === 'ArrowLeft' ? -1 : 1, centres(root));
+    } else {
+      return; // A strip's button takes no other key of the board's.
+    }
+    event.preventDefault();
+    // Not `preventScroll`: the browser scrolls the card or the column into view, and at narrow
+    // widths the row snaps to the column that has the focus.
+    if (target !== null) elementAt(root, target)?.focus();
+  };
+
+  const named = props['aria-label'] !== undefined || props['aria-labelledby'] !== undefined;
+  const rootStyle: CSSProperties | undefined =
+    width === null ? style : ({ '--flg-kanban-column-width': width, ...style } as CSSProperties);
+  return (
+    <div
+      ref={mergedRef}
+      role={named ? 'group' : undefined}
+      {...props}
+      className={clsx('flg-kanban', className)}
+      style={rootStyle}
+      onKeyDown={composeEventHandlers(onKeyDown, handleKeyDown)}
+    >
+      <div ref={scrollerRef} className="flg-kanban-scroller">
+        {board.columns.map((column) =>
+          column.collapsed ? (
+            <StripView
+              key={column.reactKey}
+              column={column}
+              headingLevel={headingLevel}
+              labels={words}
+              locale={locale}
+              onToggle={toggle}
+            />
+          ) : (
+            <ColumnView
+              key={column.reactKey}
+              column={column}
+              headingLevel={headingLevel}
+              labels={words}
+              locale={locale}
+              renderLink={renderLink}
+              onToggle={toggle}
+            />
+          ),
+        )}
+      </div>
+    </div>
+  );
+});
+
+/**
+ * A column of a Kanban. It renders nothing itself: the Kanban reads its props. Write it as a
+ * child of the Kanban.
+ */
+export const KanbanColumn = markPart(function KanbanColumn(props: KanbanColumnProps): null {
+  void props;
+  devWarn(
+    '<KanbanColumn> rendered outside <Kanban>. Write the columns as children of the Kanban: a component of your own that renders a KanbanColumn is not read.',
+  );
+  return null;
+}, 'kanban-column');
+
+/**
+ * A card of a column. It renders nothing itself: the Kanban reads its props. Write it as a child
+ * of a KanbanColumn.
+ */
+export const KanbanCard = markPart(function KanbanCard(props: KanbanCardProps): null {
+  void props;
+  devWarn(
+    '<KanbanCard> rendered outside <Kanban>. Write the cards as children of a KanbanColumn: a component of your own that renders a KanbanCard is not read.',
+  );
+  return null;
+}, 'kanban-card');

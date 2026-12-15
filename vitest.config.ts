@@ -6,6 +6,9 @@ import { defineConfig } from 'vitest/config';
 const storybookProject = (theme: 'light' | 'dark') => ({
   extends: true,
   plugins: [storybookTest({ configDir: '.storybook', initialGlobals: { theme } })],
+  // CI must have the real input of Playwright: a story that needs it fails there without it
+  // instead of skipping. Read by .storybook/real-input.ts.
+  define: { __FLG_REAL_INPUT__: JSON.stringify(process.env.CI ? 'required' : 'optional') },
   test: {
     name: `storybook-${theme}`,
     // Overlay stories drive trusted input through Playwright (.storybook/real-input.ts), which only

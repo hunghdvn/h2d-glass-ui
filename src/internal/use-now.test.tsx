@@ -174,3 +174,35 @@ describe('useNow', () => {
     expect(error).not.toHaveBeenCalled();
   });
 });
+
+describe('useNow while its options change', () => {
+  it('reads the clock once given becomes undefined, and stops once given is back', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(T);
+    const { rerender } = render(<Probe given={5} tick />);
+    expect(screen.getByText('5')).toBeInTheDocument();
+    expect(vi.getTimerCount()).toBe(0);
+    rerender(<Probe given={undefined} tick />);
+    expect(screen.getByText(String(T))).toBeInTheDocument();
+    expect(vi.getTimerCount()).toBe(1);
+    rerender(<Probe given={7} tick />);
+    expect(screen.getByText('7')).toBeInTheDocument();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('starts and stops the beat as tick turns on and off', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(T);
+    const { rerender } = render(<Probe given={undefined} tick={false} />);
+    expect(vi.getTimerCount()).toBe(0);
+    rerender(<Probe given={undefined} tick />);
+    expect(vi.getTimerCount()).toBe(1);
+    act(() => {
+      vi.advanceTimersByTime(NOW_TICK_MS);
+    });
+    expect(screen.getByText(String(T + NOW_TICK_MS))).toBeInTheDocument();
+    rerender(<Probe given={undefined} tick={false} />);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(screen.getByText(String(T + NOW_TICK_MS))).toBeInTheDocument();
+  });
+});

@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import type { ReactNode } from 'react';
 import { expect, waitFor } from 'storybook/test';
 import { holdTimeouts, movableClock, onClock } from '../../../.storybook/clock';
-import { realUserEvent } from '../../../.storybook/real-input';
+import { realUserEvent, realUserEventFor } from '../../../.storybook/real-input';
 import { afterLayout } from '../../../.storybook/viewport';
 import {
   AlertCircleIcon,
@@ -1019,7 +1019,7 @@ export const TimelineGutterHover: Story = {
     </div>
   ),
   play: async ({ canvasElement }) => {
-    const real = await realUserEvent();
+    const real = await realUserEventFor('TimelineGutterHover: the band under a real pointer');
     if (!real) return;
     const call = itemTitled(canvasElement, 'Cuộc gọi');
     const more = call.querySelector<HTMLElement>('.flg-timeline-end > button')!;

@@ -28,6 +28,19 @@ const TABBABLE_KIND = [
 ].join(', ');
 
 /**
+ * The attributes that `TABBABLE_KIND` reads: a change to one of them can make an element a kind Tab
+ * stops at, or no longer one. Kept beside the lists, so that a kind added there is added here.
+ */
+export const TABBABLE_KIND_ATTRIBUTES: readonly string[] = [
+  'tabindex',
+  'disabled',
+  'href',
+  'contenteditable',
+  'controls',
+  'type',
+];
+
+/**
  * The kinds that are controls whatever their `tabindex`: the ones of `TABBABLE_KIND` less the bare `[tabindex]`, which
  * makes a stop of any element and says nothing of what it is.
  */

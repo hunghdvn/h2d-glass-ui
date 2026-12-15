@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import type { RefObject } from 'react';
-import { isTabbableKind } from '../../internal/focus';
+import { isTabbableKind, TABBABLE_KIND_ATTRIBUTES } from '../../internal/focus';
 import { useIsoLayoutEffect } from '../../internal/use-iso-layout-effect';
 
 export interface ScrollEdgesOptions {
@@ -33,9 +33,11 @@ function holdsTabStop(box: HTMLElement): boolean {
  * keeps that stop, and loses it at the first look after the focus leaves.
  *
  * The first look is in the layout effect of the mount, before the first paint. After that, a
- * scroll, a resize of the box or its content (where there is a ResizeObserver), a commit of the
- * owner and the focus leaving the box each ask for one look in the next animation frame. Nothing
- * is written on the server; on unmount, the hook takes off what it wrote and nothing else.
+ * scroll, a resize of the box or its content (where there is a ResizeObserver), a change inside of
+ * what Tab can reach (where there is a MutationObserver: an element put in or taken out, or one of
+ * `TABBABLE_KIND_ATTRIBUTES` written), a commit of the owner and the focus leaving the box each
+ * ask for one look in the next animation frame. Nothing is written on the server; on unmount, the
+ * hook takes off what it wrote and nothing else.
  */
 export function useScrollEdges(
   boxRef: RefObject<HTMLElement | null>,
@@ -115,12 +117,29 @@ export function useScrollEdges(
       observer.observe(box);
       if (content && content !== box) observer.observe(content);
     }
+    // What Tab can reach inside also changes with no commit of the owner and no change of size:
+    // the app's own code in a card, or a box inside this one (a column body in the row of columns)
+    // whose own look writes or takes off its `tabindex`. The box's own attributes are its writes.
+    let mutations: MutationObserver | undefined;
+    if (typeof MutationObserver !== 'undefined') {
+      mutations = new MutationObserver((records) => {
+        if (records.some((record) => record.type === 'childList' || record.target !== box)) {
+          schedule(true);
+        }
+      });
+      mutations.observe(box, {
+        subtree: true,
+        childList: true,
+        attributeFilter: [...TABBABLE_KIND_ATTRIBUTES],
+      });
+    }
     scheduleRef.current = schedule;
     look(true);
     return () => {
       scheduleRef.current = null;
       if (frame !== null) cancelAnimationFrame(frame);
       observer?.disconnect();
+      mutations?.disconnect();
       box.removeEventListener('scroll', onScroll);
       box.removeEventListener('focusout', onFocusOut);
       for (const name of written) box.removeAttribute(name);

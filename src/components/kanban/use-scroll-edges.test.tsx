@@ -36,14 +36,33 @@ function Probe({
   );
 }
 
+/** A row on the x axis that holds a body on the y axis (`Probe`), as a board holds its columns. */
+function Nested() {
+  const rowRef = useRef<HTMLDivElement>(null);
+  useScrollEdges(rowRef, rowRef, { axis: 'x', name: { 'aria-label': 'Hàng' } });
+  return (
+    <div data-testid="row" ref={rowRef}>
+      <Probe />
+    </div>
+  );
+}
+
+interface Sizes {
+  box: number;
+  content: number;
+}
+
 /**
- * jsdom lays nothing out. This gives the box the size `box` on both axes and a content of `content`
- * on both, and keeps each axis's scroll in range as a browser does. A test changes the sizes to
- * resize the box or its content.
+ * jsdom lays nothing out. This gives each element whose `data-testid` is a key of `all` the size
+ * `box` on both axes and a content of `content` on both, and keeps each axis's scroll in range as a
+ * browser does. A test changes the sizes to resize a box or its content.
  */
-function mockLayout(sizes: { box: number; content: number }) {
-  const isBox = (el: Element) => el.getAttribute('data-testid') === 'box';
-  const max = () => Math.max(0, sizes.content - sizes.box);
+function mockLayouts<T extends Record<string, Sizes>>(all: T): T {
+  const sizesOf = (el: Element): Sizes | undefined => all[el.getAttribute('data-testid') ?? ''];
+  const max = (el: Element) => {
+    const sizes = sizesOf(el);
+    return sizes ? Math.max(0, sizes.content - sizes.box) : 0;
+  };
   const axes = [
     ['clientHeight', 'scrollHeight', 'scrollTop'],
     ['clientWidth', 'scrollWidth', 'scrollLeft'],
@@ -51,23 +70,27 @@ function mockLayout(sizes: { box: number; content: number }) {
   for (const [client, scroll, offset] of axes) {
     const scrolled = new WeakMap<Element, number>();
     vi.spyOn(Element.prototype, client, 'get').mockImplementation(function (this: Element) {
-      return isBox(this) ? sizes.box : 0;
+      return sizesOf(this)?.box ?? 0;
     });
     vi.spyOn(Element.prototype, scroll, 'get').mockImplementation(function (this: Element) {
-      return isBox(this) ? Math.max(sizes.box, sizes.content) : 0;
+      const sizes = sizesOf(this);
+      return sizes ? Math.max(sizes.box, sizes.content) : 0;
     });
     vi.spyOn(Element.prototype, offset, 'get').mockImplementation(function (this: Element) {
-      return Math.min(scrolled.get(this) ?? 0, max());
+      return Math.min(scrolled.get(this) ?? 0, max(this));
     });
     vi.spyOn(Element.prototype, offset, 'set').mockImplementation(function (
       this: Element,
       value: number,
     ) {
-      scrolled.set(this, Math.min(Math.max(value, 0), max()));
+      scrolled.set(this, Math.min(Math.max(value, 0), max(this)));
     });
   }
-  return sizes;
+  return all;
 }
+
+/** `mockLayouts` for the one box of `Probe`. */
+const mockLayout = (sizes: Sizes): Sizes => mockLayouts({ box: sizes }).box;
 
 /** Stands in for ResizeObserver, which jsdom lacks; `resize()` reports what a browser would. */
 function fakeResizeObservers() {
@@ -95,6 +118,12 @@ function fakeResizeObservers() {
 
 const nextFrame = () =>
   act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+
+/** A mutation observer hears of a change in a microtask, and the look it asks for is a frame later. */
+const afterChange = async () => {
+  await act(async () => {});
+  await nextFrame();
+};
 
 const EDGES = ['data-overflow', 'data-at-start', 'data-at-end'];
 const GROUP = ['tabindex', 'role', 'aria-labelledby', 'aria-label'];
@@ -188,6 +217,78 @@ describe('useScrollEdges', () => {
     expect(box).not.toHaveAttribute('data-overflow');
   });
 
+  it('looks again when what Tab reaches inside changes without a commit of the owner', async () => {
+    fakeResizeObservers();
+    mockLayout({ box: 100, content: 300 });
+    render(<Probe />);
+    const box = screen.getByTestId('box');
+    const list = box.querySelector('ol')!;
+    expect(box).toHaveAttribute('tabindex', '0');
+    // An item that takes a tabindex of 0 is a stop, so the box is none of its own; at -1 it is not.
+    const item = list.querySelector('li')!;
+    item.setAttribute('tabindex', '0');
+    await afterChange();
+    for (const name of GROUP) expect(box).not.toHaveAttribute(name);
+    item.setAttribute('tabindex', '-1');
+    await afterChange();
+    expect(box).toHaveAttribute('tabindex', '0');
+    expect(box).toHaveAttribute('role', 'group');
+    item.removeAttribute('tabindex');
+    // A link the app's own code puts in, and the href it then loses.
+    const extra = document.createElement('li');
+    const link = document.createElement('a');
+    link.href = '#x';
+    extra.append(link);
+    list.append(extra);
+    await afterChange();
+    for (const name of GROUP) expect(box).not.toHaveAttribute(name);
+    link.removeAttribute('href');
+    await afterChange();
+    expect(box).toHaveAttribute('tabindex', '0');
+    // A button, until it is disabled, and until it leaves.
+    const button = document.createElement('button');
+    extra.append(button);
+    await afterChange();
+    expect(box).not.toHaveAttribute('tabindex');
+    button.disabled = true;
+    await afterChange();
+    expect(box).toHaveAttribute('tabindex', '0');
+    button.disabled = false;
+    await afterChange();
+    expect(box).not.toHaveAttribute('tabindex');
+    extra.remove();
+    await afterChange();
+    expect(box).toHaveAttribute('tabindex', '0');
+  });
+
+  it('gives a row its stop when a body inside stops overflowing and the row keeps its size', async () => {
+    const observers = fakeResizeObservers();
+    const sizes = mockLayouts({ row: { box: 100, content: 300 }, box: { box: 100, content: 104 } });
+    render(<Nested />);
+    const row = screen.getByTestId('row');
+    const body = screen.getByTestId('box');
+    // The body of plain items overflows by a few px: it is the stop, and the row is none.
+    expect(body).toHaveAttribute('tabindex', '0');
+    for (const name of GROUP) expect(row).not.toHaveAttribute(name);
+    // The items get shorter (a font loads), which only the body's own observer reports.
+    sizes.box.content = 90;
+    const bodyObserver = observers.find((observer) => observer.observed.has(body))!;
+    act(() => bodyObserver.resize());
+    await nextFrame();
+    expect(body).not.toHaveAttribute('tabindex');
+    await afterChange();
+    expect(row).toHaveAttribute('tabindex', '0');
+    expect(row).toHaveAttribute('role', 'group');
+    expect(row).toHaveAttribute('aria-label', 'Hàng');
+    // And the row lets its stop go when the body overflows again.
+    sizes.box.content = 300;
+    act(() => bodyObserver.resize());
+    await nextFrame();
+    expect(body).toHaveAttribute('tabindex', '0');
+    await afterChange();
+    for (const name of GROUP) expect(row).not.toHaveAttribute(name);
+  });
+
   it('measures again when the content resizes', async () => {
     const observers = fakeResizeObservers();
     const sizes = mockLayout({ box: 100, content: 80 });
@@ -234,8 +335,9 @@ describe('useScrollEdges', () => {
     expect(box).not.toHaveAttribute('data-at-start');
   });
 
-  it('works without a ResizeObserver', () => {
+  it('works without a ResizeObserver or a MutationObserver', () => {
     vi.stubGlobal('ResizeObserver', undefined);
+    vi.stubGlobal('MutationObserver', undefined);
     mockLayout({ box: 100, content: 300 });
     render(<Probe />);
     expect(screen.getByTestId('box')).toHaveAttribute('data-overflow');
@@ -256,5 +358,17 @@ describe('useScrollEdges', () => {
     expect(() => fireEvent.scroll(box)).not.toThrow();
     await nextFrame();
     expect(box).not.toHaveAttribute('data-overflow');
+  });
+
+  it('hears no change inside after unmount', async () => {
+    fakeResizeObservers();
+    mockLayout({ box: 100, content: 300 });
+    const { unmount } = render(<Probe />);
+    const box = screen.getByTestId('box');
+    // No look is waiting for a frame here, so only a stopped observer keeps the next one away.
+    unmount();
+    box.querySelector('li')!.setAttribute('tabindex', '0');
+    await afterChange();
+    for (const name of [...EDGES, ...GROUP]) expect(box).not.toHaveAttribute(name);
   });
 });

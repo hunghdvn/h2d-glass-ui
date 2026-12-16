@@ -48,6 +48,19 @@ function read(children: ReactNode, toggled?: ReadonlyMap<string | number, boolea
 }
 
 describe('readBoard', () => {
+  it('gives two cards with the same value in one column React keys of their own', () => {
+    const { board } = read(
+      <Column value="a" title="A">
+        <Card value={7} title="x" />
+        <Card value={7} title="y" />
+        <Card value={8} title="z" />
+      </Column>,
+    );
+    const cards = board.columns[0]!.cards;
+    expect(new Set(cards.map((k) => k.reactKey)).size).toBe(3);
+    expect(cards.map((k) => k.duplicate)).toEqual([false, true, false]);
+  });
+
   it('reads columns and cards through Fragments, arrays and nested arrays', () => {
     const { board, warn } = read(
       <>

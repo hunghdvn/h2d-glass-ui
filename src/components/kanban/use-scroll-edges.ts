@@ -61,7 +61,9 @@ export function useScrollEdges(
         if (written.delete(name)) box.removeAttribute(name);
         return;
       }
-      if (box.getAttribute(name) !== value) box.setAttribute(name, value);
+      // An attribute the box already had with this value is the caller's, not the hook's.
+      if (box.getAttribute(name) === value) return;
+      box.setAttribute(name, value);
       written.add(name);
     };
     // Whether something inside is a Tab stop, as last looked; a scroll does not change it.

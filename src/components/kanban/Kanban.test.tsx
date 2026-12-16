@@ -24,14 +24,29 @@ const VI = {
 
 const W1 =
   '<Kanban> has a child that is not a <KanbanColumn>; it is left out. Map your data to KanbanColumn elements: a component of your own that renders one is not read.';
+const W2 =
+  '<Kanban> has two columns with the same value; the later one is drawn, but no card moves to it or out of it. Give each column a value of its own.';
+const W3 =
+  '<Kanban> has two cards with the same value; the later one is drawn, but it never moves. Give each card a value of its own.';
 const W4 = '<Kanban> headingLevel is 2, 3, 4, 5 or 6; 3 is used.';
 const W5 = '<Kanban> columnWidth is a number of pixels above 0 or a CSS length; 300px is used.';
 const W6 =
   '<KanbanColumn> rendered outside <Kanban>. Write the columns as children of the Kanban: a component of your own that renders a KanbanColumn is not read.';
 const W7 =
   '<KanbanColumn> has a child that is not a <KanbanCard>; it is left out. Map your data to KanbanCard elements: a component of your own that renders one is not read.';
+const W8 =
+  '<KanbanColumn> title is not text; pass textValue. Until then the column is named by its value.';
+const W9 =
+  "<KanbanColumn> tone is 'neutral', 'accent', 'success', 'warning' or 'danger'; 'neutral' is used.";
+const W10 =
+  '<KanbanColumn> count is not a whole number of 0 or more; the number of cards given is shown.';
+const W11 = '<KanbanColumn> limit is not a whole number of 0 or more; the column has no limit.';
+const W12 =
+  '<KanbanColumn> collapsed or defaultCollapsed is set without collapsible; the column is collapsed all the same, but once open it has no button to collapse it.';
 const W13 =
   '<KanbanColumn> collapsed is set without onCollapsedChange, so the column stays as it is. Use defaultCollapsed for a column the user opens and closes.';
+const W15 =
+  '<KanbanCard> title is not text; pass textValue. Until then the card is named by its value.';
 const W14 =
   '<KanbanCard> rendered outside <Kanban>. Write the cards as children of a KanbanColumn: a component of your own that renders a KanbanCard is not read.';
 
@@ -339,6 +354,132 @@ describe('Kanban', () => {
     expect(warn).toHaveBeenCalledWith(said(W13));
     fireEvent.click(screen.getByRole('button', { name: 'N, 0 cards' }));
     expect(screen.getByRole('button', { name: 'N, 0 cards' })).toBeInTheDocument();
+  });
+
+  it.each<[string, string, () => ReactElement]>([
+    [
+      'W2',
+      W2,
+      () => (
+        <Kanban aria-label="b">
+          <KanbanColumn value="a" title="A" />
+          <KanbanColumn value="a" title="A again" />
+        </Kanban>
+      ),
+    ],
+    [
+      'W3',
+      W3,
+      () => (
+        <Kanban aria-label="b">
+          <KanbanColumn value="a" title="A">
+            <KanbanCard value={7} title="x" />
+            <KanbanCard value={7} title="y" />
+          </KanbanColumn>
+        </Kanban>
+      ),
+    ],
+    [
+      'W8',
+      W8,
+      () => (
+        <Kanban aria-label="b">
+          <KanbanColumn value="a" title={<b>X</b>} />
+        </Kanban>
+      ),
+    ],
+    [
+      'W9',
+      W9,
+      () => (
+        <Kanban aria-label="b">
+          {/* @ts-expect-error a tone that is none of the five */}
+          <KanbanColumn value="a" title="A" tone="info" />
+        </Kanban>
+      ),
+    ],
+    [
+      'W10',
+      W10,
+      () => (
+        <Kanban aria-label="b">
+          <KanbanColumn value="a" title="A" count={1.5} />
+        </Kanban>
+      ),
+    ],
+    [
+      'W11',
+      W11,
+      () => (
+        <Kanban aria-label="b">
+          <KanbanColumn value="a" title="A" limit={-1} />
+        </Kanban>
+      ),
+    ],
+    [
+      'W12',
+      W12,
+      () => (
+        <Kanban aria-label="b">
+          <KanbanColumn value="a" title="A" defaultCollapsed />
+        </Kanban>
+      ),
+    ],
+    [
+      'W15',
+      W15,
+      () => (
+        <Kanban aria-label="b">
+          <KanbanColumn value="a" title="A">
+            <KanbanCard value="a1" title={<b>X</b>} />
+          </KanbanColumn>
+        </Kanban>
+      ),
+    ],
+  ])('warns %s once through <Kanban>', (_name, message, board) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { rerender } = render(board());
+    rerender(board());
+    expect(warn.mock.calls.filter(([m]) => m === said(message))).toHaveLength(1);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads a count in Vietnamese with the Vietnamese labels', () => {
+    render(
+      <Kanban aria-label="b" locale="vi-VN" labels={VI}>
+        <KanbanColumn value="n" title="Đàm phán" count={1200} limit={1000} />
+      </Kanban>,
+    );
+    const count = countOf('Đàm phán');
+    expect(shown(count)).toBe('1.200 / 1.000');
+    expect(hidden(count)).toBe('1.200 thẻ, vượt giới hạn 1.000');
+  });
+
+  it('calls onCollapsedChange with true, then false, on a controlled column', () => {
+    const onChange = vi.fn();
+    function Controlled() {
+      const [collapsed, setCollapsed] = useState(false);
+      return (
+        <Kanban aria-label="b">
+          <KanbanColumn
+            value="n"
+            title="Đàm phán"
+            collapsible
+            collapsed={collapsed}
+            onCollapsedChange={(c) => {
+              onChange(c);
+              setCollapsed(c);
+            }}
+          >
+            {cards(['n1'])}
+          </KanbanColumn>
+        </Kanban>
+      );
+    }
+    render(<Controlled />);
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse Đàm phán' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Đàm phán, 1 card' }));
+    expect(onChange.mock.calls).toEqual([[true], [false]]);
   });
 
   it('puts the heading level on the column and the strip', () => {

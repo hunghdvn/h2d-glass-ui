@@ -40,30 +40,48 @@ import { Badge, Kanban, KanbanCard, KanbanColumn } from 'h2d-glass-ui';
 
 `Kanban`:
 
-| Prop           | Type                                           | Default   | Does                                                                       |
-| -------------- | ---------------------------------------------- | --------- | -------------------------------------------------------------------------- |
-| `columnWidth`  | `number \| string`                             | `300`     | The width of a column from 600px of the board up; a number is pixels       |
-| `headingLevel` | `2 \| 3 \| 4 \| 5 \| 6`                        | `3`       | The heading level of the column names                                      |
-| `renderLink`   | `(props: KanbanCardLinkProps) => ReactElement` | none      | The link of the cards that have an `href` and no `renderLink` of their own |
-| `locale`       | `string`                                       | `'en-US'` | The language of the numbers in the counts                                  |
-| `labels`       | `Partial<KanbanLabels>`                        | English   | The words of the board. See below                                          |
-| `children`     | `ReactNode`                                    | none      | The `KanbanColumn` elements, written in the component of the board         |
+| Prop           | Type                                           | Default    | Does                                                                        |
+| -------------- | ---------------------------------------------- | ---------- | --------------------------------------------------------------------------- |
+| `columnWidth`  | `number \| string`                             | `300`      | The width of a column from 600px of the board up; a number is pixels        |
+| `headingLevel` | `2 \| 3 \| 4 \| 5 \| 6`                        | `3`        | The heading level of the column names                                       |
+| `renderLink`   | `(props: KanbanCardLinkProps) => ReactElement` | none       | The link of the cards that have an `href` and no `renderLink` of their own  |
+| `locale`       | `string`                                       | `'en-US'`  | The language of the numbers in the counts                                   |
+| `onCardMove`   | `(move: KanbanCardMove) => void`               | none       | Makes the board movable: called once for each move, and you change the data |
+| `canMove`      | `KanbanCanMove`                                | none       | Asked when a card goes to another column: `true`, `false` or a reason       |
+| `order`        | `'manual' \| 'sorted'`                         | `'manual'` | `'sorted'`: you keep each column sorted, so cards move only between columns |
+| `labels`       | `Partial<KanbanLabels>`                        | English    | The words of the board. See below                                           |
+| `children`     | `ReactNode`                                    | none       | The `KanbanColumn` elements, written in the component of the board          |
 
 `ref`, `className`, `style` and the other attributes of a `div` go to the root. An `aria-label` or
 `aria-labelledby` on the root gives it `role="group"`, so that the name is read.
 
-`labels` takes eight keys. The numbers arrive already formatted by `locale`.
+`labels` takes twenty-three keys. The numbers arrive already formatted by `locale`.
 
-| Key               | Type                                        | Default                                                         |
-| ----------------- | ------------------------------------------- | --------------------------------------------------------------- |
-| `cardCount`       | `(count: number, text: string) => string`   | `"4 cards"`, `"1 card"`                                         |
-| `limit`           | `(text: string) => string`                  | `"limit 3"`                                                     |
-| `overLimit`       | `(text: string) => string`                  | `"over the limit of 3"`                                         |
-| `loading`         | `string`                                    | `"Loading"`                                                     |
-| `emptyColumn`     | `string`                                    | `"No cards"`                                                    |
-| `collapseColumn`  | `(column: string) => string`                | `"Collapse Won"`                                                |
-| `collapsedColumn` | `(column: string, count: string) => string` | `"Won, 5 cards"`; `count` is the `cardCount` text, or `loading` |
-| `locked`          | `string`                                    | `"Locked"`                                                      |
+| Key                  | Type                                                                        | Default                                                                                                                                                                  |
+| -------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `cardCount`          | `(count: number, text: string) => string`                                   | `"4 cards"`, `"1 card"`                                                                                                                                                  |
+| `limit`              | `(text: string) => string`                                                  | `"limit 3"`                                                                                                                                                              |
+| `overLimit`          | `(text: string) => string`                                                  | `"over the limit of 3"`                                                                                                                                                  |
+| `loading`            | `string`                                                                    | `"Loading"`                                                                                                                                                              |
+| `emptyColumn`        | `string`                                                                    | `"No cards"`                                                                                                                                                             |
+| `collapseColumn`     | `(column: string) => string`                                                | `"Collapse Won"`                                                                                                                                                         |
+| `collapsedColumn`    | `(column: string, count: string) => string`                                 | `"Won, 5 cards"`; `count` is the `cardCount` text, or `loading`                                                                                                          |
+| `locked`             | `string`                                                                    | `"Locked"`                                                                                                                                                               |
+| `moveCard`           | `(card: string) => string`                                                  | `"Move Renewal"`; the name of the handle and of the move menu                                                                                                            |
+| `keyHelp`            | `(modifier: string, sorted: boolean) => string`                             | `"Press Control+Shift with an arrow key to move this card, or Shift+F10 for the move menu."`; `modifier` is `"Control"` or `"Command"`; the hidden description of a card |
+| `moveTo`             | `string`                                                                    | `"Move to"`; the label of the columns in the move menu                                                                                                                   |
+| `refused`            | `string`                                                                    | `"Not allowed"`; beside a column that does not take the card                                                                                                             |
+| `moveUp`             | `string`                                                                    | `"Move up"`                                                                                                                                                              |
+| `moveDown`           | `string`                                                                    | `"Move down"`                                                                                                                                                            |
+| `moveToTop`          | `string`                                                                    | `"Move to top"`                                                                                                                                                          |
+| `moveToBottom`       | `string`                                                                    | `"Move to bottom"`                                                                                                                                                       |
+| `cannotDrop`         | `string`                                                                    | `"Doesn't accept this card"`; the reason when a column refuses without one                                                                                               |
+| `cardMoved`          | `(card: string, column: string, position: number, count: number) => string` | `"Renewal moved to Won, position 1 of 3"`                                                                                                                                |
+| `cardMovedToColumn`  | `(card: string, column: string) => string`                                  | `"Renewal moved to Won"`; said on a `sorted` board                                                                                                                       |
+| `cardMovedCollapsed` | `(card: string, column: string) => string`                                  | `"Renewal moved to the top of Won, which is collapsed"`                                                                                                                  |
+| `cannotMove`         | `(card: string, column: string, reason: string) => string`                  | `"Renewal can't move to Won: Needs a signed quote"`; `reason` is the one `canMove` gave, or `cannotDrop`                                                                 |
+| `cardLocked`         | `(card: string) => string`                                                  | `"Renewal is locked and can't be moved"`                                                                                                                                 |
+| `orderSorted`        | `string`                                                                    | `"This board keeps its cards sorted, so a card can only move to another column."`                                                                                        |
 
 `KanbanColumn`:
 
@@ -103,7 +121,7 @@ import { Badge, Kanban, KanbanCard, KanbanColumn } from 'h2d-glass-ui';
 | `renderLink`         | `(props: KanbanCardLinkProps) => ReactElement`   | none    | The link of this card, in place of the board's `renderLink`                               |
 | `onSelect`           | `(event: MouseEvent<HTMLButtonElement>) => void` | none    | Makes the title a button; ignored when there is an `href`                                 |
 | `current`            | `boolean`                                        | `false` | The card that is open in a Drawer beside the board                                        |
-| `locked`             | `boolean`                                        | `false` | Signed off: a padlock and a hidden "Locked" after the title                               |
+| `locked`             | `boolean`                                        | `false` | Signed off: a padlock and a hidden "Locked" after the title; it cannot be moved           |
 | `className`, `style` |                                                  |         | Go to the `<li>` of the card                                                              |
 
 A `KanbanColumn` and a `KanbanCard` are read by their board and never rendered on their own, so
@@ -228,12 +246,163 @@ and has `aria-current="true"`.
 
 <Canvas of={Stories.KanbanCardCurrent} />
 
+## Moving cards
+
+Pass `onCardMove` and the board is movable: every card that is not `locked` can be moved with the
+keys or with a menu. The board keeps no data, so a move changes nothing by itself: `onCardMove` is
+called once for each move, you change your data, and the board draws what you give it. The board
+says the sentence of the move at once ("Renewal moved to Won, position 1 of 3"), before you answer.
+
+```ts
+type KanbanCardMove = {
+  card: KanbanKey;
+  from: { column: KanbanKey; index: number };
+  to: { column: KanbanKey; index: number; after: KanbanKey | null; before: KanbanKey | null };
+};
+```
+
+`to.index` is the place to insert in the target column once the card is taken out of it (so for a
+move inside a column it is the final index). `to.after` and `to.before` are the keys of the cards
+just above and just below that place, `null` at the top and at the bottom. Take what suits your
+data. With all the cards of a column in an array, move by index:
+
+```tsx
+function onCardMove({ from, to }: KanbanCardMove) {
+  setColumns((previous) => {
+    const next = previous.map((column) => ({ ...column, cards: [...column.cards] }));
+    const source = next.find((column) => column.id === from.column)!;
+    const target = next.find((column) => column.id === to.column)!;
+    const [moved] = source.cards.splice(from.index, 1);
+    target.cards.splice(to.index, 0, moved!);
+    return next;
+  });
+}
+```
+
+For a column that shows only some of its cards (filtered, or paged), the index counts the cards that
+are drawn, which is not your array. Insert by the neighbours instead:
+
+```tsx
+function onCardMove({ card, to }: KanbanCardMove) {
+  setDeals((previous) => {
+    const rest = previous.filter((deal) => deal.id !== card);
+    const moved = { ...previous.find((deal) => deal.id === card)!, stage: to.column };
+    const at =
+      to.after !== null
+        ? rest.findIndex((deal) => deal.id === to.after) + 1
+        : to.before !== null
+          ? rest.findIndex((deal) => deal.id === to.before)
+          : rest.length;
+    return [...rest.slice(0, at), moved, ...rest.slice(at)];
+  });
+}
+```
+
+A move to a collapsed column, to a loading column, or on a `sorted` board has `index` 0 and both
+neighbours `null`: the board does not know the place, so your data chooses it.
+
+Keep the `KanbanCard` element of a card that did not change the same one between renders: a move
+changes two columns at most, and the board skips the other cards. A `WeakMap` from your data to its
+element, kept in a `useMemo`, does it:
+
+```tsx
+const elements = useMemo(() => new WeakMap<Deal, ReactElement>(), []);
+function cardOf(deal: Deal) {
+  let element = elements.get(deal);
+  if (!element) {
+    element = <KanbanCard key={deal.id} value={deal.id} title={deal.name} />;
+    elements.set(deal, element);
+  }
+  return element;
+}
+```
+
+Save optimistically: change the data in `onCardMove` at once, so that the card is where the user put
+it; when the save fails, put the card back and tell the user with a `Toast`. A card that goes back
+to its old place with no word is a surprise that nobody can explain.
+
+To refuse a move, do not change the data: the card stays, and so does the focus. You may ask first
+(a `Dialog` for a reason, say) and move the card once the user has answered. The board follows the
+card with its focus and its mark when it arrives, as long as the focus is still on the card (or
+nowhere): a user who went on to another place keeps the focus where they put it.
+
+### Which column takes a card
+
+`canMove(card, from, to)` is asked when a card goes to another column. It returns `true` to take
+the card, `false` to refuse it, or a string to refuse it with a reason that the board says
+("Renewal can't move to Won: Needs a signed quote"). Without it every column takes every card.
+Moves inside a column are not asked. It is called while a key is handled or the menu opens, once
+for each column asked, so keep it cheap and pure: no request, no state, no side effect. When it
+throws, the board does not: that column refuses with the general reason (`labels.cannotDrop`), and
+a warning is written in development.
+
+```tsx
+<Kanban
+  onCardMove={onCardMove}
+  canMove={(card, from, to) => (to === 'won' && !quoted.has(card) ? 'Needs a signed quote' : true)}
+>
+  …
+</Kanban>
+```
+
+`order="sorted"` is for a board whose columns you keep sorted (by date, by amount): a card only
+moves to another column, the up and down keys say that the board is sorted, and the menu has no
+steps. Your `onCardMove` puts the card where your sort says. A `locked` card does not move: it has
+no handle, and the keys and the menu say that it is locked. A card or a column that has the same
+`value` as another one never moves and is never a target.
+
+### With the keys
+
+The move keys work on the focus of a card (its title, or a control of yours inside it). The
+modifier is Control, or Command on a Mac.
+
+| Key                            | Does                                                                      |
+| ------------------------------ | ------------------------------------------------------------------------- |
+| Control+Shift+Up, Down         | Moves the card one place up or down its column; nothing at the edge       |
+| Control+Shift+Left, Right      | Moves the card to the next column that takes it, at its place or the last |
+| Shift+F10, the ContextMenu key | Opens the move menu of the card                                           |
+
+A column that refuses is passed over; when no column takes the card, the board says why the first
+one refused. A collapsed column takes the card at its top. After a move the focus follows the card,
+the card is scrolled into view and marked for a second, so that it can be found again. A key that
+is held moves the card again at each repeat, and says "locked" or "sorted" once.
+
+### The move menu
+
+The card has a handle, a grip in its corner: drawn under the pointer, while the focus is in the
+card and while the menu is open, and always on a touch screen, where a tap on it opens the menu.
+The handle, Shift+F10 and the ContextMenu key open the same menu: the columns of the board, the
+card's own checked, the ones that refuse the card marked "Not allowed", the move keys beside the
+nearest column on each side that takes it; then, unless the board is `sorted`, move up, down, to the
+top and to the bottom. A choice moves the card as the keys do. When the menu closes the focus goes
+back to the card (to the strip, when its column is collapsed), never to the handle. A right-click on
+a card is the browser's own: only the keys open the move menu.
+
+<Canvas of={Stories.KanbanMoved} />
+
+<Canvas of={Stories.KanbanMoveMenu} />
+
+### What the board says
+
+A live region says each move when it is made: where the card went, why it cannot go, or that it is
+locked or the board sorted. These are the `labels` `cardMoved`, `cardMovedToColumn`,
+`cardMovedCollapsed`, `cannotMove`, `cardLocked` and `orderSorted`. Every card of a movable board
+has a hidden description (`keyHelp`) that says how to move it, with the key of the platform.
+Translate all of them with `labels`.
+
+### Many cards
+
+The board does not virtualize: 500 cards on a board are fine, and a column with many more than that
+is too long to use. Page a long column (a `footer` with "Show more", and `count` for the real
+total) and move by `to.after` and `to.before`, as above.
+
 ## On the server
 
 `Kanban`, `KanbanColumn` and `KanbanCard` are client components, and a Server Component page writes
 the read-only board directly, with its cards and its columns: the HTML from the server holds
 everything. What cannot cross from the server is a function: `renderLink`, `onSelect`,
-`onCollapsedChange`, and a `labels` that has functions. Pass those only from a client component. To
+`onCollapsedChange`, `onCardMove`, `canMove`, and a `labels` that has functions. Pass those only
+from a client component: a board that moves cards lives in one, because its props are functions. To
 use a router link as the board's `renderLink`, wrap the board in a client component of your own that
 defines it.
 
@@ -267,12 +436,15 @@ need not be the width of the screen.
 ## Keyboard
 
 - **Tab** goes through a column in the order of the page: the buttons of your `actions` and the
-  collapse button in the head, then each card that opens something (an `href` or an `onSelect`),
-  then your `footer`. A plain card is not a stop.
+  collapse button in the head, then each card that opens something (an `href` or an `onSelect`; on
+  a board that moves cards, every card), then your `footer`. A plain card of a read-only board is
+  not a stop.
 - **Up** and **Down** move to the card above and below in the column; **Home** and **End** go to
   the first and the last.
 - **Left** and **Right** move to the next column that has a card to go to, and onto a collapsed
   column's strip. The focus lands on the card nearest in position.
+- On a board that moves cards, **Control+Shift** with an arrow key moves the card (Command on a Mac),
+  and **Shift+F10** or the ContextMenu key opens its move menu. See "Moving cards".
 
 ## Performance
 
@@ -299,9 +471,21 @@ Each column has one layer of glass, and the cards have none: a board of 12 colum
 - A column body, or the board, that overflows with nothing to focus inside takes the focus itself,
   so that the keyboard can scroll it.
 - When a change of the board's cards or columns removes the card or the control that has the
-  focus, the focus goes to the nearest card, else the column's collapse button, else the column. A
+  focus, the focus goes, in this order: to the card if it is still on the board, or to its column's
+  strip when that column is collapsed; to the strip of its old column when that column is now
+  collapsed; to the card now at its place in the old column (the last one when the place is gone),
+  else the nearest one that takes the focus, the one below first; to the column's collapse button
+  when no card is left; else to the column. A column that is gone takes the focus nowhere, and a
+  strip that your app takes out by opening its column gives the focus to the collapse button. A
   control that your app takes out of a card on its own (the card stays) leaves the focus to your
   app.
+- After a move by the keys or the menu, the focus follows the card to its new place (or to the strip
+  of a collapsed column), and the card is scrolled into view and marked for a second. When your app
+  does not move the card, the focus stays. A late answer does not pull the focus back: the board
+  follows the card only while the focus is still on it, on the strip it went into, or nowhere.
+- Every card of a board that moves cards is a Tab stop, with a hidden description of how to move it
+  ("Control" or "Command", by the system), and a sentence is said after each move: where the card
+  went, or why it cannot go.
 - The text of a Badge on the current card is row 47 of the exceptions on the Accessibility page.
   With `prefers-contrast: more` the cards are opaque, and in forced colours the current card has
   an outline drawn inside it.
@@ -312,7 +496,11 @@ Each column has one layer of glass, and the cards have none: a board of 12 colum
 - Do give every card a title that says what it is: a plain deal name and a company, not an icon.
 - Do pass `count` for a paged column, so that the number is the real one.
 - Do give the board a height when it fills a page, so that the columns scroll and the head stays.
+- Do keep the elements of the cards that did not change when a card moves.
 - Don't wrap `KanbanColumn` or `KanbanCard` in a component of your own; map your data to them.
 - Don't write `renderLink` inline: keep it at the module level or in `useCallback`.
 - Don't use `limit` to stop users from adding cards: it only warns.
+- Don't make `canMove` slow or impure: the board asks it for each column each time.
+- Don't move a card on `onCardMove` that you cannot save without telling the user: put it back and
+  say so.
 - Don't put a glass layer on each card: the glass is the column's.

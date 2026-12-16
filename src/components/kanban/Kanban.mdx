@@ -57,31 +57,31 @@ import { Badge, Kanban, KanbanCard, KanbanColumn } from 'h2d-glass-ui';
 
 `labels` takes twenty-three keys. The numbers arrive already formatted by `locale`.
 
-| Key                  | Type                                                                        | Default                                                                                                                                                                  |
-| -------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `cardCount`          | `(count: number, text: string) => string`                                   | `"4 cards"`, `"1 card"`                                                                                                                                                  |
-| `limit`              | `(text: string) => string`                                                  | `"limit 3"`                                                                                                                                                              |
-| `overLimit`          | `(text: string) => string`                                                  | `"over the limit of 3"`                                                                                                                                                  |
-| `loading`            | `string`                                                                    | `"Loading"`                                                                                                                                                              |
-| `emptyColumn`        | `string`                                                                    | `"No cards"`                                                                                                                                                             |
-| `collapseColumn`     | `(column: string) => string`                                                | `"Collapse Won"`                                                                                                                                                         |
-| `collapsedColumn`    | `(column: string, count: string) => string`                                 | `"Won, 5 cards"`; `count` is the `cardCount` text, or `loading`                                                                                                          |
-| `locked`             | `string`                                                                    | `"Locked"`                                                                                                                                                               |
-| `moveCard`           | `(card: string) => string`                                                  | `"Move Renewal"`; the name of the handle and of the move menu                                                                                                            |
-| `keyHelp`            | `(modifier: string, sorted: boolean) => string`                             | `"Press Control+Shift with an arrow key to move this card, or Shift+F10 for the move menu."`; `modifier` is `"Control"` or `"Command"`; the hidden description of a card |
-| `moveTo`             | `string`                                                                    | `"Move to"`; the label of the columns in the move menu                                                                                                                   |
-| `refused`            | `string`                                                                    | `"Not allowed"`; beside a column that does not take the card                                                                                                             |
-| `moveUp`             | `string`                                                                    | `"Move up"`                                                                                                                                                              |
-| `moveDown`           | `string`                                                                    | `"Move down"`                                                                                                                                                            |
-| `moveToTop`          | `string`                                                                    | `"Move to top"`                                                                                                                                                          |
-| `moveToBottom`       | `string`                                                                    | `"Move to bottom"`                                                                                                                                                       |
-| `cannotDrop`         | `string`                                                                    | `"Doesn't accept this card"`; the reason when a column refuses without one                                                                                               |
-| `cardMoved`          | `(card: string, column: string, position: number, count: number) => string` | `"Renewal moved to Won, position 1 of 3"`                                                                                                                                |
-| `cardMovedToColumn`  | `(card: string, column: string) => string`                                  | `"Renewal moved to Won"`; said on a `sorted` board                                                                                                                       |
-| `cardMovedCollapsed` | `(card: string, column: string) => string`                                  | `"Renewal moved to the top of Won, which is collapsed"`                                                                                                                  |
-| `cannotMove`         | `(card: string, column: string, reason: string) => string`                  | `"Renewal can't move to Won: Needs a signed quote"`; `reason` is the one `canMove` gave, or `cannotDrop`                                                                 |
-| `cardLocked`         | `(card: string) => string`                                                  | `"Renewal is locked and can't be moved"`                                                                                                                                 |
-| `orderSorted`        | `string`                                                                    | `"This board keeps its cards sorted, so a card can only move to another column."`                                                                                        |
+| Key                  | Type                                                                        | Default                                                                                                                                                                                                                                                                                                                |
+| -------------------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cardCount`          | `(count: number, text: string) => string`                                   | `"4 cards"`, `"1 card"`                                                                                                                                                                                                                                                                                                |
+| `limit`              | `(text: string) => string`                                                  | `"limit 3"`                                                                                                                                                                                                                                                                                                            |
+| `overLimit`          | `(text: string) => string`                                                  | `"over the limit of 3"`                                                                                                                                                                                                                                                                                                |
+| `loading`            | `string`                                                                    | `"Loading"`                                                                                                                                                                                                                                                                                                            |
+| `emptyColumn`        | `string`                                                                    | `"No cards"`                                                                                                                                                                                                                                                                                                           |
+| `collapseColumn`     | `(column: string) => string`                                                | `"Collapse Won"`                                                                                                                                                                                                                                                                                                       |
+| `collapsedColumn`    | `(column: string, count: string) => string`                                 | `"Won, 5 cards"`; `count` is the `cardCount` text, or `loading`                                                                                                                                                                                                                                                        |
+| `locked`             | `string`                                                                    | `"Locked"`                                                                                                                                                                                                                                                                                                             |
+| `moveCard`           | `(card: string) => string`                                                  | `"Move Renewal"`; the name of the handle and of the move menu                                                                                                                                                                                                                                                          |
+| `keyHelp`            | `(modifier: string, sorted: boolean) => string`                             | `"Press Control+Shift with an arrow key to move this card, or Shift+F10 for the move menu."`; when `sorted`, `"Press Control+Shift with the left or right arrow key to move this card to another column, or Shift+F10 for the move menu."`; `modifier` is `"Control"` or `"Command"`; the hidden description of a card |
+| `moveTo`             | `string`                                                                    | `"Move to"`; the label of the columns in the move menu                                                                                                                                                                                                                                                                 |
+| `refused`            | `string`                                                                    | `"Not allowed"`; beside a column that does not take the card                                                                                                                                                                                                                                                           |
+| `moveUp`             | `string`                                                                    | `"Move up"`                                                                                                                                                                                                                                                                                                            |
+| `moveDown`           | `string`                                                                    | `"Move down"`                                                                                                                                                                                                                                                                                                          |
+| `moveToTop`          | `string`                                                                    | `"Move to top"`                                                                                                                                                                                                                                                                                                        |
+| `moveToBottom`       | `string`                                                                    | `"Move to bottom"`                                                                                                                                                                                                                                                                                                     |
+| `cannotDrop`         | `string`                                                                    | `"Doesn't accept this card"`; the reason when a column refuses without one                                                                                                                                                                                                                                             |
+| `cardMoved`          | `(card: string, column: string, position: number, count: number) => string` | `"Renewal moved to Won, position 1 of 3"`                                                                                                                                                                                                                                                                              |
+| `cardMovedToColumn`  | `(card: string, column: string) => string`                                  | `"Renewal moved to Won"`; said on a `sorted` board                                                                                                                                                                                                                                                                     |
+| `cardMovedCollapsed` | `(card: string, column: string) => string`                                  | `"Renewal moved to the top of Won, which is collapsed"`                                                                                                                                                                                                                                                                |
+| `cannotMove`         | `(card: string, column: string, reason: string) => string`                  | `"Renewal can't move to Won: Needs a signed quote"`; `reason` is the one `canMove` gave, or `cannotDrop`                                                                                                                                                                                                               |
+| `cardLocked`         | `(card: string) => string`                                                  | `"Renewal is locked and can't be moved"`                                                                                                                                                                                                                                                                               |
+| `orderSorted`        | `string`                                                                    | `"This board keeps its cards sorted, so a card can only move to another column."`                                                                                                                                                                                                                                      |
 
 `KanbanColumn`:
 
@@ -280,6 +280,11 @@ function onCardMove({ from, to }: KanbanCardMove) {
 }
 ```
 
+This takes the card out at `from.index`, which holds when you apply each move at once, as advised
+below. An app that applies a move later (once it is saved) can get the same move twice from a held
+key, and the second `splice` would take out another card: take the card out by its key (`card`)
+instead.
+
 For a column that shows only some of its cards (filtered, or paged), the index counts the cards that
 are drawn, which is not your array. Insert by the neighbours instead:
 
@@ -288,19 +293,24 @@ function onCardMove({ card, to }: KanbanCardMove) {
   setDeals((previous) => {
     const rest = previous.filter((deal) => deal.id !== card);
     const moved = { ...previous.find((deal) => deal.id === card)!, stage: to.column };
-    const at =
-      to.after !== null
-        ? rest.findIndex((deal) => deal.id === to.after) + 1
-        : to.before !== null
-          ? rest.findIndex((deal) => deal.id === to.before)
-          : rest.length;
+    let at: number;
+    if (to.after !== null) {
+      at = rest.findIndex((deal) => deal.id === to.after) + 1;
+    } else if (to.before !== null) {
+      at = rest.findIndex((deal) => deal.id === to.before);
+    } else {
+      // No neighbour: the top of the column, where the board says the card went.
+      const first = rest.findIndex((deal) => deal.stage === to.column);
+      at = first < 0 ? rest.length : first;
+    }
     return [...rest.slice(0, at), moved, ...rest.slice(at)];
   });
 }
 ```
 
 A move to a collapsed column, to a loading column, or on a `sorted` board has `index` 0 and both
-neighbours `null`: the board does not know the place, so your data chooses it.
+neighbours `null`: the board does not know the place, so your data chooses it. The board says that
+a card went to the top of a collapsed column, which is where the snippet above puts it.
 
 Keep the `KanbanCard` element of a card that did not change the same one between renders: a move
 changes two columns at most, and the board skips the other cards. A `WeakMap` from your data to its
@@ -354,8 +364,9 @@ no handle, and the keys and the menu say that it is locked. A card or a column t
 
 ### With the keys
 
-The move keys work on the focus of a card (its title, or a control of yours inside it). The
-modifier is Control, or Command on a Mac.
+The move keys work on the focus point of a card: its title when that is a link or a button, else
+the card itself. A control of yours inside the card keeps its own keys. The modifier is Control, or
+Command on a Mac.
 
 | Key                            | Does                                                                      |
 | ------------------------------ | ------------------------------------------------------------------------- |
@@ -376,8 +387,10 @@ The handle, Shift+F10 and the ContextMenu key open the same menu: the columns of
 card's own checked, the ones that refuse the card marked "Not allowed", the move keys beside the
 nearest column on each side that takes it; then, unless the board is `sorted`, move up, down, to the
 top and to the bottom. A choice moves the card as the keys do. When the menu closes the focus goes
-back to the card (to the strip, when its column is collapsed), never to the handle. A right-click on
-a card is the browser's own: only the keys open the move menu.
+back to the card (to the strip, when its column is collapsed), never to the handle; a card that is
+not drawn any more (it went into a loading column, or left your data) hands the focus on as a card
+with the focus does (see Accessibility). The menu also closes when your app moves its card to
+another column. A right-click on a card is the browser's own: it does not open the move menu.
 
 <Canvas of={Stories.KanbanMoved} />
 
@@ -471,14 +484,14 @@ Each column has one layer of glass, and the cards have none: a board of 12 colum
 - The padlock of a locked card has a hidden "Locked", which also describes the link of the card.
 - A column body, or the board, that overflows with nothing to focus inside takes the focus itself,
   so that the keyboard can scroll it.
-- When a change of the board's cards or columns removes the card or the control that has the
-  focus, the focus goes, in this order: to the card if it is still on the board, or to its column's
-  strip when that column is collapsed; to the strip of its old column when that column is now
-  collapsed; to the card now at its place in the old column (the last one when the place is gone),
-  else the nearest one that takes the focus, the one below first; to the column's collapse button
-  when no card is left; else to the column. A column that is gone takes the focus nowhere, and a
-  strip that your app takes out by opening its column gives the focus to the collapse button. A
-  control that your app takes out of a card on its own (the card stays) leaves the focus to your
+- When a change of the board's cards or columns removes the card, the control or the move menu that
+  has the focus, the focus goes, in this order: to the card if it is still on the board, or to its
+  column's strip when that column is collapsed; to the strip of its old column when that column is
+  now collapsed; to the card now at its place in the old column (the last one when the place is
+  gone), else the nearest one that takes the focus, the one below first; to the column's collapse
+  button when no card is left; else to the column. A column that is gone takes the focus nowhere,
+  and a strip that your app takes out by opening its column gives the focus to the collapse button.
+  A control that your app takes out of a card on its own (the card stays) leaves the focus to your
   app.
 - After a move by the keys or the menu, the focus follows the card to its new place (or to the strip
   of a collapsed column), and the card is scrolled into view and marked for a second. When your app

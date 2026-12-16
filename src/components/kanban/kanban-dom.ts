@@ -1,3 +1,4 @@
+import { CONTROL_SELECTOR } from '../../internal/controls';
 import type { NavPoint } from './kanban-nav';
 
 /**
@@ -25,11 +26,36 @@ export function cardItems(section: HTMLElement): HTMLElement[] {
   return childrenOf(childrenOf(body, 'ol.flg-kanban-cards')[0], 'li.flg-kanban-card');
 }
 
-/** The element of a card that takes the focus: its title when that is a link or a button. */
+/**
+ * The element of a card that takes the focus: its title when that is a link or a button, else the
+ * `<li>` itself when it has `tabindex="0"` (a plain card of a movable board).
+ */
 export function focusPointOf(item: HTMLElement | null | undefined): HTMLElement | null {
   const head = childrenOf(item, '.flg-kanban-card-head')[0];
   const title = childrenOf(head, '.flg-kanban-card-title')[0];
-  return title && (title.tagName === 'A' || title.tagName === 'BUTTON') ? title : null;
+  if (title && (title.tagName === 'A' || title.tagName === 'BUTTON')) return title;
+  return item && item.getAttribute('tabindex') === '0' ? item : null;
+}
+
+/** The move handle of a card: the button that is a direct child of its `<li>`. */
+export function handleOf(item: HTMLElement): HTMLButtonElement | null {
+  const handle = childrenOf(item, 'button.flg-kanban-handle')[0];
+  return handle ? (handle as HTMLButtonElement) : null;
+}
+
+/**
+ * Whether `target` is, or sits in, a control of the app's inside the card `item`: not the card
+ * itself, its focus point or its handle, which the board owns.
+ */
+export function appControlAt(item: HTMLElement, target: Element): boolean {
+  const control = target.closest(CONTROL_SELECTOR);
+  return (
+    control !== null &&
+    item.contains(control) &&
+    control !== item &&
+    control !== focusPointOf(item) &&
+    control !== handleOf(item)
+  );
 }
 
 /** The button of a collapsed column's strip, which opens it. */

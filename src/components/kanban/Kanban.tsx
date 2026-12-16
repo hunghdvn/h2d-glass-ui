@@ -1,14 +1,25 @@
 'use client';
 
 import { clsx } from 'clsx';
-import { forwardRef, useMemo, useRef, useState } from 'react';
-import type { CSSProperties, KeyboardEvent } from 'react';
+import { forwardRef, useId, useMemo, useRef, useState } from 'react';
+import type { CSSProperties, KeyboardEvent, MouseEvent } from 'react';
 import { markPart } from '../../internal/collect-children';
 import { composeEventHandlers } from '../../internal/compose-event-handlers';
 import { mergeRefs } from '../../internal/merge-refs';
+import { useApplePlatform } from '../../internal/platform';
+import { useAnnounce } from '../../internal/use-announce';
 import { devWarn } from '../../internal/warn';
 import { withDefaults } from '../../internal/with-defaults';
-import { cardItems, columnSections, elementAt, pointOf, stripButtonOf } from './kanban-dom';
+import {
+  appControlAt,
+  cardItems,
+  cardOf,
+  columnSections,
+  elementAt,
+  focusPointOf,
+  pointOf,
+  stripButtonOf,
+} from './kanban-dom';
 import { cardAbove, cardBelow, edgeCard, sideTarget } from './kanban-nav';
 import type { NavPoint } from './kanban-nav';
 import { readBoard } from './kanban-structure';
@@ -99,6 +110,7 @@ export const Kanban = forwardRef<HTMLDivElement, KanbanProps>(function Kanban(
     className,
     style,
     onKeyDown,
+    onMouseDown,
     ...props
   },
   ref,
@@ -113,6 +125,10 @@ export const Kanban = forwardRef<HTMLDivElement, KanbanProps>(function Kanban(
     sorted = false;
   }
   const board = readBoard(children, devWarn, toggled, { movable, sorted });
+  const helpId = `${useId()}-help`;
+  // The server and the first client render say "Control"; an Apple system is known after mount.
+  const modifier = useApplePlatform() === true ? 'Command' : 'Control';
+  const { region } = useAnnounce();
   const rootRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const mergedRef = useMemo(() => mergeRefs(ref, rootRef), [ref]);
@@ -197,6 +213,21 @@ export const Kanban = forwardRef<HTMLDivElement, KanbanProps>(function Kanban(
     if (target !== null) elementAt(root, target)?.focus();
   };
 
+  // A press on a card is not a press on text: the browser would select it, or focus the nearest
+  // ancestor that takes focus (the column body). The press is cancelled and the card's focus point
+  // takes the focus, unless it fell on a control of the app's inside the card (spec §3.4).
+  const handleMouseDown = (event: MouseEvent<HTMLDivElement>) => {
+    if (!movable || event.button !== 0) return;
+    const root = rootRef.current;
+    const at = root ? cardOf(root, event.target) : null;
+    if (!root || at === null || !(event.target instanceof Element)) return;
+    const section = columnSections(root)[at.column];
+    const item = section ? cardItems(section)[at.card] : undefined;
+    if (!item || appControlAt(item, event.target)) return;
+    event.preventDefault();
+    focusPointOf(item)?.focus({ preventScroll: true });
+  };
+
   const named = props['aria-label'] !== undefined || props['aria-labelledby'] !== undefined;
   const rootStyle: CSSProperties | undefined =
     width === null ? style : ({ '--flg-kanban-column-width': width, ...style } as CSSProperties);
@@ -207,7 +238,10 @@ export const Kanban = forwardRef<HTMLDivElement, KanbanProps>(function Kanban(
       {...props}
       className={clsx('flg-kanban', className)}
       style={rootStyle}
+      data-movable={movable ? '' : undefined}
+      data-order={movable ? (sorted ? 'sorted' : 'manual') : undefined}
       onKeyDown={composeEventHandlers(onKeyDown, handleKeyDown)}
+      onMouseDown={composeEventHandlers(onMouseDown, handleMouseDown)}
     >
       <div ref={scrollerRef} className="flg-kanban-scroller">
         {board.columns.map((column) =>
@@ -228,11 +262,20 @@ export const Kanban = forwardRef<HTMLDivElement, KanbanProps>(function Kanban(
               labels={words}
               locale={locale}
               renderLink={renderLink}
+              helpId={movable ? helpId : undefined}
               onToggle={toggle}
             />
           ),
         )}
       </div>
+      {movable ? (
+        <>
+          <p className="flg-visually-hidden" id={helpId}>
+            {words.keyHelp(modifier, board.sorted)}
+          </p>
+          {region}
+        </>
+      ) : null}
     </div>
   );
 });

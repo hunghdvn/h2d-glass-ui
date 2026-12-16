@@ -23,6 +23,7 @@ export function ColumnView({
   labels,
   locale,
   renderLink,
+  helpId,
   onToggle,
 }: {
   column: BoardColumn;
@@ -30,6 +31,8 @@ export function ColumnView({
   labels: KanbanLabels;
   locale: string;
   renderLink: KanbanProps['renderLink'];
+  /** The id of the key help of a movable board; `undefined` on a read-only one. */
+  helpId: string | undefined;
   onToggle: (column: BoardColumn, next: boolean, pressed: HTMLElement) => void;
 }): ReactElement {
   const id = useId();
@@ -128,6 +131,9 @@ export function ColumnView({
                   card={card.props}
                   boardRenderLink={renderLink}
                   lockedLabel={labels.locked}
+                  movable={card.movable}
+                  helpId={helpId}
+                  handleLabel={labels.moveCard(card.name)}
                 />
               ))}
         </ol>

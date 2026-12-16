@@ -863,6 +863,12 @@ describe('cards', () => {
     expect(item().querySelector('[aria-describedby]')).toBeNull();
   });
 
+  it('keeps the hidden word of a plain locked card', () => {
+    render(Board(<KanbanCard value="d" title={TITLE} locked />));
+    expect(item().querySelector('.flg-visually-hidden')!.textContent).toBe('Locked');
+    expect(item().hasAttribute('tabindex')).toBe(false);
+  });
+
   it('renders a card again only when its own props change (§3.12)', () => {
     const spy = vi.fn((p: KanbanCardLinkProps) => <a {...p}>{p.children}</a>);
     let flip = () => {};

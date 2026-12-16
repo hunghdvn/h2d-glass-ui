@@ -1,10 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
-import { expect, fn, waitFor, within } from 'storybook/test';
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
+import { holdTimeouts } from '../../../.storybook/clock';
 import { MoreIcon, TrashIcon } from '../../../.storybook/icons';
-import { realUserEventFor } from '../../../.storybook/real-input';
+import { onPlatform } from '../../../.storybook/platform';
+import { realUserEvent, realUserEventFor } from '../../../.storybook/real-input';
 import { afterLayout, withViewport } from '../../../.storybook/viewport';
+import { withoutHover } from '../../../.storybook/without-hover';
 import {
   AlertCircleIcon,
   CalendarIcon,
@@ -17,8 +20,8 @@ import { Badge } from '../badge/Badge';
 import { Button } from '../button/Button';
 import { IconButton } from '../icon-button/IconButton';
 import { Rating } from '../rating/Rating';
-import { Kanban, KanbanCard, KanbanColumn } from './Kanban';
-import type { KanbanCardProps, KanbanLabels, KanbanProps } from './Kanban';
+import { Kanban, KanbanCard, KanbanColumn, MOVED_MS } from './Kanban';
+import type { KanbanCardMove, KanbanCardProps, KanbanLabels, KanbanProps } from './Kanban';
 
 /**
  * What the mockups draw with CSS of their own for the content of the app, not of the library: the
@@ -72,6 +75,25 @@ const VI: Partial<KanbanLabels> = {
   collapseColumn: (column) => `Thu gọn cột ${column}`,
   collapsedColumn: (column, count) => `${column}, ${count}`,
   locked: 'Đã khoá',
+  moveCard: (card) => `Dời ${card}`,
+  keyHelp: (modifier, sorted) =>
+    sorted
+      ? `Nhấn ${modifier}+Shift với phím mũi tên trái hay phải để dời thẻ sang cột khác, hoặc Shift+F10 để mở menu dời.`
+      : `Nhấn ${modifier}+Shift với phím mũi tên để dời thẻ, hoặc Shift+F10 để mở menu dời.`,
+  moveTo: 'Chuyển sang',
+  refused: 'không nhận',
+  moveUp: 'Lên',
+  moveDown: 'Xuống',
+  moveToTop: 'Lên đầu',
+  moveToBottom: 'Xuống cuối',
+  cannotDrop: 'Không nhận thẻ này',
+  cardMoved: (card, column, position, count) =>
+    `${card} đã sang ${column}, vị trí ${position} trên ${count}`,
+  cardMovedToColumn: (card, column) => `${card} đã sang ${column}`,
+  cardMovedCollapsed: (card, column) => `${card} đã sang đầu cột ${column}, cột đang thu gọn`,
+  cannotMove: (card, column, reason) => `${card} không sang ${column} được: ${reason}`,
+  cardLocked: (card) => `${card} đã khoá, không dời được`,
+  orderSorted: 'Bảng này tự sắp thẻ, nên thẻ chỉ dời được sang cột khác.',
 };
 
 const vi = { locale: 'vi-VN', labels: VI } satisfies Partial<KanbanProps>;
@@ -840,6 +862,290 @@ export const KanbanCardsHrm: Story = {
       canvasElement.querySelector('.flg-kanban-card-meta .flg-badge[data-variant="accent"] svg'),
     ).not.toBeNull();
     await expect(all(canvasElement, '.flg-kanban-card-end > .flg-avatar')).toHaveLength(3);
+    // P8.2: the meta row is 24px tall at least, holds the Rating of a size that fits it, and the
+    // Avatar at its end is 24px.
+    const first = card(canvasElement, 'Đặng Minh Khoa');
+    const meta = first.querySelector<HTMLElement>('.flg-kanban-card-meta')!;
+    await expect(box(meta).height).toBeGreaterThanOrEqual(24);
+    await expect(meta.contains(rating)).toBe(true);
+    await expect(rating).toHaveAttribute('data-size', 'sm');
+    await expect(size(meta.querySelector('.flg-kanban-card-end .flg-avatar')!)).toEqual([24, 24]);
+  },
+};
+
+// ---------------------------------------------------------------------------------------------------
+// Moving: the handle, the flag of a card that has just moved, and the menu (spec phase 9 §4.3).
+
+type Lanes = Record<string, Deal[]>;
+
+/** The lanes after the move: the card leaves its place and is inserted where `to` says. */
+function applyMove(lanes: Lanes, move: KanbanCardMove): Lanes {
+  const source = lanes[move.from.column] ?? [];
+  const taken = source[move.from.index]!;
+  const next: Lanes = {
+    ...lanes,
+    [move.from.column]: source.filter((_, at) => at !== move.from.index),
+  };
+  const target = [...(next[move.to.column] ?? [])];
+  target.splice(move.to.index, 0, taken);
+  next[move.to.column] = target;
+  return next;
+}
+
+/** A board that holds its cards in state and applies every move at once, as an app does. */
+function MovingBoard({
+  start,
+  columns,
+  ...props
+}: Omit<KanbanProps, 'children' | 'onCardMove'> & {
+  start: Lanes;
+  columns: (lanes: Lanes) => ReactNode;
+}) {
+  const [lanes, setLanes] = useState(start);
+  return (
+    <Kanban {...props} onCardMove={(move) => setLanes((now) => applyMove(now, move))}>
+      {columns(lanes)}
+    </Kanban>
+  );
+}
+
+/** The handle of a card. */
+const handleOf = (item: Element) =>
+  item.querySelector<HTMLElement>(':scope > button.flg-kanban-handle')!;
+
+/** Real input where there is some (the stories run), and synthetic input where not (the shots). */
+async function input() {
+  return (await realUserEvent()) ?? userEvent;
+}
+
+const dealColumn = (
+  value: string,
+  title: string,
+  deals: Deal[],
+  extra?: Partial<React.ComponentProps<typeof KanbanColumn>>,
+) => (
+  <KanbanColumn key={value} value={value} title={title} {...extra}>
+    {deals.map((deal) => dealCard(deal))}
+  </KanbanColumn>
+);
+
+/**
+ * KC1 (b) (c) (d) on a board that moves: "Đàm phán" in a column of 300px, with the handle of "Gia
+ * hạn hợp đồng 2027" under the pointer, the keyboard focus on the link of "Nâng cấp máy chủ"
+ * (handle shown), "Bản quyền Office 365" `current` and "Tủ điện công nghiệp" at rest (no handle).
+ */
+export const KanbanCardStates: Story = {
+  tags: ['visual-after-play'],
+  render: () => (
+    <main style={{ width: 600 }}>
+      <Kanban aria-label="Pipeline bán hàng" onCardMove={() => {}} {...vi}>
+        <KanbanColumn value="negotiation" title="Đàm phán" tone="accent" summary="4,58 tỷ ₫">
+          {NEGOTIATION.map((deal) =>
+            dealCard(deal, deal.value === 'n3' ? { current: true } : undefined),
+          )}
+        </KanbanColumn>
+      </Kanban>
+    </main>
+  ),
+  play: async ({ canvasElement }) => {
+    const root = rootOf(canvasElement);
+    const hovered = card(root, 'Gia hạn hợp đồng 2027');
+    hovered.setAttribute('data-visual-hover', '');
+    const focused = card(root, 'Nâng cấp máy chủ');
+    linkOf(focused)!.focus({ focusVisible: true });
+    await expect(linkOf(focused)).toHaveFocus();
+
+    const handle = handleOf(focused);
+    await expect(size(handle)).toEqual([20, 24]);
+    // Where the corner is: the card has a border of 1px, so the offsets are read from the style.
+    await expect(css(handle).top).toBe('5px');
+    await expect(css(handle).right).toBe('5px');
+    await expect(css(handle).opacity).toBe('1');
+    await expect(size(handle.querySelector('svg')!)).toEqual([8, 14]);
+    await expect(css(handleOf(card(root, 'Tủ điện công nghiệp'))).opacity).toBe('0');
+    await expect(css(focused.querySelector('.flg-kanban-card-title')!).paddingRight).toBe('16px');
+  },
+};
+
+/** KC1 (g): a finger. The handle is always there, 28px, with an area of 40px round it. */
+export const KanbanCardTouch: Story = {
+  beforeEach: [withoutHover('flg-kanban')],
+  render: () => (
+    <main style={{ width: 600 }}>
+      <Kanban aria-label="Pipeline bán hàng" onCardMove={() => {}} {...vi}>
+        <KanbanColumn
+          value="negotiation"
+          title="Đàm phán"
+          tone="accent"
+          summary="4,58 tỷ ₫"
+          count={4}
+        >
+          {dealCard(NEGOTIATION[0]!)}
+        </KanbanColumn>
+      </Kanban>
+    </main>
+  ),
+  play: async ({ canvasElement }) => {
+    const item = card(canvasElement, 'Gia hạn hợp đồng 2027');
+    const handle = handleOf(item);
+    await expect(size(handle)).toEqual([28, 28]);
+    await expect(css(handle).top).toBe('4px');
+    await expect(css(handle).right).toBe('4px');
+    await expect(css(handle).opacity).toBe('1');
+    await expect(css(item.querySelector('.flg-kanban-card-title')!).paddingRight).toBe('28px');
+  },
+};
+
+/**
+ * KD1 (e): right after `Ctrl+Shift+→` on "Gia hạn hợp đồng 2027": it is at the top of "Chốt
+ * thắng", has the keyboard focus and the strip of a card that has just moved. The timer that takes
+ * the flag off is held, so the strip is still there when the shot is taken.
+ */
+const hold = holdTimeouts(MOVED_MS);
+export const KanbanMoved: Story = {
+  tags: ['visual-after-play', 'reduced-motion'],
+  beforeEach: [onPlatform('other'), hold.beforeEach],
+  render: () => (
+    <main style={{ width: 600 }}>
+      <MovingBoard
+        aria-label="Pipeline bán hàng"
+        columnWidth={272}
+        {...vi}
+        start={{ negotiation: NEGOTIATION, won: WON }}
+        columns={(lanes) => [
+          dealColumn('negotiation', 'Đàm phán', lanes.negotiation!, {
+            tone: 'accent',
+            summary: '4,58 tỷ ₫',
+          }),
+          dealColumn('won', 'Chốt thắng', lanes.won!, { tone: 'success', summary: '245 tr ₫' }),
+        ]}
+      />
+    </main>
+  ),
+  play: async ({ canvasElement }) => {
+    const root = rootOf(canvasElement);
+    const link = linkOf(card(root, 'Gia hạn hợp đồng 2027'))!;
+    link.focus({ focusVisible: true });
+    await expect(link).toHaveFocus();
+    hold.arm();
+    const user = await input();
+    await user.keyboard('{Control>}{Shift>}{ArrowRight}{/Shift}{/Control}');
+    await waitFor(() => {
+      const first = column(root, 'Chốt thắng').querySelector('.flg-kanban-cards > li')!;
+      expect(first.querySelector('.flg-kanban-card-title')).toHaveTextContent(
+        'Gia hạn hợp đồng 2027',
+      );
+      expect(first).toHaveAttribute('data-moved');
+    }, WAIT);
+    await expect(all(root, 'li[data-moved]')).toHaveLength(1);
+    await expect(hold.held()).toEqual([MOVED_MS]);
+    await waitFor(
+      () => expect(document.activeElement).toBe(linkOf(card(root, 'Gia hạn hợp đồng 2027'))),
+      WAIT,
+    );
+  },
+};
+
+/** The five columns of KB1; "Tiềm năng" does not take a card (the menu says so). */
+const refuseProspect: NonNullable<KanbanProps['canMove']> = (_card, _from, to) => to !== 'prospect';
+
+/** Opens the menu of "Gia hạn hợp đồng 2027" and puts the pointer on "Chốt thắng". */
+async function openMenu(root: Element) {
+  const item = card(root, 'Gia hạn hợp đồng 2027');
+  const user = await input();
+  await user.click(handleOf(item));
+  const menu = await waitFor(() => {
+    const found = document.querySelector<HTMLElement>('.flg-kanban-menu');
+    expect(found).not.toBeNull();
+    expect(handleOf(item)).toHaveAttribute('aria-expanded', 'true');
+    return found!;
+  }, WAIT);
+  const choice = (name: string) =>
+    within(menu).getByRole('menuitemradio', { name: new RegExp(name) });
+  choice('Chốt thắng').setAttribute('data-visual-hover', '');
+  return { menu, choice };
+}
+
+/**
+ * KD1 (f): the menu of "Gia hạn hợp đồng 2027", opened from its handle on a board of five columns:
+ * "Tiềm năng" is dimmed with "không nhận", "Đàm phán" has the check, "Chốt thắng" is under the
+ * pointer.
+ */
+export const KanbanMoveMenu: Story = {
+  tags: ['viewport-1440x720', 'visual-after-play'],
+  render: () => (
+    <main style={{ width: 1376, minHeight: 560 }}>
+      <Kanban
+        aria-label="Pipeline bán hàng"
+        columnWidth={272}
+        onCardMove={() => {}}
+        canMove={refuseProspect}
+        {...vi}
+      >
+        {PIPELINE}
+      </Kanban>
+    </main>
+  ),
+  play: async ({ canvasElement }) => {
+    const root = rootOf(canvasElement);
+    // Outside the story tests the window is already the 1440px the harness shoots.
+    const ran = await withViewport(async (viewport) => {
+      await viewport.set(1440, 720);
+      const { menu, choice } = await openMenu(root);
+      await expect(css(menu).minWidth).toBe('250px');
+      await expect(box(menu).width).toBeGreaterThanOrEqual(250 - 0.5);
+      const frame = canvasElement.querySelector('main')!;
+      await expect(box(menu).bottom).toBeLessThanOrEqual(box(frame).bottom + 0.5);
+      await expect(choice('Đàm phán').querySelector('.flg-menu-item-icon svg')).not.toBeNull();
+      await expect(choice('Tiềm năng')).toHaveAttribute('aria-disabled', 'true');
+      return true;
+    });
+    if (ran !== true) await openMenu(root);
+  },
+};
+
+/** KM1 (c): the same menu on a phone, from the 28px handle, with "Đàm phán" in the middle. */
+export const KanbanPhoneMenu: Story = {
+  tags: ['viewport-360x640'],
+  beforeEach: [withoutHover('flg-kanban')],
+  parameters: { stage: 'page' },
+  render: () => (
+    <>
+      <header className="story-kanban-bar">
+        <p className="story-kanban-title">Pipeline bán hàng</p>
+      </header>
+      <main style={{ height: 572 }}>
+        <Kanban
+          aria-label="Pipeline bán hàng"
+          onCardMove={() => {}}
+          canMove={refuseProspect}
+          {...vi}
+        >
+          {PIPELINE}
+        </Kanban>
+      </main>
+    </>
+  ),
+  play: async ({ canvasElement }) => {
+    const root = rootOf(canvasElement);
+    const scroller = root.querySelector<HTMLElement>('.flg-kanban-scroller')!;
+    const negotiation = column(root, 'Đàm phán');
+    const centre = async () => {
+      negotiation.scrollIntoView({ inline: 'center', block: 'nearest' });
+      await waitFor(() => {
+        const middle = box(negotiation).left + box(negotiation).width / 2;
+        const row = box(scroller).left + box(scroller).width / 2;
+        expect(Math.abs(middle - row), '"Đàm phán" is in the middle of the row').toBeLessThan(1);
+      }, WAIT);
+    };
+    const ran = await withViewport(async (viewport) => {
+      await viewport.set(360, 640);
+      await centre();
+      return true;
+    });
+    if (ran !== true) await centre();
+    const { menu } = await openMenu(root);
+    await expect(box(menu).bottom).toBeLessThanOrEqual(640);
   },
 };
 

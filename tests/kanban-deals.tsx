@@ -34,6 +34,8 @@ export interface DealColumn {
   summary?: ReactNode;
   collapsible?: boolean;
   defaultCollapsed?: boolean;
+  /** Drawn as loading: its cards are not drawn. */
+  loading?: boolean;
   cards: DealCard[];
 }
 
@@ -84,11 +86,16 @@ export function applyMove(columns: readonly DealColumn[], move: KanbanCardMove):
   });
 }
 
-/** App-driven edits a test makes to a `MovingBoard` through its `controls` ref. */
+/**
+ * App-driven edits a test makes to a `MovingBoard` through its `controls` ref. Two of them in one
+ * `act` are one commit: `removeCard` then `addCard` is a move that the app makes by itself.
+ */
 export interface MovingBoardControls {
   removeCard(value: string): void;
   addCard(column: string, card: DealCard, index?: number): void;
   setSummary(column: string, summary: ReactNode): void;
+  /** Starts or stops a column loading. */
+  setLoading(column: string, loading: boolean): void;
 }
 
 export interface MovingBoardProps extends Omit<KanbanProps, 'children'> {
@@ -133,6 +140,10 @@ function MovingBoardImpl(
         }),
       ),
     setSummary: (column, summary) => setSummaries((now) => ({ ...now, [column]: summary })),
+    setLoading: (to, loading) =>
+      setColumns((now) =>
+        now.map((column) => (column.value === to ? { ...column, loading } : column)),
+      ),
   }));
   return (
     <Kanban
@@ -154,6 +165,7 @@ function MovingBoardImpl(
           summary={summaries[column.value] ?? column.summary}
           collapsible={column.collapsible}
           defaultCollapsed={column.defaultCollapsed}
+          loading={column.loading}
         >
           {column.cards.map((card) => (
             <KanbanCard

@@ -30,6 +30,7 @@ import {
   moveSideways,
   moveToColumn,
   moveWithin,
+  sameKey,
   sentenceOf,
 } from './kanban-move';
 import type { CardAt, MenuState, MoveResult } from './kanban-move';
@@ -87,6 +88,8 @@ function widthOf(columnWidth: unknown): string | null {
 interface MenuOf {
   open: boolean;
   key: KanbanKey;
+  /** The column of the card when it opened. */
+  column: KanbanKey;
   /** Whether each column takes the card, by the column's key: asked once, when it opened. */
   answers: Map<KanbanKey, boolean>;
 }
@@ -95,7 +98,7 @@ interface MenuOf {
 function placeOfCard(board: Board, key: KanbanKey): CardAt | null {
   for (let column = 0; column < board.columns.length; column += 1) {
     const cards = board.columns[column]!.cards;
-    const card = cards.findIndex((candidate) => Object.is(candidate.key, key));
+    const card = cards.findIndex((candidate) => sameKey(candidate.key, key));
     if (card >= 0) return { column, card };
   }
   return null;
@@ -103,13 +106,16 @@ function placeOfCard(board: Board, key: KanbanKey): CardAt | null {
 
 /**
  * Where the card of an open move menu stands on `board`, or `null` when the menu cannot stay open:
- * the card is gone, cannot move (the board stopped moving cards, or it is locked), or is not
- * drawn (its column is collapsed or loading), so it has no handle to open under.
+ * the card is gone, is in another column than the one it opened in (the app moved it: the menu
+ * would list the wrong columns, under a handle that has gone), cannot move (the board stopped
+ * moving cards, or it is locked), or is not drawn (its column is collapsed or loading), so it has
+ * no handle to open under.
  */
-function menuPlace(board: Board, key: KanbanKey): CardAt | null {
-  const at = placeOfCard(board, key);
+function menuPlace(board: Board, menu: MenuOf): CardAt | null {
+  const at = placeOfCard(board, menu.key);
   const column = at ? board.columns[at.column]! : null;
-  if (at === null || column === null || column.collapsed || column.loading) return null;
+  if (at === null || column === null || !sameKey(column.key, menu.column)) return null;
+  if (column.collapsed || column.loading) return null;
   return column.cards[at.card]!.movable ? at : null;
 }
 
@@ -196,7 +202,6 @@ export const Kanban = forwardRef<HTMLDivElement, KanbanProps>(function Kanban(
     movedTimer.current = setTimeout(() => setMoved(null), MOVED_MS);
   }, []);
   useEffect(() => () => clearTimeout(movedTimer.current), []);
-  const { focusAfterToggle, release, followMove } = useCardFocus(rootRef, board, onFollowed);
 
   // The move menu (spec §3.6): the card it is about, and the answers `canMove` gave when it opened.
   const [menu, setMenu] = useState<MenuOf | null>(null);
@@ -213,10 +218,11 @@ export const Kanban = forwardRef<HTMLDivElement, KanbanProps>(function Kanban(
   );
   // Where its card stands in this render. A menu that cannot stay open closes for good: the card
   // coming back, or the board moving cards again, does not open it again.
-  const menuAt = menu?.open ? menuPlace(board, menu.key) : null;
+  const menuAt = menu?.open ? menuPlace(board, menu) : null;
   if (menu?.open && menuAt === null) setMenu({ ...menu, open: false });
   // What it lists, read again on every render from the answers it was given, so it follows its card
-  // through a change of the layout. A column added while it is open is asked once.
+  // through a change of the layout. A column added while it is open is asked once, so `canMove`
+  // may run during a render, by design.
   let menuView: MenuState | null = null;
   if (menu !== null && menuAt !== null) {
     const { answers } = menu;
@@ -231,6 +237,13 @@ export const Kanban = forwardRef<HTMLDivElement, KanbanProps>(function Kanban(
     });
   }
   const menuShown = menu !== null && menuView !== null ? { key: menu.key, id: menuId } : null;
+  // The focus in the open menu stands for its card (see `menuHome`).
+  const { focusAfterToggle, release, followMove } = useCardFocus(
+    rootRef,
+    board,
+    onFollowed,
+    menuShown,
+  );
 
   // The card of the menu as it is drawn now, found by its key: read after the commit, so a card that
   // the app moved in the same commit is found at its new place.
@@ -249,7 +262,12 @@ export const Kanban = forwardRef<HTMLDivElement, KanbanProps>(function Kanban(
     return item ? handleOf(item) : null;
   };
   // A menu that closes gives the focus to its card, wherever it stands after the commit: its focus
-  // point, or the strip of its column when that is collapsed; never the handle (spec §3.6).
+  // point, or the strip of its column when that is collapsed; never the handle (spec §3.6). A card
+  // that is not drawn (in a loading column) or has gone gives nothing here, and a menu that the
+  // board takes out (it stopped moving cards) asks nothing: the "focus lost" step of `useCardFocus`
+  // takes the focus on from where the card stood, as after the same move by the keys. That step
+  // may focus a column, which this cannot: it is read on every press while the menu is open, so it
+  // must not change the DOM.
   const menuHome = (): HTMLElement | null => {
     const drawn = drawnMenuCard();
     if (!drawn) return null;
@@ -330,7 +348,12 @@ export const Kanban = forwardRef<HTMLDivElement, KanbanProps>(function Kanban(
       answers.set(to.key, answer === true);
       return answer;
     });
-    const next: MenuOf = { open: true, key: card.key, answers };
+    const next: MenuOf = {
+      open: true,
+      key: card.key,
+      column: board.columns[at.column]!.key,
+      answers,
+    };
     clearTimeout(reopen.current);
     if (menu?.open) {
       setMenu({ ...menu, open: false });
@@ -475,7 +498,7 @@ export const Kanban = forwardRef<HTMLDivElement, KanbanProps>(function Kanban(
     if (!at || !card?.movable) return;
     const now = menu?.open ? { key: menu.key } : null;
     const open = event.detail !== 0 && pressed !== undefined ? pressed : now;
-    if (open !== null && Object.is(open.key, card.key)) closeMenu();
+    if (open !== null && sameKey(open.key, card.key)) closeMenu();
     else openMenu(at);
   };
 

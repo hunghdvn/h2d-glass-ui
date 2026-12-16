@@ -3,7 +3,7 @@ import { createRef, useMemo, useState } from 'react';
 import type { ReactElement } from 'react';
 import { renderToStaticMarkup, renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MovingBoard } from '../../../tests/kanban-deals';
+import { DEAL_COLUMNS, MovingBoard } from '../../../tests/kanban-deals';
 import type { MovingBoardControls } from '../../../tests/kanban-deals';
 import { resetDevWarnings } from '../../internal/warn';
 import { Kbd } from '../kbd/Kbd';
@@ -569,6 +569,31 @@ describe('a choice in the move menu', () => {
     expect(marked()).toEqual([]);
   });
 
+  it('gives the focus where the keys do when it moves the card into a loading column', () => {
+    // The card is not drawn there: the card now at its old place takes the focus.
+    const columns = DEAL_COLUMNS.map((column) =>
+      column.value === 'contact' ? { ...column, loading: true } : column,
+    );
+    const keys = render(<MovingBoard columns={columns} />);
+    link(N1).focus();
+    fireEvent.keyDown(link(N1), { key: 'ArrowLeft', ctrlKey: true, shiftKey: true });
+    expect(document.activeElement).toBe(link('n2'));
+    keys.unmount();
+
+    const onCardMove = vi.fn();
+    render(<MovingBoard columns={columns} onCardMove={onCardMove} />);
+    press(handle(N1));
+    act(() => radio('Tiếp cận').click());
+    expect(onCardMove).toHaveBeenLastCalledWith({
+      card: 'n1',
+      from: { column: 'negotiation', index: 0 },
+      to: { column: 'contact', index: 0, after: null, before: null },
+    });
+    expect(isOpen()).toBe(false);
+    expect(document.activeElement).toBe(link('n2'));
+    expect(marked()).toEqual([]);
+  });
+
   it('gives the focus to the strip of a collapsed column it moved the card to', () => {
     render(<MovingBoard />);
     item('p1').focus();
@@ -606,6 +631,8 @@ describe('the move menu closing by itself', () => {
     act(() => controls.current!.removeCard('n1'));
     expect(isOpen()).toBe(false);
     expect(menuOf().children).toHaveLength(0);
+    // The focus goes as it does when a card with the focus leaves: to the card now at its place.
+    expect(document.activeElement).toBe(link('n2'));
     // Closed for good: the card coming back does not bring it back.
     act(() =>
       controls.current!.addCard('negotiation', { value: 'n1', title: N1, href: '#deal-n1' }, 0),
@@ -643,8 +670,74 @@ describe('the move menu closing by itself', () => {
     rerender(board(false));
     expect(document.querySelector('.flg-kanban-handle')).toBeNull();
     expect(document.querySelector('[role="menu"]')).toBeNull();
+    // The menu went with the focus in it: the card's link takes it.
+    expect(document.activeElement).toBe(link('X'));
     rerender(board(true));
     expect(isOpen()).toBe(false);
     expect(handle('X')).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('gives the focus to a neighbour when the board stops moving a card that is plain', () => {
+    // A plain card of a read-only board takes no focus: the nearest card in its column that does.
+    const board = (movable: boolean) => (
+      <Kanban aria-label="B" onCardMove={movable ? noMove : undefined}>
+        <KanbanColumn value="a" title="A">
+          <KanbanCard value="p" title="P" />
+          <KanbanCard value="l" title="L" href="#l" />
+        </KanbanColumn>
+      </Kanban>
+    );
+    const { rerender } = render(board(true));
+    press(handle('P'));
+    expect(isOpen()).toBe(true);
+    rerender(board(false));
+    expect(document.activeElement).toBe(link('L'));
+  });
+
+  it('gives the focus as a card that has it does when its column starts loading', () => {
+    // With no menu: the link of the card leaves, and its column, with no other card drawn and no
+    // collapse button, takes the focus.
+    const controls = createRef<MovingBoardControls>();
+    const keys = render(<MovingBoard controls={controls} />);
+    link(N1).focus();
+    act(() => controls.current!.setLoading('negotiation', true));
+    expect(document.activeElement).toBe(region('Đàm phán'));
+    keys.unmount();
+
+    render(<MovingBoard controls={controls} />);
+    press(handle(N1));
+    expect(isOpen()).toBe(true);
+    act(() => controls.current!.setLoading('negotiation', true));
+    expect(isOpen()).toBe(false);
+    expect(menuOf().children).toHaveLength(0);
+    expect(document.activeElement).toBe(region('Đàm phán'));
+  });
+
+  it('closes when the app moves its card to another column, with the focus on it there', () => {
+    const controls = createRef<MovingBoardControls>();
+    render(<MovingBoard controls={controls} />);
+    press(handle(N1));
+    expect(isOpen()).toBe(true);
+    act(() => {
+      controls.current!.removeCard('n1');
+      controls.current!.addCard('won', { value: 'n1', title: N1, href: '#deal-n1' }, 1);
+    });
+    expect(isOpen()).toBe(false);
+    expect(menuOf().children).toHaveLength(0);
+    expect(link(N1).closest('section')).toBe(region('Chốt thắng'));
+    expect(handle(N1)).toHaveAttribute('aria-expanded', 'false');
+    expect(handle(N1).hasAttribute('aria-controls')).toBe(false);
+    expect(document.activeElement).toBe(link(N1));
+  });
+
+  it('gives the focus back from the menu itself, where a pointer that leaves puts it', () => {
+    const controls = createRef<MovingBoardControls>();
+    render(<MovingBoard controls={controls} />);
+    press(handle(N1));
+    fireEvent.pointerLeave(menuOf(), { pointerType: 'mouse' });
+    expect(document.activeElement).toBe(menuOf());
+    act(() => controls.current!.removeCard('n1'));
+    expect(isOpen()).toBe(false);
+    expect(document.activeElement).toBe(link('n2'));
   });
 });

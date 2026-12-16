@@ -8,16 +8,19 @@ import {
   collapseButtonOf,
   columnSections,
   focusPointOf,
+  moveMenuOf,
   stripButtonOf,
   toggleOf,
 } from './kanban-dom';
+import { sameKey } from './kanban-move';
 import { layoutSignature } from './kanban-structure';
 import type { Board, BoardColumn } from './kanban-structure';
 import type { KanbanCardMove, KanbanKey } from './types';
 
 /**
  * The element of a card that has the focus (its focus point, or a control of the app's in it), and
- * where that card was at the last commit.
+ * where that card was at the last commit. Or the element of the card's open move menu that has the
+ * focus: the menu stands for its card.
  */
 interface HeldCard {
   kind: 'card';
@@ -25,6 +28,8 @@ interface HeldCard {
   card: KanbanKey;
   column: KanbanKey;
   index: number;
+  /** The element is in the move menu of the card, not in the card. */
+  inMenu: boolean;
 }
 
 /** The collapse button or the strip that has the focus, and its column. */
@@ -55,17 +60,33 @@ interface Follow {
   kind: 'keys' | 'drop';
 }
 
-/** Keys compare as a Set does (SameValueZero), as the board's duplicate check does. */
-const sameKey = (a: KanbanKey, b: KanbanKey) => a === b || (Number.isNaN(a) && Number.isNaN(b));
+/** The card whose move menu is open, if any. */
+type OpenMenu = { key: KanbanKey } | null;
 
 const columnIndex = (board: Board, key: KanbanKey) =>
   board.columns.findIndex((column) => sameKey(column.key, key));
 
 /**
- * What of `board` `element` is, read from the DOM: in a card (and where the card is), or the
- * collapse button or the strip of a column; null for anything else.
+ * What of `board` `element` is, read from the DOM: in a card (and where the card is), in the open
+ * move menu of a card (and where that card is), or the collapse button or the strip of a column;
+ * null for anything else.
  */
-function heldAt(root: HTMLElement, board: Board, element: HTMLElement): Held | null {
+function heldAt(
+  root: HTMLElement,
+  board: Board,
+  element: HTMLElement,
+  menu: OpenMenu,
+): Held | null {
+  if (moveMenuOf(root)?.contains(element)) {
+    if (menu === null) return null;
+    for (const column of board.columns) {
+      const index = column.cards.findIndex((card) => sameKey(card.key, menu.key));
+      if (index >= 0) {
+        return { kind: 'card', element, card: menu.key, column: column.key, index, inMenu: true };
+      }
+    }
+    return null;
+  }
   const at = cardOf(root, element);
   if (at === null) {
     const toggle = toggleOf(root, element);
@@ -75,7 +96,7 @@ function heldAt(root: HTMLElement, board: Board, element: HTMLElement): Held | n
   const column: BoardColumn | undefined = board.columns[at.column];
   const card = column?.cards[at.card];
   return column && card
-    ? { kind: 'card', element, card: card.key, column: column.key, index: at.card }
+    ? { kind: 'card', element, card: card.key, column: column.key, index: at.card, inMenu: false }
     : null;
 }
 
@@ -108,8 +129,8 @@ function focusToggle(section: HTMLElement, collapsed: boolean): void {
 }
 
 /**
- * The focus of a card whose element that had the focus (its focus point, or a control of the
- * app's in it) a commit of the board took out of the DOM, in the order of Claude chốt 9: (a)
+ * The focus of a card whose element that had the focus (its focus point, a control of the app's
+ * in it, or its move menu) a commit of the board took out of the DOM, in this order: (a)
  * the card is still on the board in a collapsed column → that column's strip; (b) the card is
  * still on the board with a focus point → that one; (c) its old column is collapsed → the
  * strip; (d) its old column has a card that takes the focus → the card at its place (clamped
@@ -166,19 +187,28 @@ function refocus(root: HTMLElement, board: Board, lost: HeldCard): void {
 /**
  * The "focus lost" step of a commit: the held element that the commit took out, with the focus
  * dropped to the page, hands the focus to the nearest place on the board. The element that takes
- * it is held from its `focusin`.
+ * it is held from its `focusin`. The move menu of a card that the commit closed counts as taken
+ * out with the focus still in it, too: its items go, but the menu itself, where a pointer that
+ * leaves it puts the focus, stays hidden in the DOM.
  */
-function keepFocus(root: HTMLElement, board: Board, held: { current: Held | null }): void {
+function keepFocus(
+  root: HTMLElement,
+  board: Board,
+  held: { current: Held | null },
+  menu: OpenMenu,
+): void {
   const now = held.current;
   if (now === null) return;
-  if (now.element.isConnected) {
+  const closed = now.kind === 'card' && now.inMenu && menu === null;
+  if (now.element.isConnected && !closed) {
     // Still there: note where it is now, so a removal later starts from its latest place.
-    held.current = heldAt(root, board, now.element) ?? now;
+    held.current = heldAt(root, board, now.element, menu) ?? now;
     return;
   }
   held.current = null;
   const active = root.ownerDocument.activeElement;
-  if (active !== null && active !== root.ownerDocument.body) return;
+  const inMenu = closed && active !== null && (moveMenuOf(root)?.contains(active) ?? false);
+  if (active !== null && active !== root.ownerDocument.body && !inMenu) return;
   if (now.kind === 'card') {
     refocus(root, board, now);
     return;
@@ -296,6 +326,12 @@ function followTo(
  * (a font or an image to wait for); the held element is kept until then. The cost: within that
  * wait, a control of the app's that its own render took out of a card counts as the board's too.
  *
+ * `menu` is the card whose move menu is open. The focus in that menu stands for the card: a commit
+ * that closes the menu with the focus still in it (the menu has nothing to give it back to, as when
+ * its card went into a loading column or left the data, or the board stopped moving cards and took
+ * the menu out) hands the focus on from where the card stood when the menu last saw it, as for a
+ * focus point that the commit took out.
+ *
  * `followMove` asks the focus to follow a card the board asked the app to move: at the first
  * commit with another layout that shows the card at its new place, after the "focus lost" step.
  * A move by the keys or the menu that the focus follows into an open column calls `onFollowed`.
@@ -304,6 +340,7 @@ export function useCardFocus(
   rootRef: RefObject<HTMLDivElement | null>,
   board: Board,
   onFollowed?: (card: KanbanKey) => void,
+  menu: OpenMenu = null,
 ): {
   focusAfterToggle(column: KanbanKey, collapsed: boolean): void;
   release(element: HTMLElement): void;
@@ -322,8 +359,12 @@ export function useCardFocus(
   // between the two when the commit is a view transition that waits for a font or an image; until
   // the effect below has judged the held element, nothing else lets go of it.
   const inCommit = useRef(false);
+  // The card of the open move menu, as the commit shows it: written before the layout effects, in
+  // one of which the menu that opens takes the focus.
+  const openMenu = useRef<OpenMenu>(null);
   useWriteOnCommit(() => {
     inCommit.current = true;
+    openMenu.current = menu;
   });
 
   useIsoLayoutEffect(() => {
@@ -331,7 +372,10 @@ export function useCardFocus(
     if (!root) return undefined;
     const onFocusIn = (event: FocusEvent) => {
       const target = event.target;
-      held.current = target instanceof HTMLElement ? heldAt(root, latest.current, target) : null;
+      held.current =
+        target instanceof HTMLElement
+          ? heldAt(root, latest.current, target, openMenu.current)
+          : null;
     };
     const onFocusOut = (event: FocusEvent) => {
       const next = event.relatedTarget;
@@ -392,7 +436,7 @@ export function useCardFocus(
         focusToggle(section, request.collapsed);
       }
     }
-    keepFocus(root, board, held);
+    keepFocus(root, board, held, openMenu.current);
     if (following.current !== null) {
       following.current = follow(root, board, following.current, onFollowed);
     }

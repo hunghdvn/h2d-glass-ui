@@ -148,8 +148,9 @@ function centres(root: HTMLElement): (point: NavPoint) => number {
 }
 
 /**
- * A board of columns of cards, read-only here. The columns and cards are read from `children`
- * without rendering them, so write them in the component that renders the Kanban.
+ * A board of columns of cards. It moves cards (with the keys and a move menu) when `onCardMove` is
+ * given, and is read-only without it. The columns and cards are read from `children` without
+ * rendering them, so write them in the component that renders the Kanban.
  */
 export const Kanban = forwardRef<HTMLDivElement, KanbanProps>(function Kanban(
   {

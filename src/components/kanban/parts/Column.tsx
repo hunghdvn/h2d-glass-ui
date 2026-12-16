@@ -25,6 +25,7 @@ export function ColumnView({
   renderLink,
   helpId,
   moved,
+  menu,
   onToggle,
 }: {
   column: BoardColumn;
@@ -36,6 +37,8 @@ export function ColumnView({
   helpId: string | undefined;
   /** The card the board marks as just moved, if any. */
   moved: { key: KanbanKey } | null;
+  /** The card whose move menu is open, and the menu's id. */
+  menu: { key: KanbanKey; id: string } | null;
   onToggle: (column: BoardColumn, next: boolean, pressed: HTMLElement) => void;
 }): ReactElement {
   const id = useId();
@@ -138,6 +141,11 @@ export function ColumnView({
                   helpId={helpId}
                   handleLabel={labels.moveCard(card.name)}
                   moved={moved !== null && Object.is(moved.key, card.key)}
+                  menuControls={
+                    menu !== null && card.movable && Object.is(menu.key, card.key)
+                      ? menu.id
+                      : undefined
+                  }
                 />
               ))}
         </ol>

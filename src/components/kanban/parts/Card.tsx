@@ -18,6 +18,7 @@ export const CardView = memo(function CardView({
   helpId,
   handleLabel,
   moved,
+  menuControls,
 }: {
   card: KanbanCardProps;
   boardRenderLink: KanbanProps['renderLink'];
@@ -30,6 +31,8 @@ export const CardView = memo(function CardView({
   handleLabel: string;
   /** The keys or the menu just moved this card here: it is marked for a second (spec §3.7). */
   moved: boolean;
+  /** The id of the board's move menu while it is open for this card. */
+  menuControls: string | undefined;
 }): ReactElement {
   const id = useId();
   const titleId = `${id}-title`;
@@ -136,7 +139,8 @@ export const CardView = memo(function CardView({
           className="flg-kanban-handle"
           tabIndex={-1}
           aria-haspopup="menu"
-          aria-expanded="false"
+          aria-expanded={menuControls === undefined ? 'false' : 'true'}
+          aria-controls={menuControls}
           aria-label={handleLabel}
         >
           <GripIcon aria-hidden="true" width={8} height={14} />

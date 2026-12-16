@@ -112,6 +112,28 @@ export function cardOf(
 }
 
 /**
+ * The place on the board of `root` of the card whose move handle `target` is, or sits in. `null`
+ * for anything else, the handles of a board inside a card included.
+ */
+export function handleAt(
+  root: HTMLElement,
+  target: EventTarget | null,
+): { column: number; card: number } | null {
+  if (!(target instanceof Element)) return null;
+  const button = target.closest<HTMLElement>('button.flg-kanban-handle');
+  const at = button ? cardOf(root, button) : null;
+  if (!button || at === null) return null;
+  const section = columnSections(root)[at.column];
+  const item = section ? cardItems(section)[at.card] : undefined;
+  return item && handleOf(item) === button ? at : null;
+}
+
+/** The move menu of a movable board: a child of its root. */
+export function moveMenuOf(root: HTMLElement): HTMLElement | null {
+  return childrenOf(root, '.flg-kanban-menu')[0] ?? null;
+}
+
+/**
  * Which button of a column of the board of `root` `target` is: the collapse button of an open
  * column, or the button of a strip. `null` for anything else, the buttons of a board inside a card
  * included.

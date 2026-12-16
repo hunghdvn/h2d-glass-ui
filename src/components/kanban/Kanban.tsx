@@ -1,12 +1,12 @@
 'use client';
 
 import { clsx } from 'clsx';
-import { forwardRef, useId, useMemo, useRef, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, MouseEvent } from 'react';
 import { markPart } from '../../internal/collect-children';
 import { composeEventHandlers } from '../../internal/compose-event-handlers';
 import { mergeRefs } from '../../internal/merge-refs';
-import { useApplePlatform } from '../../internal/platform';
+import { isApplePlatform, useApplePlatform } from '../../internal/platform';
 import { useAnnounce } from '../../internal/use-announce';
 import { devWarn } from '../../internal/warn';
 import { withDefaults } from '../../internal/with-defaults';
@@ -20,6 +20,8 @@ import {
   pointOf,
   stripButtonOf,
 } from './kanban-dom';
+import { askOf, moveSideways, moveWithin, sentenceOf } from './kanban-move';
+import type { CardAt, MoveResult } from './kanban-move';
 import { cardAbove, cardBelow, edgeCard, sideTarget } from './kanban-nav';
 import type { NavPoint } from './kanban-nav';
 import { readBoard } from './kanban-structure';
@@ -45,6 +47,10 @@ export type {
 export type { KanbanLabels } from './labels';
 
 const LEVELS: readonly unknown[] = [2, 3, 4, 5, 6];
+const ARROWS: readonly string[] = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+
+/** How long a card that the keys or the menu moved stays marked as just moved (spec §3.7). */
+export const MOVED_MS = 1000;
 
 const W_MOVES_WITHOUT_HANDLER =
   '<Kanban> canMove or order is set without onCardMove; it has no effect, and the board stays read-only.';
@@ -128,11 +134,21 @@ export const Kanban = forwardRef<HTMLDivElement, KanbanProps>(function Kanban(
   const helpId = `${useId()}-help`;
   // The server and the first client render say "Control"; an Apple system is known after mount.
   const modifier = useApplePlatform() === true ? 'Command' : 'Control';
-  const { region } = useAnnounce();
+  const { region, announce } = useAnnounce();
   const rootRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const mergedRef = useMemo(() => mergeRefs(ref, rootRef), [ref]);
-  const { focusAfterToggle, release } = useCardFocus(rootRef, board);
+  // The card that the keys or the menu just moved, marked through every render of the app until
+  // its time is up; a later move takes the mark over (spec §3.7).
+  const [moved, setMoved] = useState<{ key: KanbanKey } | null>(null);
+  const movedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const onFollowed = useCallback((key: KanbanKey) => {
+    clearTimeout(movedTimer.current);
+    setMoved({ key });
+    movedTimer.current = setTimeout(() => setMoved(null), MOVED_MS);
+  }, []);
+  useEffect(() => () => clearTimeout(movedTimer.current), []);
+  const { focusAfterToggle, release, followMove } = useCardFocus(rootRef, board, onFollowed);
   // A row of columns that overflows with nothing inside for Tab (every column a plain one that
   // fits) is a stop of its own, named as the board is (spec §3.5).
   useScrollEdges(scrollerRef, scrollerRef, {
@@ -164,12 +180,62 @@ export const Kanban = forwardRef<HTMLDivElement, KanbanProps>(function Kanban(
     column.props.onCollapsedChange?.(next);
   };
 
+  // One move of the card at `at`, whichever way it came (spec §3.3, §3.8): the app is told once,
+  // the sentence is said at once, before the app answers, and the focus follows the card once the
+  // app has moved it. The focus is asked first, so an answer the app commits at once finds it. A
+  // held key says that a card is locked, or that the board is sorted, once.
+  const perform = (
+    result: MoveResult | null,
+    at: CardAt,
+    repeat: boolean,
+    kind: 'keys' | 'drop',
+  ): void => {
+    const card = board.columns[at.column]?.cards[at.card];
+    if (result === null || card === undefined) return;
+    switch (result.kind) {
+      case 'move':
+        followMove(result.move, kind);
+        onCardMove?.(result.move);
+        announce(sentenceOf(board, result.move, words));
+        break;
+      case 'refused':
+        announce(
+          words.cannotMove(card.name, result.column.name, result.reason || words.cannotDrop),
+        );
+        break;
+      case 'locked':
+        if (!repeat) announce(words.cardLocked(card.name));
+        break;
+      case 'sorted':
+        if (!repeat) announce(words.orderSorted);
+        break;
+    }
+  };
+
   // The arrow keys of spec §3.5, caught at the root on their way up from a card's focus point or a
   // strip's button. A key the board handles is cancelled even where it goes nowhere (an edge), so
   // the column and the page do not scroll instead. `board` is the one of the last commit.
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.defaultPrevented || event.nativeEvent.isComposing) return;
-    // Plan B: the move keys go before this line.
+    // The move keys: the modifier of the platform (⌘ on Apple systems, else Control) and Shift
+    // with an arrow, on a card of a movable board, with no other modifier.
+    if (movable && event.shiftKey && !event.altKey && ARROWS.includes(event.key)) {
+      const apple = isApplePlatform();
+      const modifier = apple ? event.metaKey : event.ctrlKey;
+      const other = apple ? event.ctrlKey : event.metaKey;
+      const root = rootRef.current;
+      const point = modifier && !other && root ? pointOf(root, event.target) : null;
+      if (point !== null && point.card !== null) {
+        event.preventDefault();
+        const at: CardAt = { column: point.column, card: point.card };
+        const result =
+          event.key === 'ArrowUp' || event.key === 'ArrowDown'
+            ? moveWithin(board, at, event.key === 'ArrowUp' ? -1 : 1)
+            : moveSideways(board, at, event.key === 'ArrowLeft' ? -1 : 1, askOf(canMove, devWarn));
+        perform(result, at, event.repeat, 'keys');
+        return;
+      }
+    }
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const root = rootRef.current;
     if (!root) return;
@@ -263,6 +329,7 @@ export const Kanban = forwardRef<HTMLDivElement, KanbanProps>(function Kanban(
               locale={locale}
               renderLink={renderLink}
               helpId={movable ? helpId : undefined}
+              moved={moved}
               onToggle={toggle}
             />
           ),

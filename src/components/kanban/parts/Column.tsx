@@ -10,7 +10,7 @@ import { Skeleton } from '../../skeleton/Skeleton';
 import type { BoardColumn } from '../kanban-structure';
 import { countWords } from '../labels';
 import type { KanbanLabels } from '../labels';
-import type { KanbanProps } from '../types';
+import type { KanbanKey, KanbanProps } from '../types';
 import { useScrollEdges } from '../use-scroll-edges';
 import { CardView } from './Card';
 
@@ -24,6 +24,7 @@ export function ColumnView({
   locale,
   renderLink,
   helpId,
+  moved,
   onToggle,
 }: {
   column: BoardColumn;
@@ -33,6 +34,8 @@ export function ColumnView({
   renderLink: KanbanProps['renderLink'];
   /** The id of the key help of a movable board; `undefined` on a read-only one. */
   helpId: string | undefined;
+  /** The card the board marks as just moved, if any. */
+  moved: { key: KanbanKey } | null;
   onToggle: (column: BoardColumn, next: boolean, pressed: HTMLElement) => void;
 }): ReactElement {
   const id = useId();
@@ -134,6 +137,7 @@ export function ColumnView({
                   movable={card.movable}
                   helpId={helpId}
                   handleLabel={labels.moveCard(card.name)}
+                  moved={moved !== null && Object.is(moved.key, card.key)}
                 />
               ))}
         </ol>

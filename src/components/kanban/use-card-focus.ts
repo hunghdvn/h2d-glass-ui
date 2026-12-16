@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useReducer, useRef } from 'react';
 import type { RefObject } from 'react';
 import { useIsoLayoutEffect } from '../../internal/use-iso-layout-effect';
+import { useWriteOnCommit } from '../../internal/use-write-on-commit';
 import {
   cardItems,
   cardOf,
@@ -10,8 +11,9 @@ import {
   stripButtonOf,
   toggleOf,
 } from './kanban-dom';
+import { layoutSignature } from './kanban-structure';
 import type { Board, BoardColumn } from './kanban-structure';
-import type { KanbanKey } from './types';
+import type { KanbanCardMove, KanbanKey } from './types';
 
 /**
  * The element of a card that has the focus (its focus point, or a control of the app's in it), and
@@ -38,6 +40,19 @@ type Held = HeldCard | HeldToggle;
 interface Pending {
   column: KanbanKey;
   collapsed: boolean;
+}
+
+/** A move of the board's whose card the focus follows once the app has moved it (spec §3.7). */
+interface Follow {
+  card: KanbanKey;
+  from: { column: KanbanKey; index: number };
+  /** The target column. */
+  column: KanbanKey;
+  /** The place in it; `null` where the board cannot know it (sorted, collapsed or loading). */
+  index: number | null;
+  /** The layout the move was asked on, or the last one the card was still at `from` in. */
+  signature: string;
+  kind: 'keys' | 'drop';
 }
 
 /** Keys compare as a Set does (SameValueZero), as the board's duplicate check does. */
@@ -94,13 +109,13 @@ function focusToggle(section: HTMLElement, collapsed: boolean): void {
 
 /**
  * The focus of a card whose element that had the focus (its focus point, or a control of the
- * app's in it) a commit of the board took out of the DOM, in the order of Claude chốt 9: (a) the
- * card is still on the board in a collapsed column → that column's strip; (b) the card is still on
- * the board with a focus point → that one; (c) its old column is collapsed → the strip; (d) its old
- * column has a card that takes the focus → the card at its place (clamped to the last), else the
- * nearest that does, the one below first; (e) none, and the column has a collapse button → that;
- * (f) the old column is still there → its section; (g) it is gone → nothing. A loading column draws
- * no card, so it has none.
+ * app's in it) a commit of the board took out of the DOM, in the order of Claude chốt 9: (a)
+ * the card is still on the board in a collapsed column → that column's strip; (b) the card is
+ * still on the board with a focus point → that one; (c) its old column is collapsed → the
+ * strip; (d) its old column has a card that takes the focus → the card at its place (clamped
+ * to the last), else the nearest that does, the one below first; (e) none, and the column has
+ * a collapse button → that; (f) the old column is still there → its section; (g) it is gone →
+ * nothing. A loading column draws no card, so it has none.
  */
 function refocus(root: HTMLElement, board: Board, lost: HeldCard): void {
   const sections = columnSections(root);
@@ -149,6 +164,98 @@ function refocus(root: HTMLElement, board: Board, lost: HeldCard): void {
 }
 
 /**
+ * The "focus lost" step of a commit: the held element that the commit took out, with the focus
+ * dropped to the page, hands the focus to the nearest place on the board. The element that takes
+ * it is held from its `focusin`.
+ */
+function keepFocus(root: HTMLElement, board: Board, held: { current: Held | null }): void {
+  const now = held.current;
+  if (now === null) return;
+  if (now.element.isConnected) {
+    // Still there: note where it is now, so a removal later starts from its latest place.
+    held.current = heldAt(root, board, now.element) ?? now;
+    return;
+  }
+  held.current = null;
+  const active = root.ownerDocument.activeElement;
+  if (active !== null && active !== root.ownerDocument.body) return;
+  if (now.kind === 'card') {
+    refocus(root, board, now);
+    return;
+  }
+  // A collapse button or a strip that this commit took out with the focus: the app changed the
+  // column later than a press (an `onCollapsedChange` that waits). The column's button as it is
+  // drawn now takes the focus; a column that went takes nothing.
+  const c = columnIndex(board, now.column);
+  const section = columnSections(root)[c];
+  if (board.columns[c] && section) focusToggle(section, board.columns[c].collapsed);
+}
+
+/**
+ * The place of the card `card` in the column `column`, at `index` when that is not `null`, or
+ * `null` when it is not there.
+ */
+function placeOf(
+  board: Board,
+  column: KanbanKey,
+  index: number | null,
+  card: KanbanKey,
+): { column: number; card: number } | null {
+  const c = columnIndex(board, column);
+  const cards = c < 0 ? [] : board.columns[c]!.cards;
+  const k = index ?? cards.findIndex((candidate) => sameKey(candidate.key, card));
+  const found = cards[k];
+  return found !== undefined && sameKey(found.key, card) ? { column: c, card: k } : null;
+}
+
+/**
+ * The step of a commit that follows a moved card (spec §3.7). It looks only at a commit whose
+ * layout is not the one it last saw. The card at its new place: the focus follows when it is still
+ * on the card (in its `<li>`, or on the strip of the target column, where the "focus lost" step
+ * may have just put it) or nowhere (the page); someone who went elsewhere keeps their focus, with
+ * no flash. The request goes either way. The card still at its old place (the app has not
+ * answered yet): the request waits for the next layout. Anywhere else, or gone: the request goes.
+ * Returns the request to keep.
+ */
+function follow(
+  root: HTMLElement,
+  board: Board,
+  request: Follow,
+  onFollowed: ((card: KanbanKey) => void) | undefined,
+): Follow | null {
+  const signature = layoutSignature(board);
+  if (signature === request.signature) return request;
+  const place = placeOf(board, request.column, request.index, request.card);
+  if (place === null) {
+    const waiting = placeOf(board, request.from.column, request.from.index, request.card);
+    return waiting === null ? null : { ...request, signature };
+  }
+  const column = board.columns[place.column]!;
+  const section = columnSections(root)[place.column];
+  if (!section) return null;
+  const strip = column.collapsed ? stripButtonOf(section) : null;
+  const item = column.collapsed || column.loading ? undefined : cardItems(section)[place.card];
+  const active = root.ownerDocument.activeElement;
+  const onCard =
+    active === null ||
+    active === root.ownerDocument.body ||
+    (strip !== null && active === strip) ||
+    (item !== undefined && item.contains(active));
+  if (!onCard) return null;
+  if (column.collapsed) {
+    strip?.focus();
+    return null;
+  }
+  const point = focusPointOf(item);
+  if (point) {
+    // A drop leaves the page where the user put it; a key or the menu scrolls the card into view.
+    point.focus(request.kind === 'drop' ? { preventScroll: true } : undefined);
+    if (request.kind === 'keys') onFollowed?.(request.card);
+  }
+  return null;
+}
+
+/**
  * Keeps the keyboard focus on a board (spec §3.7). When a commit of the board takes out the element
  * of a card that has the focus (its focus point, or a control of the app's in it) and the focus
  * drops to the page, it goes to the nearest place on the board (Claude chốt 9). After a press of a
@@ -162,24 +269,40 @@ function refocus(root: HTMLElement, board: Board, lost: HeldCard): void {
  * The board moves the focus only when its own commit took the held element out. One that leaves
  * outside a commit of the board (a control of the app's that its own render took out of a card) is
  * let go, and the focus stays where the page put it. The cost: a removal by the app followed in the
- * same task by a commit of the board (before the microtask) counts as the board's.
+ * same task by a commit of the board (before the microtask) counts as the board's. A commit that
+ * React runs as a view transition may change the DOM and run its layout effects up to 500 ms later
+ * (a font or an image to wait for); the held element is kept until then. The cost: within that
+ * wait, a control of the app's that its own render took out of a card counts as the board's too.
  *
- * Plan B adds the requests that follow a move to the same layout effect, after `pending`.
+ * `followMove` asks the focus to follow a card the board asked the app to move: at the first
+ * commit with another layout that shows the card at its new place, after the "focus lost" step.
+ * A move by the keys or the menu that the focus follows into an open column calls `onFollowed`.
  */
 export function useCardFocus(
   rootRef: RefObject<HTMLDivElement | null>,
   board: Board,
+  onFollowed?: (card: KanbanKey) => void,
 ): {
   focusAfterToggle(column: KanbanKey, collapsed: boolean): void;
   release(element: HTMLElement): void;
+  followMove(move: KanbanCardMove, kind: 'keys' | 'drop'): void;
 } {
   /** The board of the last commit. */
   const latest = useRef(board);
   const held = useRef<Held | null>(null);
   const pending = useRef<Pending | null>(null);
+  const following = useRef<Follow | null>(null);
   // A press asks for a commit of its own, so the request is judged at the commit of the press
   // even when a controlled column's app leaves its state as it was.
   const [, commit] = useReducer((n: number) => n + 1, 0);
+  // Set once a commit of the board has changed the DOM (this runs after the changes of the whole
+  // board, before any microtask), cleared when its layout effects run. React can wait up to 500 ms
+  // between the two when the commit is a view transition that waits for a font or an image; until
+  // the effect below has judged the held element, nothing else lets go of it.
+  const inCommit = useRef(false);
+  useWriteOnCommit(() => {
+    inCommit.current = true;
+  });
 
   useIsoLayoutEffect(() => {
     const root = rootRef.current;
@@ -205,7 +328,7 @@ export function useCardFocus(
       if (record === null) return;
       queueMicrotask(() => {
         const { element } = record;
-        if (held.current !== record || !element.isConnected) return;
+        if (inCommit.current || held.current !== record || !element.isConnected) return;
         if (element.ownerDocument.activeElement !== element) held.current = null;
       });
     };
@@ -213,12 +336,13 @@ export function useCardFocus(
     root.addEventListener('focusout', onFocusOut);
     // A held element that left the DOM outside a commit of the board (a control of the app's that
     // its own render took out of a card) is let go. A commit's DOM changes and its layout effects
-    // run in one task, so the effect below has judged a removal of the board's own before this
-    // runs, in a microtask.
+    // mostly run in one task, so the effect below has judged a removal of the board's own before
+    // this runs, in a microtask; when React waits between the two, `inCommit` says so.
     const observer =
       typeof MutationObserver === 'undefined'
         ? null
         : new MutationObserver(() => {
+            if (inCommit.current) return;
             if (held.current !== null && !held.current.element.isConnected) held.current = null;
           });
     observer?.observe(root, { childList: true, subtree: true });
@@ -230,8 +354,9 @@ export function useCardFocus(
     };
   }, [rootRef]);
 
-  // Every commit.
+  // Every commit. Nothing returns before the flag is cleared, nor between the two steps at the end.
   useIsoLayoutEffect(() => {
+    inCommit.current = false;
     latest.current = board;
     const root = rootRef.current;
     const request = pending.current;
@@ -245,36 +370,38 @@ export function useCardFocus(
         focusToggle(section, request.collapsed);
       }
     }
-    const now = held.current;
-    if (now === null) return;
-    if (now.element.isConnected) {
-      // Still there: note where it is now, so a removal later starts from its latest place.
-      held.current = heldAt(root, board, now.element) ?? now;
-      return;
+    keepFocus(root, board, held);
+    if (following.current !== null) {
+      following.current = follow(root, board, following.current, onFollowed);
     }
-    held.current = null;
-    const active = root.ownerDocument.activeElement;
-    if (active !== null && active !== root.ownerDocument.body) return;
-    if (now.kind === 'card') {
-      refocus(root, board, now);
-      return;
-    }
-    // A collapse button or a strip that this commit took out with the focus: the app changed the
-    // column later than a press (an `onCollapsedChange` that waits). The column's button as it is
-    // drawn now takes the focus; a column that went takes nothing.
-    const c = columnIndex(board, now.column);
-    const section = columnSections(root)[c];
-    if (board.columns[c] && section) focusToggle(section, board.columns[c].collapsed);
   });
 
   const focusAfterToggle = useCallback((column: KanbanKey, collapsed: boolean) => {
     pending.current = { column, collapsed };
     commit();
   }, []);
+  // Asked before the app hears of the move, so an answer the app commits at once finds it. The
+  // place is the board's to check only where it knows it.
+  const followMove = useCallback((move: KanbanCardMove, kind: 'keys' | 'drop') => {
+    const now = latest.current;
+    const target = now.columns[columnIndex(now, move.to.column)];
+    const placed = !now.sorted && target !== undefined && !target.collapsed && !target.loading;
+    following.current = {
+      card: move.card,
+      from: { column: move.from.column, index: move.from.index },
+      column: move.to.column,
+      index: placed ? move.to.index : null,
+      signature: layoutSignature(now),
+      kind,
+    };
+  }, []);
   // A button pressed without the focus (a click in Safari, or after the focus left it in the same
   // task, before the hook let it go) is not where the focus is: it is not held.
   const release = useCallback((element: HTMLElement) => {
     if (held.current?.element === element) held.current = null;
   }, []);
-  return useMemo(() => ({ focusAfterToggle, release }), [focusAfterToggle, release]);
+  return useMemo(
+    () => ({ focusAfterToggle, release, followMove }),
+    [focusAfterToggle, release, followMove],
+  );
 }

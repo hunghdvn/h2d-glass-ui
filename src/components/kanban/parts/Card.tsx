@@ -17,6 +17,7 @@ export const CardView = memo(function CardView({
   movable,
   helpId,
   handleLabel,
+  moved,
 }: {
   card: KanbanCardProps;
   boardRenderLink: KanbanProps['renderLink'];
@@ -27,6 +28,8 @@ export const CardView = memo(function CardView({
   helpId: string | undefined;
   /** The name of the handle ("Move Gia hạn"); a string, so an inline `labels` renders nothing. */
   handleLabel: string;
+  /** The keys or the menu just moved this card here: it is marked for a second (spec §3.7). */
+  moved: boolean;
 }): ReactElement {
   const id = useId();
   const titleId = `${id}-title`;
@@ -91,6 +94,7 @@ export const CardView = memo(function CardView({
       data-current={dataAttr(current)}
       data-locked={dataAttr(locked)}
       data-movable={dataAttr(movable)}
+      data-moved={dataAttr(moved)}
       // The card is the focus point of a plain card of a movable board (spec §1).
       // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
       tabIndex={ownStop ? 0 : undefined}

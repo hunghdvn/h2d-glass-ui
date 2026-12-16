@@ -1,11 +1,13 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { useMemo, useState } from 'react';
+import { ViewTransition, createRef, startTransition, useMemo, useState } from 'react';
 import type { ReactElement } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import type { Root } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
-import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { DEAL_COLUMNS, MovingBoard } from '../../../tests/kanban-deals';
+import type { MovingBoardControls } from '../../../tests/kanban-deals';
+import { IS_REACT_19 } from '../../internal/react-version';
 import { resetDevWarnings } from '../../internal/warn';
 import { Kanban, KanbanCard, KanbanColumn } from './Kanban';
 import type { KanbanCardLinkProps, KanbanOrder, KanbanProps } from './Kanban';
@@ -404,5 +406,401 @@ describe('a movable board', () => {
       'href',
       '#deal-n1',
     );
+  });
+});
+
+const N1 = 'Gia hạn hợp đồng 2027';
+const link = (name: string) => screen.getByRole('link', { name });
+const region = (name: string) => screen.getByRole('region', { name });
+const live = () => root().querySelector(':scope > [aria-live="polite"]')!.textContent;
+/** The live region once the sentence of the last press is set (a task after it is cleared). */
+const said = () => {
+  act(() => void vi.advanceTimersByTime(0));
+  return live();
+};
+const marked = () => [...document.querySelectorAll<HTMLElement>('li[data-moved]')];
+/**
+ * Presses `key` with Shift and Control, the move keys away from Apple systems, on `target`; false
+ * when the board cancelled it.
+ */
+const moveKey = (target: Element, key: string, init: KeyboardEventInit = {}) =>
+  fireEvent.keyDown(target, { key, ctrlKey: true, shiftKey: true, ...init });
+
+describe('move keys', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('moves with Control+Shift and the arrows', () => {
+    const onCardMove = vi.fn();
+    const { unmount } = render(<MovingBoard answer="never" onCardMove={onCardMove} />);
+    expect(moveKey(link('n2'), 'ArrowUp')).toBe(false);
+    expect(onCardMove).toHaveBeenCalledTimes(1);
+    expect(onCardMove).toHaveBeenLastCalledWith({
+      card: 'n2',
+      from: { column: 'negotiation', index: 1 },
+      to: { column: 'negotiation', index: 0, after: null, before: 'n1' },
+    });
+    expect(said()).toBe('n2 moved to Đàm phán, position 1 of 4');
+    unmount();
+
+    onCardMove.mockClear();
+    render(<MovingBoard answer="never" onCardMove={onCardMove} />);
+    expect(moveKey(link('n2'), 'ArrowRight')).toBe(false);
+    expect(onCardMove).toHaveBeenCalledTimes(1);
+    expect(onCardMove).toHaveBeenLastCalledWith({
+      card: 'n2',
+      from: { column: 'negotiation', index: 1 },
+      to: { column: 'won', index: 1, after: 'w1', before: 'w2' },
+    });
+    expect(said()).toBe('n2 moved to Chốt thắng, position 2 of 3');
+
+    // One more modifier is not the move key: no move, and the key is the page's.
+    onCardMove.mockClear();
+    expect(moveKey(link('n2'), 'ArrowDown', { altKey: true })).toBe(true);
+    expect(moveKey(link('n2'), 'ArrowDown', { metaKey: true })).toBe(true);
+    expect(onCardMove).not.toHaveBeenCalled();
+    // A strip has no move key.
+    const strip = screen.getByRole('button', { name: 'Chốt thua, 2 cards' });
+    expect(moveKey(strip, 'ArrowLeft')).toBe(true);
+    expect(onCardMove).not.toHaveBeenCalled();
+
+    // On an Apple system the key is Command+Shift, and Control+Shift is left alone.
+    apple();
+    expect(moveKey(link('n2'), 'ArrowDown')).toBe(true);
+    expect(onCardMove).not.toHaveBeenCalled();
+    expect(fireEvent.keyDown(link('n2'), { key: 'ArrowDown', metaKey: true, shiftKey: true })).toBe(
+      false,
+    );
+    expect(onCardMove).toHaveBeenCalledTimes(1);
+    expect(onCardMove.mock.calls[0]![0].to).toEqual({
+      column: 'negotiation',
+      index: 2,
+      after: 'n3',
+      before: 'n4',
+    });
+    expect(
+      fireEvent.keyDown(link('n2'), {
+        key: 'ArrowDown',
+        metaKey: true,
+        ctrlKey: true,
+        shiftKey: true,
+      }),
+    ).toBe(true);
+    expect(onCardMove).toHaveBeenCalledTimes(1);
+  });
+
+  it('says why a card stays', () => {
+    const onCardMove = vi.fn();
+    const canMove = vi.fn((_card: unknown, from: unknown, to: unknown) =>
+      from === 'negotiation' && (to === 'won' || to === 'lost') ? 'Cần lý do' : true,
+    );
+    const { unmount } = render(<MovingBoard onCardMove={onCardMove} canMove={canMove} />);
+    // The first column has nothing on its left: the key is still the board's, and nothing is said.
+    expect(moveKey(item('p1'), 'ArrowLeft')).toBe(false);
+    expect(said()).toBe('');
+    expect(moveKey(link('n2'), 'ArrowRight')).toBe(false);
+    expect(said()).toBe("n2 can't move to Chốt thắng: Cần lý do");
+    expect(canMove.mock.calls).toEqual([
+      ['n2', 'negotiation', 'won'],
+      ['n2', 'negotiation', 'lost'],
+    ]);
+    expect(moveKey(item('w1'), 'ArrowDown')).toBe(false);
+    expect(said()).toBe("w1 is locked and can't be moved");
+    // A held key says it once: a second sentence would clear the region first.
+    expect(moveKey(item('w1'), 'ArrowDown', { repeat: true })).toBe(false);
+    expect(live()).toBe("w1 is locked and can't be moved");
+    expect(said()).toBe("w1 is locked and can't be moved");
+    expect(onCardMove).not.toHaveBeenCalled();
+    unmount();
+
+    render(<MovingBoard order="sorted" onCardMove={onCardMove} />);
+    expect(moveKey(link('n2'), 'ArrowDown')).toBe(false);
+    expect(said()).toBe(defaultKanbanLabels.orderSorted);
+    expect(moveKey(link('n2'), 'ArrowDown', { repeat: true })).toBe(false);
+    expect(live()).toBe(defaultKanbanLabels.orderSorted);
+    expect(onCardMove).not.toHaveBeenCalled();
+  });
+
+  it('moves again from the data of the last commit when the key repeats', () => {
+    const onCardMove = vi.fn();
+    render(<MovingBoard answer="now" onCardMove={onCardMove} />);
+    link(N1).focus();
+    expect(moveKey(link(N1), 'ArrowDown')).toBe(false);
+    expect(document.activeElement).toBe(link(N1));
+    expect(moveKey(link(N1), 'ArrowDown', { repeat: true })).toBe(false);
+    expect(onCardMove).toHaveBeenCalledTimes(2);
+    expect(onCardMove.mock.calls[1]![0]).toEqual({
+      card: 'n1',
+      from: { column: 'negotiation', index: 1 },
+      to: { column: 'negotiation', index: 2, after: 'n3', before: 'n4' },
+    });
+  });
+});
+
+describe('focus after a move', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('follows the card to its new place, and marks it for a second', () => {
+    const controls = createRef<MovingBoardControls>();
+    render(<MovingBoard answer="now" controls={controls} />);
+    const before = link(N1);
+    before.focus();
+    moveKey(before, 'ArrowRight');
+    const moved = link(N1);
+    expect(moved).not.toBe(before);
+    expect(moved.closest('section')).toBe(region('Chốt thắng'));
+    expect(document.activeElement).toBe(moved);
+    expect(marked()).toEqual([item(N1)]);
+    // Another render of the app does not take the mark off.
+    act(() => void vi.advanceTimersByTime(500));
+    act(() => controls.current!.setSummary('won', '2 tỷ ₫'));
+    expect(marked()).toEqual([item(N1)]);
+    act(() => void vi.advanceTimersByTime(499));
+    expect(marked()).toEqual([item(N1)]);
+    act(() => void vi.advanceTimersByTime(1));
+    expect(marked()).toEqual([]);
+
+    // A later move takes the mark over, with a second of its own.
+    link('n2').focus();
+    moveKey(link('n2'), 'ArrowRight');
+    expect(marked()).toEqual([item('n2')]);
+    act(() => void vi.advanceTimersByTime(600));
+    link('n3').focus();
+    moveKey(link('n3'), 'ArrowRight');
+    expect(document.activeElement).toBe(link('n3'));
+    expect(marked()).toEqual([item('n3')]);
+    act(() => void vi.advanceTimersByTime(400));
+    expect(marked()).toEqual([item('n3')]);
+    act(() => void vi.advanceTimersByTime(600));
+    expect(marked()).toEqual([]);
+  });
+
+  it('follows a card moved into a collapsed column to its strip, with no mark', () => {
+    render(<MovingBoard answer="now" />);
+    item('w2').focus();
+    moveKey(item('w2'), 'ArrowRight');
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Chốt thua, 3 cards' }));
+    expect(marked()).toEqual([]);
+    expect(said()).toBe('w2 moved to the top of Chốt thua, which is collapsed');
+  });
+
+  it('leaves the focus where it is when the app does not move the card', () => {
+    const controls = createRef<MovingBoardControls>();
+    render(<MovingBoard answer="never" controls={controls} />);
+    const n2 = link('n2');
+    n2.focus();
+    expect(moveKey(n2, 'ArrowUp')).toBe(false);
+    expect(document.activeElement).toBe(n2);
+    expect(marked()).toEqual([]);
+    expect(said()).toBe('n2 moved to Đàm phán, position 1 of 4');
+    // A later commit that changes something else: the focus does not jump.
+    act(() => controls.current!.addCard('contact', { value: 'c3', title: 'c3' }));
+    expect(document.activeElement).toBe(n2);
+    expect(marked()).toEqual([]);
+  });
+
+  it('follows an answer that comes after an await, past an unrelated render', async () => {
+    const controls = createRef<MovingBoardControls>();
+    let answer = () => {};
+    render(
+      <MovingBoard
+        controls={controls}
+        answer={(apply) => {
+          answer = apply;
+        }}
+      />,
+    );
+    const before = link(N1);
+    before.focus();
+    moveKey(before, 'ArrowRight');
+    act(() => controls.current!.setSummary('negotiation', '4,58 tỷ ₫'));
+    expect(document.activeElement).toBe(before);
+    expect(marked()).toEqual([]);
+    await act(async () => {
+      await Promise.resolve();
+      answer();
+    });
+    const moved = link(N1);
+    expect(moved.closest('section')).toBe(region('Chốt thắng'));
+    expect(document.activeElement).toBe(moved);
+    expect(marked()).toEqual([item(N1)]);
+  });
+
+  it('follows a late answer inside its column past a render that changes the layout', () => {
+    const controls = createRef<MovingBoardControls>();
+    let answer = () => {};
+    render(
+      <MovingBoard
+        controls={controls}
+        answer={(apply) => {
+          answer = apply;
+        }}
+      />,
+    );
+    const n1 = link(N1);
+    n1.focus();
+    moveKey(n1, 'ArrowDown');
+    act(() => controls.current!.addCard('prospect', { value: 'p3', title: 'p3' }));
+    expect(document.activeElement).toBe(n1);
+    expect(marked()).toEqual([]);
+    act(() => answer());
+    expect(document.activeElement).toBe(n1);
+    const cards = [...region('Đàm phán').querySelectorAll('li.flg-kanban-card')];
+    expect(cards.indexOf(item(N1))).toBe(1);
+    expect(marked()).toEqual([item(N1)]);
+  });
+
+  it('keeps the focus where the user took it before the answer', () => {
+    let answer = () => {};
+    const late = (apply: () => void) => {
+      answer = apply;
+    };
+    const { unmount } = render(
+      <>
+        <input aria-label="Search" />
+        <MovingBoard answer={late} />
+      </>,
+    );
+    link(N1).focus();
+    moveKey(link(N1), 'ArrowRight');
+    const search = screen.getByRole('textbox', { name: 'Search' });
+    search.focus();
+    act(() => answer());
+    expect(link(N1).closest('section')).toBe(region('Chốt thắng'));
+    expect(document.activeElement).toBe(search);
+    expect(marked()).toEqual([]);
+    unmount();
+
+    // The same with the focus on another card of the board.
+    render(<MovingBoard answer={late} />);
+    link(N1).focus();
+    moveKey(link(N1), 'ArrowRight');
+    const n2 = link('n2');
+    n2.focus();
+    act(() => answer());
+    expect(link(N1).closest('section')).toBe(region('Chốt thắng'));
+    expect(document.activeElement).toBe(n2);
+    expect(marked()).toEqual([]);
+  });
+
+  it('follows a late answer when the focus has gone nowhere meanwhile', async () => {
+    let answer = () => {};
+    render(
+      <MovingBoard
+        answer={(apply) => {
+          answer = apply;
+        }}
+      />,
+    );
+    link(N1).focus();
+    moveKey(link(N1), 'ArrowRight');
+    // A press on the page outside any control: the focus goes to the body, and the board lets go.
+    await act(async () => {
+      link(N1).blur();
+    });
+    expect(document.activeElement).toBe(document.body);
+    act(() => answer());
+    expect(link(N1).closest('section')).toBe(region('Chốt thắng'));
+    expect(document.activeElement).toBe(link(N1));
+    expect(marked()).toEqual([item(N1)]);
+  });
+
+  describe('in a view transition that waits for a font', () => {
+    /**
+     * Makes the commit of a transition a view transition whose update waits for a font, as a
+     * browser does when a font starts to load during the commit: React changes the DOM, then runs
+     * the layout effects 500 ms later.
+     */
+    const waitForFont = () => {
+      let reads = 0;
+      Object.assign(document, {
+        startViewTransition: ({ update }: { update: () => unknown }) => {
+          const done = new Promise((resolve) => setTimeout(resolve, 0)).then(() => update());
+          const ready = done.then(
+            () => {},
+            () => {},
+          );
+          return { ready, finished: ready, updateCallbackDone: done, skipTransition() {} };
+        },
+      });
+      Object.defineProperty(document, 'fonts', {
+        configurable: true,
+        value: {
+          get status() {
+            return reads++ === 0 ? 'loaded' : 'loading';
+          },
+          ready: new Promise(() => {}),
+        },
+      });
+      Object.assign(document.documentElement, {
+        getAnimations: () => [],
+        animate: () => ({ cancel() {}, finished: Promise.resolve() }),
+      });
+    };
+    const wait = (ms: number) =>
+      act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
+      });
+
+    afterEach(() => {
+      const doc = document as unknown as Record<string, unknown>;
+      const html = document.documentElement as unknown as Record<string, unknown>;
+      delete doc.startViewTransition;
+      delete doc.fonts;
+      delete html.getAnimations;
+      delete html.animate;
+    });
+
+    it.runIf(IS_REACT_19)(
+      'keeps the focus on the board when its commit is a view transition that waits for a font',
+      async () => {
+        waitForFont();
+        const controls = createRef<MovingBoardControls>();
+        render(
+          <ViewTransition>
+            <MovingBoard controls={controls} />
+          </ViewTransition>,
+        );
+        const n2 = link('n2');
+        n2.focus();
+        await act(async () => {
+          startTransition(() => controls.current!.removeCard('n2'));
+        });
+        await wait(100);
+        // The DOM has changed and the focus has dropped to the page; the layout effects wait.
+        expect(n2.isConnected).toBe(false);
+        expect(document.activeElement).toBe(document.body);
+        await wait(500);
+        expect(document.activeElement).toBe(link('n3'));
+      },
+    );
+
+    it.runIf(IS_REACT_19)('follows a move answered in a view transition', async () => {
+      waitForFont();
+      render(
+        <ViewTransition>
+          <MovingBoard answer={(apply) => startTransition(apply)} />
+        </ViewTransition>,
+      );
+      link(N1).focus();
+      moveKey(link(N1), 'ArrowRight');
+      await wait(100);
+      // The card is in its new column and the focus on the page; the layout effects wait.
+      expect(link(N1).closest('section')).toBe(region('Chốt thắng'));
+      expect(document.activeElement).toBe(document.body);
+      await wait(500);
+      expect(link(N1).closest('section')).toBe(region('Chốt thắng'));
+      expect(document.activeElement).toBe(link(N1));
+      expect(marked()).toEqual([item(N1)]);
+    });
   });
 });

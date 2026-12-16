@@ -2073,8 +2073,10 @@ function keysOf(real: RealUserEvent) {
 
 /**
  * The live region of a board, read by its text: `says` waits until it says `sentence`, and checks
- * that this is the one thing it said since the last check; `silent` checks that it said nothing
- * new. A sentence said again is new: the region is emptied first.
+ * that this is the one thing it said since the last check; `saysLast` waits for `sentence` and
+ * passes over what was said before it (the sentences of a held key, which a later one may cut);
+ * `silent` checks that it said nothing new. A sentence said again is new: the region is emptied
+ * first.
  */
 function voiceOf(root: Element) {
   const region = root.querySelector<HTMLElement>(':scope > [aria-live="polite"]')!;
@@ -2089,6 +2091,11 @@ function voiceOf(root: Element) {
     says: async (sentence: string) => {
       await waitFor(() => expect(region.textContent).toBe(sentence), WAIT);
       await expect(said.slice(heard)).toEqual([sentence]);
+      heard = said.length;
+    },
+    saysLast: async (sentence: string) => {
+      await waitFor(() => expect(region.textContent).toBe(sentence), WAIT);
+      await expect(said.at(-1)).toBe(sentence);
       heard = said.length;
     },
     silent: async () => {
@@ -2285,7 +2292,8 @@ function KeyMovesBoards() {
  * left; → into the empty "Tạm dừng", then into the collapsed "Chốt thua", whose strip takes the
  * focus; a strip has no move key; a locked card says so, once for a held key; a held ↓ moves on,
  * one place a repeat, and the moved card stays in view in a column that overflows; Alt, or Control
- * with Meta, is no move key. Each key the board handles is cancelled, at an edge too. The focus
+ * with Meta, is no move key; ↑ moves a card up, where React moves the card above it and the focus
+ * never leaves the moved one. Each key the board handles is cancelled, at an edge too. The focus
  * and the mark of a card just moved follow every move. On the sorted board: ↓ says that it sorts
  * (once for a held key); a column that refuses says why; → moves to the place the app gives.
  *
@@ -2429,6 +2437,7 @@ export const KanbanKeyMoves: Story = {
         [1, 2],
         [2, 3],
       ]);
+      await voice.saysLast('Nâng cấp máy chủ đã sang Đàm phán, vị trí 4 trên 4');
       await followed(pipeline, 'Nâng cấp máy chủ', 'Đàm phán', 3);
       await waitFor(async () => {
         expect(body.scrollTop, 'the body of "Đàm phán" scrolled').toBeGreaterThan(0);
@@ -2444,6 +2453,18 @@ export const KanbanKeyMoves: Story = {
       ).toBe(false);
       await expect(keyMoves).toHaveBeenCalledTimes(11);
       await expect(whereIs(pipeline, 'Nâng cấp máy chủ')).toEqual({ column: 'Đàm phán', index: 3 });
+      await voice.silent();
+
+      // ↑ moves it up one place: React moves the card above it, so the focus never leaves the card.
+      await expect(await keys.press(moveKeys('ArrowUp'))).toBe(true);
+      await expect(keyMoves).toHaveBeenCalledTimes(12);
+      await expect(keyMoves).toHaveBeenLastCalledWith({
+        card: 'n2',
+        from: { column: 'negotiation', index: 3 },
+        to: { column: 'negotiation', index: 2, after: 'n1', before: 'n4' },
+      });
+      await voice.says('Nâng cấp máy chủ đã sang Đàm phán, vị trí 3 trên 4');
+      await followed(pipeline, 'Nâng cấp máy chủ', 'Đàm phán', 2);
 
       // The sorted board: ↓ says that it sorts, once for a held key; "Đã ký" refuses "Nâng cấp
       // máy chủ" with the app's reason; and → puts "Gia hạn hợp đồng 2027" where the app sorts it.

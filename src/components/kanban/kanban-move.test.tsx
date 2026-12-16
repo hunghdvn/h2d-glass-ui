@@ -268,4 +268,27 @@ describe('kanban-move', () => {
     const sorted = board(true);
     expect(say(1, 0, sorted)).toBe('a1 moved to B');
   });
+
+  it('finds the card and the column of a sentence by keys as the board compares them', () => {
+    // `NaN` is a number like any other key (SameValueZero, as a Set has it).
+    const b = readBoard(
+      <>
+        <Column value={NaN} title="Odd">
+          <Card value={NaN} title="Odd card" />
+          <Card value={1} title="One" />
+        </Column>
+        <Column value="b" title="B" />
+      </>,
+      vi.fn(),
+      undefined,
+      { movable: true, sorted: false },
+    );
+    const at = { column: 0, card: 0 };
+    expect(sentenceOf(b, moveTo(b, at, 1, 0), defaultKanbanLabels)).toBe(
+      'Odd card moved to B, position 1 of 1',
+    );
+    expect(sentenceOf(b, moveTo(b, at, 0, 1), defaultKanbanLabels)).toBe(
+      'Odd card moved to Odd, position 2 of 2',
+    );
+  });
 });

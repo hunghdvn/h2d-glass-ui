@@ -584,6 +584,49 @@ describe('focus after a move', () => {
     expect(marked()).toEqual([]);
   });
 
+  it('marks the moved card only, not a later card with the same value', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const columns = [
+      {
+        value: 'a',
+        title: 'A',
+        cards: [
+          { value: 'x', title: 'x', href: '#x' },
+          { value: 'y', title: 'y', href: '#y' },
+        ],
+      },
+      { value: 'b', title: 'B', cards: [{ value: 'x', title: 'x again', href: '#x-again' }] },
+    ];
+    const { unmount } = render(<MovingBoard columns={columns} />);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('two cards with the same value'));
+    link('x').focus();
+    moveKey(link('x'), 'ArrowDown');
+    expect(document.activeElement).toBe(link('x'));
+    expect(marked()).toEqual([item('x')]);
+    unmount();
+
+    // A card that the app locks as it lands (a won deal) is still the card that moved.
+    function LocksWon() {
+      const [won, setWon] = useState(false);
+      return (
+        <Kanban aria-label="B" onCardMove={() => setWon(true)}>
+          <KanbanColumn value="open" title="Open">
+            {won ? null : <KanbanCard value="d" title="Deal" href="#d" />}
+          </KanbanColumn>
+          <KanbanColumn value="won" title="Won">
+            {won ? <KanbanCard value="d" title="Deal" href="#d" locked /> : null}
+          </KanbanColumn>
+        </Kanban>
+      );
+    }
+    render(<LocksWon />);
+    link('Deal').focus();
+    moveKey(link('Deal'), 'ArrowRight');
+    expect(link('Deal').closest('section')).toBe(region('Won'));
+    expect(document.activeElement).toBe(link('Deal'));
+    expect(marked()).toEqual([item('Deal')]);
+  });
+
   it('follows a card moved into a collapsed column to its strip, with no mark', () => {
     render(<MovingBoard answer="now" />);
     item('w2').focus();

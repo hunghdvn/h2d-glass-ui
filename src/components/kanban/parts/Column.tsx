@@ -7,6 +7,7 @@ import { InboxIcon, PanelCollapseIcon, StatusIcon } from '../../../internal/icon
 import { Badge } from '../../badge/Badge';
 import { IconButton } from '../../icon-button/IconButton';
 import { Skeleton } from '../../skeleton/Skeleton';
+import { sameKey } from '../kanban-move';
 import type { BoardColumn } from '../kanban-structure';
 import { countWords } from '../labels';
 import type { KanbanLabels } from '../labels';
@@ -35,7 +36,10 @@ export function ColumnView({
   renderLink: KanbanProps['renderLink'];
   /** The id of the key help of a movable board; `undefined` on a read-only one. */
   helpId: string | undefined;
-  /** The card the board marks as just moved, if any. */
+  /**
+   * The card the board marks as just moved, if any: never a later card with the same value, and
+   * still one that the app locked as it landed.
+   */
   moved: { key: KanbanKey } | null;
   /** The card whose move menu is open, and the menu's id. */
   menu: { key: KanbanKey; id: string } | null;
@@ -140,9 +144,9 @@ export function ColumnView({
                   movable={card.movable}
                   helpId={helpId}
                   handleLabel={labels.moveCard(card.name)}
-                  moved={moved !== null && Object.is(moved.key, card.key)}
+                  moved={moved !== null && !card.duplicate && sameKey(moved.key, card.key)}
                   menuControls={
-                    menu !== null && card.movable && Object.is(menu.key, card.key)
+                    menu !== null && card.movable && sameKey(menu.key, card.key)
                       ? menu.id
                       : undefined
                   }

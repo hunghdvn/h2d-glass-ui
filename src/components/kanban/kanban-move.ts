@@ -1,6 +1,10 @@
 import type { Board, BoardCard, BoardColumn, Warn } from './kanban-structure';
 import type { KanbanLabels } from './labels';
-import type { KanbanCanMove, KanbanCardMove } from './types';
+import type { KanbanCanMove, KanbanCardMove, KanbanKey } from './types';
+
+/** Keys compare as a Set does (SameValueZero), as the board's duplicate check does. */
+export const sameKey = (a: KanbanKey, b: KanbanKey): boolean =>
+  a === b || (Number.isNaN(a) && Number.isNaN(b));
 
 /** A card on the board, by place (keys can repeat; places cannot). */
 export interface CardAt {
@@ -191,16 +195,20 @@ export function menuState(board: Board, at: CardAt, ask: Ask): MenuState {
   };
 }
 
-/** The sentence read after a move. `board` is the board as it was before the move. */
+/**
+ * The sentence read after a move. `board` is the board as it was before the move, which has its
+ * card and its target column; without them (a move the board did not make) it is `''`.
+ */
 export function sentenceOf(board: Board, move: KanbanCardMove, labels: KanbanLabels): string {
-  const target = board.columns.find((column) => column.key === move.to.column)!;
+  const target = board.columns.find((column) => sameKey(column.key, move.to.column));
   const card = board.columns
     .flatMap((column) => column.cards)
-    .find((candidate) => candidate.key === move.card)!;
+    .find((candidate) => sameKey(candidate.key, move.card));
+  if (target === undefined || card === undefined) return '';
   if (target.collapsed) return labels.cardMovedCollapsed(card.name, target.name);
   if (board.sorted) return labels.cardMovedToColumn(card.name, target.name);
   if (target.loading) return labels.cardMoved(card.name, target.name, 1, 1);
-  const sameColumn = target.key === move.from.column;
+  const sameColumn = sameKey(target.key, move.from.column);
   return labels.cardMoved(
     card.name,
     target.name,

@@ -260,11 +260,14 @@ export type {
 export { Timeline, TimelineItem } from './components/timeline';
 export { Kanban, KanbanCard, KanbanColumn } from './components/kanban';
 export type {
+  KanbanCanMove,
   KanbanCardLinkProps,
+  KanbanCardMove,
   KanbanCardProps,
   KanbanColumnProps,
   KanbanKey,
   KanbanLabels,
+  KanbanOrder,
   KanbanProps,
   KanbanTone,
 } from './components/kanban';

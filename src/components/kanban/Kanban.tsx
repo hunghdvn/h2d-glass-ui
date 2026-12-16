@@ -21,16 +21,23 @@ import { useCardFocus } from './use-card-focus';
 import { useScrollEdges } from './use-scroll-edges';
 
 export type {
+  KanbanCanMove,
   KanbanCardLinkProps,
+  KanbanCardMove,
   KanbanCardProps,
   KanbanColumnProps,
   KanbanKey,
+  KanbanOrder,
   KanbanProps,
   KanbanTone,
 } from './types';
 export type { KanbanLabels } from './labels';
 
 const LEVELS: readonly unknown[] = [2, 3, 4, 5, 6];
+
+const W_MOVES_WITHOUT_HANDLER =
+  '<Kanban> canMove or order is set without onCardMove; it has no effect, and the board stays read-only.';
+const W_ORDER = "<Kanban> order is 'manual' or 'sorted'; 'manual' is used.";
 
 /** The width a `columnWidth` gives, or `null` when it is not a usable length. */
 function widthOf(columnWidth: unknown): string | null {
@@ -86,6 +93,9 @@ export const Kanban = forwardRef<HTMLDivElement, KanbanProps>(function Kanban(
     renderLink,
     locale = 'en-US',
     labels,
+    onCardMove,
+    canMove,
+    order,
     className,
     style,
     onKeyDown,
@@ -95,7 +105,14 @@ export const Kanban = forwardRef<HTMLDivElement, KanbanProps>(function Kanban(
 ) {
   const words = withDefaults(defaultKanbanLabels, labels);
   const [toggled, setToggled] = useState<ReadonlyMap<KanbanKey, boolean>>(() => new Map());
-  const board = readBoard(children, devWarn, toggled);
+  const movable = typeof onCardMove === 'function';
+  if ((canMove !== undefined || order !== undefined) && !movable) devWarn(W_MOVES_WITHOUT_HANDLER);
+  let sorted = order === 'sorted';
+  if (order !== undefined && order !== 'manual' && order !== 'sorted') {
+    devWarn(W_ORDER);
+    sorted = false;
+  }
+  const board = readBoard(children, devWarn, toggled, { movable, sorted });
   const rootRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const mergedRef = useMemo(() => mergeRefs(ref, rootRef), [ref]);

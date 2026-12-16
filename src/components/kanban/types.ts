@@ -9,6 +9,8 @@ import type {
 import type { KanbanLabels } from './labels';
 
 export type KanbanKey = string | number;
+/** `'sorted'`: the app keeps the cards of a column sorted, so a card only moves between columns. */
+export type KanbanOrder = 'manual' | 'sorted';
 export type KanbanTone = 'neutral' | 'accent' | 'success' | 'warning' | 'danger';
 
 /** What the library puts on the `<a>` of a card with `href`; `renderLink` passes all of it on. */
@@ -18,9 +20,32 @@ export type KanbanCardLinkProps = AnchorHTMLAttributes<HTMLAnchorElement> & {
   children: ReactNode;
 };
 
+/**
+ * `true` takes the card; `false` or an empty string refuses it (the general reason); any other
+ * string refuses it and is the reason.
+ */
+export type KanbanCanMove = (card: KanbanKey, from: KanbanKey, to: KanbanKey) => boolean | string;
+
+export interface KanbanCardMove {
+  card: KanbanKey;
+  from: { column: KanbanKey; index: number };
+  /**
+   * `index`: the place to insert in the target column once the card is taken out; `after` and
+   * `before`: the keys of the cards just above and just below that place (`null` at the top and
+   * the bottom). A `sorted` board, a collapsed column, a loading column: `index` 0, both keys `null`.
+   */
+  to: { column: KanbanKey; index: number; after: KanbanKey | null; before: KanbanKey | null };
+}
+
 export interface KanbanProps extends Omit<HTMLAttributes<HTMLDivElement>, 'children'> {
   /** The `KanbanColumn` elements. */
   children?: ReactNode;
+  /** Makes the board movable: called once for each move; the app changes the data (or not, to refuse). */
+  onCardMove?: (move: KanbanCardMove) => void;
+  /** Asked when a card moves to another column. Without it every column takes the card. */
+  canMove?: KanbanCanMove;
+  /** `'sorted'`: the app keeps the cards of a column sorted; cards only move between columns. `'manual'` by default. */
+  order?: KanbanOrder;
   /** The width of a column from 600px up (a number is pixels). 300 by default. */
   columnWidth?: number | string;
   /** The heading level of the column names. 3 by default. */

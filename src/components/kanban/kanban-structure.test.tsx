@@ -360,4 +360,40 @@ describe('layoutSignature', () => {
       );
     expect(one(1)).not.toBe(one('1'));
   });
+
+  it('marks the stops and the movable cards of a movable board', () => {
+    const children = (
+      <>
+        <Column value="a" title="A">
+          <Card value="link" title="L" href="#" />
+          <Card value="plain" title="P" />
+          <Card value="locked" title="K" locked />
+          <Card value="plain" title="P again" />
+        </Column>
+        <Column value="a" title="A again">
+          <Card value="other" title="O" />
+        </Column>
+      </>
+    );
+    const warn = vi.fn();
+    const movable = readBoard(children, warn, undefined, { movable: true, sorted: false });
+    expect(movable.movable).toBe(true);
+    expect(movable.sorted).toBe(false);
+    expect(movable.columns[0]!.cards.map((k) => k.stop)).toEqual([true, true, true, true]);
+    expect(movable.columns[0]!.cards.map((k) => k.movable)).toEqual([true, true, false, false]);
+    expect(movable.columns[1]!.cards.map((k) => [k.stop, k.movable])).toEqual([[true, false]]);
+
+    const { board } = read(children);
+    expect(board.movable).toBe(false);
+    expect(board.columns[0]!.cards.map((k) => k.stop)).toEqual([true, false, false, false]);
+    expect(board.columns[0]!.cards.map((k) => k.stop)).toEqual(
+      board.columns[0]!.cards.map((k) => k.pressable),
+    );
+    expect(board.columns[0]!.cards.map((k) => k.movable)).toEqual([false, false, false, false]);
+
+    const sortedOnly = readBoard(children, warn, undefined, { movable: false, sorted: true });
+    expect(sortedOnly.sorted).toBe(false);
+    const sorted = readBoard(children, warn, undefined, { movable: true, sorted: true });
+    expect(sorted.sorted).toBe(true);
+  });
 });

@@ -9,7 +9,7 @@ import { WARN_PREFIX, resetDevWarnings } from '../../internal/warn';
 import { Avatar } from '../avatar/Avatar';
 import { Badge } from '../badge/Badge';
 import { Kanban, KanbanCard, KanbanColumn } from './Kanban';
-import type { KanbanCardLinkProps, KanbanProps } from './Kanban';
+import type { KanbanCardLinkProps, KanbanOrder, KanbanProps } from './Kanban';
 import { pointOf } from './kanban-dom';
 
 const said = (m: string) => `${WARN_PREFIX} ${m}`;
@@ -45,6 +45,9 @@ const W12 =
   '<KanbanColumn> collapsed or defaultCollapsed is set without collapsible; the column is collapsed all the same, but once open it has no button to collapse it.';
 const W13 =
   '<KanbanColumn> collapsed is set without onCollapsedChange, so the column stays as it is. Use defaultCollapsed for a column the user opens and closes.';
+const W18 =
+  '<Kanban> canMove or order is set without onCardMove; it has no effect, and the board stays read-only.';
+const W20 = "<Kanban> order is 'manual' or 'sorted'; 'manual' is used.";
 const W15 =
   '<KanbanCard> title is not text; pass textValue. Until then the card is named by its value.';
 const W14 =
@@ -1656,5 +1659,35 @@ describe('a collapse button or a strip that leaves with the focus', () => {
     expect(section).toHaveAttribute('tabindex', '-1');
     focusOn(within(container).getByRole('link', { name: 'm1' }));
     expect(section).not.toHaveAttribute('tabindex');
+  });
+
+  describe('Kanban move props', () => {
+    it('warns for canMove or order without onCardMove (W18)', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const count = () => warn.mock.calls.filter(([m]) => m === said(W18)).length;
+      render(<Deals canMove={() => true} />);
+      expect(count()).toBe(1);
+      resetDevWarnings();
+      warn.mockClear();
+      render(<Deals order="sorted" />);
+      expect(count()).toBe(1);
+    });
+
+    it('warns for an order out of range (W20)', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      render(<Deals onCardMove={() => {}} order={'random' as KanbanOrder} />);
+      expect(warn.mock.calls.filter(([m]) => m === said(W20))).toHaveLength(1);
+      expect(warn.mock.calls.filter(([m]) => m === said(W18))).toHaveLength(0);
+    });
+
+    it('puts no move prop on the root', () => {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      render(<Deals onCardMove={() => {}} canMove={() => true} order="sorted" />);
+      const el = screen.getByRole('group', { name: 'Pipeline bán hàng' });
+      for (const name of ['oncardmove', 'canmove', 'order']) {
+        expect(el.hasAttribute(name)).toBe(false);
+      }
+      expect(error).not.toHaveBeenCalled();
+    });
   });
 });

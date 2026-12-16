@@ -249,7 +249,19 @@ function follow(
   const point = focusPointOf(item);
   if (point) {
     // A drop leaves the page where the user put it; a key or the menu scrolls the card into view.
-    point.focus(request.kind === 'drop' ? { preventScroll: true } : undefined);
+    if (request.kind === 'drop') {
+      point.focus({ preventScroll: true });
+    } else if (active === point) {
+      // It has the focus already: React gives it back to an element it moved within its parent,
+      // and puts back the scroll of every ancestor, and the menu gives it back without scrolling.
+      // `focus()` would scroll nothing, so the card is scrolled into view here (jsdom has no
+      // scrollIntoView).
+      if (typeof item?.scrollIntoView === 'function') {
+        item.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+    } else {
+      point.focus();
+    }
     if (request.kind === 'keys') onFollowed?.(request.card);
   }
   return null;

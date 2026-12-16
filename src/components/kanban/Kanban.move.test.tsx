@@ -593,6 +593,25 @@ describe('focus after a move', () => {
     expect(said()).toBe('w2 moved to the top of Chốt thua, which is collapsed');
   });
 
+  it('scrolls a card that keeps the focus into view at its new place', () => {
+    // React gives the focus back to an element it moves within its parent, and puts back the
+    // scroll of every ancestor; the menu gives the focus back without scrolling. A `focus()` on an
+    // element that has the focus scrolls nothing. jsdom has no scrollIntoView: it is noted here.
+    const scrolled: Element[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this);
+    };
+    onTestFinished(() => {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    });
+    render(<MovingBoard answer="now" />);
+    link(N1).focus();
+    moveKey(link(N1), 'ArrowDown');
+    expect(document.activeElement).toBe(link(N1));
+    expect(scrolled).toEqual([item(N1)]);
+    expect(marked()).toEqual([item(N1)]);
+  });
+
   it('leaves the focus where it is when the app does not move the card', () => {
     const controls = createRef<MovingBoardControls>();
     render(<MovingBoard answer="never" controls={controls} />);

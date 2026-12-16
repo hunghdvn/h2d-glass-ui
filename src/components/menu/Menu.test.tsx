@@ -21,7 +21,7 @@ import {
   MenuSubTrigger,
 } from './Menu';
 import type { MenuShortcutProps } from './Menu';
-import { MenuTreeContext } from './menu-context';
+import { MenuTreeContext, RadioMarkContext } from './menu-context';
 
 // jsdom has no Popover API. This stand-in is enough for a menu to render.
 const original = {
@@ -375,5 +375,43 @@ describe('MenuShortcut', () => {
       </>,
     );
     expect(warn).not.toHaveBeenCalled();
+  });
+});
+
+describe('MenuRadioItem mark', () => {
+  const board = (mark?: 'check') => {
+    const menu = (
+      <DropdownMenu defaultOpen>
+        <DropdownMenuTrigger>Move</DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <MenuRadioGroup value="a">
+            <MenuRadioItem value="a">A</MenuRadioItem>
+            <MenuRadioItem value="b">B</MenuRadioItem>
+          </MenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
+    render(
+      mark ? <RadioMarkContext.Provider value={mark}>{menu}</RadioMarkContext.Provider> : menu,
+    );
+    const icon = (name: string) =>
+      screen
+        .getByRole('menuitemradio', { name, hidden: true })
+        .querySelector('.flg-menu-item-icon')!;
+    return icon;
+  };
+
+  it('draws a dot for the checked radio item', () => {
+    const icon = board();
+    expect(icon('A').querySelector('.flg-menu-radio-dot')).not.toBeNull();
+    expect(icon('A').querySelector('svg')).toBeNull();
+    expect(icon('B').childElementCount).toBe(0);
+  });
+
+  it('draws a check inside RadioMarkContext "check"', () => {
+    const icon = board('check');
+    expect(icon('A').querySelector('svg')).not.toBeNull();
+    expect(icon('A').querySelector('.flg-menu-radio-dot')).toBeNull();
+    expect(icon('B').childElementCount).toBe(0);
   });
 });

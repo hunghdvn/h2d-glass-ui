@@ -5,6 +5,7 @@ import { expect, fn, userEvent, waitFor } from 'storybook/test';
 import { holdTimeouts, onClock } from '../../../.storybook/clock';
 import { onPlatform } from '../../../.storybook/platform';
 import { realUserEvent, settled } from '../../../.storybook/real-input';
+import { withoutHover } from '../../../.storybook/without-hover';
 import { Avatar } from '../avatar/Avatar';
 import { Badge } from '../badge/Badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../card/Card';
@@ -933,42 +934,12 @@ export const InlineEditPopups: Story = {
 };
 
 /**
- * A screen with no hover, for the rules of the InlineEdit alone: the media rules of the page that
- * hold `.flg-inline-edit` and ask for `(hover: none)` turn to `all`, and those that ask for
- * `(hover: hover)` to `not all`; the cleanup turns them back. Touch emulation would say the same
- * through the media queries, but it belongs to the page that the story files after this one share,
- * and turning it off does not bring `(hover: hover)` back on a machine with no mouse (Linux on CI;
- * see the Tabs stories). These rules are in this file's own document.
- */
-function withoutHover(): () => void {
-  const changed: Array<[MediaList, string]> = [];
-  const visit = (rules: CSSRuleList) => {
-    for (const rule of Array.from(rules)) {
-      if (rule instanceof CSSMediaRule && rule.cssText.includes('flg-inline-edit')) {
-        const text = rule.media.mediaText;
-        const none = /\(hover:\s*none\)/.test(text);
-        if (none || /\(hover:\s*hover\)/.test(text)) {
-          changed.push([rule.media, text]);
-          rule.media.mediaText = none ? 'all' : 'not all';
-        }
-      }
-      if (rule instanceof CSSImportRule && rule.styleSheet) visit(rule.styleSheet.cssRules);
-      else if ('cssRules' in rule) visit((rule as CSSGroupingRule).cssRules);
-    }
-  };
-  for (const sheet of Array.from(document.styleSheets)) visit(sheet.cssRules);
-  return () => {
-    for (const [media, text] of changed) media.mediaText = text;
-  };
-}
-
-/**
  * On a screen with no hover the edit button always shows, and after a save "Đã lưu" stands before
  * it, with the button in the flow (spec phase 8 §4.3, point DescriptionList 7).
  */
 export const InlineEditTouch: Story = {
   tags: ['no-visual'],
-  beforeEach: [onPlatform('other'), hold.beforeEach, withoutHover],
+  beforeEach: [onPlatform('other'), hold.beforeEach, withoutHover('flg-inline-edit')],
   render: () => (
     <Slice data-testid="touch">
       <PhoneRow />

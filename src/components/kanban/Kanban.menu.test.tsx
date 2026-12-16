@@ -579,6 +579,22 @@ describe('a choice in the move menu', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Chốt thua, 3 cards' }));
     expect(marked()).toEqual([]);
   });
+
+  it('scrolls the strip it gives the focus to into view', () => {
+    // The menu gives the focus back without scrolling, before the board follows the card: a
+    // `focus()` on the strip, which has it already, would scroll nothing.
+    render(<MovingBoard />);
+    item('p1').focus();
+    menuKey(item('p1'));
+    const scrolled: [Element, unknown][] = [];
+    Element.prototype.scrollIntoView = function (this: Element, options?: unknown) {
+      scrolled.push([this, options]);
+    };
+    act(() => radio('Chốt thua').click());
+    const strip = screen.getByRole('button', { name: 'Chốt thua, 3 cards' });
+    expect(document.activeElement).toBe(strip);
+    expect(scrolled).toEqual([[strip, { block: 'nearest', inline: 'nearest' }]]);
+  });
 });
 
 describe('the move menu closing by itself', () => {

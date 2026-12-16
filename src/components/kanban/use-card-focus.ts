@@ -243,28 +243,38 @@ function follow(
     (item !== undefined && item.contains(active));
   if (!onCard) return null;
   if (column.collapsed) {
-    strip?.focus();
+    if (strip) followTo(strip, strip, request.kind, active);
     return null;
   }
   const point = focusPointOf(item);
   if (point) {
-    // A drop leaves the page where the user put it; a key or the menu scrolls the card into view.
-    if (request.kind === 'drop') {
-      point.focus({ preventScroll: true });
-    } else if (active === point) {
-      // It has the focus already: React gives it back to an element it moved within its parent,
-      // and puts back the scroll of every ancestor, and the menu gives it back without scrolling.
-      // `focus()` would scroll nothing, so the card is scrolled into view here (jsdom has no
-      // scrollIntoView).
-      if (typeof item?.scrollIntoView === 'function') {
-        item.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-      }
-    } else {
-      point.focus();
-    }
+    followTo(point, item ?? point, request.kind, active);
     if (request.kind === 'keys') onFollowed?.(request.card);
   }
   return null;
+}
+
+/**
+ * Gives the focus to `point`, the focus point of a moved card or the strip it went into, and shows
+ * `box`, the card or the strip (spec §3.7). A drop leaves the page where the user put it; a key or
+ * the menu scrolls `box` into view. When `point` has the focus already, `focus()` would scroll
+ * nothing: React gives the focus back to an element it moved within its parent and puts back the
+ * scroll of every ancestor, and the menu gives it back without scrolling. So `box` is scrolled into
+ * view itself (jsdom has no scrollIntoView).
+ */
+function followTo(
+  point: HTMLElement,
+  box: HTMLElement,
+  kind: 'keys' | 'drop',
+  active: Element | null,
+): void {
+  if (kind === 'drop') {
+    point.focus({ preventScroll: true });
+  } else if (active !== point) {
+    point.focus();
+  } else if (typeof box.scrollIntoView === 'function') {
+    box.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
 }
 
 /**

@@ -239,7 +239,8 @@ function renderLink({ href, ...props }: KanbanCardLinkProps) {
 
 `onSelect` makes the title a button instead, for a card that opens a Drawer in your page. With both,
 the `href` wins and `onSelect` is ignored, with a warning in development. A card with neither is
-plain: the board is read-only, so it takes no focus, though its text is read.
+plain: on a read-only board it takes no focus, though its text is read; on a board that moves
+cards it is a Tab stop of its own.
 
 `current` marks the card that is open in a Drawer beside the board: it is drawn as the open one
 and has `aria-current="true"`.
@@ -386,9 +387,9 @@ a card is the browser's own: only the keys open the move menu.
 
 A live region says each move when it is made: where the card went, why it cannot go, or that it is
 locked or the board sorted. These are the `labels` `cardMoved`, `cardMovedToColumn`,
-`cardMovedCollapsed`, `cannotMove`, `cardLocked` and `orderSorted`. Every card of a movable board
-has a hidden description (`keyHelp`) that says how to move it, with the key of the platform.
-Translate all of them with `labels`.
+`cardMovedCollapsed`, `cannotMove`, `cardLocked` and `orderSorted`. Every card that can be
+moved has a hidden description (`keyHelp`) that says how to move it, with the key of the platform;
+a locked card is described as locked instead. Translate all of them with `labels`.
 
 ### Many cards
 
@@ -443,8 +444,8 @@ need not be the width of the screen.
   the first and the last.
 - **Left** and **Right** move to the next column that has a card to go to, and onto a collapsed
   column's strip. The focus lands on the card nearest in position.
-- On a board that moves cards, **Control+Shift** with an arrow key moves the card (Command on a Mac),
-  and **Shift+F10** or the ContextMenu key opens its move menu. See "Moving cards".
+- On a board that moves cards, **Control+Shift** with an arrow key moves the card (Command on a
+  Mac), and **Shift+F10** or the ContextMenu key opens its move menu. See "Moving cards".
 
 ## Performance
 
@@ -483,9 +484,9 @@ Each column has one layer of glass, and the cards have none: a board of 12 colum
   of a collapsed column), and the card is scrolled into view and marked for a second. When your app
   does not move the card, the focus stays. A late answer does not pull the focus back: the board
   follows the card only while the focus is still on it, on the strip it went into, or nowhere.
-- Every card of a board that moves cards is a Tab stop, with a hidden description of how to move it
-  ("Control" or "Command", by the system), and a sentence is said after each move: where the card
-  went, or why it cannot go.
+- Every card of a board that moves cards is a Tab stop. A card that can be moved has a hidden
+  description of how to move it ("Control" or "Command", by the system); a locked card is described
+  as locked. A sentence is said after each move: where the card went, or why it cannot go.
 - The text of a Badge on the current card is row 47 of the exceptions on the Accessibility page.
   With `prefers-contrast: more` the cards are opaque, and in forced colours the current card has
   an outline drawn inside it.

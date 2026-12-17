@@ -96,6 +96,15 @@ export const CHECKS = {
   'kanban-card-current-badge': 4.5,
   'kanban-card-current-outline': 3,
   'kanban-card-rating': 3,
+  'kanban-touch-handle': 3,
+  'kanban-card-moved-text-muted': 4.5,
+  'kanban-card-moved-badge': 4.5,
+  'kanban-target-text-muted': 4.5,
+  'kanban-target-badge': 4.5,
+  'kanban-target-outline': 3,
+  'kanban-slot-edge': 3,
+  'kanban-refusal-label': 4.5,
+  'kanban-refusal-icon': 3,
   'current-edge': 3,
   'table-row-text': 4.5,
   'table-hover-badge': 4.5,
@@ -532,9 +541,9 @@ export function measure(
           ),
         ),
       );
-    // The card of a Kanban (kanban.css, spec phase 9 §4.4): the solid tint of the glass on the surface; under
-    // the pointer `list-card-hover-bg` over it; the current card is washed with `selected-bg` (which may
-    // be a gradient). Contrast-more takes both washes away (preferences.css).
+    // The card of a Kanban (kanban.css, spec phase 9 §4.4): the solid tint of the glass on the surface;
+    // under the pointer `list-card-hover-bg` over it; the current card is washed with `selected-bg`
+    // (which may be a gradient). Contrast-more takes both washes away (preferences.css).
     const cardBg = composite(color('glass-tint-solid'), surface);
     const cardHover =
       mode === 'contrast-more' ? [cardBg] : [composite(color('list-card-hover-bg'), cardBg)];
@@ -542,6 +551,20 @@ export function measure(
       mode === 'contrast-more'
         ? [cardBg]
         : paintStops(resolveToken(t, 'selected-bg')).map((stop) => composite(stop, cardBg));
+    // Moving the cards of a Kanban (kanban.css, spec phase 9 §4.4): the "just moved" strip is
+    // `accent-solid` at 16% over the card; the target column is washed with `accent-solid` at 9% over
+    // the surface; the slot is `accent-solid` at 7% over the wash of the target column. Contrast-more
+    // takes the strip and the wash of the target column away (the pair is measured on the card, on the
+    // surface) and keeps the slot (7% over the surface).
+    const movedBg = [
+      mode === 'contrast-more' ? cardBg : composite(withOpacity('accent-solid', 0.16), cardBg),
+    ];
+    const targetWash =
+      mode === 'contrast-more' ? surface : composite(withOpacity('accent-solid', 0.09), surface);
+    const slotBg = composite(withOpacity('accent-solid', 0.07), targetWash);
+    const handleBg = composite(color('control-track'), cardBg);
+    const againstBoth = (fg: Rgba, bgs: Rgba[]) =>
+      Math.min(...bgs.map((bg) => contrastRatio(composite(fg, bg), bg)));
     // The band of each item of a DescriptionList `inset` (description-list.css): the control
     // track at 60% on the surface. Contrast-more draws a frame instead (preferences.css).
     const descriptionBand =
@@ -886,6 +909,19 @@ export function measure(
           contrastRatio(composite(stop, cardBg), cardBg),
         ),
       ),
+      // Moving the cards of a Kanban (spec phase 9 §4.4): the icon of the handle of a touch card on its
+      // track; the muted text and the Badges on the "just moved" strip and on the wash of the target
+      // column; the outline of the target against its wash and the surface, the edge of the slot against
+      // the slot and the wash; the words and the icon of the refusal label on the glass.
+      'kanban-touch-handle': textOnRows('text-muted', [handleBg]),
+      'kanban-card-moved-text-muted': textOnRows('text-muted', movedBg),
+      'kanban-card-moved-badge': badgesOnRows(movedBg),
+      'kanban-target-text-muted': textOnRows('text-muted', [targetWash]),
+      'kanban-target-badge': badgesOnRows([targetWash]),
+      'kanban-target-outline': againstBoth(color('accent-solid'), [targetWash, surface]),
+      'kanban-slot-edge': againstBoth(color('accent-solid'), [slotBg, targetWash]),
+      'kanban-refusal-label': textOnRows('text', [cardBg]),
+      'kanban-refusal-icon': textOnRows('danger', [cardBg]),
       'stepper-current-number': stepperNumber,
       'stepper-done-mark': stepperDone,
       // The accent line on the accent wash: the edge of the current dot of a `compact` Stepper (and

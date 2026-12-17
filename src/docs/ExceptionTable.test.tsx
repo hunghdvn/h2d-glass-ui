@@ -14,9 +14,9 @@ describe('ExceptionTable', () => {
       .getAllByRole('cell')
       .map((cell) => cell.textContent);
 
-  it('lists the forty-seven rows of spec §4.9 (1 to 47) with light and dark measurements', () => {
+  it('lists the forty-nine rows of spec §4.9 (1 to 49) with light and dark measurements', () => {
     const rows = bodyRows();
-    expect(rows).toHaveLength(47);
+    expect(rows).toHaveLength(49);
     expect(rows.map((row) => within(row).getByRole('rowheader').textContent)).toEqual([
       '1',
       '2',
@@ -65,6 +65,8 @@ describe('ExceptionTable', () => {
       '45',
       '46',
       '47',
+      '48',
+      '49',
     ]);
     // The ring of row 2 on the surface, and on the fill of the save bar of a DataGrid (spec phase 6 §4.4).
     expect(cells(rows[1]!).slice(1, 3)).toEqual(['1.20:1 / 1.18:1', '1.23:1 / 1.19:1']);
@@ -202,6 +204,8 @@ describe('ExceptionTable', () => {
       '1.4.3',
       '1.4.11',
       '1.4.3',
+      '1.4.3',
+      '1.4.11',
     ]);
     expect(cells(rows[3]!).at(-2)).toBe('4.5:1 text, 3:1 check marks');
     expect(cells(rows[0]!).at(-2)).toBe('3:1');

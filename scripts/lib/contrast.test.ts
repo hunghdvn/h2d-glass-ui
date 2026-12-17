@@ -1389,7 +1389,7 @@ describe('the cards of a Kanban (spec phase 9 §4.4)', () => {
     expect(
       KNOWN_EXCEPTIONS.filter((e) => e.row === 47).map((e) => [e.check, e.theme, e.recorded]),
     ).toEqual([['kanban-card-current-badge', 'light', 4.09]]);
-    expect(KNOWN_EXCEPTIONS.filter((e) => e.row > 47)).toEqual([]);
+    expect(KNOWN_EXCEPTIONS.filter((e) => e.row > 49)).toEqual([]);
   });
 });
 
@@ -1411,6 +1411,52 @@ describe('the Kanban in the shared rows (spec phase 9 §4.4)', () => {
     );
     expect(d(47)).toBe(
       'The text of a Badge on the current card of a Kanban (`--flg-selected-bg` over the solid tint of the card)',
+    );
+  });
+});
+
+describe('moving the cards of a Kanban (spec phase 9 §4.4)', () => {
+  it.each([
+    ['kanban-touch-handle', 3, [5.93, 5.67, 6.07, 7.81]],
+    ['kanban-card-moved-text-muted', 4.5, [6.09, 6.13, 7.65, 10.43]],
+    ['kanban-card-moved-badge', 4.5, [4.01, 5.84, 4.94, 7.31]],
+    ['kanban-target-text-muted', 4.5, [4.63, 3.86, 7.65, 10.43]],
+    ['kanban-target-badge', 4.5, [3.13, 3.52, 4.94, 7.31]],
+    ['kanban-target-outline', 3, [2.77, 2.15, 6.07, 7.42]],
+    ['kanban-slot-edge', 3, [2.59, 2.06, 5.49, 6.6]],
+    ['kanban-refusal-label', 4.5, [14.61, 13.77, 14.94, 14.23]],
+    ['kanban-refusal-icon', 3, [7.98, 13.05, 8.16, 13.48]],
+  ] as const)('measures %s', (check, threshold, expected) => {
+    expect(CHECKS[check]).toBe(threshold);
+    expect([
+      measure(values, 'light', 'default')[check],
+      measure(values, 'dark', 'default')[check],
+      measure(values, 'light', 'contrast-more')[check],
+      measure(values, 'dark', 'contrast-more')[check],
+    ]).toEqual(expected);
+  });
+  it('records rows 48 and 49 and passes everything else', () => {
+    expect(evaluate(values, KNOWN_EXCEPTIONS).findings).toEqual([]);
+    const rows = (row: number) =>
+      KNOWN_EXCEPTIONS.filter((e) => e.row === row).map((e) => [e.check, e.theme, e.recorded]);
+    expect(rows(48)).toEqual([
+      ['kanban-card-moved-badge', 'light', 4.01],
+      ['kanban-target-text-muted', 'dark', 3.86],
+      ['kanban-target-badge', 'light', 3.13],
+      ['kanban-target-badge', 'dark', 3.52],
+    ]);
+    expect(rows(49)).toEqual([
+      ['kanban-target-outline', 'light', 2.77],
+      ['kanban-target-outline', 'dark', 2.15],
+      ['kanban-slot-edge', 'light', 2.59],
+      ['kanban-slot-edge', 'dark', 2.06],
+    ]);
+  });
+  it('names the new places in rows 2 and 14', () => {
+    const d = (row: number) => KNOWN_EXCEPTIONS.find((e) => e.row === row)!.description;
+    expect(d(2)).toContain('the handle of a card of a Kanban');
+    expect(d(14)).toContain(
+      'the 2px outline of a column or a strip of a Kanban that a card is dragged over',
     );
   });
 });

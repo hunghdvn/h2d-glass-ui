@@ -284,6 +284,8 @@ const SHIPPED_CLASSES = [
   'flg-kanban-card-meta',
   'flg-kanban-card-end',
   'flg-kanban-card-content',
+  'flg-kanban-handle',
+  'flg-kanban-menu',
   'flg-table-frame',
   'flg-table',
   'flg-table-caption',

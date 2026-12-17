@@ -7,10 +7,11 @@ import { InboxIcon, PanelCollapseIcon, StatusIcon } from '../../../internal/icon
 import { Badge } from '../../badge/Badge';
 import { IconButton } from '../../icon-button/IconButton';
 import { Skeleton } from '../../skeleton/Skeleton';
+import { sameKey } from '../kanban-move';
 import type { BoardColumn } from '../kanban-structure';
 import { countWords } from '../labels';
 import type { KanbanLabels } from '../labels';
-import type { KanbanProps } from '../types';
+import type { KanbanKey, KanbanProps } from '../types';
 import { useScrollEdges } from '../use-scroll-edges';
 import { CardView } from './Card';
 
@@ -23,6 +24,9 @@ export function ColumnView({
   labels,
   locale,
   renderLink,
+  helpId,
+  moved,
+  menu,
   onToggle,
 }: {
   column: BoardColumn;
@@ -30,6 +34,15 @@ export function ColumnView({
   labels: KanbanLabels;
   locale: string;
   renderLink: KanbanProps['renderLink'];
+  /** The id of the key help of a movable board; `undefined` on a read-only one. */
+  helpId: string | undefined;
+  /**
+   * The card the board marks as just moved, if any: never a later card with the same value, and
+   * still one that the app locked as it landed.
+   */
+  moved: { key: KanbanKey } | null;
+  /** The card whose move menu is open, and the menu's id. */
+  menu: { key: KanbanKey; id: string } | null;
   onToggle: (column: BoardColumn, next: boolean, pressed: HTMLElement) => void;
 }): ReactElement {
   const id = useId();
@@ -128,6 +141,15 @@ export function ColumnView({
                   card={card.props}
                   boardRenderLink={renderLink}
                   lockedLabel={labels.locked}
+                  movable={card.movable}
+                  helpId={helpId}
+                  handleLabel={labels.moveCard(card.name)}
+                  moved={moved !== null && !card.duplicate && sameKey(moved.key, card.key)}
+                  menuControls={
+                    menu !== null && card.movable && sameKey(menu.key, card.key)
+                      ? menu.id
+                      : undefined
+                  }
                 />
               ))}
         </ol>

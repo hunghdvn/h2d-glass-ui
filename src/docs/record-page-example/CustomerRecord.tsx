@@ -217,9 +217,9 @@ function Activities() {
   const count = useRef(0);
   const noteRef = useRef<HTMLTextAreaElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  // The "…" that was pressed leaves with its activity, and the focus with it: it goes to the "…" now
-  // at the same place, else to the last one, else to the box of a new note. The meeting to come has
-  // no "…".
+  // The "…" that was pressed leaves with its activity, and the focus with it: it goes to the "…"
+  // now at the same place, else to the last one, else to the box of a new note. The meeting to
+  // come has no "…".
   const focusAfter = useRef<number | undefined>(undefined);
 
   const addNote = (event: FormEvent) => {

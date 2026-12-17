@@ -2630,6 +2630,27 @@ function MenuKeysBoard() {
   );
 }
 
+/**
+ * Whether Tab stops on a link here: two links of its own, out of the board, tell. Safari does not
+ * stop on one by default, and Playwright's WebKit follows the platform it runs on: it passes links
+ * on Windows and stops on them on Linux (WebKitGTK), so the name of the engine does not say.
+ * Leaves nothing behind; the caller puts the focus back.
+ */
+async function tabStopsOnLinks(real: RealUserEvent): Promise<boolean> {
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position: fixed; top: 0; left: 0';
+  probe.innerHTML = '<a href="#tab-probe-a">a</a> <a href="#tab-probe-b">b</a>';
+  document.body.append(probe);
+  try {
+    const [first, second] = probe.querySelectorAll('a');
+    first!.focus({ preventScroll: true });
+    await real.keyboard('{Tab}');
+    return document.activeElement === second;
+  } finally {
+    probe.remove();
+  }
+}
+
 /** The words of a menu item, without its icon and its shortcut. */
 const wordsOf = (item: Element | null) =>
   Array.from(item?.childNodes ?? [])
@@ -2742,18 +2763,20 @@ export const KanbanMoveMenuKeys: Story = {
         await real.keyboard('{Escape}');
         await closedOn(n1);
 
-        // Tab passes the handles: it goes from link to link. WebKit, as Safari, does not stop on a
-        // link, so there the next stop is the strip of "Chốt thua".
-        const webkit =
-          navigator.userAgent.includes('AppleWebKit') && !navigator.userAgent.includes('Chrome');
-        const stops = webkit
-          ? [() => within(root).getByRole('button', { name: 'Chốt thua, 5 thẻ' })]
-          : [
+        // Tab passes the handles: it goes from link to link. An engine that does not stop on a
+        // link (Safari, and Playwright's WebKit on Windows) goes on to the strip of "Chốt thua".
+        const onLinks = await tabStopsOnLinks(real);
+        console.info(`KanbanMoveMenuKeys: Tab ${onLinks ? 'stops' : 'does not stop'} on a link.`);
+        link(n1).focus();
+        await expect(link(n1)).toHaveFocus();
+        const stops = onLinks
+          ? [
               'Nâng cấp máy chủ',
               'Bản quyền Office 365',
               'Tủ điện công nghiệp',
               'Hệ thống chấm công',
-            ].map((title) => () => link(title));
+            ].map((title) => () => link(title))
+          : [() => within(root).getByRole('button', { name: 'Chốt thua, 5 thẻ' })];
         for (const stop of stops) {
           await real.keyboard('{Tab}');
           await expect(stop()).toHaveFocus();

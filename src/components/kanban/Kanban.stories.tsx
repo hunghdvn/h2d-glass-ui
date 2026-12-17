@@ -997,12 +997,15 @@ export const KanbanCardTouch: Story = {
   },
 };
 
+/** The amount of a deal, as a number. */
+const amountOf = (deal: Deal) => Number(deal.amount.replace(/\D/g, ''));
+
 /**
  * The total of a lane as a column summary writes it: "4,58 tỷ ₫" from a billion up, "245 tr ₫"
  * below. A board that moves cards works it out from its lanes, as an app does, so it follows a move.
  */
 function totalOf(deals: readonly Deal[]): string {
-  const sum = deals.reduce((all, deal) => all + Number(deal.amount.replace(/\D/g, '')), 0);
+  const sum = deals.reduce((all, deal) => all + amountOf(deal), 0);
   return sum >= 1e9
     ? `${(Math.round(sum / 1e7) / 100).toFixed(2).replace('.', ',')} tỷ ₫`
     : `${Math.round(sum / 1e6)} tr ₫`;
@@ -2049,8 +2052,6 @@ function AnsweringBoard({
   );
 }
 
-/** The amount of a deal, as a number. */
-const amountOf = (deal: Deal) => Number(deal.amount.replace(/\D/g, ''));
 /** The deals from the smallest amount up: how the app of a sorted board keeps a column. */
 const byAmount = (deals: readonly Deal[]) => [...deals].sort((a, b) => amountOf(a) - amountOf(b));
 /** A move as the app of a sorted board makes it: the card goes where its amount puts it. */

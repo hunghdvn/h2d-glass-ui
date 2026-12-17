@@ -998,9 +998,21 @@ export const KanbanCardTouch: Story = {
 };
 
 /**
+ * The total of a lane as a column summary writes it: "4,58 tỷ ₫" from a billion up, "245 tr ₫"
+ * below. A board that moves cards works it out from its lanes, as an app does, so it follows a move.
+ */
+function totalOf(deals: readonly Deal[]): string {
+  const sum = deals.reduce((all, deal) => all + Number(deal.amount.replace(/\D/g, '')), 0);
+  return sum >= 1e9
+    ? `${(Math.round(sum / 1e7) / 100).toFixed(2).replace('.', ',')} tỷ ₫`
+    : `${Math.round(sum / 1e6)} tr ₫`;
+}
+
+/**
  * KD1 (e): right after `Ctrl+Shift+→` on "Gia hạn hợp đồng 2027": it is at the top of "Chốt
- * thắng", has the keyboard focus and the strip of a card that has just moved. The timer that takes
- * the flag off is held, so the strip is still there when the shot is taken.
+ * thắng", has the keyboard focus and the strip of a card that has just moved. The app has worked
+ * out both totals again, and "Đàm phán" is back at its limit ("3 / 3"). The timer that takes the
+ * flag off is held, so the strip is still there when the shot is taken.
  */
 const hold = holdTimeouts(MOVED_MS);
 export const KanbanMoved: Story = {
@@ -1016,15 +1028,22 @@ export const KanbanMoved: Story = {
         columns={(lanes) => [
           dealColumn('negotiation', 'Đàm phán', lanes.negotiation!, {
             tone: 'accent',
-            summary: '4,58 tỷ ₫',
+            limit: 3,
+            summary: totalOf(lanes.negotiation!),
           }),
-          dealColumn('won', 'Chốt thắng', lanes.won!, { tone: 'success', summary: '245 tr ₫' }),
+          dealColumn('won', 'Chốt thắng', lanes.won!, {
+            tone: 'success',
+            summary: totalOf(lanes.won!),
+          }),
         ]}
       />
     </main>
   ),
   play: async ({ canvasElement }) => {
     const root = rootOf(canvasElement);
+    await expect(column(root, 'Đàm phán')).toHaveTextContent('4,58 tỷ ₫');
+    await expect(column(root, 'Đàm phán')).toHaveAttribute('data-over-limit');
+    await expect(column(root, 'Chốt thắng')).toHaveTextContent('245 tr ₫');
     const link = linkOf(card(root, 'Gia hạn hợp đồng 2027'))!;
     link.focus({ focusVisible: true });
     await expect(link).toHaveFocus();
@@ -1039,6 +1058,9 @@ export const KanbanMoved: Story = {
       expect(first).toHaveAttribute('data-moved');
     }, WAIT);
     await expect(all(root, 'li[data-moved]')).toHaveLength(1);
+    await expect(column(root, 'Đàm phán')).toHaveTextContent('3,38 tỷ ₫');
+    await expect(column(root, 'Đàm phán')).not.toHaveAttribute('data-over-limit');
+    await expect(column(root, 'Chốt thắng')).toHaveTextContent('1,45 tỷ ₫');
     await expect(hold.held()).toEqual([MOVED_MS]);
     await waitFor(
       () => expect(document.activeElement).toBe(linkOf(card(root, 'Gia hạn hợp đồng 2027'))),

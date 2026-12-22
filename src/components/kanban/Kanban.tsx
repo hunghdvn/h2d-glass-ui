@@ -148,15 +148,15 @@ export const Kanban = forwardRef<HTMLDivElement, KanbanProps>(function Kanban(
   const scrollerRef = useRef<HTMLDivElement>(null);
   const mergedRef = useMemo(() => mergeRefs(ref, rootRef), [ref]);
   // The card that the keys or the menu just moved, marked through every render of the app until
-  // its time is up; a later move takes the mark over (spec §3.7).
+  // its time is up; a later move takes the mark over (spec §3.7). The timer belongs to the mark: an
+  // Activity shown again or a Fast Refresh sets it again, so the mark never sticks.
   const [moved, setMoved] = useState<{ key: KanbanKey } | null>(null);
-  const movedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const onFollowed = useCallback((key: KanbanKey) => {
-    clearTimeout(movedTimer.current);
-    setMoved({ key });
-    movedTimer.current = setTimeout(() => setMoved(null), MOVED_MS);
-  }, []);
-  useEffect(() => () => clearTimeout(movedTimer.current), []);
+  const onFollowed = useCallback((key: KanbanKey) => setMoved({ key }), []);
+  useEffect(() => {
+    if (moved === null) return undefined;
+    const timer = setTimeout(() => setMoved(null), MOVED_MS);
+    return () => clearTimeout(timer);
+  }, [moved]);
 
   // The move menu (spec §3.6). The focus in the open menu stands for its card.
   const menu = useMoveMenu({ rootRef, board, canMove, id: menuId, labels: words, announce });

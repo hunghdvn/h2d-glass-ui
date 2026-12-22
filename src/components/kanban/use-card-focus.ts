@@ -2,6 +2,7 @@ import { useCallback, useMemo, useReducer, useRef } from 'react';
 import type { RefObject } from 'react';
 import { useIsoLayoutEffect } from '../../internal/use-iso-layout-effect';
 import { useWriteOnCommit } from '../../internal/use-write-on-commit';
+import { focusMenuEdge } from '../menu/menu-context';
 import {
   cardItems,
   cardOf,
@@ -53,7 +54,12 @@ interface Follow {
   from: { column: KanbanKey; index: number };
   /** The target column. */
   column: KanbanKey;
-  /** The place in it; `null` where the board cannot know it (sorted, collapsed or loading). */
+  /**
+   * The place in it for a move within its column: there the place is the only sign that the app
+   * has answered. `null` for another column, where the card is followed wherever the app put it
+   * (it took the card in, maybe at another place, as when it keeps the column sorted itself), and
+   * where the board cannot know the place (sorted, collapsed or loading).
+   */
   index: number | null;
   /** The layout the move was asked on, or the last one the card was still at `from` in. */
   signature: string;
@@ -206,7 +212,8 @@ function itemLeftTabOrder(root: HTMLElement, element: HTMLElement): boolean {
  * it is held from its `focusin`. The move menu of a card that the commit closed counts as taken
  * out with the focus still in it, too: its items go, but the menu itself, where a pointer that
  * leaves it puts the focus, stays hidden in the DOM. So does the `<li>` of a card that the commit
- * took out of the tab order: the browser takes the focus off it, at once or a little later.
+ * took out of the tab order: the browser takes the focus off it, at once or a little later. An item
+ * of a menu that stays open hands the focus to the first item of the menu that is on.
  */
 function keepFocus(
   root: HTMLElement,
@@ -219,7 +226,13 @@ function keepFocus(
   const closed = now.kind === 'card' && now.inMenu && menu === null;
   const unstopped = now.kind === 'card' && !now.inMenu && itemLeftTabOrder(root, now.element);
   if (now.element.isConnected && !closed && !unstopped) {
-    // Still there: note where it is now, so a removal later starts from its latest place.
+    // Still there. Without the focus (a press on the page while the commit waited, whose `focusout`
+    // let nothing go), it is let go, so a removal later does not pull the focus back. Else note
+    // where it is now, so a removal later starts from its latest place.
+    if (root.ownerDocument.activeElement !== now.element) {
+      held.current = null;
+      return;
+    }
     held.current = heldAt(root, board, now.element, menu) ?? now;
     return;
   }
@@ -228,6 +241,13 @@ function keepFocus(
   const inMenu = closed && active !== null && (moveMenuOf(root)?.contains(active) ?? false);
   const stillOn = unstopped && active === now.element;
   if (active !== null && active !== root.ownerDocument.body && !inMenu && !stillOn) return;
+  if (now.kind === 'card' && now.inMenu && menu !== null) {
+    // An item of the menu that stays open went (a column the app took out, a board that turned
+    // sorted): the first item of the menu that is on takes the focus, not the card.
+    const content = moveMenuOf(root);
+    if (content) focusMenuEdge(content, 'Home');
+    return;
+  }
   if (now.kind === 'card') {
     refocus(root, board, now);
     return;
@@ -361,17 +381,21 @@ function followTo(
  * let go, and the focus stays where the page put it. The cost: a removal by the app followed in the
  * same task by a commit of the board (before the microtask) counts as the board's. A commit that
  * React runs as a view transition may change the DOM and run its layout effects up to 500 ms later
- * (a font or an image to wait for); the held element is kept until then. The cost: within that
- * wait, a control of the app's that its own render took out of a card counts as the board's too.
+ * (a font or an image to wait for); the held element is kept until then, and let go then if it
+ * lost the focus meanwhile (a press on the page). The cost: within that wait, a control of the
+ * app's that its own render took out of a card counts as the board's too.
  *
  * `menu` is the card whose move menu is open. The focus in that menu stands for the card: a commit
  * that closes the menu with the focus still in it (the menu has nothing to give it back to, as when
  * its card went into a loading column or left the data, or the board stopped moving cards and took
  * the menu out) hands the focus on from where the card stood when the menu last saw it, as for a
- * focus point that the commit took out.
+ * focus point that the commit took out. A commit that takes out the item that has the focus while
+ * the menu stays open (a column that went, a board that turned sorted) gives the focus to the first
+ * item of the menu that is on.
  *
  * `followMove` asks the focus to follow a card the board asked the app to move: at the first
- * commit with another layout that shows the card at its new place, after the "focus lost" step.
+ * commit with another layout that shows the card at its new place (anywhere in another target
+ * column, at the asked index within its own), after the "focus lost" step.
  * A move by the keys or the menu that the focus follows into an open column calls `onFollowed`,
  * once the focus is on the card.
  */
@@ -497,7 +521,7 @@ export function useCardFocus(
       card: move.card,
       from: { column: move.from.column, index: move.from.index },
       column: move.to.column,
-      index: placed ? move.to.index : null,
+      index: placed && sameKey(move.to.column, move.from.column) ? move.to.index : null,
       signature: layoutSignature(now),
       kind,
     };

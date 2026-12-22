@@ -241,6 +241,25 @@ describe('the move menu', () => {
     expect(fireEvent.contextMenu(item('w1'))).toBe(true);
   });
 
+  it('cancels a held menu key inside the open menu, and the contextmenu after it', () => {
+    const onCardMove = vi.fn();
+    render(<MovingBoard onCardMove={onCardMove} />);
+    menuKey(link(N1));
+    tick();
+    const inside = document.activeElement!;
+    expect(menuOf().contains(inside)).toBe(true);
+    // The key repeats into the menu that it opened: the browser's menu must not open over it.
+    expect(menuKey(inside, { key: 'F10', shiftKey: true, repeat: true })).toBe(false);
+    expect(fireEvent.contextMenu(inside)).toBe(false);
+    expect(menuKey(inside, { key: 'ContextMenu' })).toBe(false);
+    expect(isOpen()).toBe(true);
+    expect(document.activeElement).toBe(inside);
+    expect(onCardMove).not.toHaveBeenCalled();
+    // A right press keeps the browser's menu.
+    fireEvent.pointerDown(inside, { button: 2, pointerType: 'mouse' });
+    expect(fireEvent.contextMenu(inside)).toBe(true);
+  });
+
   it('lists the columns with a check on the current one', () => {
     const canMove = vi.fn<KanbanCanMove>((_card, _from, to) => to !== 'prospect');
     const controls = createRef<MovingBoardControls>();
@@ -634,6 +653,34 @@ describe('a choice in the move menu', () => {
     expect(document.activeElement).toBe(strip);
     expect(scrolled).toEqual([[strip, { block: 'nearest', inline: 'nearest' }]]);
   });
+
+  it('follows a card that the app puts at another place of the chosen column', () => {
+    const N2 = DEAL_COLUMNS[2]!.cards[1]!;
+    const controls = createRef<MovingBoardControls>();
+    // The app takes the card into the column, at its top rather than where the board asked.
+    const onCardMove = vi.fn(() => {
+      controls.current!.removeCard('n2');
+      controls.current!.addCard('won', N2, 0);
+    });
+    render(<MovingBoard answer="never" controls={controls} onCardMove={onCardMove} />);
+    menuKey(link('n2'));
+    tick();
+    const scrolled: [Element, unknown][] = [];
+    Element.prototype.scrollIntoView = function (this: Element, options?: unknown) {
+      scrolled.push([this, options]);
+    };
+    act(() => radio('Chốt thắng').click());
+    expect(onCardMove).toHaveBeenCalledWith(
+      expect.objectContaining({
+        card: 'n2',
+        to: { column: 'won', index: 1, after: 'w1', before: 'w2' },
+      }),
+    );
+    expect(link('n2').closest('section')).toBe(region('Chốt thắng'));
+    expect(document.activeElement).toBe(link('n2'));
+    expect(scrolled).toEqual([[item('n2'), { block: 'nearest', inline: 'nearest' }]]);
+    expect(marked()).toEqual([item('n2')]);
+  });
 });
 
 describe('the move menu closing by itself', () => {
@@ -753,5 +800,17 @@ describe('the move menu closing by itself', () => {
     act(() => controls.current!.removeCard('n1'));
     expect(isOpen()).toBe(false);
     expect(document.activeElement).toBe(link('n2'));
+  });
+
+  it('keeps the focus in the open menu when the item that has it goes', () => {
+    const { rerender } = render(<MovingBoard />);
+    menuKey(link(N1));
+    tick();
+    command('Move down').focus();
+    // A sorted board has no steps within the column: the item with the focus goes.
+    rerender(<MovingBoard order="sorted" />);
+    expect(isOpen()).toBe(true);
+    expect(commands()).toEqual([]);
+    expect(document.activeElement).toBe(radio('Tiềm năng'));
   });
 });

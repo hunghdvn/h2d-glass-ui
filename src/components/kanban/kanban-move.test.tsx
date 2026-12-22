@@ -11,6 +11,7 @@ import {
   moveToColumn,
   moveTo,
   moveWithin,
+  placeOfCard,
   sentenceOf,
 } from './kanban-move';
 import type { Ask } from './kanban-move';
@@ -290,5 +291,83 @@ describe('kanban-move', () => {
     expect(sentenceOf(b, moveTo(b, at, 0, 1), defaultKanbanLabels)).toBe(
       'Odd card moved to Odd, position 2 of 2',
     );
+  });
+
+  it('clamps the place it is given to the cards of the target', () => {
+    const b = board();
+    expect(moveTo(b, { column: 0, card: 0 }, 1, 5)).toEqual({
+      card: 'a0',
+      from: { column: 'a', index: 0 },
+      to: { column: 'b', index: 2, after: 'b1', before: null },
+    });
+    expect(moveTo(b, { column: 0, card: 1 }, 0, 9).to).toEqual({
+      column: 'a',
+      index: 3,
+      after: 'a3',
+      before: null,
+    });
+    expect(moveTo(b, { column: 0, card: 0 }, 1, -2).to).toEqual({
+      column: 'b',
+      index: 0,
+      after: null,
+      before: 'b0',
+    });
+    expect(moveTo(b, { column: 0, card: 0 }, 2, 1).to).toEqual({
+      column: 'c',
+      index: 0,
+      after: null,
+      before: null,
+    });
+  });
+
+  it("never asks canMove about the card's own column", () => {
+    const b = board();
+    const ask = takes();
+    const at = { column: 1, card: 0 };
+    moveSideways(b, at, -1, ask);
+    moveSideways(b, at, 1, ask);
+    menuState(b, at, ask);
+    expect(ask.mock.calls.map(([, f, t]) => `${f.key}>${t.key}`)).toEqual([
+      'b>a',
+      'b>c',
+      'b>a',
+      'b>c',
+      'b>d',
+      'b>e',
+      'b>f',
+    ]);
+  });
+
+  it('checks a duplicate card before a locked one, and moves to the top of a column of a sorted board', () => {
+    const dup = readBoard(
+      <>
+        <Column value="x" title="X">
+          <Card value="x0" title="x0" />
+          <Card value="x0" title="x0 locked" locked />
+        </Column>
+        <Column value="y" title="Y" />
+      </>,
+      vi.fn(),
+      undefined,
+      { movable: true, sorted: false },
+    );
+    expect(moveWithin(dup, { column: 0, card: 1 }, -1)).toBeNull();
+    expect(moveSideways(dup, { column: 0, card: 1 }, 1, takes())).toBeNull();
+    expect(moveToColumn(board(true), { column: 0, card: 2 }, 1)).toEqual({
+      card: 'a2',
+      from: { column: 'a', index: 2 },
+      to: { column: 'b', index: 0, after: null, before: null },
+    });
+    expect(menuState(board(true), { column: 0, card: 2 }, takes()).columns[1]!.keys).toBe(
+      'mod+shift+right',
+    );
+  });
+
+  it('finds a card by its key', () => {
+    const b = board();
+    expect(placeOfCard(b, 'b1')).toEqual({ column: 1, card: 1 });
+    // A collapsed column's cards are on the board.
+    expect(placeOfCard(b, 'e4')).toEqual({ column: 4, card: 4 });
+    expect(placeOfCard(b, 'zz')).toBeNull();
   });
 });

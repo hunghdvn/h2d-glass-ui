@@ -179,7 +179,8 @@ export function useMoveMenu({
   // Shift+F10 and the ContextMenu key on the focus point of a card open its move menu, or say that
   // a locked card is locked. Either way the key is cancelled, and so is the `contextmenu` that the
   // browser may still send for it. A held key does it once. A duplicate card says nothing, as with
-  // the move keys.
+  // the move keys. In the open menu (a held key repeats into the menu it opened) the key is
+  // cancelled too, with its `contextmenu`, and the menu stays.
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): boolean => {
     const menuKey = isMenuKey(event);
     // Any other key ends the wait for the `contextmenu` of a menu key.
@@ -187,7 +188,14 @@ export function useMoveMenu({
     if (!menuKey || !board.movable) return false;
     if (event.defaultPrevented || event.nativeEvent.isComposing) return false;
     const root = rootRef.current;
-    const point = root ? pointOf(root, event.target) : null;
+    const { target } = event;
+    const content = view !== null && root ? moveMenuOf(root) : null;
+    if (content && target instanceof Node && content.contains(target)) {
+      event.preventDefault();
+      menuKeyTarget.current = target;
+      return true;
+    }
+    const point = root ? pointOf(root, target) : null;
     const place =
       point !== null && point.card !== null ? { column: point.column, card: point.card } : null;
     const card = place ? board.columns[place.column]?.cards[place.card] : undefined;

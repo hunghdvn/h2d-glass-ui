@@ -828,17 +828,21 @@ describe('focus after a move', () => {
   });
 
   it('stops the mark timer when the board goes', () => {
-    const set = vi.spyOn(globalThis, 'setTimeout');
-    const clear = vi.spyOn(globalThis, 'clearTimeout');
+    // Counted on the fake clock, not with a spy on `globalThis.setTimeout`: the top-level
+    // `vi.restoreAllMocks()` of a later test would put back the fake that the spy wrapped, long
+    // after `vi.useRealTimers()`, and a later test on real timers would wait forever.
     const { unmount } = render(<MovingBoard answer="now" />);
     link(N1).focus();
     moveKey(link(N1), 'ArrowRight');
     expect(marked()).toEqual([item(N1)]);
-    const i = set.mock.calls.findIndex((call) => call[1] === MOVED_MS);
-    expect(i).toBeGreaterThanOrEqual(0);
-    const id = set.mock.results[i]!.value as unknown;
+    // The sentence of the live region comes a task later, and its render asks the scroll edges for
+    // a frame: once both have run, the mark timer is the only one left.
+    act(() => void vi.advanceTimersByTime(0));
+    act(() => void vi.advanceTimersByTime(100));
+    expect(marked()).toEqual([item(N1)]);
+    expect(vi.getTimerCount()).toBe(1);
     unmount();
-    expect(clear).toHaveBeenCalledWith(id);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it.skipIf(Activity === undefined)(

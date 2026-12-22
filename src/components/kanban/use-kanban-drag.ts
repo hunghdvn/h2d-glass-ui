@@ -60,10 +60,11 @@ export interface KanbanDrag {
  * The drag of a card with a pointer (spec §3.4): one `usePointerDrag` for the whole board. A mouse
  * or a pen drags a card from anywhere on it but a control of the app's, a finger from its handle
  * only; a locked card, a duplicate one and a card of a read-only board never move. Past 4px the
- * board is measured once (`measureBoard`); after that a move of the pointer reads no layout and
- * writes to the DOM alone: the place of the floating card, and when the target changes the shifts,
- * the slot, the lit column and the cursor (§3.12). React renders when it starts and when it ends,
- * through `dragging`, never between.
+ * other columns that can hold a slot get room for the card at their end, and the board is
+ * measured once (`measure`); after that a move of the pointer reads no layout and writes to the
+ * DOM alone: the place of the floating card, and when the target changes the shifts, the slot, the
+ * lit column and the cursor (§3.12). React renders when it starts and when it ends, through
+ * `dragging`, never between.
  *
  * A scroll anywhere (the row, a column, the page or a box around the board) reads the scroll of the
  * row and the columns and the box of the root again, and looks again at the pointer's last place.
@@ -129,7 +130,8 @@ export function useKanbanDrag(options: KanbanDragOptions): KanbanDrag {
   const remeasure = (s: Session): boolean => {
     const { board, canMove, labels } = latest.current;
     const at = placeToDrag(s.root, board, s.key);
-    const next = at && measure(s.root, board, at, s.grab, s.answers, askOf(canMove, devWarn));
+    const next =
+      at && measure(s.root, board, at, s.grab, s.answers, askOf(canMove, devWarn), s.room);
     if (!next) return false;
     if (next.source !== s.source) {
       s.source.removeAttribute('data-dragging-source');

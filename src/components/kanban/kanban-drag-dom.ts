@@ -5,6 +5,7 @@ import {
   cardItems,
   columnSections,
   itemAt,
+  listOf,
   refusalLabelOf,
   scrollerOf,
   slotOf,
@@ -55,6 +56,7 @@ const clipped = (box: Box, view: Box): Box => ({
 export const CURSOR = 'data-flg-kanban-cursor';
 const SHIFT = '--flg-kanban-shift';
 const HEAD_HEIGHT = '--flg-kanban-head-height';
+const ROOM = '--flg-kanban-room';
 /**
  * What the copy of a card keeps of no element: no id, no stop for Tab, nothing it names, no `name`
  * or `form` of a control, so that no radio of the copy joins a group of the page (a checked one put
@@ -91,6 +93,8 @@ export interface Measure {
   items: HTMLElement[][];
   /** The `<li>` of the dragged card. */
   source: HTMLElement;
+  /** The lists that have room for the card at their end (`makeRoom`), which every end takes off. */
+  room: HTMLElement[];
   /** The columns that refuse the card, with the reason (`''` for none of the app's). */
   refused: Map<number, string>;
   refusing: ReadonlySet<number>;
@@ -155,10 +159,48 @@ export function placeToDrag(root: HTMLElement, board: Board, key: KanbanKey): Ca
 }
 
 /**
+ * Gives each open column of a board that orders its cards by hand, but the column of the dragged
+ * card `source`, room for one more card at the end of its list (spec §3.4 "Khe"): the height of
+ * the card and the gap of the list, in `--flg-kanban-room`, which the list takes as padding at its
+ * end. A slot at the end of that column, and its cards that move down for a slot, then stay inside
+ * it: a column with less room to spare grows by the difference, or overflows in a board with a
+ * height. The card's own column has its place already; a strip, a loading column and a sorted
+ * board open no slot. A list of `before` left out loses its room. Everything is read before
+ * anything is written, so the measure that follows lays the board out once.
+ */
+function makeRoom(
+  root: HTMLElement,
+  board: Board,
+  at: CardAt,
+  source: HTMLElement,
+  before: readonly HTMLElement[],
+): HTMLElement[] {
+  const rooms: Array<[HTMLElement, string]> = [];
+  if (!board.sorted) {
+    const height = source.offsetHeight;
+    columnSections(root).forEach((section, index) => {
+      const column = board.columns[index];
+      const list =
+        index === at.column || !column || column.collapsed || column.loading
+          ? null
+          : listOf(section);
+      const gap = list ? Number.parseFloat(getComputedStyle(list).rowGap) || 0 : 0;
+      if (list) rooms.push([list, `${height + gap}px`]);
+    });
+  }
+  const lists = rooms.map(([list]) => list);
+  for (const list of before) if (!lists.includes(list)) list.style.removeProperty(ROOM);
+  for (const [list, room] of rooms) list.style.setProperty(ROOM, room);
+  return lists;
+}
+
+/**
  * Reads the board of `root`, rendered from `board`, with the card at `at` dragged and held at
- * `grab`. Each column but the card's own says whether it takes the card: from `answers` when it
- * was asked before, else from `ask` (once, kept in `answers`); a duplicate column never takes it
- * and is never asked. The only layout reads of a drag but the box of the root after a scroll.
+ * `grab`, once the other columns have room for the card at their end (`makeRoom`, in place of the
+ * room of a measure before, `room`). Each column but the card's own says whether it takes the
+ * card: from `answers` when it was asked before, else from `ask` (once, kept in `answers`); a
+ * duplicate column never takes it and is never asked. The only layout reads of a drag but the box
+ * of the root after a scroll.
  */
 export function measure(
   root: HTMLElement,
@@ -167,10 +209,12 @@ export function measure(
   grab: { x: number; y: number },
   answers: Map<KanbanKey, true | string>,
   ask: Ask,
+  room: readonly HTMLElement[] = [],
 ): Measure | null {
   const source = drawnItem(root, board, at);
   const scroller = scrollerOf(root);
   if (!source || !scroller) return null;
+  const roomed = makeRoom(root, board, at, source, room);
   const layout = measureBoard(root, board, at, grab);
   const { left, top } = root.getBoundingClientRect();
   const sections = columnSections(root);
@@ -206,6 +250,7 @@ export function measure(
       column.kind === 'open' ? cardItems(sections[i]!) : [],
     ),
     source,
+    room: roomed,
     refused,
     refusing: new Set(refused.keys()),
   };
@@ -477,9 +522,10 @@ export function aim(s: Session): void {
 }
 
 /**
- * Takes off everything a drag set: the scrollers, the shifts, the slot, the lit column, the
- * reasons, the source's mark, the cursor of the page, the scroll listener, a measure that waits.
- * The floating card goes too, unless it is `landing`: then it stays for its flight.
+ * Takes off everything a drag set: the scrollers, the shifts, the room at the end of the columns,
+ * the slot, the lit column, the reasons, the source's mark, the cursor of the page, the scroll
+ * listener, a measure that waits. The floating card goes too, unless it is `landing`: then it
+ * stays for its flight, which reads where the card is once the room has gone.
  */
 export function teardown(s: Session, landing: boolean): void {
   s.row.stop();
@@ -490,6 +536,8 @@ export function teardown(s: Session, landing: boolean): void {
   s.doc.removeEventListener('scroll', s.onScroll, true);
   for (const item of s.shifted.keys()) item.style.removeProperty(SHIFT);
   s.shifted.clear();
+  for (const list of s.room) list.style.removeProperty(ROOM);
+  s.room = [];
   if (s.slot) clearSlot(s.slot);
   s.slot = null;
   s.lit?.removeAttribute('data-drop');

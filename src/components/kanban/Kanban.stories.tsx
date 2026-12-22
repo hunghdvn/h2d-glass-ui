@@ -4188,6 +4188,10 @@ export const KanbanMouseDrag: Story = {
         const lid = pressHeld(card(inner, n1));
         await lid.to({ x: middleX(panel), y: box(panel).bottom });
         await lifted(inner);
+        // The board has no height, so the room the drag gives "Chốt thắng" for the card makes it
+        // taller, and the panel, which the Dialog centres, with it: the pointer goes to the bottom
+        // of the panel as it is now.
+        await lid.to({ x: middleX(panel), y: box(panel).bottom });
         await expect(dialog.matches(':modal')).toBe(true);
         await expect(popoverOf(inner).matches(':popover-open')).toBe(true);
         const copy = floatingOf(inner)!;
@@ -4522,6 +4526,59 @@ export const KanbanAutoScroll: Story = {
         await lifted(pageBoard);
         await frameUntil(() => page.scrollTop > 40, 'the page scrolls down');
         await stopsOnDrop(onPage, pageBoard);
+
+        // The room for the card at the end of a full column (spec §3.4 "Khe"), on the board with
+        // no height. At rest its tallest column has no room under its last card for one more; the
+        // drag gives it that room, so the slot at its end, and its last card when it moves down
+        // for a slot before it, stay inside its body. The page shows the board from near the top
+        // of the window first, so that the pointer stays clear of its bottom edge.
+        page.scrollTop += box(pageBoard).top - ZONE;
+        await afterLayout();
+        const lanes = all(pageBoard, 'section.flg-kanban-column') as [HTMLElement, HTMLElement];
+        const lastOf = (section: HTMLElement) => all(section, 'li.flg-kanban-card').at(-1)!;
+        const [full, other] =
+          box(lastOf(lanes[0])).bottom >= box(lastOf(lanes[1])).bottom
+            ? lanes
+            : [lanes[1], lanes[0]];
+        // A card that moves: a signed one is locked.
+        const moving = all(other, 'li.flg-kanban-card').find(
+          (item) => item.querySelector(':scope > button.flg-kanban-handle') !== null,
+        )!;
+        const fullBody = bodyOf(full);
+        const last = lastOf(full);
+        const count = all(full, 'li.flg-kanban-card').length;
+        const space = box(moving).height + 8;
+        await expect(
+          box(fullBody).bottom - box(last).bottom,
+          'the room under the last card at rest',
+        ).toBeLessThan(space);
+        const restTop = box(last).top;
+        const atEnd = slotPoint(full, count);
+        const beforeLast = slotPoint(full, count - 1);
+        const inBody = (element: Element, what: string) => {
+          const outer = box(fullBody);
+          const inner = box(element);
+          expect(inner.top, `the top of ${what}`).toBeGreaterThanOrEqual(outer.top - 0.5);
+          expect(inner.bottom, `the bottom of ${what}`).toBeLessThanOrEqual(outer.bottom + 0.5);
+        };
+        const roomy = pressHeld(moving);
+        await roomy.to(atEnd);
+        await lifted(pageBoard);
+        await expect(full).toHaveAttribute('data-drop', 'target');
+        const slot = full.querySelector<HTMLElement>('li.flg-kanban-slot')!;
+        await expect(slot).toHaveAttribute('data-active');
+        await waitFor(() => inBody(slot, 'the slot at the end'), WAIT);
+        await expect(
+          fullBody.scrollHeight - fullBody.clientHeight,
+          'the body turns scrollable',
+        ).toBeLessThanOrEqual(1);
+        await roomy.to(beforeLast);
+        await waitFor(() => {
+          expect(Math.abs(box(last).top - (restTop + space))).toBeLessThan(0.5);
+          inBody(last, 'the last card, moved down');
+          inBody(slot, 'the slot before it');
+        }, WAIT);
+        await stopsOnDrop(roomy, pageBoard);
       });
     } finally {
       page.scrollTop = 0;

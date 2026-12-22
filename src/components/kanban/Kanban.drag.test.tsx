@@ -308,6 +308,7 @@ function expectNothingLeft(popover: HTMLElement) {
     (element) =>
       element.style.getPropertyValue('--flg-kanban-shift') !== '' ||
       element.style.getPropertyValue('--flg-kanban-head-height') !== '' ||
+      element.style.getPropertyValue('--flg-kanban-room') !== '' ||
       (element.matches('li.flg-kanban-slot') && element.style.cssText !== ''),
   );
   expect(styled).toEqual([]);
@@ -578,6 +579,82 @@ describe('a drag', () => {
       '-96px',
     ]);
     release(CONTACT, BEFORE_FIRST);
+  });
+
+  it('gives the other open columns room for the card at their end, before it measures', () => {
+    const lists = () => [...document.querySelectorAll<HTMLElement>('ol.flg-kanban-cards')];
+    /** The columns whose list has room for the dragged card, by name, with the room. */
+    const rooms = (of = lists()) =>
+      of
+        .filter((list) => list.style.getPropertyValue('--flg-kanban-room') !== '')
+        .map((list) => [
+          list.closest('section')!.querySelector('.flg-kanban-column-title')!.textContent,
+          list.style.getPropertyValue('--flg-kanban-room'),
+        ]);
+    // What there was as each box and each offset that the drag reads was read, but the card's own.
+    const seen: unknown[] = [];
+    const rects = vi.mocked(HTMLElement.prototype.getBoundingClientRect);
+    const layout = rects.getMockImplementation()!;
+    rects.mockImplementation(function (this: HTMLElement) {
+      if (!this.matches('li.flg-kanban-card')) seen.push(rooms());
+      return layout.call(this);
+    });
+    const tops = vi.mocked(
+      Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetTop')!.get!,
+    );
+    const offset = tops.getMockImplementation()!;
+    tops.mockImplementation(function (this: HTMLElement) {
+      seen.push(rooms());
+      return offset.call(this);
+    });
+    const controls = createRef<MovingBoardControls>();
+    const loading = DEAL_COLUMNS.map((column) =>
+      column.value === 'contact' ? { ...column, loading: true } : column,
+    );
+    const { unmount } = render(<MovingBoard columns={loading} controls={controls} />);
+    seen.length = 0;
+    lift('n2');
+    // The card's own column has its place; Tiếp cận is loading, Chốt thua a strip: no slot opens.
+    const room = `${CARD_HEIGHT + 8}px`;
+    const roomed = [
+      ['Tiềm năng', room],
+      ['Chốt thắng', room],
+    ];
+    expect(rooms()).toEqual(roomed);
+    expect(seen.length).toBeGreaterThan(0);
+    for (const read of seen) expect(read).toEqual(roomed);
+    // A column that stops loading has it from the measure that follows.
+    act(() => controls.current!.setLoading('contact', false));
+    runFrames();
+    expect(rooms()).toEqual([...roomed.slice(0, 1), ['Tiếp cận', room], ...roomed.slice(1)]);
+    release(WON, BETWEEN);
+    expect(rooms()).toEqual([]);
+
+    // Esc, a cancel and the board going take it off too.
+    lift('n3');
+    expect(rooms()).not.toEqual([]);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(rooms()).toEqual([]);
+    release(WON, BETWEEN);
+    lift('n3');
+    expect(rooms()).not.toEqual([]);
+    fireEvent.pointerCancel(document, { ...POINTER, pointerType: 'mouse' });
+    expect(rooms()).toEqual([]);
+    lift('n3');
+    const kept = lists();
+    expect(rooms(kept)).not.toEqual([]);
+    unmount();
+    expect(rooms(kept)).toEqual([]);
+    release(WON, BETWEEN);
+
+    // A sorted board opens no slot, so it makes no room.
+    render(<DealBoard order="sorted" onCardMove={noMove} />);
+    lift(N1);
+    move(WON, BETWEEN);
+    runFrames();
+    expect(region('Chốt thắng')).toHaveAttribute('data-drop', 'target');
+    expect(rooms()).toEqual([]);
+    release(WON, BETWEEN);
   });
 
   it('lights a refusing column with its reason', () => {

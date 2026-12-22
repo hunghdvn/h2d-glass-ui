@@ -45,6 +45,12 @@ export function itemAt(
   return section ? cardItems(section)[at.card] : undefined;
 }
 
+/** The list of the cards of an open column; none for a strip. */
+export function listOf(section: HTMLElement): HTMLElement | null {
+  const body = childrenOf(section, '.flg-kanban-column-body')[0];
+  return childrenOf(body, 'ol.flg-kanban-cards')[0] ?? null;
+}
+
 /** The slot of a drag at the end of the list of an open column of a movable board. */
 export function slotOf(section: HTMLElement): HTMLElement | null {
   const list = childrenOf(childrenOf(section, '.flg-kanban-column-body')[0], 'ol.flg-kanban-cards');

@@ -699,6 +699,15 @@
   li.flg-kanban-slot[data-active] {
     display: block;
   }
+  /* The room for one more card at the end of a list (KD1 (a): the target column holds its slot),
+     which the drag writes in `--flg-kanban-room` on each open column but the card's own before it
+     measures, and takes off when it ends: a slot at the end, and the cards that move down for a
+     slot, stay inside the column, which grows by as much where it has less to spare. Read on the
+     list that the drag writes it on, never inherited: the root is `data-dragging` only after the
+     measure, and a board drawn in a card would take the room of the list around it. */
+  ol.flg-kanban-cards[style*='--flg-kanban-room'] {
+    padding-block-end: var(--flg-kanban-room);
+  }
   .flg-kanban-column-body:has(> .flg-kanban-cards > li.flg-kanban-slot[data-active])
     > .flg-kanban-empty {
     visibility: hidden;

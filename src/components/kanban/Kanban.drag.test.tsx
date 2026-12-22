@@ -1531,6 +1531,12 @@ describe('auto-scroll', () => {
       unmount();
       locked.style.removeProperty('overflow-y');
     }
+
+    // A board whose own root is fixed to the viewport, with nothing fixed around it.
+    const own = render(<MovingBoard style={{ position: 'fixed' }} />);
+    expect(getComputedStyle(root()).position).toBe('fixed');
+    hold();
+    own.unmount();
   });
 
   it('stops every scroller on every end', () => {

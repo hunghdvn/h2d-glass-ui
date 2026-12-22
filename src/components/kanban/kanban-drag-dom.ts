@@ -241,10 +241,11 @@ export const STILL: AutoScroll = { update() {}, stop() {} };
  * the viewport, else the page (`document.scrollingElement`) with the viewport. Read once, when a
  * drag starts. The search stops below `<body>`: what scrolls the page is `scrollingElement`.
  *
- * Nothing (`element` is `null`) when the page does not carry the board: a box fixed to the
- * viewport around it (a modal Dialog, in the top layer, is one), or a page whose scroll is locked
- * (`overflow: hidden` on `<html>`, or on `<body>` when `<html>` lets it through to the
- * viewport). A script could still scroll that page, under a board that would not move.
+ * Nothing (`element` is `null`) when the page does not carry the board: a board fixed to the
+ * viewport, or a box fixed to the viewport around it (a modal Dialog, in the top layer, is one),
+ * or a page whose scroll is locked (`overflow: hidden` on `<html>`, or on `<body>` when `<html>`
+ * lets it through to the viewport). A script could still scroll that page, under a board that
+ * would not move.
  */
 export function pageOf(root: HTMLElement): { element: HTMLElement | null; area: Box } {
   const doc = root.ownerDocument;
@@ -255,6 +256,8 @@ export function pageOf(root: HTMLElement): { element: HTMLElement | null; area: 
     right: view?.innerWidth ?? 0,
     bottom: view?.innerHeight ?? 0,
   };
+  // The root itself is only asked whether it is fixed: what scrolls inside it is the row.
+  if (getComputedStyle(root).position === 'fixed') return { element: null, area: viewport };
   for (
     let element = root.parentElement;
     element && element !== doc.body && element !== doc.documentElement;

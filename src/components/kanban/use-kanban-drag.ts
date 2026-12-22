@@ -23,6 +23,7 @@ import {
   scrolledPage,
   scrolledRow,
   show,
+  STILL,
   teardown,
   unsteer,
 } from './kanban-drag-dom';
@@ -157,11 +158,13 @@ export function useKanbanDrag(options: KanbanDragOptions): KanbanDrag {
     if (!measured) return;
     const doc = root.ownerDocument;
     const around = pageOf(root);
-    const page = createAutoScroll(around.element, {
-      axis: 'y',
-      area: () => around.area,
-      onScroll: (_dx, dy) => scrolledPage(s, dy),
-    });
+    const page = around.element
+      ? createAutoScroll(around.element, {
+          axis: 'y',
+          area: () => around.area,
+          onScroll: (_dx, dy) => scrolledPage(s, dy),
+        })
+      : STILL;
     const s: Session = {
       ...measured,
       key: board.columns[at.column]!.cards[at.card]!.key,

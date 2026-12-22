@@ -230,13 +230,21 @@ export function show(popover: HTMLElement): void {
   }
 }
 
+/** A scroller that never scrolls: the page of a board that does not move with the page. */
+export const STILL: AutoScroll = { update() {}, stop() {} };
+
 /**
  * What scrolls the board up and down when the target column does not (spec §3.4 "Tự cuộn"): the
  * nearest box around it whose `overflow-y` scrolls and that overflows, with the part of its box in
  * the viewport, else the page (`document.scrollingElement`) with the viewport. Read once, when a
  * drag starts. The search stops below `<body>`: what scrolls the page is `scrollingElement`.
+ *
+ * Nothing (`element` is `null`) when the page does not carry the board: a box fixed to the
+ * viewport around it (a modal Dialog, in the top layer, is one), or a page whose scroll is locked
+ * (`overflow: hidden` on `<html>`, or on `<body>` when `<html>` lets it through to the
+ * viewport). A script could still scroll that page, under a board that would not move.
  */
-export function pageOf(root: HTMLElement): { element: HTMLElement; area: Box } {
+export function pageOf(root: HTMLElement): { element: HTMLElement | null; area: Box } {
   const doc = root.ownerDocument;
   const view = doc.defaultView;
   const viewport = {
@@ -250,7 +258,7 @@ export function pageOf(root: HTMLElement): { element: HTMLElement; area: Box } {
     element && element !== doc.body && element !== doc.documentElement;
     element = element.parentElement
   ) {
-    const { overflowY } = getComputedStyle(element);
+    const { overflowY, position } = getComputedStyle(element);
     if (
       (overflowY === 'auto' || overflowY === 'scroll') &&
       element.scrollHeight > element.clientHeight
@@ -258,10 +266,15 @@ export function pageOf(root: HTMLElement): { element: HTMLElement; area: Box } {
       const { left, top, right, bottom } = element.getBoundingClientRect();
       return { element, area: clipped({ left, top, right, bottom }, viewport) };
     }
+    if (position === 'fixed') return { element: null, area: viewport };
   }
+  const html = doc.documentElement;
+  let overflow = getComputedStyle(html).overflowY;
+  if (overflow === 'visible' && doc.body) overflow = getComputedStyle(doc.body).overflowY;
+  if (overflow === 'hidden' || overflow === 'clip') return { element: null, area: viewport };
   return {
     // jsdom has no `scrollingElement`; in a browser it is `<html>`, or `<body>` in quirks mode.
-    element: (doc.scrollingElement ?? doc.documentElement) as HTMLElement,
+    element: (doc.scrollingElement ?? html) as HTMLElement,
     area: viewport,
   };
 }

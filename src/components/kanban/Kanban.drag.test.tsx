@@ -1234,6 +1234,8 @@ describe('auto-scroll', () => {
     Reflect.deleteProperty(document, 'scrollingElement');
     view.innerWidth = jsdomView.width;
     view.innerHeight = jsdomView.height;
+    document.documentElement.style.removeProperty('overflow-y');
+    document.body.style.removeProperty('overflow-y');
   });
 
   // jsdom's viewport, 1024 by 768, which a test may change for its board.
@@ -1468,6 +1470,51 @@ describe('auto-scroll', () => {
     move(WON, BETWEEN);
     runFrames();
     release(WON, BETWEEN);
+  });
+
+  it('leaves alone a page that does not carry the board', () => {
+    // The pointer 10px from the bottom of a viewport 217px tall, at y 207: over Chốt thắng, just
+    // above the middle of w2, so the slot is at 96px. A board moved up by the 30px that two frames
+    // of a page scroll would count puts it at 192px.
+    view.innerHeight = 217;
+    const won = () => region('Chốt thắng');
+    const drawn = () => [won().getAttribute('data-drop'), slotOf(won()).style.top];
+    /** Holds the pointer in the bottom zone of the viewport for a few frames. */
+    const hold = () => {
+      lift(N1);
+      move(WON, view.innerHeight - 10);
+      runFrames();
+      expect(drawn()).toEqual(['target', '96px']);
+      runFrames();
+      runFrames();
+      runFrames();
+      expect(document.documentElement.scrollTop).toBe(0);
+      expect(drawn()).toEqual(['target', '96px']);
+      move(WON, BETWEEN);
+      runFrames();
+      release(WON, BETWEEN);
+    };
+
+    // In a box fixed to the viewport (a modal Dialog sits in the top layer, `position: fixed`):
+    // a script could scroll the page under it, and the board would not move.
+    const fixed = render(
+      <div style={{ position: 'fixed' }}>
+        <MovingBoard />
+      </div>,
+    );
+    hold();
+    fixed.unmount();
+
+    // On a page whose scroll is locked: lock-scroll.ts writes `overflow: hidden` on `<html>`, and a
+    // page may lock `<body>` instead. jsdom does not expand that shorthand into `overflow-y`, which
+    // browsers do, so the longhand is written here.
+    for (const locked of [document.documentElement, document.body]) {
+      locked.style.overflowY = 'hidden';
+      const { unmount } = render(<MovingBoard />);
+      hold();
+      unmount();
+      locked.style.removeProperty('overflow-y');
+    }
   });
 
   it('stops every scroller on every end', () => {

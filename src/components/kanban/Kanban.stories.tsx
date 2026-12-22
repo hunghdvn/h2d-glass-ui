@@ -1183,6 +1183,302 @@ export const KanbanPhoneMenu: Story = {
   },
 };
 
+// ---------------------------------------------------------------------------------------------------
+// Dragging (KD1 (a) to (d), spec phase 9 §4.3): boards of columns of 272px whose app moves a card as
+// soon as it is asked. A drag cannot be left half done from a play function, so the play marks "Gia
+// hạn hợp đồng 2027" with `data-visual-drag="dx,dy"`, and the harness presses the middle of it, moves
+// the mouse by that much and shoots with the button down (tests/visual/stories.visual.ts). The press
+// is at the middle of the card, so the pointer stops at the middle of the floating card. The play
+// works out where it stops from the layout, and proves it clear of every zone that scrolls by
+// itself, so the shot does not depend on time. The story tests drag nothing: the board is at rest
+// there, and the play checks that it looks as a board that moves did before the drag came.
+
+/** The zone along an edge where a drag scrolls by itself (auto-scroll.ts), in px. */
+const ZONE = 40;
+/** The tilt of the floating card (KD1 `.mk-d1 .mk-fly`), in degrees. */
+const TILT = 2.5;
+
+type Edges = Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom'>;
+
+/** The pointer stops `ZONE` px or more inside `outer`, on every side. */
+async function clearOf(point: { x: number; y: number }, outer: Edges, what: string) {
+  const room = Math.min(
+    point.x - outer.left,
+    outer.right - point.x,
+    point.y - outer.top,
+    outer.bottom - point.y,
+  );
+  await expect(room, `the pointer stops ${room}px inside ${what}`).toBeGreaterThanOrEqual(ZONE);
+}
+
+/** The columns of KD1, by value: KB1's heads and feet, with the app's buttons. */
+const DRAG_COLUMNS: Record<
+  string,
+  { title: string; extra?: Partial<React.ComponentProps<typeof KanbanColumn>> }
+> = {
+  prospect: { title: 'Tiềm năng' },
+  contact: { title: 'Tiếp cận' },
+  negotiation: { title: 'Đàm phán', extra: { tone: 'accent', limit: 3 } },
+  won: { title: 'Chốt thắng', extra: { tone: 'success' } },
+  lost: {
+    title: 'Chốt thua',
+    extra: { tone: 'danger', collapsible: true, defaultCollapsed: true },
+  },
+};
+
+/** The columns of a board of KD1 from the lanes of its app, which works the totals out again. */
+const dragColumns = (lanes: Lanes) =>
+  Object.entries(lanes).map(([value, deals]) => {
+    const { title, extra } = DRAG_COLUMNS[value]!;
+    return dealColumn(value, title, deals, {
+      summary: value === 'lost' ? undefined : totalOf(deals),
+      actions: dealActions(title),
+      footer: ADD_DEAL,
+      ...extra,
+    });
+  });
+
+/**
+ * A board that moves cards, at rest. Each list has its slot, dashed in every mode (KD1 `.mk-slot`),
+ * each open column has the layer it shows when it refuses a card, and each strip its own slot
+ * (`.mk-sslot`). None of them takes room or draws anything until a drag shows it, and nor does the
+ * floating card: `display: none`, since a slot that were only invisible would still take the gap
+ * of 8px of its list, and the slot of a strip the gap of 10px of its button. So a board that moves
+ * looks as it did before the drag came: each list is as tall as its cards and the gaps between them.
+ */
+async function checkAtRest(root: HTMLElement) {
+  const open = all(root, 'section.flg-kanban-column:not(.flg-kanban-strip)');
+  const slots = all(root, 'li.flg-kanban-slot');
+  await expect(slots).toHaveLength(open.length);
+  for (const slot of [...slots, ...all(root, '.flg-kanban-strip-slot')]) {
+    await expect(css(slot).borderStyle).toBe('dashed');
+  }
+  await expect(all(root, '.flg-kanban-refusal')).toHaveLength(open.length);
+  await expect(all(root, '.flg-kanban-strip-slot')).toHaveLength(
+    all(root, '.flg-kanban-strip').length,
+  );
+  for (const part of all(
+    root,
+    'li.flg-kanban-slot, .flg-kanban-refusal, .flg-kanban-strip-slot, .flg-kanban-drag',
+  )) {
+    await expect(css(part).display, `${part.className} at rest`).toBe('none');
+  }
+  for (const list of all(root, 'ol.flg-kanban-cards')) {
+    const cards = all(list, ':scope > li.flg-kanban-card');
+    const tall = cards.reduce((sum, item) => sum + box(item).height, 0);
+    await near(box(list).height, tall + 8 * Math.max(cards.length - 1, 0), 'a list at rest');
+  }
+}
+
+/** The middle of the room under the cards of an open column: its body, below its last card. */
+function roomUnder(section: HTMLElement): number {
+  const cards = all(section, 'li.flg-kanban-card');
+  return (box(cards[cards.length - 1]!).bottom + box(bodyOf(section)).bottom) / 2;
+}
+
+/** Where the harness lets go of the pointer: over `target`, at `x`, `y` (client coordinates). */
+interface Hold {
+  target: HTMLElement;
+  x: number;
+  y: number;
+}
+
+/**
+ * Marks "Gia hạn hợp đồng 2027" to be dragged to the point `at` gives, and proves what the shot
+ * needs: the pointer stops on its target, `ZONE` px or more inside the row of columns, the body of
+ * the target when it overflows, and the window the harness shoots at (1280 × 720); the floating card
+ * (the card moved by as much, tilted round its middle) is inside the frame, top to bottom, and
+ * inside the stage that the shot is cut from. The frame is centred in the stage, so the distance is
+ * the same at any size of the window: it is worked out at the size of the story test, then marked.
+ */
+async function holdOver(canvas: HTMLElement, at: (root: HTMLElement) => Hold) {
+  const root = rootOf(canvas);
+  const frame = canvas.querySelector('main')!;
+  const plan = () => {
+    const item = card(root, 'Gia hạn hợp đồng 2027');
+    const from = box(item);
+    const hold = at(root);
+    const start = { x: from.left + from.width / 2, y: from.top + from.height / 2 };
+    const dx = Math.round(hold.x - start.x);
+    const dy = Math.round(hold.y - start.y);
+    const x = start.x + dx;
+    const y = start.y + dy;
+    const turn = (TILT * Math.PI) / 180;
+    const halfWidth = (from.width * Math.cos(turn) + from.height * Math.sin(turn)) / 2;
+    const halfHeight = (from.width * Math.sin(turn) + from.height * Math.cos(turn)) / 2;
+    const copy = {
+      left: x - halfWidth,
+      right: x + halfWidth,
+      top: y - halfHeight,
+      bottom: y + halfHeight,
+    };
+    return { item, target: hold.target, dx, dy, x, y, copy };
+  };
+  const check = async (p: ReturnType<typeof plan>) => {
+    const target = box(p.target);
+    await expect(
+      p.x > target.left && p.x < target.right && p.y > target.top && p.y < target.bottom,
+      'the pointer stops on its target',
+    ).toBe(true);
+    await clearOf(p, box(root.querySelector('.flg-kanban-scroller')!), 'the row of columns');
+    const body = p.target.querySelector<HTMLElement>(':scope > .flg-kanban-column-body');
+    if (body && body.scrollHeight > body.clientHeight) {
+      await clearOf(p, box(body), 'the body of the target column');
+    }
+    await expect(p.copy.top, 'the top of the floating card').toBeGreaterThanOrEqual(box(frame).top);
+    await expect(p.copy.bottom, 'the bottom of the floating card').toBeLessThanOrEqual(
+      box(frame).bottom,
+    );
+  };
+  // Outside the story tests the window is already the 1280 × 720 the harness shoots.
+  await withViewport(async (viewport) => {
+    await viewport.set(1280, 720);
+    const p = plan();
+    await check(p);
+    const view = { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+    await clearOf(p, view, 'the window');
+    const stage = box(canvas.querySelector('[data-testid="flg-stage"]')!);
+    await expect(p.copy.left, 'the floating card in the shot').toBeGreaterThanOrEqual(stage.left);
+    await expect(p.copy.right, 'the floating card in the shot').toBeLessThanOrEqual(stage.right);
+  });
+  const p = plan();
+  await check(p);
+  p.item.setAttribute('data-visual-drag', `${p.dx},${p.dy}`);
+}
+
+/**
+ * KD1 (a): "Gia hạn hợp đồng 2027" lifted out of "Đàm phán" and held over "Chốt thắng", between its
+ * two cards. The floating card is tilted; its place in "Đàm phán" has closed; "Chốt thắng" is the
+ * target, with the dashed slot where the card would land, between "Hệ thống chấm công" and "Website
+ * thương mại", which has moved down for it. The pointer stops in the middle of the column, in the
+ * middle of the gap of 8px between the two cards.
+ */
+export const KanbanDragBetween: Story = {
+  tags: ['visual-after-play', 'reduced-motion'],
+  render: () => (
+    <main style={{ width: 612 }}>
+      <MovingBoard
+        aria-label="Pipeline bán hàng"
+        columnWidth={272}
+        {...vi}
+        start={{ negotiation: NEGOTIATION, won: WON, lost: LOST_DEALS }}
+        columns={dragColumns}
+      />
+    </main>
+  ),
+  play: async ({ canvasElement }) => {
+    const root = rootOf(canvasElement);
+    await checkAtRest(root);
+    await near(
+      box(card(root, 'Website thương mại')).top - box(card(root, 'Hệ thống chấm công')).bottom,
+      8,
+      'the gap between the two cards of "Chốt thắng"',
+    );
+    await holdOver(canvasElement, (board) => {
+      const won = column(board, 'Chốt thắng');
+      return { target: won, x: middleX(won), y: box(card(board, 'Hệ thống chấm công')).bottom + 4 };
+    });
+  },
+};
+
+/**
+ * KD1 (b), with `canMove` that turns "Tiềm năng" down (Claude's choice 17, the words of KD1:
+ * `canMove = false`, so the label says `cannotDrop`): the card held over "Tiềm năng", as KD1 (b)
+ * holds it, over its second and third cards (the pointer in the gap between them), under the label,
+ * which it would hide if it were higher. The column is hatched, its cards dimmed to 45%, with the
+ * label "Không nhận thẻ này"; no slot opens there. KD1 (b) draws the column the card came from
+ * closed, but spec §1 and §3.4 (5), agreed after the mockup, put the slot back at the old place of
+ * the card when the target refuses it (where it would go back to): the slot is at the top of "Đàm
+ * phán".
+ */
+export const KanbanDragRefused: Story = {
+  tags: ['visual-after-play'],
+  render: () => (
+    <main style={{ width: 840 }}>
+      <MovingBoard
+        aria-label="Pipeline bán hàng"
+        columnWidth={272}
+        canMove={refuseProspect}
+        {...vi}
+        start={{ prospect: PROSPECT, contact: CONTACT, negotiation: NEGOTIATION }}
+        columns={dragColumns}
+      />
+    </main>
+  ),
+  play: async ({ canvasElement }) => {
+    const root = rootOf(canvasElement);
+    await checkAtRest(root);
+    await holdOver(canvasElement, (board) => {
+      const prospect = column(board, 'Tiềm năng');
+      return {
+        target: prospect,
+        x: middleX(prospect),
+        y: box(card(board, 'Thiết bị văn phòng')).bottom + 4,
+      };
+    });
+  },
+};
+
+/**
+ * KD1 (c): the card held over the strip of "Chốt thua", the last column, collapsed, low on it as KD1
+ * (c) holds it (level with the middle of the room under the cards of "Chốt thắng"), so the words of
+ * the strip show above it. The strip is the target, with a small slot at the head of its button: the
+ * card would go to the top of the column. The place of the card in "Đàm phán" has closed. The frame
+ * is at least 400px tall, as KD1 (c).
+ */
+export const KanbanDragStrip: Story = {
+  tags: ['visual-after-play', 'reduced-motion'],
+  render: () => (
+    <main style={{ width: 612, minHeight: 400 }}>
+      <MovingBoard
+        aria-label="Pipeline bán hàng"
+        columnWidth={272}
+        {...vi}
+        start={{ negotiation: NEGOTIATION, won: WON, lost: LOST_DEALS }}
+        columns={dragColumns}
+      />
+    </main>
+  ),
+  play: async ({ canvasElement }) => {
+    const root = rootOf(canvasElement);
+    await checkAtRest(root);
+    await holdOver(canvasElement, (board) => {
+      const strip = board.querySelector<HTMLElement>('.flg-kanban-strip')!;
+      return { target: strip, x: middleX(strip), y: roomUnder(column(board, 'Chốt thắng')) };
+    });
+  },
+};
+
+/**
+ * KD1 (d): a board whose app keeps each column in an order of its own (`order="sorted"`, by the date
+ * of signing), so a card goes to a column, not to a place in it. The card held over "Chốt thắng", in
+ * the room under its cards as KD1 (d) holds it, so both cards show: the whole column is the target,
+ * and no slot opens. The frame is at least 482px tall, as KD1 (d).
+ */
+export const KanbanDragSorted: Story = {
+  tags: ['visual-after-play'],
+  render: () => (
+    <main style={{ width: 600, minHeight: 482 }}>
+      <MovingBoard
+        aria-label="Pipeline bán hàng"
+        columnWidth={272}
+        order="sorted"
+        {...vi}
+        start={{ negotiation: NEGOTIATION, won: WON }}
+        columns={dragColumns}
+      />
+    </main>
+  ),
+  play: async ({ canvasElement }) => {
+    const root = rootOf(canvasElement);
+    await checkAtRest(root);
+    await holdOver(canvasElement, (board) => {
+      const won = column(board, 'Chốt thắng');
+      return { target: won, x: middleX(won), y: roomUnder(won) };
+    });
+  },
+};
+
 /**
  * What the mockups do not draw: columns of 260px, a limit not reached ("2 / 3"), the five tones, a
  * long column name cut with "…", a card with content of its own, a card whose title is a button, a

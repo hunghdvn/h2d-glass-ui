@@ -165,6 +165,12 @@
     .flg-kanban-card[data-current] .flg-kanban-card-title {
       color: var(--flg-text);
     }
+    /* The column or strip that is the target of a drag has its accent edge and no background: the
+       muted words and a Badge on the accent at 9% would fall below 4.5:1. The slot keeps its own,
+       on which its edge reads (spec phase 9 §4.4). */
+    .flg-kanban-column[data-drop='target']::before {
+      background: none;
+    }
     /* A card of a Kanban, and the frame of one still loading, is the opaque tint of this mode. The
        solid tint of the glass lets 6% of the border under it show through, which is the text colour
        here: the card would turn grey and an accent Badge on it fall to 4.47:1 (spec phase 9 §4.4).
@@ -1207,6 +1213,48 @@
     .flg-kanban-strip-button > svg {
       color: inherit;
     }
+    /* The floating card of a drag is lifted by a shadow, which this mode drops: it is the canvas
+       with an edge of 2px in the colour of the selection instead, and it does not tilt (spec phase 9
+       §4.5). After the rule of a card above, which it outweighs. */
+    .flg-kanban-drag [data-floating] {
+      background: Canvas;
+      border: 2px solid Highlight;
+      box-shadow: none;
+      rotate: none;
+    }
+    /* The target of a drag, a column or a strip, is outlined inside in the colour of the selection,
+       and has no background (spec phase 9 §4.5). */
+    .flg-kanban-column[data-drop='target'] {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+    .flg-kanban-column[data-drop='target']::before {
+      background: none;
+    }
+    /* The slot, of a list or of a strip, is dashed in the colour of the selection, with no
+       background (spec phase 9 §4.5). */
+    li.flg-kanban-slot,
+    .flg-kanban-strip-slot {
+      border: 2px dashed Highlight;
+      background: none;
+    }
+    /* A column that refuses the card loses its hatching, a gradient that the system would drop
+       anyway; its cards stay dimmed. Its label is the canvas with a line, its words and its icon in
+       the text colour: the icon's own colour is set on the <svg>, which keeps it here otherwise
+       (spec phase 9 §4.5). A strip that refuses it loses its hatching the same. */
+    .flg-kanban-refusal,
+    .flg-kanban-strip[data-drop='refused']::after {
+      background: none;
+    }
+    .flg-kanban-refusal-label {
+      border: 1px solid CanvasText;
+      background: Canvas;
+      color: CanvasText;
+      box-shadow: none;
+    }
+    .flg-kanban-refusal-label > svg {
+      color: CanvasText;
+    }
     /* The edge of a `lined` Table and its rules are in the text colour; the bands of its heading and
        footer, and the wash of the rows, are dropped by the system (spec phase 4 §4.5). */
     .flg-table-frame[data-variant='lined'],
@@ -1670,6 +1718,11 @@
     }
     :where(.flg-kanban-card[data-moved][data-current])::before {
       background: var(--flg-selected-bg);
+    }
+    /* The floating card of a drag of a Kanban does not tilt (spec phase 9 §3.10); it lands in no
+       time, by the duration tokens. */
+    .flg-kanban-drag [data-floating] {
+      rotate: none;
     }
   }
 }

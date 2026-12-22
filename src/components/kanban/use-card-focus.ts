@@ -346,7 +346,7 @@ export function useCardFocus(
   release(element: HTMLElement): void;
   followMove(move: KanbanCardMove, kind: 'keys' | 'drop'): void;
 } {
-  /** The board of the last commit. */
+  /** The board of the commit that changed the DOM last. */
   const latest = useRef(board);
   const held = useRef<Held | null>(null);
   const pending = useRef<Pending | null>(null);
@@ -359,11 +359,14 @@ export function useCardFocus(
   // between the two when the commit is a view transition that waits for a font or an image; until
   // the effect below has judged the held element, nothing else lets go of it.
   const inCommit = useRef(false);
-  // The card of the open move menu, as the commit shows it: written before the layout effects, in
-  // one of which the menu that opens takes the focus.
+  // The card of the open move menu, as the commit shows it.
   const openMenu = useRef<OpenMenu>(null);
+  // The board and the menu are written before the layout effects of the commit, in which the menu
+  // that opens takes the focus, and the one that closes gives it to its card, maybe at a new place:
+  // `focusin` reads that place on the board of this commit, not of the last one.
   useWriteOnCommit(() => {
     inCommit.current = true;
+    latest.current = board;
     openMenu.current = menu;
   });
 
@@ -423,7 +426,6 @@ export function useCardFocus(
   // Every commit. Nothing returns before the flag is cleared, nor between the two steps at the end.
   useIsoLayoutEffect(() => {
     inCommit.current = false;
-    latest.current = board;
     const root = rootRef.current;
     const request = pending.current;
     pending.current = null;

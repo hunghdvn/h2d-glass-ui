@@ -559,6 +559,20 @@ describe('a choice in the move menu', () => {
     expect(onCardMove).not.toHaveBeenCalled();
   });
 
+  it('holds the card at a new last place, so a removal later hands the focus on', () => {
+    // The closing menu gives the focus to the card at its new place in a layout effect of its
+    // own, before the board's: the board reads that place against the cards of this commit.
+    const controls = createRef<MovingBoardControls>();
+    render(<MovingBoard controls={controls} />);
+    press(handle('n4'));
+    act(() => radio('Chốt thắng').click());
+    expect(link('n4').closest('section')).toBe(region('Chốt thắng'));
+    expect(item('n4').previousElementSibling).toBe(item('w2'));
+    expect(document.activeElement).toBe(link('n4'));
+    act(() => controls.current!.removeCard('n4'));
+    expect(document.activeElement).toBe(item('w2'));
+  });
+
   it('leaves the focus on the card at its place when the app does not move it', () => {
     render(<MovingBoard answer="never" />);
     press(handle(N1));

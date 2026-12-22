@@ -344,7 +344,7 @@ src/components/kanban/ Kanban.tsx ('use client': Kanban, KanbanColumn, KanbanCar
                        parts/Column.tsx, parts/Strip.tsx, parts/Card.tsx (A), parts/MoveMenu.tsx (B),
                        kanban-structure.ts (A), kanban-nav.ts (A), kanban-move.ts (B), kanban-drop.ts (B),
                        use-scroll-edges.ts (A), use-card-focus.ts (A, B bổ sung), use-move-menu.ts (B),
-                       use-kanban-drag.ts (B), labels.ts, index.ts
+                       use-kanban-drag.ts (B), kanban-drag-dom.ts (B), labels.ts, index.ts
 src/styles/components/ kanban.css (A, B)
 src/docs/              PipelineExample.mdx, PipelineExample.stories.tsx, pipeline-example/ (C)
 .storybook/            without-hover.ts (B: helper dùng chung, dời từ story InlineEdit)
@@ -543,6 +543,7 @@ Icon dùng chung ở `src/internal/icons.tsx`; đường vẽ lấy từ mockup 
 | `kanban/kanban-move.ts` (B) | `moveWithin(board, card, delta \| 'top' \| 'bottom')`, `moveSideways(board, card, direction, ask)`, `moveToColumn(board, card, column)`, `menuState(board, card, ask)` | Lần dời của §3.3: `KanbanCardMove` hay `{ refused, column, reason }` hay `null` (mép, không có gì); kẹp chỉ số; cột thu gọn, đang tải, bảng `sorted` về 0; `ask` là `canMove` đã chuẩn hoá (`true` hay chuỗi lý do). `menuState` cho từng mục: chọn, tắt, gợi ý phím |
 | `kanban/kanban-drop.ts` (B) | `measureBoard(root, board, from, grab)`, `columnAt(layout, scroll, x, y, current)`, `slotAt(column, y, current, dragged)`, `slotTop(column, index, dragged)`, `shiftsFor(layout, target)`, `targetAt(board, layout, scroll, x, y, previous, refused)`, `targetMove(board, from, target)` | Đích của con trỏ (§3.4): đo một lần, cột theo `x` có trễ, chỗ khe trên bố cục đã khép có dải trễ 8px, độ dịch từng thẻ, lần dời khi thả |
 | `kanban/use-kanban-drag.ts` (B) | `useKanbanDrag(options)` | Phiên kéo của §3.4 trên `usePointerDrag` và `createAutoScroll`: trạng thái, ghi DOM mỗi khung hình, tự cuộn hai trục, con trỏ trang, thẻ nổi, chuyến bay khi thả, tháo dỡ ở mọi đường kết thúc |
+| `kanban/kanban-drag-dom.ts` (B) | `measure(root, board, at, grab, answers, ask)`, `copyOf(item, width)`, `aim(session)`, `label(session, labels)`, `pageOf(root)`, `teardown(session, landing)`, `launch(flight, board)`, `endFlight(flight)` | Phía DOM của lần kéo (§3.4), tách khỏi `use-kanban-drag.ts`, không React: những gì một lần đo đọc, thẻ nổi, ghi DOM của một đích và mọi thứ được tháo ở mỗi đường kết thúc, các bộ tự cuộn, chuyến bay về chỗ |
 | `kanban/use-card-focus.ts` (A, B bổ sung) | `useCardFocus(rootRef, board)` | Focus theo khoá thẻ (§3.7): A: focus bị mất, mở và đóng cột; B: yêu cầu theo sau một lần dời, khoá "vừa dời" và bộ hẹn 1000 ms |
 | `kanban/use-move-menu.ts` (B) | `useMoveMenu(options)` | Menu dời của bảng (§3.6): trạng thái, câu trả lời của `canMove` lúc mở, phím menu, tay cầm, `contextmenu`; đưa thẻ của menu đang mở cho `useCardFocus` để menu và phím chung một thứ tự focus (§3.7) |
 | `kanban/use-scroll-edges.ts` (A) | `useScrollEdges(bodyRef, listRef)` | `data-overflow`/`data-at-start`/`data-at-end` của thân cột (listener `scroll` thụ động, `ResizeObserver`, gộp theo khung hình; ngưỡng 1px như Tabs) |

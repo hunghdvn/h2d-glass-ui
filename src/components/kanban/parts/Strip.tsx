@@ -15,12 +15,15 @@ export function StripView({
   headingLevel,
   labels,
   locale,
+  movable,
   onToggle,
 }: {
   column: BoardColumn;
   headingLevel: 2 | 3 | 4 | 5 | 6;
   labels: KanbanLabels;
   locale: string;
+  /** The board moves cards: the strip has the slot a drag shows on it. */
+  movable: boolean;
   onToggle: (column: BoardColumn, next: boolean, pressed: HTMLElement) => void;
 }): ReactElement {
   const id = `${useId()}-strip`;
@@ -51,6 +54,8 @@ export function StripView({
           aria-label={labels.collapsedColumn(column.name, words)}
           onClick={(event) => onToggle(column, false, event.currentTarget)}
         >
+          {/* Shown while a dragged card would land on the strip (spec §4.3). */}
+          {movable ? <span className="flg-kanban-strip-slot" aria-hidden="true" /> : null}
           <PanelExpandIcon aria-hidden="true" />
           <span className="flg-kanban-dot" aria-hidden="true" />
           <span className="flg-kanban-strip-count" aria-hidden="true">

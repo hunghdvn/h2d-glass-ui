@@ -3,11 +3,11 @@ import type { KeyboardEvent, MouseEvent, RefObject } from 'react';
 import { isMenuKey } from '../../internal/menu-key';
 import { devWarn } from '../../internal/warn';
 import {
-  cardItems,
   columnSections,
   focusPointOf,
   handleAt,
   handleOf,
+  itemAt,
   moveMenuOf,
   pointOf,
   stripButtonOf,
@@ -28,6 +28,8 @@ export interface MoveMenuOptions {
   labels: KanbanLabels;
   /** The board's live region: a locked card's menu key says `cardLocked`. */
   announce: (message: string) => void;
+  /** A card is being dragged: the menu closes for good (spec §3.6). */
+  dragging?: boolean;
 }
 
 export interface MoveMenuControls {
@@ -85,6 +87,7 @@ export function useMoveMenu({
   id,
   labels,
   announce,
+  dragging = false,
 }: MoveMenuOptions): MoveMenuControls {
   const [menu, setMenu] = useState<MenuOf | null>(null);
   const reopen = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -98,9 +101,10 @@ export function useMoveMenu({
     () => setMenu((now) => (now?.open ? { ...now, open: false } : now)),
     [],
   );
-  // Where its card stands in this render. A menu that cannot stay open closes for good: the card
-  // coming back, or the board moving cards again, does not open it again.
-  const at = menu?.open ? menuPlace(board, menu) : null;
+  // Where its card stands in this render. A menu that cannot stay open, or that a drag starts
+  // under, closes for good: the card coming back, the board moving cards again, or the drag
+  // ending, does not open it again.
+  const at = menu?.open && !dragging ? menuPlace(board, menu) : null;
   if (menu?.open && at === null) setMenu({ ...menu, open: false });
   // What it lists, read again on every render from the answers it was given, so it follows its card
   // through a change of the layout. A column added while it is open is asked once, so `canMove`
@@ -126,9 +130,9 @@ export function useMoveMenu({
     const root = rootRef.current;
     const place = root && menu ? placeOfCard(board, menu.key) : null;
     const section = root && place ? columnSections(root)[place.column] : undefined;
-    if (!place || !section) return null;
+    if (!root || !place || !section) return null;
     const column = board.columns[place.column]!;
-    const item = column.collapsed || column.loading ? undefined : cardItems(section)[place.card];
+    const item = column.collapsed || column.loading ? undefined : itemAt(root, place);
     return { column, section, item };
   };
   // The menu opens under the handle of its card.

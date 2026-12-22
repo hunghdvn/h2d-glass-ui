@@ -107,10 +107,19 @@ function heldAt(
 }
 
 /**
+ * Focuses `element`: with no scroll after a drop, which leaves the page where the user put it
+ * (`quiet`); else as `focus()` does, which scrolls it into view.
+ */
+function focusOn(element: HTMLElement, quiet: boolean): void {
+  if (quiet) element.focus({ preventScroll: true });
+  else element.focus();
+}
+
+/**
  * Gives a column's section the focus for this once: it takes a `tabindex` of -1, which goes when
  * the focus leaves it (or at once, when it cannot take the focus).
  */
-function focusSection(section: HTMLElement): void {
+function focusSection(section: HTMLElement, quiet = false): void {
   const release = (event?: FocusEvent) => {
     if (event && event.target !== section) return;
     section.removeAttribute('tabindex');
@@ -118,7 +127,7 @@ function focusSection(section: HTMLElement): void {
   };
   section.setAttribute('tabindex', '-1');
   section.addEventListener('focusout', release);
-  section.focus();
+  focusOn(section, quiet);
   if (section.ownerDocument.activeElement !== section) release();
 }
 
@@ -142,9 +151,10 @@ function focusToggle(section: HTMLElement, collapsed: boolean): void {
  * strip; (d) its old column has a card that takes the focus → the card at its place (clamped
  * to the last), else the nearest that does, the one below first; (e) none, and the column has
  * a collapse button → that; (f) the old column is still there → its section; (g) it is gone →
- * nothing. A loading column draws no card, so it has none.
+ * nothing. A loading column draws no card, so it has none. `quiet`: the card is one a drop moved,
+ * and nothing scrolls.
  */
-function refocus(root: HTMLElement, board: Board, lost: HeldCard): void {
+function refocus(root: HTMLElement, board: Board, lost: HeldCard, quiet: boolean): void {
   const sections = columnSections(root);
   for (let c = 0; c < board.columns.length; c += 1) {
     const column = board.columns[c]!;
@@ -158,7 +168,7 @@ function refocus(root: HTMLElement, board: Board, lost: HeldCard): void {
         ? null
         : focusPointOf(cardItems(section)[k]);
     if (target) {
-      target.focus(); // (a), (b)
+      focusOn(target, quiet); // (a), (b)
       return;
     }
     break; // On the board, but nothing of it takes the focus: on to its old column.
@@ -168,7 +178,8 @@ function refocus(root: HTMLElement, board: Board, lost: HeldCard): void {
   const section = sections[c];
   if (!column || !section) return; // (g)
   if (column.collapsed) {
-    stripButtonOf(section)?.focus(); // (c)
+    const strip = stripButtonOf(section);
+    if (strip) focusOn(strip, quiet); // (c)
     return;
   }
   const points = (column.loading ? [] : cardItems(section)).map(focusPointOf);
@@ -178,7 +189,7 @@ function refocus(root: HTMLElement, board: Board, lost: HeldCard): void {
       for (const i of d === 0 ? [at] : [at + d, at - d]) {
         const point = points[i];
         if (point) {
-          point.focus(); // (d)
+          focusOn(point, quiet); // (d)
           return;
         }
       }
@@ -186,8 +197,8 @@ function refocus(root: HTMLElement, board: Board, lost: HeldCard): void {
   }
   const collapse = collapseButtonOf(section);
   if (collapse)
-    collapse.focus(); // (e)
-  else focusSection(section); // (f)
+    focusOn(collapse, quiet); // (e)
+  else focusSection(section, quiet); // (f)
 }
 
 /**
@@ -213,13 +224,15 @@ function itemLeftTabOrder(root: HTMLElement, element: HTMLElement): boolean {
  * out with the focus still in it, too: its items go, but the menu itself, where a pointer that
  * leaves it puts the focus, stays hidden in the DOM. So does the `<li>` of a card that the commit
  * took out of the tab order: the browser takes the focus off it, at once or a little later. An item
- * of a menu that stays open hands the focus to the first item of the menu that is on.
+ * of a menu that stays open hands the focus to the first item of the menu that is on. `quiet`: the
+ * held card is one a drop moved, whose focus goes on with no scroll (spec §3.7).
  */
 function keepFocus(
   root: HTMLElement,
   board: Board,
   held: { current: Held | null },
   menu: OpenMenu,
+  quiet: boolean,
 ): void {
   const now = held.current;
   if (now === null) return;
@@ -249,7 +262,7 @@ function keepFocus(
     return;
   }
   if (now.kind === 'card') {
-    refocus(root, board, now);
+    refocus(root, board, now, quiet);
     return;
   }
   // A collapse button or a strip that this commit took out with the focus: the app changed the
@@ -501,7 +514,13 @@ export function useCardFocus(
         focusToggle(section, request.collapsed);
       }
     }
-    keepFocus(root, board, held, openMenu.current);
+    // A card that a drop moved keeps the page where it is: its `<li>` mounted again in another
+    // column, or its column collapsed, and the focus goes on to it with no scroll.
+    const now = held.current;
+    const drop = following.current;
+    const quiet =
+      drop !== null && drop.kind === 'drop' && now?.kind === 'card' && sameKey(drop.card, now.card);
+    keepFocus(root, board, held, openMenu.current, quiet);
     if (following.current !== null) {
       following.current = follow(root, board, following.current, onFollowed);
     }

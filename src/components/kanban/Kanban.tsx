@@ -8,6 +8,7 @@ import { composeEventHandlers } from '../../internal/compose-event-handlers';
 import { mergeRefs } from '../../internal/merge-refs';
 import { isApplePlatform, useApplePlatform } from '../../internal/platform';
 import { useAnnounce } from '../../internal/use-announce';
+import { useIsoLayoutEffect } from '../../internal/use-iso-layout-effect';
 import { devWarn } from '../../internal/warn';
 import { withDefaults } from '../../internal/with-defaults';
 import {
@@ -17,6 +18,7 @@ import {
   columnSections,
   elementAt,
   focusPointOf,
+  itemAt,
   pointOf,
   stripButtonOf,
 } from './kanban-dom';
@@ -33,6 +35,7 @@ import type { MoveChoice } from './parts/MoveMenu';
 import { StripView } from './parts/Strip';
 import type { KanbanCardProps, KanbanColumnProps, KanbanKey, KanbanProps } from './types';
 import { useCardFocus } from './use-card-focus';
+import { useKanbanDrag } from './use-kanban-drag';
 import { useMoveMenu } from './use-move-menu';
 import { useScrollEdges } from './use-scroll-edges';
 
@@ -146,6 +149,7 @@ export const Kanban = forwardRef<HTMLDivElement, KanbanProps>(function Kanban(
   const { region, announce } = useAnnounce();
   const rootRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
   const mergedRef = useMemo(() => mergeRefs(ref, rootRef), [ref]);
   // The card that the keys or the menu just moved, marked through every render of the app until
   // its time is up; a later move takes the mark over (spec §3.7). The timer belongs to the mark: an
@@ -158,8 +162,32 @@ export const Kanban = forwardRef<HTMLDivElement, KanbanProps>(function Kanban(
     return () => clearTimeout(timer);
   }, [moved]);
 
-  // The move menu (spec §3.6). The focus in the open menu stands for its card.
-  const menu = useMoveMenu({ rootRef, board, canMove, id: menuId, labels: words, announce });
+  // The drag of a card (spec §3.4): a drop is a move like any other, made by `perform` below, of
+  // the render that is current when the pointer is let go.
+  const drag = useKanbanDrag({
+    rootRef,
+    popoverRef,
+    board,
+    canMove,
+    labels: words,
+    onDrop: (move, at) => perform({ kind: 'move', move }, at, false, 'drop'),
+  });
+  // The floating card is never a place for the focus or a screen reader. Set as a property: React
+  // 18 warns about `inert={true}`.
+  useIsoLayoutEffect(() => {
+    if (popoverRef.current) popoverRef.current.inert = true;
+  }, [movable]);
+
+  // The move menu (spec §3.6). The focus in the open menu stands for its card. A drag closes it.
+  const menu = useMoveMenu({
+    rootRef,
+    board,
+    canMove,
+    id: menuId,
+    labels: words,
+    announce,
+    dragging: drag.dragging,
+  });
   const { focusAfterToggle, release, followMove } = useCardFocus(
     rootRef,
     board,
@@ -245,9 +273,10 @@ export const Kanban = forwardRef<HTMLDivElement, KanbanProps>(function Kanban(
   // The arrow keys of spec §3.5, caught at the root on their way up from a card's focus point or a
   // strip's button. A key the board handles is cancelled even where it goes nowhere (an edge), so
   // the column and the page do not scroll instead. `board` is the one of the last commit. The
-  // menu keys go to the move menu first.
+  // menu keys go to the move menu first. While a card is dragged no key does anything here (spec
+  // §3.4): Esc is the drag's own.
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (menu.onKeyDown(event)) return;
+    if (drag.dragging || menu.onKeyDown(event)) return;
     if (event.defaultPrevented || event.nativeEvent.isComposing) return;
     // The move keys: the modifier of the platform (⌘ on Apple systems, else Control) and Shift
     // with an arrow, on a card of a movable board, with no other modifier.
@@ -319,8 +348,7 @@ export const Kanban = forwardRef<HTMLDivElement, KanbanProps>(function Kanban(
     const root = rootRef.current;
     const at = root ? cardOf(root, event.target) : null;
     if (!root || at === null || !(event.target instanceof Element)) return;
-    const section = columnSections(root)[at.column];
-    const item = section ? cardItems(section)[at.card] : undefined;
+    const item = itemAt(root, at);
     if (!item || appControlAt(item, event.target)) return;
     event.preventDefault();
     focusPointOf(item)?.focus({ preventScroll: true });
@@ -338,9 +366,13 @@ export const Kanban = forwardRef<HTMLDivElement, KanbanProps>(function Kanban(
       style={rootStyle}
       data-movable={movable ? '' : undefined}
       data-order={movable ? (sorted ? 'sorted' : 'manual') : undefined}
+      data-dragging={drag.dragging ? '' : undefined}
       onKeyDown={composeEventHandlers(onKeyDown, handleKeyDown)}
       onMouseDown={composeEventHandlers(onMouseDown, handleMouseDown)}
-      onPointerDown={composeEventHandlers(onPointerDown, menu.onPointerDown)}
+      onPointerDown={composeEventHandlers(onPointerDown, (event) => {
+        menu.onPointerDown();
+        drag.onPointerDown(event);
+      })}
       onClick={composeEventHandlers(onClick, menu.onClick)}
       onContextMenu={composeEventHandlers(onContextMenu, menu.onContextMenu)}
     >
@@ -353,6 +385,7 @@ export const Kanban = forwardRef<HTMLDivElement, KanbanProps>(function Kanban(
               headingLevel={headingLevel}
               labels={words}
               locale={locale}
+              movable={movable}
               onToggle={toggle}
             />
           ) : (
@@ -378,6 +411,9 @@ export const Kanban = forwardRef<HTMLDivElement, KanbanProps>(function Kanban(
           </p>
           {region}
           <MoveMenu {...menu.props} onChoose={chooseMove} />
+          {/* The floating card of a drag (Claude chốt 10): out of the boxes that scroll, in the
+              top layer while it shows. The drag puts a copy of the card in it. */}
+          <div ref={popoverRef} className="flg-kanban-drag" popover="manual" aria-hidden="true" />
         </>
       ) : null}
     </div>

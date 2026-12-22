@@ -141,7 +141,7 @@
       /* A card of a Kanban that can be pressed keeps its lift and its shadow under the pointer but
          not the hover background, as a `cards` List: a Badge on it would fall below 4.5:1 (spec
          phase 9 §4.4). */
-      .flg-kanban-card[data-interactive]:not([data-current]):hover::before {
+      .flg-kanban-card:is([data-interactive], [data-movable]):not([data-current]):hover::before {
         background: none;
       }
       /* The strip of a collapsed column of a Kanban the same: it lifts, and its button keeps no
@@ -149,6 +149,11 @@
       .flg-kanban-strip:hover .flg-kanban-strip-button {
         background: none;
       }
+    }
+    /* The strip of a card that has just moved is an accent at 16%, which a Badge on it would not
+       read on (spec phase 9 §4.4): the card has none in this mode. */
+    .flg-kanban-card[data-moved]::before {
+      background: none;
     }
     /* The current card of a Kanban has no background: it would be the solid accent of this mode,
        on which a Badge falls to 1.0:1. Its edge stays (spec phase 9 §4.4). */
@@ -1131,6 +1136,22 @@
     .flg-kanban-card::before {
       background: none;
     }
+    /* The handle of a card is a button in the colour of a button; on a finger it has a line round
+       it, and while its menu is open it is the selection (spec phase 9 §4.5). The strip of a card
+       that has just moved is a background, and the rule above takes it off too. */
+    .flg-kanban-handle {
+      color: ButtonText;
+    }
+    @media (hover: none) {
+      .flg-kanban-handle {
+        border: 1px solid ButtonText;
+        background: ButtonFace;
+      }
+    }
+    .flg-kanban-handle[aria-expanded='true'] {
+      background: Highlight;
+      color: HighlightText;
+    }
     /* Nor has the button of a strip under the pointer (spec phase 9 §4.5). */
     @media (hover: hover) {
       .flg-kanban-strip:hover .flg-kanban-strip-button {
@@ -1146,7 +1167,8 @@
     /* A card whose title has the focus keeps the focus: its ring is outside, in the text colour. It
        comes after the rule above and outweighs it, so a current card with the focus shows the
        focus, the only sign of it here (spec phase 9 §4.5). */
-    .flg-kanban-card:has(> .flg-kanban-card-head > .flg-kanban-card-title:focus-visible) {
+    .flg-kanban-card:has(> .flg-kanban-card-head > .flg-kanban-card-title:focus-visible),
+    li.flg-kanban-card:focus-visible {
       outline: 2px solid CanvasText;
       outline-offset: 2px;
     }
@@ -1638,6 +1660,16 @@
     .flg-description-item,
     .flg-inline-edit {
       --flg-inline-edit-flash: initial;
+    }
+    /* No strip for a card that has just moved: the focus ring stays where the card is (spec phase 9
+       §3.10). A current card keeps its own background, which the strip would otherwise cover;
+       `:where()` lets the rules of more contrast and of forced colours, which take that background
+       off, still win. */
+    .flg-kanban-card[data-moved]:not([data-current])::before {
+      background: none;
+    }
+    :where(.flg-kanban-card[data-moved][data-current])::before {
+      background: var(--flg-selected-bg);
     }
   }
 }

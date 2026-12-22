@@ -37,7 +37,7 @@ import { useIsoLayoutEffect } from '../../internal/use-iso-layout-effect';
 import { devWarn } from '../../internal/warn';
 import { Kbd } from '../kbd/Kbd';
 import type { KbdLabels } from '../kbd/Kbd';
-import { focusMenuEdge, isPointInPolygon, useMenu } from './menu-context';
+import { RadioMarkContext, focusMenuEdge, isPointInPolygon, useMenu } from './menu-context';
 import type { FocusOnOpen, MenuLevelContextValue } from './menu-context';
 import { MenuPanel } from './MenuPanel';
 
@@ -358,6 +358,7 @@ export const MenuRadioItem = forwardRef<HTMLDivElement, MenuRadioItemProps>(func
 ) {
   const { tree, level } = useMenu('MenuRadioItem');
   const group = useContext(RadioGroupContext);
+  const mark = useContext(RadioMarkContext);
   if (!group) devWarn('<MenuRadioItem> must be rendered inside a <MenuRadioGroup>.');
   const itemRef = useRef<HTMLDivElement>(null);
   const mergedRef = useMemo(() => mergeRefs(ref, itemRef), [ref]);
@@ -382,7 +383,7 @@ export const MenuRadioItem = forwardRef<HTMLDivElement, MenuRadioItemProps>(func
       className={clsx('flg-menu-item', className)}
     >
       <span className="flg-menu-item-icon" aria-hidden="true">
-        {checked ? <span className="flg-menu-radio-dot" /> : null}
+        {checked ? mark === 'check' ? CHECK : <span className="flg-menu-radio-dot" /> : null}
       </span>
       {children}
     </div>

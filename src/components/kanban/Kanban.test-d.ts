@@ -1,4 +1,10 @@
-import type { HTMLAttributes, MouseEvent, ReactElement, ReactNode } from 'react';
+import type {
+  AnchorHTMLAttributes,
+  HTMLAttributes,
+  MouseEvent,
+  ReactElement,
+  ReactNode,
+} from 'react';
 import { describe, expectTypeOf, it, test } from 'vitest';
 import {
   Kanban as KanbanFromRoot,
@@ -6,21 +12,27 @@ import {
   KanbanColumn as KanbanColumnFromRoot,
 } from '../../index';
 import type {
+  KanbanCanMove as RootKanbanCanMove,
   KanbanCardLinkProps as RootKanbanCardLinkProps,
+  KanbanCardMove as RootKanbanCardMove,
   KanbanCardProps as RootKanbanCardProps,
   KanbanColumnProps as RootKanbanColumnProps,
   KanbanKey as RootKanbanKey,
   KanbanLabels as RootKanbanLabels,
+  KanbanOrder as RootKanbanOrder,
   KanbanProps as RootKanbanProps,
   KanbanTone as RootKanbanTone,
 } from '../../index';
 import { Kanban, KanbanCard, KanbanColumn } from './Kanban';
 import type {
+  KanbanCanMove,
   KanbanCardLinkProps,
+  KanbanCardMove,
   KanbanCardProps,
   KanbanColumnProps,
   KanbanKey,
   KanbanLabels,
+  KanbanOrder,
   KanbanProps,
   KanbanTone,
 } from './Kanban';
@@ -57,9 +69,7 @@ describe('Kanban types', () => {
     expectTypeOf<KanbanCardLinkProps['href']>().toEqualTypeOf<string>();
     expectTypeOf<KanbanCardLinkProps['className']>().toEqualTypeOf<string>();
     expectTypeOf<KanbanCardLinkProps['children']>().toEqualTypeOf<ReactNode>();
-    expectTypeOf<KanbanCardLinkProps>().toExtend<
-      import('react').AnchorHTMLAttributes<HTMLAnchorElement>
-    >();
+    expectTypeOf<KanbanCardLinkProps>().toExtend<AnchorHTMLAttributes<HTMLAnchorElement>>();
   });
 
   it('types the props of the column', () => {
@@ -94,5 +104,31 @@ describe('Kanban types', () => {
     expectTypeOf<RootKanbanKey>().toEqualTypeOf<KanbanKey>();
     expectTypeOf<RootKanbanTone>().toEqualTypeOf<KanbanTone>();
     expectTypeOf<RootKanbanLabels>().toEqualTypeOf<KanbanLabels>();
+    expectTypeOf<RootKanbanCardMove>().toEqualTypeOf<KanbanCardMove>();
+    expectTypeOf<RootKanbanCanMove>().toEqualTypeOf<KanbanCanMove>();
+    expectTypeOf<RootKanbanOrder>().toEqualTypeOf<KanbanOrder>();
+  });
+
+  it('types the move props', () => {
+    expectTypeOf<KanbanProps['onCardMove']>().toEqualTypeOf<
+      ((move: KanbanCardMove) => void) | undefined
+    >();
+    expectTypeOf<KanbanCardMove['to']>().toEqualTypeOf<{
+      column: KanbanKey;
+      index: number;
+      after: KanbanKey | null;
+      before: KanbanKey | null;
+    }>();
+    expectTypeOf<KanbanCardMove['from']>().toEqualTypeOf<{ column: KanbanKey; index: number }>();
+    expectTypeOf<KanbanCardMove['card']>().toEqualTypeOf<KanbanKey>();
+    expectTypeOf<Parameters<KanbanCanMove>>().toEqualTypeOf<
+      [card: KanbanKey, from: KanbanKey, to: KanbanKey]
+    >();
+    expectTypeOf<ReturnType<KanbanCanMove>>().toEqualTypeOf<boolean | string>();
+    expectTypeOf<KanbanProps['canMove']>().toEqualTypeOf<KanbanCanMove | undefined>();
+    expectTypeOf<KanbanProps['order']>().toEqualTypeOf<KanbanOrder | undefined>();
+    // @ts-expect-error not an order
+    const order: KanbanProps['order'] = 'random';
+    void order;
   });
 });

@@ -449,13 +449,18 @@
   /* A card that can be pressed lifts under the pointer (KC1 (b) `.is-hover`); the current card
      keeps its own background. */
   @media (hover: hover) {
-    .flg-kanban-card[data-interactive]:hover {
+    .flg-kanban-card:is([data-interactive], [data-movable]):hover {
       translate: 0 -1px;
       box-shadow: var(--flg-list-card-shadow-hover);
     }
-    .flg-kanban-card[data-interactive]:not([data-current]):hover::before {
+    .flg-kanban-card:is([data-interactive], [data-movable]):not([data-current]):hover::before {
       background: var(--flg-list-card-hover-bg);
     }
+  }
+  /* A card that can move and cannot be pressed shows the hand of the handle (spec phase 9 §4.3,
+     Claude's choice: a card that can be pressed keeps the hand of its link). */
+  .flg-kanban-card[data-movable]:not([data-interactive]) {
+    cursor: grab;
   }
   /* The card that is open beside the board (KC1 (d) `.is-current`). */
   .flg-kanban-card[data-current] {
@@ -471,11 +476,94 @@
   /* The ring of a card whose title has the keyboard focus (KC1 (c) `.is-focus`), raised over the
      next card's shadow. After the outline of the current card, which it takes the place of: the
      background and the colour of the title stay. */
-  .flg-kanban-card:has(> .flg-kanban-card-head > .flg-kanban-card-title:focus-visible) {
+  .flg-kanban-card:has(> .flg-kanban-card-head > .flg-kanban-card-title:focus-visible),
+  li.flg-kanban-card:focus-visible {
     z-index: 1;
     outline: 2px solid var(--flg-focus-outline-color);
     outline-offset: 2px;
     box-shadow: var(--flg-focus-ring);
+  }
+  /* The card that has just moved (KD1 (e) `.mk-flash`): the accent at 16% over the card's own
+     background, for as long as the flag stays (1000ms). It comes at once; when the flag goes it
+     fades through the transition of the layer. */
+  .flg-kanban-card[data-moved]::before {
+    background: color-mix(in srgb, var(--flg-accent-solid) 16%, transparent);
+    transition: none;
+  }
+
+  /* The handle of a card that can move (KC1 `.mk-c1-h`; the grip is the one of a DataGrid row
+     handle): in the corner, drawn only under the pointer, with the focus inside the card or
+     while its menu is open. It lies over the stretched link of the title. */
+  .flg-kanban-handle {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    width: 20px;
+    height: 24px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--flg-radius-xs);
+    background: none;
+    color: var(--flg-text-muted);
+    cursor: grab;
+    opacity: 0;
+    touch-action: none;
+    -webkit-touch-callout: none;
+  }
+  .flg-kanban-handle > svg {
+    width: 8px;
+    height: 14px;
+  }
+  @media (hover: hover) {
+    .flg-kanban-card[data-movable]:hover .flg-kanban-handle {
+      opacity: 1;
+    }
+  }
+  .flg-kanban-card:focus-within .flg-kanban-handle,
+  .flg-kanban-handle[aria-expanded='true'] {
+    opacity: 1;
+  }
+  /* While its menu is open the handle keeps a background (KD1 `.mk-g[aria-expanded=true]`). */
+  .flg-kanban-handle[aria-expanded='true'] {
+    background: var(--flg-control-track);
+    color: var(--flg-text);
+  }
+  .flg-kanban-handle:focus-visible {
+    outline: 2px solid var(--flg-focus-outline-color);
+    outline-offset: 2px;
+    box-shadow: var(--flg-focus-ring);
+  }
+  /* A finger (KC1 (g) `.is-touch`): the handle is always there, bigger and on a background, with
+     an invisible area round it that makes it 40px to press. The title gives it room. */
+  @media (hover: none) {
+    .flg-kanban-handle {
+      top: 4px;
+      right: 4px;
+      width: 28px;
+      height: 28px;
+      border-radius: var(--flg-radius-md);
+      background: var(--flg-control-track);
+      opacity: 1;
+    }
+    .flg-kanban-handle::before {
+      content: '';
+      position: absolute;
+      inset: -6px;
+    }
+    .flg-kanban-card:has(> .flg-kanban-handle) .flg-kanban-card-title {
+      padding-right: 28px;
+    }
+  }
+
+  /* The menu that moves a card (KD1 (f) `.mk-menu1`): a menu panel of the library, wide enough for
+     the longest name and its key hint. */
+  .flg-menu.flg-kanban-menu {
+    min-width: 250px;
   }
 
   /* The strip of a collapsed column (KB1 `.mk-k1-strip`): one button the height of the strip, with

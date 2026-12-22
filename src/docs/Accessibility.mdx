@@ -261,13 +261,18 @@ The blocks together are on [Examples/Record page](?path=/docs/examples-record-pa
 - **A collapsed column is one button.** Its name says the column and its count ("Done, 5 cards"),
   and it is collapsed (`aria-expanded="false"`); pressing it, or the collapse button, moves the
   focus to the other when it had the focus.
-- **One Tab stop for each card that opens something.** The link or the button of the title is
-  stretched over the card; the arrow keys move between cards and onto collapsed columns; a plain
-  card of a read-only board is not a stop, and a column that overflows with nothing to focus takes
-  the focus itself so that it scrolls.
+- **One Tab stop for each card that opens something, and for every card of a board that moves
+  cards.** The link or the button of the title is stretched over the card; the arrow keys move
+  between cards and onto collapsed columns; a plain card of a read-only board is not a stop, and a
+  column that overflows with nothing to focus takes the focus itself so that it scrolls.
 - **A locked card and the current one say so.** The padlock has the hidden word "Locked", which also
   describes the card's link; the current card has `aria-current="true"`. The text of a Badge on
   the current card is row 47 of the contrast table above.
+- **Moving a card has a keyboard way.** `mod+Shift` with an arrow key moves the focused card,
+  Shift+F10 opens the move menu, and a hidden description says so (a locked card says that it
+  is locked instead).
+- **A move is said.** The board's live region says where the card went, why it cannot go, or that it
+  is locked; the "just moved" strip is row 48 of the contrast table above.
 
 ## Keys
 

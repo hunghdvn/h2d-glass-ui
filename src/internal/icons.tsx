@@ -368,6 +368,16 @@ export function PanelExpandIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
+/** A circle crossed from top left to bottom right: a drop the board refuses. */
+export function BanIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg {...strokeIcon} {...props}>
+      <circle cx="12" cy="12" r="10" />
+      <path d="m4.9 4.9 14.2 14.2" />
+    </svg>
+  );
+}
+
 /** A line with an arrowhead at each end: "Fit width to content" in a DataGrid column menu. */
 export function MoveHorizontalIcon(props: SVGProps<SVGSVGElement>) {
   return (

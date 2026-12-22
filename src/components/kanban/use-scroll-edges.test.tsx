@@ -36,6 +36,25 @@ function Probe({
   );
 }
 
+/** A box that its caller draws with a `role` and a name of its own, which the hook leaves alone. */
+function NamedProbe({ link = false }: { link?: boolean }) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLOListElement>(null);
+  useScrollEdges(boxRef, listRef, { axis: 'y', name: { 'aria-label': 'Hàng cột' } });
+  return (
+    <div data-testid="box" ref={boxRef} role="group" aria-label="Hàng cột">
+      <ol ref={listRef}>
+        <li>0</li>
+        {link ? (
+          <li>
+            <a href="#x">x</a>
+          </li>
+        ) : null}
+      </ol>
+    </div>
+  );
+}
+
 /** A row on the x axis that holds a body on the y axis (`Probe`), as a board holds its columns. */
 function Nested() {
   const rowRef = useRef<HTMLDivElement>(null);
@@ -333,6 +352,31 @@ describe('useScrollEdges', () => {
     await nextFrame();
     expect(box).toHaveAttribute('data-at-end');
     expect(box).not.toHaveAttribute('data-at-start');
+  });
+
+  it('leaves an attribute that the box had before it', async () => {
+    fakeResizeObservers();
+    mockLayout({ box: 100, content: 300 });
+    const { rerender, unmount } = render(<NamedProbe />);
+    const box = screen.getByTestId('box');
+    // Nothing inside is a Tab stop: the box becomes one, and keeps the role and name it had.
+    expect(box).toHaveAttribute('tabindex', '0');
+    expect(box.getAttribute('role')).toBe('group');
+    expect(box.getAttribute('aria-label')).toBe('Hàng cột');
+    // A link gives the stop to the inside: only the `tabindex` that the hook wrote goes.
+    rerender(<NamedProbe link />);
+    await nextFrame();
+    expect(box).not.toHaveAttribute('tabindex');
+    expect(box.getAttribute('role')).toBe('group');
+    expect(box.getAttribute('aria-label')).toBe('Hàng cột');
+    // And the same when the hook goes.
+    rerender(<NamedProbe />);
+    await nextFrame();
+    expect(box).toHaveAttribute('tabindex', '0');
+    unmount();
+    expect(box).not.toHaveAttribute('tabindex');
+    expect(box.getAttribute('role')).toBe('group');
+    expect(box.getAttribute('aria-label')).toBe('Hàng cột');
   });
 
   it('works without a ResizeObserver or a MutationObserver', () => {

@@ -14,6 +14,10 @@ export interface BoardCard {
   index: number;
   /** Has an `href` or an `onSelect`. */
   pressable: boolean;
+  /** Takes the focus: every card of a movable board, else a card that can be pressed. */
+  stop: boolean;
+  /** Can be moved: on a movable board, not locked, not a duplicate, in a column that is not one. */
+  movable: boolean;
   /** Another card of the board has the same value, and came first. */
   duplicate: boolean;
   reactKey: string;
@@ -34,8 +38,19 @@ export interface BoardColumn {
   reactKey: string;
 }
 
+export interface BoardMoves {
+  /** The app gave `onCardMove`. */
+  movable: boolean;
+  /** `order` is `'sorted'`; counts on a movable board only. */
+  sorted: boolean;
+}
+
 export interface Board {
   columns: BoardColumn[];
+  /** Cards can be moved (the app gave `onCardMove`). */
+  movable: boolean;
+  /** A movable board that keeps its cards sorted: cards only move between columns. */
+  sorted: boolean;
 }
 
 const TONES: readonly string[] = ['neutral', 'accent', 'success', 'warning', 'danger'];
@@ -90,6 +105,7 @@ export function readBoard(
   children: ReactNode,
   warn: Warn,
   toggled?: ReadonlyMap<KanbanKey, boolean>,
+  moves: BoardMoves = { movable: false, sorted: false },
 ): Board {
   const parts = collectChildren(children, {
     parts: ['kanban-column'],
@@ -134,12 +150,15 @@ export function readBoard(
       const hasSelect = typeof cardProps.onSelect === 'function';
       if (hasHref && hasSelect) warn(W_HREF_AND_SELECT);
       if (cardProps.renderLink !== undefined && !hasHref) warn(W_LINK_WITHOUT_HREF);
+      const pressable = hasHref || hasSelect;
       return {
         key: cardProps.value,
         props: cardProps,
         name: cardName,
         index,
-        pressable: hasHref || hasSelect,
+        pressable,
+        stop: moves.movable || pressable,
+        movable: moves.movable && cardProps.locked !== true && !cardDuplicate && !duplicate,
         duplicate: cardDuplicate,
         reactKey: cardReactKeys[index] as string,
       };
@@ -177,7 +196,7 @@ export function readBoard(
       reactKey: columnReactKeys[columnIndex] as string,
     };
   });
-  return { columns };
+  return { columns, movable: moves.movable, sorted: moves.movable && moves.sorted };
 }
 
 /**

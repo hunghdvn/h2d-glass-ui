@@ -29,7 +29,7 @@ const D = {
   2: {
     description:
       'Focus ring on Button, IconButton, Checkbox, Radio and Switch, on the button of a Stepper ' +
-      'step, on a row of a List, on a Stat that can be pressed, on the star of a Rating that has the keyboard focus, on the edit button of an InlineEdit, on a card of a Kanban, the collapse button of a column and the strip of a collapsed column, on the sort button and the scroll frame of a Table, on the sort button, the button of a column menu, the funnel of a header filter, the button of the column chooser, the export button, the pager buttons, ' +
+      'step, on a row of a List, on a Stat that can be pressed, on the star of a Rating that has the keyboard focus, on the edit button of an InlineEdit, on a card of a Kanban, the collapse button of a column and the strip of a collapsed column, the handle of a card of a Kanban, on the sort button and the scroll frame of a Table, on the sort button, the button of a column menu, the funnel of a header filter, the button of the column chooser, the export button, the pager buttons, ' +
       'the operator button of a filter cell, the "Clear filter" button of an empty grid, the button and the switch of the filter panel, ' +
       'the buttons of the chips of the group panel, the detail toggle and the handle of a row, ' +
       'the buttons of the column of actions of a DataGrid (Edit, Delete, Undo, Save and Cancel) and of its save bar ' +
@@ -124,7 +124,7 @@ const D = {
       'the current item of a Nav `bar` at the rail, and the dot of an unread notification in the ' +
       'recipe, and the 2px guide that a column being resized draws down a DataGrid and the 3px drop ' +
       'line of a column or a row being dragged, and the border of its group panel and the 3px bar that shows the ' +
-      'slot while a title or a chip is over it, and the border of the chosen preset chip of a DateRangePicker, and the 1px inner edge of the current month of a MonthPicker, and the 1.5px outline of the current card of a Kanban, against the surface',
+      'slot while a title or a chip is over it, and the border of the chosen preset chip of a DateRangePicker, and the 1px inner edge of the current month of a MonthPicker, and the 1.5px outline of the current card of a Kanban, and the 2px outline of a column or a strip of a Kanban that a card is dragged over, against the surface',
     criterion: '1.4.11',
   },
   15: { description: 'Tick dots under a Slider track, against the surface', criterion: '1.4.11' },
@@ -313,6 +313,20 @@ const D = {
       'The text of a Badge on the current card of a Kanban (`--flg-selected-bg` over the solid tint of the card)',
     criterion: '1.4.3',
   },
+  48: {
+    description:
+      'Text on the accent washes of moving a card of a Kanban: the text of a Badge on the "just moved" strip ' +
+      '(`--flg-accent-solid` at 16% over the card, for about a second); on the wash of the target column ' +
+      'during a drag (`--flg-accent-solid` at 9% over the surface), the muted text and the text of a Badge',
+    criterion: '1.4.3',
+  },
+  49: {
+    description:
+      'The marks of the drop place of a Kanban during a drag: the 2px `--flg-accent-solid` outline of the ' +
+      'target column or strip against its 9% wash (against the surface: row 14), and the 1.5px dashed edge ' +
+      'of the slot against the slot (7%) and against the wash of the target column',
+    criterion: '1.4.11',
+  },
 } as const satisfies Record<number, ExceptionRowInfo>;
 
 /** Spec §4.9. The default theme keeps the approved mockup values, so these gaps are accepted. */
@@ -425,4 +439,12 @@ export const KNOWN_EXCEPTIONS: readonly KnownException[] = [
   { row: 46, theme: 'light', check: 'rating-empty-star', recorded: 2.88, ...D[46] },
   { row: 46, theme: 'dark', check: 'rating-empty-star', recorded: 2.62, ...D[46] },
   { row: 47, theme: 'light', check: 'kanban-card-current-badge', recorded: 4.09, ...D[47] },
+  { row: 48, theme: 'light', check: 'kanban-card-moved-badge', recorded: 4.01, ...D[48] },
+  { row: 48, theme: 'dark', check: 'kanban-target-text-muted', recorded: 3.86, ...D[48] },
+  { row: 48, theme: 'light', check: 'kanban-target-badge', recorded: 3.13, ...D[48] },
+  { row: 48, theme: 'dark', check: 'kanban-target-badge', recorded: 3.52, ...D[48] },
+  { row: 49, theme: 'light', check: 'kanban-target-outline', recorded: 2.77, ...D[49] },
+  { row: 49, theme: 'dark', check: 'kanban-target-outline', recorded: 2.15, ...D[49] },
+  { row: 49, theme: 'light', check: 'kanban-slot-edge', recorded: 2.59, ...D[49] },
+  { row: 49, theme: 'dark', check: 'kanban-slot-edge', recorded: 2.06, ...D[49] },
 ];

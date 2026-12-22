@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   ArrowIcon,
+  BanIcon,
   BoxCheckIcon,
   CalendarIcon,
   CheckIcon,
@@ -559,9 +560,9 @@ describe('shared icons', () => {
   });
 
   it.each([
-    [PanelCollapseIcon, 'm16 15-3-3 3-3'],
-    [PanelExpandIcon, 'm14 9 3 3-3 3'],
-  ] as const)('%o pins the frame, the bar and the arrow of KB1', (Icon, arrow) => {
+    { name: 'PanelCollapseIcon', Icon: PanelCollapseIcon, arrow: 'm16 15-3-3 3-3' },
+    { name: 'PanelExpandIcon', Icon: PanelExpandIcon, arrow: 'm14 9 3 3-3 3' },
+  ])('$name pins the frame, the bar and the arrow of KB1', ({ Icon, arrow }) => {
     const { container } = render(<Icon />);
     const svg = container.querySelector('svg')!;
     expect(svg.getAttribute('viewBox')).toBe('0 0 24 24');
@@ -578,6 +579,19 @@ describe('shared icons', () => {
     expect([...container.querySelectorAll('path')].map((path) => path.getAttribute('d'))).toEqual([
       'M9 3v18',
       arrow,
+    ]);
+  });
+
+  it('draws BanIcon as a circle crossed from top left to bottom right', () => {
+    const { container } = render(<BanIcon />);
+    const svg = container.querySelector('svg')!;
+    expect(svg.getAttribute('viewBox')).toBe('0 0 24 24');
+    expect(svg.getAttribute('aria-hidden')).toBe('true');
+    expect(svg.getAttribute('stroke-width')).toBe('2');
+    const circle = container.querySelector('circle')!;
+    expect(['cx', 'cy', 'r'].map((name) => circle.getAttribute(name))).toEqual(['12', '12', '10']);
+    expect([...container.querySelectorAll('path')].map((path) => path.getAttribute('d'))).toEqual([
+      'm4.9 4.9 14.2 14.2',
     ]);
   });
 });

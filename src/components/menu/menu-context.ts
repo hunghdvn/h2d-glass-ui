@@ -4,6 +4,12 @@ import { getNextIndex, isDisabledItem } from '../../internal/roving';
 import type { RovingOptions } from '../../internal/roving';
 import { devWarn } from '../../internal/warn';
 
+/**
+ * Internal: what a checked radio item draws. The Kanban's move menu marks the current column with
+ * a check; every other menu keeps the dot.
+ */
+export const RadioMarkContext = createContext<'dot' | 'check'>('dot');
+
 /** Where focus goes when a menu opens. */
 export type FocusOnOpen = 'first' | 'last' | 'menu' | 'none';
 

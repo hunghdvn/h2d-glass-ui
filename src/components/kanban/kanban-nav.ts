@@ -6,9 +6,12 @@ export interface NavPoint {
   card: number | null;
 }
 
-/** Whether a card takes the focus. In a read-only board that is a card that can be pressed. */
+/**
+ * Whether a card takes the focus: any card of a movable board, in a read-only board a card that
+ * can be pressed.
+ */
 export function isStop(card: BoardCard): boolean {
-  return card.pressable;
+  return card.stop;
 }
 
 /** The index of the stop above `at` in its column, or null at the top. No wrapping. */
@@ -33,9 +36,13 @@ export function cardBelow(board: Board, at: { column: number; card: number }): n
 export function edgeCard(board: Board, column: number, edge: 'first' | 'last'): number | null {
   const cards = board.columns[column]?.cards ?? [];
   if (edge === 'first') {
-    for (let i = 0; i < cards.length; i += 1) if (isStop(cards[i]!)) return i;
+    for (let i = 0; i < cards.length; i += 1) {
+      if (isStop(cards[i]!)) return i;
+    }
   } else {
-    for (let i = cards.length - 1; i >= 0; i -= 1) if (isStop(cards[i]!)) return i;
+    for (let i = cards.length - 1; i >= 0; i -= 1) {
+      if (isStop(cards[i]!)) return i;
+    }
   }
   return null;
 }

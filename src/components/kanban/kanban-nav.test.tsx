@@ -147,4 +147,19 @@ describe('kanban-nav', () => {
     expect(sideTarget(strips, { column: 2, card: null }, 1, centre)).toBeNull();
     expect(sideTarget(strips, { column: 0, card: null }, -1, centre)).toBeNull();
   });
+
+  it('stops at the plain cards of a movable board', () => {
+    const b = readBoard(
+      <Column value="a" title="A">
+        {cards('a', ['link', 'plain', 'link'])}
+      </Column>,
+      vi.fn(),
+      undefined,
+      { movable: true, sorted: false },
+    );
+    expect(cardBelow(b, { column: 0, card: 0 })).toBe(1);
+    expect(cardAbove(b, { column: 0, card: 2 })).toBe(1);
+    expect(edgeCard(b, 0, 'last')).toBe(2);
+    expect(isStop(b.columns[0]!.cards[1]!)).toBe(true);
+  });
 });

@@ -875,15 +875,19 @@
 
   /* While a card is dragged the whole page has the cursor of the drag (the drag marks <html>, as
      data-grid.css does for its own), since the pointer is far from the card that was pressed, and
-     no text is selected under it. */
+     no text is selected under it. Every scroll goes at once, over a `scroll-behavior: smooth` of
+     the app's: auto-scroll reads how far each of its steps went as soon as it scrolls, and a
+     smooth one would not have moved yet, so it would rest until the pointer moved again. */
   html[data-flg-kanban-cursor='grabbing'],
   html[data-flg-kanban-cursor='grabbing'] * {
     cursor: grabbing !important;
     user-select: none;
+    scroll-behavior: auto !important;
   }
   html[data-flg-kanban-cursor='not-allowed'],
   html[data-flg-kanban-cursor='not-allowed'] * {
     cursor: not-allowed !important;
     user-select: none;
+    scroll-behavior: auto !important;
   }
 }

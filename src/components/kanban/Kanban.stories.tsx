@@ -4465,6 +4465,11 @@ function AutoScrollBoards() {
  * the body scrolls. A board with no height, on a page longer than the window: near the bottom of
  * the window the page scrolls. Each time, a drop in the middle of the scroll stops it: nothing
  * moves on for 300 ms.
+ *
+ * Then the board with no height again. Held over the end of its tallest column, the card has room
+ * there (spec §3.4 "Khe"): the slot, and the last card moved down for a slot before it, stay
+ * inside the body. And on a page that scrolls smoothly, the page goes on scrolling under a card
+ * held at the bottom of the window, as every scroll of a drag goes at once.
  */
 export const KanbanAutoScroll: Story = {
   tags: ['no-visual'],
@@ -4579,6 +4584,26 @@ export const KanbanAutoScroll: Story = {
           inBody(slot, 'the slot before it');
         }, WAIT);
         await stopsOnDrop(roomy, pageBoard);
+
+        // The page again, on a page that scrolls smoothly (`scroll-behavior: smooth` on <html>, as
+        // an app may set it): while a card is dragged every scroll goes at once, so each step of
+        // auto-scroll has landed when it reads how far it went, and the page goes on scrolling
+        // while the pointer rests at the bottom of the window, step after step.
+        const html = document.documentElement;
+        html.style.scrollBehavior = 'smooth';
+        try {
+          page.scrollTo({ top: 0, behavior: 'instant' });
+          await afterLayout();
+          await expect(page.scrollTop).toBe(0);
+          const smooth = card(pageBoard, 'Gói CRM 50 người dùng');
+          const held = pressHeld(smooth);
+          await held.to({ x: middleX(smooth), y: window.innerHeight - 8 });
+          await lifted(pageBoard);
+          await frameUntil(() => page.scrollTop > 200, 'the smooth page scrolls ten steps down');
+          await stopsOnDrop(held, pageBoard);
+        } finally {
+          html.style.removeProperty('scroll-behavior');
+        }
       });
     } finally {
       page.scrollTop = 0;

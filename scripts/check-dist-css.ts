@@ -563,6 +563,15 @@ const requirements: Array<[string, string, boolean]> = [
     'ships the page cursor of a Kanban drag',
     /html\[data-flg-kanban-cursor=["']?grabbing["']?\]/.test(core),
   ],
+  // So are the scrolls at once of that drag: a smooth scroll would leave auto-scroll stalled.
+  ...['grabbing', 'not-allowed'].map((cursor): [string, string, boolean] => [
+    'core.css',
+    `scrolls at once under the page cursor ${cursor} of a Kanban drag`,
+    new RegExp(
+      `html\\[data-flg-kanban-cursor=["']?${cursor}["']?\\],html\\[data-flg-kanban-cursor=["']?` +
+        `${cursor}["']?\\] \\*\\{[^}]*scroll-behavior:\\s*auto\\s*!important`,
+    ).test(core),
+  ]),
 ];
 const failed = requirements.filter(([, , ok]) => !ok);
 for (const [file, label, ok] of requirements)

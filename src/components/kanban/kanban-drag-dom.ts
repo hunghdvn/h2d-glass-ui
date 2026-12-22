@@ -24,7 +24,7 @@ import type { KanbanKey } from './types';
  */
 
 /** A box in the client coordinates of the viewport. */
-interface Box {
+export interface Box {
   left: number;
   top: number;
   right: number;
@@ -36,6 +36,19 @@ const moved = (box: Box, dx: number, dy: number): Box => ({
   top: box.top + dy,
   right: box.right + dx,
   bottom: box.bottom + dy,
+});
+
+const within = (value: number, start: number, end: number) => Math.min(Math.max(value, start), end);
+
+/**
+ * The part of `box` inside `view`. A box wholly outside collapses onto the edge of `view` it is
+ * past, so that a pointer still scrolls towards it.
+ */
+const clipped = (box: Box, view: Box): Box => ({
+  left: within(box.left, view.left, view.right),
+  top: within(box.top, view.top, view.bottom),
+  right: within(box.right, view.left, view.right),
+  bottom: within(box.bottom, view.top, view.bottom),
 });
 
 /** The attribute of `<html>` that gives the whole page the cursor of a drag. */
@@ -103,6 +116,11 @@ export interface Session extends Measure {
   row: AutoScroll;
   /** The box around the board that scrolls up and down, or the page: found at the start. */
   page: AutoScroll;
+  /**
+   * Where the board can be seen, from the start: the viewport, or the part of it that the box
+   * around the board that scrolls takes. Every zone is clipped to it, so that none is out of reach.
+   */
+  visible: Box;
   /**
    * The one that scrolls up and down now: the body of the target column (`column`) when it
    * overflows, else `page` (`column` is `null`).
@@ -214,12 +232,19 @@ export function show(popover: HTMLElement): void {
 
 /**
  * What scrolls the board up and down when the target column does not (spec §3.4 "Tự cuộn"): the
- * nearest box around it whose `overflow-y` scrolls and that overflows, with its box, else the page
- * (`document.scrollingElement`) with the viewport. Read once, when a drag starts. The search stops
- * below `<body>`: what scrolls the page is `scrollingElement`.
+ * nearest box around it whose `overflow-y` scrolls and that overflows, with the part of its box in
+ * the viewport, else the page (`document.scrollingElement`) with the viewport. Read once, when a
+ * drag starts. The search stops below `<body>`: what scrolls the page is `scrollingElement`.
  */
 export function pageOf(root: HTMLElement): { element: HTMLElement; area: Box } {
   const doc = root.ownerDocument;
+  const view = doc.defaultView;
+  const viewport = {
+    left: 0,
+    top: 0,
+    right: view?.innerWidth ?? 0,
+    bottom: view?.innerHeight ?? 0,
+  };
   for (
     let element = root.parentElement;
     element && element !== doc.body && element !== doc.documentElement;
@@ -231,20 +256,19 @@ export function pageOf(root: HTMLElement): { element: HTMLElement; area: Box } {
       element.scrollHeight > element.clientHeight
     ) {
       const { left, top, right, bottom } = element.getBoundingClientRect();
-      return { element, area: { left, top, right, bottom } };
+      return { element, area: clipped({ left, top, right, bottom }, viewport) };
     }
   }
-  const view = doc.defaultView;
   return {
     // jsdom has no `scrollingElement`; in a browser it is `<html>`, or `<body>` in quirks mode.
     element: (doc.scrollingElement ?? doc.documentElement) as HTMLElement,
-    area: { left: 0, top: 0, right: view?.innerWidth ?? 0, bottom: view?.innerHeight ?? 0 },
+    area: viewport,
   };
 }
 
-/** The visible box of the row of columns now: as measured, moved with the board. */
+/** The visible box of the row of columns now: as measured, moved with the board, clipped. */
 export function rowArea(s: Session): Box {
-  return moved(s.layout.box, s.scroll.dx, s.scroll.dy);
+  return clipped(moved(s.layout.box, s.scroll.dx, s.scroll.dy), s.visible);
 }
 
 // What a scroller says it scrolled is counted with no layout read (the `scroll` event that follows
@@ -262,7 +286,10 @@ export function scrolledPage(s: Session, dy: number): void {
   aim(s);
 }
 
-/** The scroller of the body of the column at `index`, from its box at the measure. */
+/**
+ * The scroller of the body of the column at `index`, from its box at the measure, clipped to where
+ * the board can be seen: a body that runs past the bottom of the viewport scrolls from there.
+ */
 function bodyScroller(s: Session, index: number): AutoScroll {
   const column = s.layout.columns[index]!;
   const body = {
@@ -274,7 +301,11 @@ function bodyScroller(s: Session, index: number): AutoScroll {
   return createAutoScroll(s.bodies[index]!, {
     axis: 'y',
     // The row scrolls the column sideways; the board moving moves it both ways.
-    area: () => moved(body, s.scroll.dx - (s.scroll.scrollLeft - s.layout.scrollLeft), s.scroll.dy),
+    area: () =>
+      clipped(
+        moved(body, s.scroll.dx - (s.scroll.scrollLeft - s.layout.scrollLeft), s.scroll.dy),
+        s.visible,
+      ),
     onScroll: (_dx, dy) => {
       const scrollTops = s.scroll.scrollTops.slice();
       scrollTops[index] = scrollTops[index]! + dy;

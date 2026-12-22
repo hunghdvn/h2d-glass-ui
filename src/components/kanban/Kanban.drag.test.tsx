@@ -1232,8 +1232,13 @@ describe('auto-scroll', () => {
     document.documentElement.scrollTop = 0;
     document.body.scrollTop = 0;
     Reflect.deleteProperty(document, 'scrollingElement');
+    view.innerWidth = jsdomView.width;
+    view.innerHeight = jsdomView.height;
   });
 
+  // jsdom's viewport, 1024 by 768, which a test may change for its board.
+  const view = document.defaultView!;
+  const jsdomView = { width: view.innerWidth, height: view.innerHeight };
   const scrollerOf = () => root().querySelector<HTMLElement>(':scope > .flg-kanban-scroller')!;
   const bodyOf = (name: string) =>
     region(name).querySelector<HTMLElement>(':scope > .flg-kanban-column-body')!;
@@ -1323,6 +1328,9 @@ describe('auto-scroll', () => {
   it('scrolls the body of the target column, and switches with the target', () => {
     const tall = new Set<Element>();
     overflowing(tall);
+    // A viewport that shows the whole board, so that each body scrolls from its own bottom.
+    view.innerWidth = 2000;
+    view.innerHeight = BOARD_BOTTOM;
     render(<MovingBoard />);
     const won = bodyOf('Chốt thắng');
     const negotiation = bodyOf('Đàm phán');
@@ -1407,6 +1415,56 @@ describe('auto-scroll', () => {
     expect(frame.scrollTop).toBe(30);
     expect(document.body.scrollTop).toBe(0);
     expect(heights.mock.contexts.filter((element) => element === frame)).toHaveLength(looks);
+    move(WON, BETWEEN);
+    runFrames();
+    release(WON, BETWEEN);
+  });
+
+  it('scrolls from the edges of the viewport what runs past them', () => {
+    // A viewport smaller than the board: the board runs 2000px wide and 1000px tall from 0, 0,
+    // so the bottom of every column body and the right of the row are out of reach.
+    view.innerWidth = 1024;
+    view.innerHeight = 600;
+    const tall = new Set<Element>();
+    overflowing(tall);
+    const { unmount } = render(<MovingBoard />);
+    const scroller = scrollerOf();
+    const won = bodyOf('Chốt thắng');
+    tall.add(won);
+    lift(N1);
+    // 10px from the bottom of the viewport, over the body of Chốt thắng (60 to 1000): it scrolls.
+    move(WON, 590);
+    runFrames();
+    runFrames();
+    runFrames();
+    expect(won.scrollTop).toBe(30);
+    expect(document.documentElement.scrollTop).toBe(0);
+    // 10px from the right side of the viewport, over the row (0 to 2000): it scrolls.
+    move(1014, BETWEEN);
+    runFrames();
+    runFrames();
+    runFrames();
+    expect(scroller.scrollLeft).toBe(30);
+    move(500, BETWEEN);
+    runFrames();
+    release(500, BETWEEN);
+    unmount();
+
+    // A box around the board that runs past the bottom of the viewport, from 0 to 1500.
+    render(
+      <div data-testid="frame" style={{ overflowY: 'auto' }}>
+        <MovingBoard />
+      </div>,
+    );
+    const frame = screen.getByTestId('frame');
+    tall.add(frame);
+    placeBoxes((element) => (element === frame ? box(0, 0, 2000, 1500) : null));
+    lift(N1);
+    move(WON, 590);
+    runFrames();
+    runFrames();
+    runFrames();
+    expect(frame.scrollTop).toBe(30);
     move(WON, BETWEEN);
     runFrames();
     release(WON, BETWEEN);

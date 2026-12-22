@@ -180,6 +180,7 @@ export function useKanbanDrag(options: KanbanDragOptions): KanbanDrag {
         onScroll: (dx) => scrolledRow(s, dx),
       }),
       page,
+      visible: around.area,
       vertical: { column: null, scroll: page },
       target: null,
       drawn: false,

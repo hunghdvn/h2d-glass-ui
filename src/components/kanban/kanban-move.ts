@@ -63,6 +63,16 @@ export function askOf(canMove: KanbanCanMove | undefined, warn: Warn): Ask {
   };
 }
 
+/** The place of the first card of `board` with the key `key`. */
+export function placeOfCard(board: Board, key: KanbanKey): CardAt | null {
+  for (let column = 0; column < board.columns.length; column += 1) {
+    const cards = board.columns[column]!.cards;
+    const card = cards.findIndex((candidate) => sameKey(candidate.key, key));
+    if (card >= 0) return { column, card };
+  }
+  return null;
+}
+
 /**
  * The move of the card at `at` to `index` of `column`, with the neighbours it would have. `index`
  * counts the target's cards once the card is out of it. A sorted board, a collapsed column and a

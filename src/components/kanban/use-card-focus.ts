@@ -313,7 +313,8 @@ function follow(
  *
  * A page that is inert at this commit takes no focus: a modal `Dialog` that the same update closes,
  * drawn after the board, closes in a layout effect of its own, which runs after this one. Then it
- * tries once more when the commit is over, if the focus is still nowhere.
+ * tries once more when the commit is over, if the focus is still nowhere, or on `point`: the
+ * `Dialog` gives the focus back, without scrolling, to a card that stayed in its column.
  */
 function followTo(
   point: HTMLElement,
@@ -339,7 +340,7 @@ function followTo(
   queueMicrotask(() => {
     const doc = point.ownerDocument;
     const now = doc.activeElement;
-    if (!point.isConnected || (now !== null && now !== doc.body)) return;
+    if (!point.isConnected || (now !== null && now !== doc.body && now !== point)) return;
     if (give(now)) followed?.();
   });
 }

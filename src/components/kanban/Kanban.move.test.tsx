@@ -5,6 +5,7 @@ import {
   startTransition,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import type { ReactElement, ReactNode } from 'react';
@@ -821,56 +822,95 @@ describe('focus after a move', () => {
     expect(marked()).toEqual([item(N1)]);
   });
 
-  it('follows a card that the OK of a modal drawn after the board moves as it closes', async () => {
-    // A modal Dialog after the board closes in a layout effect of its own, after the board has
-    // followed the card in its own: the page is still inert then. jsdom has no inert page, so this
-    // modal refuses the focus outside itself while it is open, as a browser does.
-    let inert = false;
-    const focus = HTMLElement.prototype.focus;
-    vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (
-      this: HTMLElement,
-      options?: FocusOptions,
-    ) {
-      if (!inert || this.closest('[data-modal]')) focus.call(this, options);
+  describe('confirmed by the OK of a modal drawn after the board', () => {
+    /**
+     * Renders the board with a modal after it, which asks before each move. The modal closes in a
+     * layout effect of its own, after the board has followed the card in its own: the page is still
+     * inert then. jsdom has no inert page, so the modal refuses the focus outside itself while it is
+     * open, as a browser does. As it closes, it gives the focus back without scrolling to the
+     * element that had it when it opened, if that is still in the document, as `Dialog` does.
+     * Presses `key` on the link of `N1`, then returns a press of OK.
+     */
+    const askFirst = (key: string) => {
+      let inert = false;
+      const focus = HTMLElement.prototype.focus;
+      vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (
+        this: HTMLElement,
+        options?: FocusOptions,
+      ) {
+        if (!inert || this.closest('[data-modal]')) focus.call(this, options);
+      });
+      function Modal({ open, children }: { open: boolean; children: ReactNode }) {
+        const previous = useRef<Element | null>(null);
+        useLayoutEffect(() => {
+          inert = open;
+          if (open) {
+            previous.current = document.activeElement;
+          } else if (previous.current instanceof HTMLElement && previous.current.isConnected) {
+            previous.current.focus({ preventScroll: true });
+          }
+        }, [open]);
+        return open ? <div data-modal="">{children}</div> : null;
+      }
+      function AskFirst() {
+        const [apply, setApply] = useState<(() => void) | null>(null);
+        return (
+          <>
+            <MovingBoard answer={(next) => setApply(() => next)} />
+            <Modal open={apply !== null}>
+              <button
+                type="button"
+                onClick={() => {
+                  apply?.();
+                  setApply(null);
+                }}
+              >
+                OK
+              </button>
+            </Modal>
+          </>
+        );
+      }
+      render(<AskFirst />);
+      link(N1).focus();
+      moveKey(link(N1), key);
+      const ok = screen.getByRole('button', { name: 'OK' });
+      ok.focus();
+      expect(document.activeElement).toBe(ok);
+      return async () => {
+        await act(async () => {
+          fireEvent.click(ok);
+        });
+        expect(screen.queryByRole('button', { name: 'OK' })).toBeNull();
+      };
+    };
+
+    it('follows a card that it moves to another column as it closes', async () => {
+      await askFirst('ArrowRight')();
+      expect(link(N1).closest('section')).toBe(region('Chốt thắng'));
+      expect(document.activeElement).toBe(link(N1));
+      expect(marked()).toEqual([item(N1)]);
     });
-    function Modal({ open, children }: { open: boolean; children: ReactNode }) {
-      useLayoutEffect(() => {
-        inert = open;
-      }, [open]);
-      return open ? <div data-modal="">{children}</div> : null;
-    }
-    function AskFirst() {
-      const [apply, setApply] = useState<(() => void) | null>(null);
-      return (
-        <>
-          <MovingBoard answer={(next) => setApply(() => next)} />
-          <Modal open={apply !== null}>
-            <button
-              type="button"
-              onClick={() => {
-                apply?.();
-                setApply(null);
-              }}
-            >
-              OK
-            </button>
-          </Modal>
-        </>
-      );
-    }
-    render(<AskFirst />);
-    link(N1).focus();
-    moveKey(link(N1), 'ArrowRight');
-    const ok = screen.getByRole('button', { name: 'OK' });
-    ok.focus();
-    expect(document.activeElement).toBe(ok);
-    await act(async () => {
-      fireEvent.click(ok);
+
+    it('marks a card that it moves within its column, and scrolls it into view', async () => {
+      // The `<li>` stays, so the modal gives the focus back to the card at its new place before
+      // the board looks again, and without scrolling. jsdom has no scrollIntoView: it is noted here.
+      const scrolled: Element[] = [];
+      Element.prototype.scrollIntoView = function (this: Element) {
+        scrolled.push(this);
+      };
+      onTestFinished(() => {
+        delete (Element.prototype as Partial<Element>).scrollIntoView;
+      });
+      const ok = askFirst('ArrowDown');
+      const before = link(N1);
+      await ok();
+      expect(link(N1)).toBe(before);
+      expect(item('n2').nextElementSibling).toBe(item(N1));
+      expect(document.activeElement).toBe(link(N1));
+      expect(scrolled).toEqual([item(N1)]);
+      expect(marked()).toEqual([item(N1)]);
     });
-    expect(screen.queryByRole('button', { name: 'OK' })).toBeNull();
-    expect(link(N1).closest('section')).toBe(region('Chốt thắng'));
-    expect(document.activeElement).toBe(link(N1));
-    expect(marked()).toEqual([item(N1)]);
   });
 
   describe('in a view transition that waits for a font', () => {

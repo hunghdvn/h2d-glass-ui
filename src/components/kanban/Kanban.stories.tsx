@@ -3098,7 +3098,7 @@ function AskingBoard() {
       <Dialog open={ask !== null} onOpenChange={(open) => !open && setAsk(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Dời deal sang cột khác?</DialogTitle>
+            <DialogTitle>Dời deal này?</DialogTitle>
           </DialogHeader>
           <DialogFooter>
             <DialogClose variant="ghost">Huỷ</DialogClose>
@@ -3118,10 +3118,12 @@ function AskingBoard() {
 }
 
 /**
- * An app that asks first (spec §3.7, Kanban.mdx): `Ctrl+Shift+→` opens a `Dialog`, and "Dời" moves
- * the card and closes it. The board follows the card in a layout effect that runs before the one of
- * the Dialog, drawn after it, which closes the modal: the page is still inert then, so the board
- * gives the focus once the commit is over. The focus and the mark follow the card.
+ * An app that asks first (spec §3.7, Kanban.mdx): `Ctrl+Shift+↓` and then `Ctrl+Shift+→` each open
+ * a `Dialog`, and "Dời" moves the card and closes it. The board follows the card in a layout effect
+ * that runs before the one of the Dialog, drawn after it, which closes the modal: the page is still
+ * inert then, so the board looks again once the commit is over. A card moved within its column
+ * keeps its `<li>`, and the Dialog has given the focus back to it by then; one moved to another
+ * column gets the focus from the board. The focus and the mark follow the card both times.
  */
 export const KanbanAskFirst: Story = {
   tags: ['no-visual'],
@@ -3133,22 +3135,35 @@ export const KanbanAskFirst: Story = {
     if (!real) return;
     const root = rootOf(canvasElement);
     const n1 = 'Gia hạn hợp đồng 2027';
+    /** Presses "Dời" in the Dialog that the last move opened, and waits for it to close. */
+    const confirm = async () => {
+      const dialog = await within(document.body).findByRole('dialog', { name: 'Dời deal này?' });
+      const button = within(dialog).getByRole('button', { name: 'Dời' });
+      await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true), WAIT);
+      button.focus();
+      await real.keyboard('{Enter}');
+      await waitFor(() => expect(dialog).not.toBeVisible(), WAIT);
+    };
     linkOf(card(root, n1))!.focus();
+    await real.keyboard(moveKeys('ArrowDown'));
+    await expect(askedMoves).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        card: 'n1',
+        from: { column: 'negotiation', index: 0 },
+        to: expect.objectContaining({ column: 'negotiation', index: 1 }),
+      }),
+    );
+    await confirm();
+    await followed(root, n1, 'Đàm phán', 1);
+    await waitFor(() => expect(marked(root)).toEqual([]), WAIT);
     await real.keyboard(moveKeys('ArrowRight'));
     await expect(askedMoves).toHaveBeenLastCalledWith({
       card: 'n1',
-      from: { column: 'negotiation', index: 0 },
-      to: { column: 'won', index: 0, after: null, before: 'w1' },
+      from: { column: 'negotiation', index: 1 },
+      to: { column: 'won', index: 1, after: 'w1', before: 'w2' },
     });
-    const dialog = await within(document.body).findByRole('dialog', {
-      name: 'Dời deal sang cột khác?',
-    });
-    const confirm = within(dialog).getByRole('button', { name: 'Dời' });
-    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true), WAIT);
-    confirm.focus();
-    await real.keyboard('{Enter}');
-    await waitFor(() => expect(dialog).not.toBeVisible(), WAIT);
-    await followed(root, n1, 'Chốt thắng', 0);
-    await expect(askedMoves).toHaveBeenCalledTimes(1);
+    await confirm();
+    await followed(root, n1, 'Chốt thắng', 1);
+    await expect(askedMoves).toHaveBeenCalledTimes(2);
   },
 };

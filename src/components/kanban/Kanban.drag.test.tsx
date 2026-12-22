@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import * as ReactModule from 'react';
 import { createRef, useMemo, useState } from 'react';
 import type { ReactElement } from 'react';
 import { renderToString } from 'react-dom/server';
@@ -162,6 +163,10 @@ afterEach(() => {
   vi.restoreAllMocks();
   document.documentElement.removeAttribute('data-flg-kanban-cursor');
 });
+
+// React 19.2 has <Activity>; React 18 has not, so the test that uses it runs on React 19 only. A
+// namespace import, so that the missing export is undefined rather than an error on React 18.
+const Activity = (ReactModule as { Activity?: typeof ReactModule.Activity }).Activity;
 
 const N1 = 'Gia hạn hợp đồng 2027';
 const noMove = () => {};
@@ -1094,6 +1099,71 @@ describe('while a card is dragged', () => {
     expect(popoverOf(two).childElementCount).toBe(0);
     release(WON, BETWEEN);
   });
+
+  it('leaves the checked radio of a dragged card checked', () => {
+    // The copy of a card is a picture: its radios join no group of the page, so the copy of a
+    // checked one, put on the page, does not uncheck the card's own.
+    render(
+      <form>
+        <Kanban aria-label="B" onCardMove={noMove}>
+          <KanbanColumn value="a" title="A">
+            <KanbanCard value="r" title="R">
+              <input type="radio" name="score" value="1" aria-label="1" />
+              <input type="radio" name="score" value="2" aria-label="2" defaultChecked />
+            </KanbanCard>
+          </KanbanColumn>
+          <KanbanColumn value="b" title="B" />
+        </Kanban>
+      </form>,
+    );
+    const radios = () =>
+      [...item('R').querySelectorAll<HTMLInputElement>('input[type="radio"]')].map(
+        (radio) => radio.checked,
+      );
+    expect(radios()).toEqual([false, true]);
+    lift('R');
+    move(CONTACT, BETWEEN);
+    runFrames();
+    expect(popoverOf().querySelectorAll('input[type="radio"]')).toHaveLength(2);
+    expect(radios()).toEqual([false, true]);
+    expect(popoverOf().querySelector('[name], [form]')).toBeNull();
+    move(AFTER_LAST, BETWEEN);
+    runFrames();
+    release(AFTER_LAST, BETWEEN);
+    expect(radios()).toEqual([false, true]);
+    expect(new FormData(document.querySelector('form')!).get('score')).toBe('2');
+  });
+
+  it.skipIf(Activity === undefined)(
+    'ends a drag that an Activity hid, and takes the keys again when it shows',
+    () => {
+      const Hideable = Activity!;
+      const onCardMove = vi.fn();
+      const page = (mode: 'visible' | 'hidden') => (
+        <Hideable mode={mode}>
+          <MovingBoard onCardMove={onCardMove} />
+        </Hideable>
+      );
+      const { rerender } = render(page('visible'));
+      lift(N1);
+      move(WON, BETWEEN);
+      runFrames();
+      expect(root()).toHaveAttribute('data-dragging');
+      rerender(page('hidden'));
+      rerender(page('visible'));
+      expect(root()).not.toHaveAttribute('data-dragging');
+      expect(document.querySelector('[data-drop], [data-dragging-source]')).toBeNull();
+      release(WON, BETWEEN);
+      expect(onCardMove).not.toHaveBeenCalled();
+      // The move keys work again.
+      link(N1).focus();
+      fireEvent.keyDown(link(N1), { key: 'ArrowRight', ctrlKey: true, shiftKey: true });
+      expect(onCardMove).toHaveBeenCalledTimes(1);
+      expect(onCardMove).toHaveBeenCalledWith(
+        expect.objectContaining({ card: 'n1', to: expect.objectContaining({ column: 'won' }) }),
+      );
+    },
+  );
 });
 
 describe('the parts of a drag in the server HTML', () => {

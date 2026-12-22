@@ -51,7 +51,11 @@ export interface KanbanDrag {
 const CURSOR = 'data-flg-kanban-cursor';
 const SHIFT = '--flg-kanban-shift';
 const HEAD_HEIGHT = '--flg-kanban-head-height';
-/** What the copy of a card keeps of no element: no id, no stop for Tab, nothing it names. */
+/**
+ * What the copy of a card keeps of no element: no id, no stop for Tab, nothing it names, and no
+ * `name` or `form` of a control, so that no radio of the copy joins a group of the page (a checked
+ * one put on the page would uncheck the card's own).
+ */
 const STRIPPED = [
   'id',
   'tabindex',
@@ -59,6 +63,8 @@ const STRIPPED = [
   'aria-describedby',
   'aria-controls',
   'aria-expanded',
+  'name',
+  'form',
 ];
 
 /** The board as one measure read it (spec §3.4 "Đo"). */
@@ -488,10 +494,14 @@ export function useKanbanDrag(options: KanbanDragOptions): KanbanDrag {
 
   // Every commit: a board that stopped moving cards, or a card that left the data, stopped being
   // drawn (its column collapsed or started loading) or became one that cannot move, ends the drag
-  // quietly. Another layout is measured again at the next frame, once.
+  // quietly. Another layout is measured again at the next frame, once. A drag whose session the
+  // cleanup below took (a hidden Activity, a Fast Refresh) is over when the board shows again.
   useIsoLayoutEffect(() => {
     const s = session.current;
-    if (!s) return;
+    if (!s) {
+      if (dragging) setDragging(false);
+      return;
+    }
     const { board } = options;
     if (placeToDrag(s.root, board, s.key) === null) {
       finish(s);

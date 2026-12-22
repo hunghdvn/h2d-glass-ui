@@ -883,6 +883,22 @@ describe('while a card is dragged', () => {
     release(WON, BETWEEN);
   });
 
+  it('leaves the mark of a card just moved off its floating card', () => {
+    render(<MovingBoard />);
+    // Moved by the keys a moment ago: the card is washed with the mark for a second (spec §3.7).
+    fireEvent.keyDown(link('n2'), { key: 'ArrowRight', ctrlKey: true, shiftKey: true });
+    const moved = item('n2');
+    expect(moved).toHaveAttribute('data-moved');
+    lift('n2');
+    const clone = popoverOf().firstElementChild as HTMLElement;
+    expect(clone).toHaveAttribute('data-floating');
+    // The copy is a still picture: a mark on it would outlast the card's own.
+    expect(clone).not.toHaveAttribute('data-moved');
+    expect(clone.querySelector('[data-moved]')).toBeNull();
+    expect(moved).toHaveAttribute('data-moved');
+    release(AFTER_LAST, BETWEEN);
+  });
+
   it('keeps the menu shut and the keys off while dragging', () => {
     const onCardMove = vi.fn();
     render(<MovingBoard onCardMove={onCardMove} />);

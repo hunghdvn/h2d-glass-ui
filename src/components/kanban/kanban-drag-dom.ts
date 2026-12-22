@@ -56,9 +56,10 @@ export const CURSOR = 'data-flg-kanban-cursor';
 const SHIFT = '--flg-kanban-shift';
 const HEAD_HEIGHT = '--flg-kanban-head-height';
 /**
- * What the copy of a card keeps of no element: no id, no stop for Tab, nothing it names, and no
- * `name` or `form` of a control, so that no radio of the copy joins a group of the page (a checked
- * one put on the page would uncheck the card's own).
+ * What the copy of a card keeps of no element: no id, no stop for Tab, nothing it names, no `name`
+ * or `form` of a control, so that no radio of the copy joins a group of the page (a checked one put
+ * on the page would uncheck the card's own), and no mark of a card just moved, which fades from the
+ * card but would stay on a still picture of it.
  */
 const STRIPPED = [
   'id',
@@ -69,6 +70,7 @@ const STRIPPED = [
   'aria-expanded',
   'name',
   'form',
+  'data-moved',
 ];
 
 /** The board as one measure read it (spec §3.4 "Đo"). */

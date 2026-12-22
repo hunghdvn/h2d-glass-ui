@@ -412,9 +412,10 @@ would land, with the other cards making room. `onCardMove` is called once, at th
 - A collapsed column lights up with a small slot on its strip: the card goes to its top.
 - On a `sorted` board another column lights up whole and no slot opens in it: your sort places the
   card. A loading column lights up whole too.
-- A column that refuses the card (`canMove`) is hatched, its cards are dimmed, and a label gives the
-  reason: your string, or `labels.cannotDrop`. A collapsed strip is hatched with no label, which it
-  has no room for. The label is only drawn: a refused drag says nothing to a screen reader.
+- Held over a column that refuses it (`canMove`), the column is hatched, its cards are dimmed, and
+  a label gives the reason: your string, or `labels.cannotDrop`. A collapsed strip is hatched with
+  no label, which it has no room for. The label is only drawn: a refused drag says nothing to a
+  screen reader.
 
 A drop on a column that refuses, on the card's old place or outside the columns moves nothing, and
 neither does Esc: the card goes back. The board ignores the other keys while a card is dragged. Held

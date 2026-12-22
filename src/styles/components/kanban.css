@@ -809,7 +809,9 @@
      layer. The popover stands still at the corner of the viewport, with none of the box, margin,
      colours or list marker the browser gives it; the copy in it moves by its `translate`. The copy
      keeps the solid tint of the card, once, as KD1 fills it; it is tilted round its middle, lifted
-     by a deeper shadow, with its handle in the accent. */
+     by a deeper shadow, with its handle in the accent. It has none of the transitions of a card:
+     the drag writes its `translate` on every frame, which the one of the lift would make trail
+     behind the pointer. */
   .flg-kanban-drag {
     position: fixed;
     inset: auto;
@@ -829,6 +831,7 @@
       0 2px 6px rgba(0, 0, 0, 0.08),
       var(--flg-glass-shadow);
     rotate: 2.5deg;
+    transition: none;
   }
   .flg-kanban-drag [data-floating] > .flg-kanban-handle {
     opacity: 1;

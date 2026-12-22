@@ -1384,9 +1384,9 @@ export const KanbanDragBetween: Story = {
 /**
  * KD1 (b), with `canMove` that turns "Tiềm năng" down (Claude's choice 17, the words of KD1:
  * `canMove = false`, so the label says `cannotDrop`): the card held over "Tiềm năng", as KD1 (b)
- * holds it, over its second and third cards (the pointer in the gap between them), under the label,
- * which it would hide if it were higher. The column is hatched, its cards dimmed to 45%, with the
- * label "Không nhận thẻ này"; no slot opens there. KD1 (b) draws the column the card came from
+ * holds it, over its third card (the pointer at the middle of it), under the label and the second
+ * card, which it would hide if it were higher. The column is hatched, its cards dimmed to 45%, with
+ * the label "Không nhận thẻ này"; no slot opens there. KD1 (b) draws the column the card came from
  * closed, but spec §1 and §3.4 (5), agreed after the mockup, put the slot back at the old place of
  * the card when the target refuses it (where it would go back to): the slot is at the top of "Đàm
  * phán".
@@ -1413,7 +1413,7 @@ export const KanbanDragRefused: Story = {
       return {
         target: prospect,
         x: middleX(prospect),
-        y: box(card(board, 'Thiết bị văn phòng')).bottom + 4,
+        y: middle(card(board, 'Đào tạo nhân sự')),
       };
     });
   },
@@ -1422,9 +1422,9 @@ export const KanbanDragRefused: Story = {
 /**
  * KD1 (c): the card held over the strip of "Chốt thua", the last column, collapsed, low on it as KD1
  * (c) holds it (level with the middle of the room under the cards of "Chốt thắng"), so the words of
- * the strip show above it. The strip is the target, with a small slot at the head of its button: the
- * card would go to the top of the column. The place of the card in "Đàm phán" has closed. The frame
- * is at least 400px tall, as KD1 (c).
+ * the strip show above it. The strip is the target, with a small slot between its count and its
+ * name: the card would go to the top of the column. The place of the card in "Đàm phán" has closed.
+ * The frame is at least 400px tall, as KD1 (c).
  */
 export const KanbanDragStrip: Story = {
   tags: ['visual-after-play', 'reduced-motion'],
@@ -1442,6 +1442,23 @@ export const KanbanDragStrip: Story = {
   play: async ({ canvasElement }) => {
     const root = rootOf(canvasElement);
     await checkAtRest(root);
+    // KD1 (c) draws the slot of a strip that is the target after the count, before the name
+    // (`.mk-sslot`). The play lights the strip as the drag does, reads where the slot is, and puts
+    // the strip back at rest before the harness drags.
+    const lit = root.querySelector<HTMLElement>('.flg-kanban-strip')!;
+    const part = (name: string) => lit.querySelector<HTMLElement>(`.flg-kanban-strip-${name}`)!;
+    lit.setAttribute('data-drop', 'target');
+    try {
+      await expect(box(part('slot')).top, 'the slot is under the count').toBeGreaterThanOrEqual(
+        box(part('count')).bottom,
+      );
+      await expect(box(part('slot')).bottom, 'the slot is over the name').toBeLessThanOrEqual(
+        box(part('name')).top,
+      );
+    } finally {
+      lit.removeAttribute('data-drop');
+    }
+    await expect(css(part('slot')).display).toBe('none');
     await holdOver(canvasElement, (board) => {
       const strip = board.querySelector<HTMLElement>('.flg-kanban-strip')!;
       return { target: strip, x: middleX(strip), y: roomUnder(column(board, 'Chốt thắng')) };

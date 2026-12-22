@@ -719,8 +719,9 @@
     background: color-mix(in srgb, var(--flg-accent-solid) 9%, transparent);
     pointer-events: none;
   }
-  /* The slot of a strip that is the target (KD1 (c) `.mk-sslot`), at the head of its button: the
-     card would go to the top of the column. */
+  /* The slot of a strip that is the target (KD1 (c) `.mk-sslot`): the card would go to the top of
+     the column. KD1 draws it after the count and before the name, so while it shows, the slot and
+     the name come after the other parts of the button, in the order of the DOM. */
   .flg-kanban-strip-slot {
     display: none;
     flex: none;
@@ -733,6 +734,9 @@
   }
   .flg-kanban-strip[data-drop='target'] .flg-kanban-strip-slot {
     display: block;
+  }
+  .flg-kanban-strip[data-drop='target'] :is(.flg-kanban-strip-slot, .flg-kanban-strip-name) {
+    order: 1;
   }
 
   /* A column that refuses the card (KD1 (b) `.mk-no`, `.mk-hatch`, `.mk-nopill`): its cards are
@@ -804,8 +808,8 @@
   /* The floating card (KD1 `.mk-fly`, `.mk-d1 .mk-fly`): a copy of the card in a popover, in the top
      layer. The popover stands still at the corner of the viewport, with none of the box, margin,
      colours or list marker the browser gives it; the copy in it moves by its `translate`. The copy
-     is the solid tint, tilted round its middle, lifted by a deeper shadow, with its handle in the
-     accent. */
+     keeps the solid tint of the card, once, as KD1 fills it; it is tilted round its middle, lifted
+     by a deeper shadow, with its handle in the accent. */
   .flg-kanban-drag {
     position: fixed;
     inset: auto;
@@ -821,7 +825,6 @@
     pointer-events: none;
   }
   .flg-kanban-drag [data-floating] {
-    background-color: var(--flg-glass-tint-solid);
     box-shadow:
       0 2px 6px rgba(0, 0, 0, 0.08),
       var(--flg-glass-shadow);

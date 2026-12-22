@@ -297,8 +297,8 @@ function follow(
   }
   const point = focusPointOf(item);
   if (point) {
-    followTo(point, item ?? point, request.kind, active);
-    if (request.kind === 'keys') onFollowed?.(request.card);
+    const followed = request.kind === 'keys' ? () => onFollowed?.(request.card) : undefined;
+    followTo(point, item ?? point, request.kind, active, followed);
   }
   return null;
 }
@@ -309,21 +309,39 @@ function follow(
  * the menu scrolls `box` into view. When `point` has the focus already, `focus()` would scroll
  * nothing: React gives the focus back to an element it moved within its parent and puts back the
  * scroll of every ancestor, and the menu gives it back without scrolling. So `box` is scrolled into
- * view itself (jsdom has no scrollIntoView).
+ * view itself (jsdom has no scrollIntoView). `followed` runs once `point` has the focus.
+ *
+ * A page that is inert at this commit takes no focus: a modal `Dialog` that the same update closes,
+ * drawn after the board, closes in a layout effect of its own, which runs after this one. Then it
+ * tries once more when the commit is over, if the focus is still nowhere.
  */
 function followTo(
   point: HTMLElement,
   box: HTMLElement,
   kind: 'keys' | 'drop',
   active: Element | null,
+  followed?: () => void,
 ): void {
-  if (kind === 'drop') {
-    point.focus({ preventScroll: true });
-  } else if (active !== point) {
-    point.focus();
-  } else if (typeof box.scrollIntoView === 'function') {
-    box.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  const give = (from: Element | null) => {
+    if (kind === 'drop') {
+      point.focus({ preventScroll: true });
+    } else if (from !== point) {
+      point.focus();
+    } else if (typeof box.scrollIntoView === 'function') {
+      box.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+    return point.ownerDocument.activeElement === point;
+  };
+  if (give(active)) {
+    followed?.();
+    return;
   }
+  queueMicrotask(() => {
+    const doc = point.ownerDocument;
+    const now = doc.activeElement;
+    if (!point.isConnected || (now !== null && now !== doc.body)) return;
+    if (give(now)) followed?.();
+  });
 }
 
 /**
@@ -353,7 +371,8 @@ function followTo(
  *
  * `followMove` asks the focus to follow a card the board asked the app to move: at the first
  * commit with another layout that shows the card at its new place, after the "focus lost" step.
- * A move by the keys or the menu that the focus follows into an open column calls `onFollowed`.
+ * A move by the keys or the menu that the focus follows into an open column calls `onFollowed`,
+ * once the focus is on the card.
  */
 export function useCardFocus(
   rootRef: RefObject<HTMLDivElement | null>,

@@ -1,6 +1,13 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { ViewTransition, createRef, startTransition, useMemo, useState } from 'react';
-import type { ReactElement } from 'react';
+import {
+  ViewTransition,
+  createRef,
+  startTransition,
+  useLayoutEffect,
+  useMemo,
+  useState,
+} from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import type { Root } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
@@ -809,6 +816,58 @@ describe('focus after a move', () => {
     });
     expect(document.activeElement).toBe(document.body);
     act(() => answer());
+    expect(link(N1).closest('section')).toBe(region('Chốt thắng'));
+    expect(document.activeElement).toBe(link(N1));
+    expect(marked()).toEqual([item(N1)]);
+  });
+
+  it('follows a card that the OK of a modal drawn after the board moves as it closes', async () => {
+    // A modal Dialog after the board closes in a layout effect of its own, after the board has
+    // followed the card in its own: the page is still inert then. jsdom has no inert page, so this
+    // modal refuses the focus outside itself while it is open, as a browser does.
+    let inert = false;
+    const focus = HTMLElement.prototype.focus;
+    vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (
+      this: HTMLElement,
+      options?: FocusOptions,
+    ) {
+      if (!inert || this.closest('[data-modal]')) focus.call(this, options);
+    });
+    function Modal({ open, children }: { open: boolean; children: ReactNode }) {
+      useLayoutEffect(() => {
+        inert = open;
+      }, [open]);
+      return open ? <div data-modal="">{children}</div> : null;
+    }
+    function AskFirst() {
+      const [apply, setApply] = useState<(() => void) | null>(null);
+      return (
+        <>
+          <MovingBoard answer={(next) => setApply(() => next)} />
+          <Modal open={apply !== null}>
+            <button
+              type="button"
+              onClick={() => {
+                apply?.();
+                setApply(null);
+              }}
+            >
+              OK
+            </button>
+          </Modal>
+        </>
+      );
+    }
+    render(<AskFirst />);
+    link(N1).focus();
+    moveKey(link(N1), 'ArrowRight');
+    const ok = screen.getByRole('button', { name: 'OK' });
+    ok.focus();
+    expect(document.activeElement).toBe(ok);
+    await act(async () => {
+      fireEvent.click(ok);
+    });
+    expect(screen.queryByRole('button', { name: 'OK' })).toBeNull();
     expect(link(N1).closest('section')).toBe(region('Chốt thắng'));
     expect(document.activeElement).toBe(link(N1));
     expect(marked()).toEqual([item(N1)]);

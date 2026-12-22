@@ -19,6 +19,14 @@ import {
 import { Avatar } from '../avatar/Avatar';
 import { Badge } from '../badge/Badge';
 import { Button } from '../button/Button';
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../dialog/Dialog';
 import { IconButton } from '../icon-button/IconButton';
 import { Rating } from '../rating/Rating';
 import { Kanban, KanbanCard, KanbanColumn, MOVED_MS } from './Kanban';
@@ -2168,6 +2176,7 @@ const sortedMoves = fn();
 const menuMoves = fn();
 const refusedMoves = fn();
 const lateMoves = fn();
+const askedMoves = fn();
 
 /** "Tiềm năng" takes no card that moves, with a reason of the app's; the other columns take any. */
 const prospectRefuses: NonNullable<KanbanProps['canMove']> = (_card, _from, to) =>
@@ -3061,5 +3070,85 @@ export const KanbanAsyncAnswer: Story = {
     } finally {
       voice.stop();
     }
+  },
+};
+
+/**
+ * A board whose app asks first (Kanban.mdx): `onCardMove` opens a `Dialog`, drawn after the board,
+ * whose "Dời" moves the card and closes it in one update.
+ */
+function AskingBoard() {
+  const [lanes, setLanes] = useState<Lanes>({ negotiation: NEGOTIATION, won: WON });
+  const [ask, setAsk] = useState<KanbanCardMove | null>(null);
+  return (
+    <>
+      <main style={{ width: 612 }}>
+        <Kanban
+          aria-label="Pipeline bán hàng"
+          onCardMove={(move) => {
+            askedMoves(move);
+            setAsk(move);
+          }}
+          {...vi}
+        >
+          {dealColumn('negotiation', 'Đàm phán', lanes.negotiation!, { tone: 'accent' })}
+          {dealColumn('won', 'Chốt thắng', lanes.won!, { tone: 'success' })}
+        </Kanban>
+      </main>
+      <Dialog open={ask !== null} onOpenChange={(open) => !open && setAsk(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Dời deal sang cột khác?</DialogTitle>
+          </DialogHeader>
+          <DialogFooter>
+            <DialogClose variant="ghost">Huỷ</DialogClose>
+            <Button
+              onClick={() => {
+                if (ask) setLanes((now) => applyMove(now, ask));
+                setAsk(null);
+              }}
+            >
+              Dời
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+/**
+ * An app that asks first (spec §3.7, Kanban.mdx): `Ctrl+Shift+→` opens a `Dialog`, and "Dời" moves
+ * the card and closes it. The board follows the card in a layout effect that runs before the one of
+ * the Dialog, drawn after it, which closes the modal: the page is still inert then, so the board
+ * gives the focus once the commit is over. The focus and the mark follow the card.
+ */
+export const KanbanAskFirst: Story = {
+  tags: ['no-visual'],
+  beforeEach: [onPlatform('other')],
+  render: () => <AskingBoard />,
+  play: async ({ canvasElement }) => {
+    askedMoves.mockClear();
+    const real = await realUserEventFor('KanbanAskFirst: the move keys of a real keyboard');
+    if (!real) return;
+    const root = rootOf(canvasElement);
+    const n1 = 'Gia hạn hợp đồng 2027';
+    linkOf(card(root, n1))!.focus();
+    await real.keyboard(moveKeys('ArrowRight'));
+    await expect(askedMoves).toHaveBeenLastCalledWith({
+      card: 'n1',
+      from: { column: 'negotiation', index: 0 },
+      to: { column: 'won', index: 0, after: null, before: 'w1' },
+    });
+    const dialog = await within(document.body).findByRole('dialog', {
+      name: 'Dời deal sang cột khác?',
+    });
+    const confirm = within(dialog).getByRole('button', { name: 'Dời' });
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true), WAIT);
+    confirm.focus();
+    await real.keyboard('{Enter}');
+    await waitFor(() => expect(dialog).not.toBeVisible(), WAIT);
+    await followed(root, n1, 'Chốt thắng', 0);
+    await expect(askedMoves).toHaveBeenCalledTimes(1);
   },
 };

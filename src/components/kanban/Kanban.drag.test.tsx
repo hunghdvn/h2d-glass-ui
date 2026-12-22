@@ -1561,6 +1561,37 @@ describe('auto-scroll', () => {
     stopped();
     release(corner.x, corner.y);
   });
+
+  it('marks the board in the move that starts the drag, before the first frame of a scroller', () => {
+    // A narrow board's row snaps, and stops under `data-dragging` (spec §3.4 "Màn hẹp"). A drag
+    // that starts in a zone scrolls the row from the next frame: if the row still snapped then, the
+    // snap would take that step back, and the scroller would rest until the pointer moved again.
+    render(<MovingBoard />);
+    const li = item(N1);
+    const { left, top } = li.getBoundingClientRect();
+    press(li.querySelector('.flg-kanban-card-head')!, left + 22, top + 20);
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    const acting = env.IS_REACT_ACT_ENVIRONMENT;
+    // The move as a browser sends it: `act` would render the drag before it returns in any case.
+    env.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      document.dispatchEvent(
+        new PointerEvent('pointermove', {
+          ...POINTER,
+          pointerType: 'mouse',
+          buttons: 1,
+          clientX: left + 27,
+          clientY: top + 20,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      expect(root()).toHaveAttribute('data-dragging');
+    } finally {
+      env.IS_REACT_ACT_ENVIRONMENT = acting;
+    }
+    release(left + 27, top + 20);
+  });
 });
 
 describe('the flight back to place', () => {

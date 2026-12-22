@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent, RefObject } from 'react';
+import { flushSync } from 'react-dom';
 import { createAutoScroll } from '../../internal/auto-scroll';
 import { usePointerDrag } from '../../internal/use-pointer-drag';
 import type { PointerDragInfo } from '../../internal/use-pointer-drag';
@@ -211,7 +212,11 @@ export function useKanbanDrag(options: KanbanDragOptions): KanbanDrag {
     // Any scroll moves what is under the pointer: the row, a column, the page, a box around.
     doc.addEventListener('scroll', s.onScroll, { capture: true, passive: true });
     session.current = s;
-    setDragging(true);
+    // Drawn in this move, not a task later: a narrow row stops snapping under `data-dragging`,
+    // and a drag that starts in a zone scrolls it from the next frame, which may come before that
+    // task. Snapping would take that step back, and the scroller would rest until the pointer
+    // moved again.
+    flushSync(() => setDragging(true));
   };
 
   const end = (info: PointerDragInfo) => {

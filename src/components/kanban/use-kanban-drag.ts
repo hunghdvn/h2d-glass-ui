@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent, RefObject } from 'react';
+import { createAutoScroll } from '../../internal/auto-scroll';
 import { usePointerDrag } from '../../internal/use-pointer-drag';
 import type { PointerDragInfo } from '../../internal/use-pointer-drag';
 import { useIsoLayoutEffect } from '../../internal/use-iso-layout-effect';
@@ -12,13 +13,20 @@ import {
   aim,
   copyOf,
   drawnItem,
+  endFlight,
   label,
+  launch,
   measure,
+  pageOf,
   placeToDrag,
+  rowArea,
+  scrolledPage,
+  scrolledRow,
   show,
   teardown,
+  unsteer,
 } from './kanban-drag-dom';
-import type { Session } from './kanban-drag-dom';
+import type { Flight, Session } from './kanban-drag-dom';
 import { askOf, sameKey } from './kanban-move';
 import type { CardAt } from './kanban-move';
 import { layoutSignature } from './kanban-structure';
@@ -62,9 +70,17 @@ export interface KanbanDrag {
  * frame measures again at once. A card that leaves the data, or stops being drawn or movable, and a
  * board that stops moving cards, end the drag quietly.
  *
+ * Near a side of the row of columns the row scrolls sideways; near the top or the bottom of the
+ * body of the target column, when it overflows, that body scrolls, else near an edge of the
+ * nearest box around the board that scrolls (found at the start) or of the viewport, that box or
+ * the page (`createAutoScroll`: 40px zones, 20px a frame). Every zone is a box from the measure,
+ * moved by what scrolled since, so no scroller reads layout either.
+ *
  * A release over a target that moves the card asks `onDrop` once, with the latest board; anything
  * else (no target, a refusal, the old place, Esc, `pointercancel`, a lost capture) moves nothing.
- * Every end, the board going included, takes off all that the drag wrote.
+ * Every end, the board going included, takes off all that the drag wrote. Those that the user made
+ * land: the floating card flies to the card's place in the commit that ended the drag, and a new
+ * press on the board ends the flight at once. The quiet ends take the floating card off at once.
  */
 export function useKanbanDrag(options: KanbanDragOptions): KanbanDrag {
   const latest = useRef(options);
@@ -72,13 +88,38 @@ export function useKanbanDrag(options: KanbanDragOptions): KanbanDrag {
     latest.current = options;
   });
   const [dragging, setDragging] = useState(false);
+  // Counts the drags that land, so that the commit that starts their flight always comes: a drag
+  // let go before its start rendered leaves `dragging` as it was.
+  const [, setLandings] = useState(0);
   const session = useRef<Session | null>(null);
   // The card the last press qualified on, by its key.
   const pressed = useRef<{ key: KanbanKey } | null>(null);
+  const flight = useRef<Flight | null>(null);
 
-  const finish = useCallback((s: Session) => {
+  /** Ends the flight there is, at once. */
+  const ground = useCallback(() => {
+    const f = flight.current;
+    flight.current = null;
+    if (f) endFlight(f);
+  }, []);
+
+  /** Ends a drag; one that `lands` keeps its floating card for the flight. */
+  const finish = useCallback((s: Session, lands: boolean) => {
     if (session.current === s) session.current = null;
-    teardown(s);
+    teardown(s, lands);
+    if (lands) {
+      flight.current = {
+        root: s.root,
+        popover: s.popover,
+        clone: s.clone,
+        key: s.key,
+        from: s.translate,
+        waiting: true,
+        item: null,
+        animation: null,
+      };
+      setLandings((count) => count + 1);
+    }
     setDragging(false);
   }, []);
 
@@ -95,6 +136,7 @@ export function useKanbanDrag(options: KanbanDragOptions): KanbanDrag {
     Object.assign(s, next);
     s.target = null;
     s.drawn = false;
+    unsteer(s);
     label(s, labels);
     return true;
   };
@@ -114,6 +156,12 @@ export function useKanbanDrag(options: KanbanDragOptions): KanbanDrag {
     const measured = measure(root, board, at, grab, answers, askOf(canMove, devWarn));
     if (!measured) return;
     const doc = root.ownerDocument;
+    const around = pageOf(root);
+    const page = createAutoScroll(around.element, {
+      axis: 'y',
+      area: () => around.area,
+      onScroll: (_dx, dy) => scrolledPage(s, dy),
+    });
     const s: Session = {
       ...measured,
       key: board.columns[at.column]!.cards[at.card]!.key,
@@ -125,6 +173,14 @@ export function useKanbanDrag(options: KanbanDragOptions): KanbanDrag {
       answers,
       x: info.x,
       y: info.y,
+      translate: `${info.x - grab.x}px ${info.y - grab.y}px`,
+      row: createAutoScroll(measured.scroller, {
+        axis: 'x',
+        area: () => rowArea(s),
+        onScroll: (dx) => scrolledRow(s, dx),
+      }),
+      page,
+      vertical: { column: null, scroll: page },
       target: null,
       drawn: false,
       shifted: new Map(),
@@ -161,17 +217,20 @@ export function useKanbanDrag(options: KanbanDragOptions): KanbanDrag {
     s.y = info.y;
     const { board, onDrop } = latest.current;
     let move: KanbanCardMove | null = null;
+    let lands = false;
     // The target from the latest board at the pointer's last place; a layout that changed since
-    // the measure (no frame came between) is measured again first.
+    // the measure (no frame came between) is measured again first. A card that cannot be dragged
+    // any more ends quietly.
     if (layoutSignature(board) === s.layout.signature || remeasure(s)) {
       const card = board.columns[s.at.column]?.cards[s.at.card];
       if (board.movable && card?.movable && sameKey(card.key, s.key)) {
         const target = targetAt(board, s.layout, s.scroll, s.x, s.y, s.target, s.refusing);
         move = targetMove(board, s.at, target);
+        lands = true;
       }
     }
     const { at } = s;
-    finish(s);
+    finish(s, lands);
     if (move) onDrop(move, at);
   };
 
@@ -183,21 +242,43 @@ export function useKanbanDrag(options: KanbanDragOptions): KanbanDrag {
       if (!s) return;
       s.x = info.x;
       s.y = info.y;
-      s.clone.style.setProperty('translate', `${info.x - s.grab.x}px ${info.y - s.grab.y}px`);
+      s.translate = `${info.x - s.grab.x}px ${info.y - s.grab.y}px`;
+      s.clone.style.setProperty('translate', s.translate);
       aim(s);
+      s.row.update(s.x, s.y);
+      s.vertical.scroll.update(s.x, s.y);
     },
     onEnd: end,
+    // Esc, `pointercancel`, a lost capture: the card flies back to its place.
     onCancel: () => {
       const s = session.current;
-      if (s) finish(s);
+      if (s) finish(s, true);
     },
   });
 
-  // Every commit: a board that stopped moving cards, or a card that left the data, stopped being
-  // drawn (its column collapsed or started loading) or became one that cannot move, ends the drag
-  // quietly. Another layout is measured again at the next frame, once. A drag whose session the
-  // cleanup below took (a hidden Activity, a Fast Refresh) is over when the board shows again.
+  // Every commit: the commit that ended a drag that lands starts its flight. A board that stopped
+  // moving cards, or a card that left the data, stopped being drawn (its column collapsed or
+  // started loading) or became one that cannot move, ends the drag quietly. Another layout is
+  // measured again at the next frame, once. A drag whose session the cleanup below took (a hidden
+  // Activity, a Fast Refresh) is over when the board shows again.
   useIsoLayoutEffect(() => {
+    const f = flight.current;
+    if (f?.waiting) {
+      f.waiting = false;
+      const animation = launch(f, options.board);
+      if (animation === null) ground();
+      else {
+        animation.finished.then(
+          () => {
+            if (flight.current !== f) return;
+            f.animation = null;
+            ground();
+          },
+          // Cut short: `ground` has done it all.
+          () => {},
+        );
+      }
+    }
     const s = session.current;
     if (!s) {
       if (dragging) setDragging(false);
@@ -205,7 +286,7 @@ export function useKanbanDrag(options: KanbanDragOptions): KanbanDrag {
     }
     const { board } = options;
     if (placeToDrag(s.root, board, s.key) === null) {
-      finish(s);
+      finish(s, false);
       return;
     }
     if (s.frame !== null || layoutSignature(board) === s.layout.signature) return;
@@ -213,21 +294,24 @@ export function useKanbanDrag(options: KanbanDragOptions): KanbanDrag {
       s.frame = null;
       if (session.current !== s) return;
       if (remeasure(s)) aim(s);
-      else finish(s);
+      else finish(s, false);
     });
   });
 
-  // The board going takes the drag with it, with nothing called.
+  // The board going takes the drag and the flight with it, with nothing called.
   useIsoLayoutEffect(
     () => () => {
       const s = session.current;
       session.current = null;
-      if (s) teardown(s);
+      if (s) teardown(s, false);
+      ground();
     },
-    [],
+    [ground],
   );
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    // A new press on the board ends a flight at once (spec §3.4 `landing`).
+    ground();
     const { rootRef, board } = latest.current;
     const root = rootRef.current;
     const { target } = event;

@@ -1,3 +1,5 @@
+import { createAutoScroll } from '../../internal/auto-scroll';
+import type { AutoScroll } from '../../internal/auto-scroll';
 import {
   bodyOf,
   cardItems,
@@ -16,9 +18,25 @@ import type { KanbanLabels } from './labels';
 import type { KanbanKey } from './types';
 
 /**
- * The DOM side of the drag of a card (spec §3.4): what a measure reads, the floating copy, and
- * what a target writes and every end takes off. No React: `use-kanban-drag.ts` owns when.
+ * The DOM side of the drag of a card (spec §3.4): what a measure reads, the floating copy, what a
+ * target writes and every end takes off, the scrollers, and the flight back to place. No React:
+ * `use-kanban-drag.ts` owns when.
  */
+
+/** A box in the client coordinates of the viewport. */
+interface Box {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+const moved = (box: Box, dx: number, dy: number): Box => ({
+  left: box.left + dx,
+  top: box.top + dy,
+  right: box.right + dx,
+  bottom: box.bottom + dy,
+});
 
 /** The attribute of `<html>` that gives the whole page the cursor of a drag. */
 export const CURSOR = 'data-flg-kanban-cursor';
@@ -79,6 +97,17 @@ export interface Session extends Measure {
   /** The pointer's last place. */
   x: number;
   y: number;
+  /** The `translate` of the copy, as last written: where its flight starts. */
+  translate: string;
+  /** The row of columns, which scrolls sideways all through the drag. */
+  row: AutoScroll;
+  /** The box around the board that scrolls up and down, or the page: found at the start. */
+  page: AutoScroll;
+  /**
+   * The one that scrolls up and down now: the body of the target column (`column`) when it
+   * overflows, else `page` (`column` is `null`).
+   */
+  vertical: { column: number | null; scroll: AutoScroll };
   /** The target drawn now; nothing is drawn after a measure, until the next look. */
   target: DropTarget | null;
   drawn: boolean;
@@ -181,6 +210,104 @@ export function show(popover: HTMLElement): void {
   } catch {
     // Not connected, or open already: it is a plain box on the page then.
   }
+}
+
+/**
+ * What scrolls the board up and down when the target column does not (spec §3.4 "Tự cuộn"): the
+ * nearest box around it whose `overflow-y` scrolls and that overflows, with its box, else the page
+ * (`document.scrollingElement`) with the viewport. Read once, when a drag starts. The search stops
+ * below `<body>`: what scrolls the page is `scrollingElement`.
+ */
+export function pageOf(root: HTMLElement): { element: HTMLElement; area: Box } {
+  const doc = root.ownerDocument;
+  for (
+    let element = root.parentElement;
+    element && element !== doc.body && element !== doc.documentElement;
+    element = element.parentElement
+  ) {
+    const { overflowY } = getComputedStyle(element);
+    if (
+      (overflowY === 'auto' || overflowY === 'scroll') &&
+      element.scrollHeight > element.clientHeight
+    ) {
+      const { left, top, right, bottom } = element.getBoundingClientRect();
+      return { element, area: { left, top, right, bottom } };
+    }
+  }
+  const view = doc.defaultView;
+  return {
+    // jsdom has no `scrollingElement`; in a browser it is `<html>`, or `<body>` in quirks mode.
+    element: (doc.scrollingElement ?? doc.documentElement) as HTMLElement,
+    area: { left: 0, top: 0, right: view?.innerWidth ?? 0, bottom: view?.innerHeight ?? 0 },
+  };
+}
+
+/** The visible box of the row of columns now: as measured, moved with the board. */
+export function rowArea(s: Session): Box {
+  return moved(s.layout.box, s.scroll.dx, s.scroll.dy);
+}
+
+// What a scroller says it scrolled is counted with no layout read (the `scroll` event that follows
+// reads the true numbers), then the pointer's last place is looked at again.
+
+/** The row scrolled sideways by `dx`. */
+export function scrolledRow(s: Session, dx: number): void {
+  s.scroll = { ...s.scroll, scrollLeft: s.scroll.scrollLeft + dx };
+  aim(s);
+}
+
+/** The page, or a box around the board, scrolled down by `dy`: the board moved up by as much. */
+export function scrolledPage(s: Session, dy: number): void {
+  s.scroll = { ...s.scroll, dy: s.scroll.dy - dy };
+  aim(s);
+}
+
+/** The scroller of the body of the column at `index`, from its box at the measure. */
+function bodyScroller(s: Session, index: number): AutoScroll {
+  const column = s.layout.columns[index]!;
+  const body = {
+    left: column.left,
+    top: column.bodyTop,
+    right: column.right,
+    bottom: column.bodyBottom,
+  };
+  return createAutoScroll(s.bodies[index]!, {
+    axis: 'y',
+    // The row scrolls the column sideways; the board moving moves it both ways.
+    area: () => moved(body, s.scroll.dx - (s.scroll.scrollLeft - s.layout.scrollLeft), s.scroll.dy),
+    onScroll: (_dx, dy) => {
+      const scrollTops = s.scroll.scrollTops.slice();
+      scrollTops[index] = scrollTops[index]! + dy;
+      s.scroll = { ...s.scroll, scrollTops };
+      aim(s);
+    },
+  });
+}
+
+/**
+ * Gives the vertical scroll to the body of the target column when it overflows, else to the page
+ * (spec §3.4 "Tự cuộn"): the scroller before stops, and the next one is told where the pointer
+ * is. Never the scroller whose frame is running: it is the one that stops.
+ */
+function steer(s: Session): void {
+  const { target } = s;
+  const column =
+    target !== null && s.layout.columns[target.column]!.overflows ? target.column : null;
+  if (column === s.vertical.column) return;
+  s.vertical.scroll.stop();
+  s.vertical = { column, scroll: column === null ? s.page : bodyScroller(s, column) };
+  s.vertical.scroll.update(s.x, s.y);
+}
+
+/**
+ * After a measure: the scroller of a body was made from the old numbers, so the page takes the
+ * vertical scroll over until the next look gives it back.
+ */
+export function unsteer(s: Session): void {
+  if (s.vertical.column === null) return;
+  s.vertical.scroll.stop();
+  s.vertical = { column: null, scroll: s.page };
+  s.page.update(s.x, s.y);
 }
 
 function hide(popover: HTMLElement): void {
@@ -287,21 +414,28 @@ function draw(s: Session, target: DropTarget | null): void {
   );
 }
 
-/** Works out the target at the pointer's last place, and draws it when it changed. */
+/**
+ * Works out the target at the pointer's last place, and when it changed draws it and gives the
+ * vertical scroll to what scrolls under it.
+ */
 export function aim(s: Session): void {
   const target = targetAt(s.board, s.layout, s.scroll, s.x, s.y, s.target, s.refusing);
   if (s.drawn && sameTarget(target, s.target)) return;
   s.target = target;
   s.drawn = true;
   draw(s, target);
+  steer(s);
 }
 
 /**
- * Takes off everything a drag set: the shifts, the slot, the lit column, the reasons, the source's
- * mark, the cursor of the page, the scroll listener, a measure that waits, the floating card. The
- * card flies back to its place in Task 12; until then the floating card goes at once.
+ * Takes off everything a drag set: the scrollers, the shifts, the slot, the lit column, the
+ * reasons, the source's mark, the cursor of the page, the scroll listener, a measure that waits.
+ * The floating card goes too, unless it is `landing`: then it stays for its flight.
  */
-export function teardown(s: Session): void {
+export function teardown(s: Session, landing: boolean): void {
+  s.row.stop();
+  s.vertical.scroll.stop();
+  s.page.stop();
   if (s.frame !== null) cancelAnimationFrame(s.frame);
   s.frame = null;
   s.doc.removeEventListener('scroll', s.onScroll, true);
@@ -314,6 +448,85 @@ export function teardown(s: Session): void {
   unlabel(s);
   s.source.removeAttribute('data-dragging-source');
   s.doc.documentElement.removeAttribute(CURSOR);
+  if (landing) return;
   s.popover.replaceChildren();
   hide(s.popover);
+}
+
+/** The floating card on its way back to the place of its card, after a drag (`landing`). */
+export interface Flight {
+  root: HTMLElement;
+  popover: HTMLElement;
+  /** The copy of the card, in the popover. */
+  clone: HTMLElement;
+  /** The card it lands on, found by its key on the board of the commit that ended the drag. */
+  key: KanbanKey;
+  /** Where the copy stood when the drag ended: the start of the flight. */
+  from: string;
+  /** Until that commit, which starts the flight. */
+  waiting: boolean;
+  /** The real card under the flight, `data-landing` until it lands. */
+  item: HTMLElement | null;
+  animation: Animation | null;
+}
+
+/** A duration of the theme in milliseconds: `ms` or `s`; 0 for anything else. */
+function msOf(value: string): number {
+  const text = value.trim();
+  const amount = Number.parseFloat(text);
+  if (!Number.isFinite(amount) || amount <= 0) return 0;
+  if (text.endsWith('ms')) return amount;
+  return text.endsWith('s') ? amount * 1000 : 0;
+}
+
+/**
+ * Starts the flight of the copy to the card with its key on `board`, in the layout effect of the
+ * commit that ended the drag (Claude chốt 13): from where it was let go, tilted as CSS tilts it,
+ * to the box of the real card, straight, in `--flg-duration-normal` with `--flg-ease` of the
+ * board. The real card is `data-landing` until it lands. Nothing flies at 0ms (reduced motion),
+ * with no card drawn to land on (its column is collapsed or loading), on a board that stopped
+ * moving cards in that commit (its popover went), or with no Web Animations: then `null`, and the
+ * copy should go at once.
+ */
+export function launch(f: Flight, board: Board): Animation | null {
+  if (!board.movable) return null;
+  const at = placeOfCard(board, f.key);
+  const item = at ? drawnItem(f.root, board, at) : undefined;
+  if (!item || typeof f.clone.animate !== 'function') return null;
+  const theme = getComputedStyle(f.root);
+  const duration = msOf(theme.getPropertyValue('--flg-duration-normal'));
+  if (duration === 0) return null;
+  const easing = theme.getPropertyValue('--flg-ease').trim() || 'ease';
+  // `none` in forced colours and under reduced motion.
+  const rotate = getComputedStyle(f.clone).rotate || 'none';
+  const { left, top } = item.getBoundingClientRect();
+  try {
+    f.animation = f.clone.animate(
+      [
+        { translate: f.from, rotate },
+        { translate: `${left}px ${top}px`, rotate: '0deg' },
+      ],
+      { duration, easing, fill: 'forwards' },
+    );
+  } catch {
+    // An easing the engine cannot read.
+    return null;
+  }
+  item.setAttribute('data-landing', '');
+  f.item = item;
+  return f.animation;
+}
+
+/**
+ * Ends a flight: one under way stops where it is (its `finished` rejects), the copy goes and the
+ * real card shows.
+ */
+export function endFlight(f: Flight): void {
+  const { animation } = f;
+  f.animation = null;
+  animation?.cancel();
+  f.item?.removeAttribute('data-landing');
+  f.item = null;
+  f.popover.replaceChildren();
+  hide(f.popover);
 }

@@ -1223,3 +1223,468 @@ describe('the parts of a drag in the server HTML', () => {
     ).toBeNull();
   });
 });
+
+describe('auto-scroll', () => {
+  // jsdom scrolls a box as far as it is told, with no clamp at either end: each test stops a
+  // scroller by moving the pointer out of its zone, or by ending the drag. jsdom has no
+  // `document.scrollingElement` either; a test that wants one defines it. The page is put back.
+  afterEach(() => {
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+    Reflect.deleteProperty(document, 'scrollingElement');
+  });
+
+  const scrollerOf = () => root().querySelector<HTMLElement>(':scope > .flg-kanban-scroller')!;
+  const bodyOf = (name: string) =>
+    region(name).querySelector<HTMLElement>(':scope > .flg-kanban-column-body')!;
+
+  /** Gives the elements that `place` has a box for that box, over the layout of the board. */
+  function placeBoxes(place: (element: HTMLElement) => DOMRect | null) {
+    const rects = vi.mocked(HTMLElement.prototype.getBoundingClientRect);
+    const board = rects.getMockImplementation()!;
+    rects.mockImplementation(function (this: HTMLElement) {
+      return place(this) ?? board.call(this);
+    });
+  }
+
+  /** Makes the elements of `tall` overflow: 2000px of content in 940px. */
+  function overflowing(tall: Set<Element>) {
+    vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(function (this: Element) {
+      return tall.has(this) ? 2000 : 0;
+    });
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(function (this: Element) {
+      return tall.has(this) ? 940 : 0;
+    });
+  }
+
+  it('scrolls the row of columns while the pointer is near its side', () => {
+    render(<MovingBoard />);
+    // The row shows 1000px of the board; Chốt thắng runs from 852 to 1124, the strip after it
+    // from 1136 to 1180.
+    placeBoxes((element) =>
+      element.matches('.flg-kanban-scroller') ? box(0, 0, 1000, BOARD_BOTTOM) : null,
+    );
+    const scroller = scrollerOf();
+    lift(N1);
+    // 10px from the right side of the row: 15px a frame.
+    move(990, BETWEEN);
+    runFrames();
+    expect(region('Chốt thắng')).toHaveAttribute('data-drop', 'target');
+    for (let frame = 1; frame <= 9; frame += 1) {
+      runFrames();
+      expect(scroller.scrollLeft).toBe(frame * 15);
+    }
+    // 135px on, the pointer is in the gap after Chốt thắng, which holds; 150px on, it is over
+    // the strip, with no move of the pointer: the target follows each frame that scrolled.
+    expect(region('Chốt thắng')).toHaveAttribute('data-drop', 'target');
+    runFrames();
+    expect(scroller.scrollLeft).toBe(150);
+    expect(region('Chốt thắng')).not.toHaveAttribute('data-drop');
+    expect(region('Chốt thua, 2 cards')).toHaveAttribute('data-drop', 'target');
+
+    // Out of the zone, it stops.
+    move(500, BETWEEN);
+    runFrames();
+    const stopped = scroller.scrollLeft;
+    runFrames();
+    runFrames();
+    expect(scroller.scrollLeft).toBe(stopped);
+    expect(frames.size).toBe(0);
+    release(500, BETWEEN);
+  });
+
+  it('reads no layout while the pointer moves near an edge', () => {
+    render(<MovingBoard />);
+    const scroller = scrollerOf();
+    lift(N1);
+    const rects = vi.mocked(HTMLElement.prototype.getBoundingClientRect);
+    const before = reads();
+    const read = rects.mock.calls.length;
+    let scrolls = 0;
+    // Twenty moves inside the 40px zone of the right side of the row (at x 2000), a frame each.
+    for (let step = 0; step < 20; step += 1) {
+      move(1965 + step, BETWEEN);
+      runFrames();
+      // The browser tells of the scroll in a later frame; here, every fourth.
+      if (step % 4 === 3) {
+        fireEvent.scroll(scroller);
+        scrolls += 1;
+      }
+    }
+    expect(scroller.scrollLeft).toBeGreaterThan(0);
+    // The box of the root, once per `scroll` event, and nothing else.
+    expect(rects.mock.contexts.slice(read)).toEqual(Array.from({ length: scrolls }, root));
+    expect(reads().slice(1)).toEqual(before.slice(1));
+    move(500, BETWEEN);
+    runFrames();
+    release(500, BETWEEN);
+  });
+
+  it('scrolls the body of the target column, and switches with the target', () => {
+    const tall = new Set<Element>();
+    overflowing(tall);
+    render(<MovingBoard />);
+    const won = bodyOf('Chốt thắng');
+    const negotiation = bodyOf('Đàm phán');
+    tall.add(won);
+    tall.add(negotiation);
+    lift('n2');
+    // 10px from the bottom of the body of Chốt thắng (at y 1000): 15px a frame.
+    move(WON, 990);
+    runFrames();
+    runFrames();
+    runFrames();
+    expect(won.scrollTop).toBe(30);
+    expect(negotiation.scrollTop).toBe(0);
+
+    // Another column that overflows: the old scroller stops, the new one runs.
+    move(NEGOTIATION, 990);
+    runFrames();
+    const stopped = won.scrollTop;
+    runFrames();
+    runFrames();
+    expect(won.scrollTop).toBe(stopped);
+    expect(negotiation.scrollTop).toBeGreaterThan(0);
+
+    // A target column that does not overflow scrolls no body.
+    move(CONTACT, 990);
+    runFrames();
+    const tops = [won.scrollTop, negotiation.scrollTop, bodyOf('Tiếp cận').scrollTop];
+    runFrames();
+    runFrames();
+    expect([won.scrollTop, negotiation.scrollTop, bodyOf('Tiếp cận').scrollTop]).toEqual(tops);
+    move(CONTACT, BETWEEN);
+    runFrames();
+    release(CONTACT, BETWEEN);
+  });
+
+  it('scrolls the page when the board has no height', () => {
+    // A page in quirks mode scrolls its body: the page is what `scrollingElement` says.
+    Object.defineProperty(document, 'scrollingElement', {
+      configurable: true,
+      value: document.body,
+    });
+    const { unmount } = render(<MovingBoard />);
+    lift(N1);
+    // 10px from the bottom of the viewport, over a column that does not overflow.
+    move(WON, window.innerHeight - 10);
+    runFrames();
+    runFrames();
+    runFrames();
+    expect(document.scrollingElement!.scrollTop).toBe(30);
+    expect(bodyOf('Chốt thắng').scrollTop).toBe(0);
+    move(WON, BETWEEN);
+    runFrames();
+    const stopped = document.scrollingElement!.scrollTop;
+    runFrames();
+    expect(document.scrollingElement!.scrollTop).toBe(stopped);
+    release(WON, BETWEEN);
+    unmount();
+    document.body.scrollTop = 0;
+
+    // A box around the board that scrolls up and down takes the page's place, found once.
+    const tall = new Set<Element>();
+    overflowing(tall);
+    render(
+      <div data-testid="frame" style={{ overflowY: 'auto' }}>
+        <MovingBoard />
+      </div>,
+    );
+    const frame = screen.getByTestId('frame');
+    tall.add(frame);
+    placeBoxes((element) => (element === frame ? box(0, 0, 2000, 500) : null));
+    const heights = vi.mocked(
+      Object.getOwnPropertyDescriptor(Element.prototype, 'scrollHeight')!.get!,
+    );
+    lift(N1);
+    const looks = heights.mock.contexts.filter((element) => element === frame).length;
+    expect(looks).toBe(1);
+    // 10px from the bottom of the box.
+    move(WON, 490);
+    runFrames();
+    runFrames();
+    runFrames();
+    expect(frame.scrollTop).toBe(30);
+    expect(document.body.scrollTop).toBe(0);
+    expect(heights.mock.contexts.filter((element) => element === frame)).toHaveLength(looks);
+    move(WON, BETWEEN);
+    runFrames();
+    release(WON, BETWEEN);
+  });
+
+  it('stops every scroller on every end', () => {
+    const { unmount } = render(<MovingBoard />);
+    const scroller = scrollerOf();
+    const page = document.documentElement;
+    const positions = () => [scroller.scrollLeft, page.scrollTop];
+    const corner = { x: 1990, y: window.innerHeight - 10 };
+    /** Lifts n3 and holds it in the corner of the row and the viewport, where both scroll. */
+    const hold = () => {
+      lift('n3');
+      move(corner.x, corner.y);
+      runFrames();
+      runFrames();
+      const then = positions();
+      runFrames();
+      const now = positions();
+      expect(now[0]).toBeGreaterThan(then[0]!);
+      expect(now[1]).toBeGreaterThan(then[1]!);
+    };
+    /** Nothing scrolls any more: a round of frames (the looks of the commit) leaves none. */
+    const stopped = () => {
+      runFrames();
+      expect(frames.size).toBe(0);
+      const now = positions();
+      runFrames();
+      expect(positions()).toEqual(now);
+    };
+
+    for (const end of [
+      () => release(corner.x, corner.y),
+      () => fireEvent.keyDown(document, { key: 'Escape' }),
+      () => fireEvent.pointerCancel(document, { ...POINTER, pointerType: 'mouse' }),
+    ]) {
+      hold();
+      end();
+      expect(root()).not.toHaveAttribute('data-dragging');
+      stopped();
+      release(corner.x, corner.y);
+    }
+    // The board goes.
+    hold();
+    unmount();
+    stopped();
+    release(corner.x, corner.y);
+  });
+});
+
+describe('the flight back to place', () => {
+  interface Flight {
+    element: Element;
+    keyframes: Keyframe[];
+    options: KeyframeAnimationOptions;
+    cancel: ReturnType<typeof vi.fn>;
+    finish: ReturnType<typeof vi.fn>;
+    /** Ends it as the engine does when its time is up. */
+    land: () => Promise<void>;
+  }
+  // jsdom has no Web Animations: `animate` records each flight, which lands when the test says.
+  let flights: Flight[];
+  let computed: typeof getComputedStyle;
+  beforeEach(() => {
+    flights = [];
+    computed = globalThis.getComputedStyle;
+    Element.prototype.animate = function animate(
+      this: Element,
+      keyframes: Keyframe[] | PropertyIndexedKeyframes | null,
+      options?: number | KeyframeAnimationOptions,
+    ) {
+      let done = () => {};
+      let abort: (reason: unknown) => void = () => {};
+      const finished = new Promise<void>((resolve, reject) => {
+        done = resolve;
+        abort = reject;
+      });
+      const flight: Flight = {
+        element: this,
+        keyframes: keyframes as Keyframe[],
+        options: options as KeyframeAnimationOptions,
+        cancel: vi.fn(() => abort(new DOMException('The flight was cut short', 'AbortError'))),
+        finish: vi.fn(() => done()),
+        land: () =>
+          act(async () => {
+            done();
+            await finished;
+          }),
+      };
+      flights.push(flight);
+      return { finished, cancel: flight.cancel, finish: flight.finish } as unknown as Animation;
+    };
+  });
+  afterEach(() => {
+    Reflect.deleteProperty(Element.prototype, 'animate');
+  });
+
+  /**
+   * The motion tokens of the theme as the board reads them (with the space a browser may keep in
+   * front), and the tilt that CSS gives the floating card. Stubbed: jsdom keeps no space inside
+   * the value of a custom property.
+   */
+  function motion(duration: string, rotate = '2.5deg') {
+    const tokens: Record<string, string> = {
+      '--flg-duration-normal': ` ${duration}`,
+      '--flg-ease': ' cubic-bezier(0.2, 0, 0, 1)',
+    };
+    vi.stubGlobal('getComputedStyle', (element: Element, pseudo?: string | null) => {
+      if (element.matches('.flg-kanban')) {
+        return { getPropertyValue: (name: string) => tokens[name] ?? '' };
+      }
+      return element.matches('[data-floating]') ? { rotate } : computed(element, pseudo);
+    });
+  }
+  const boxOf = (element: Element) => {
+    const { left, top } = element.getBoundingClientRect();
+    return `${left}px ${top}px`;
+  };
+
+  it('flies the floating card to the card after the drop', async () => {
+    motion('200ms');
+    const { unmount } = render(<MovingBoard />);
+    const popover = popoverOf();
+    lift(N1);
+    dropOn(WON, BETWEEN);
+    expect(flights).toHaveLength(1);
+    const [flight] = flights as [Flight];
+    expect(flight.element).toBe(popover.firstElementChild);
+    expect(flight.element).toHaveAttribute('data-floating');
+    expect(flight.options).toEqual({
+      duration: 200,
+      easing: 'cubic-bezier(0.2, 0, 0, 1)',
+      fill: 'forwards',
+    });
+    // From where the pointer let it go (held 22px from its left and 20px from its top), tilted,
+    // to the box of the card in its new column, straight: 862, 196.
+    const landing = item(N1);
+    expect(landing.closest('section')).toBe(region('Chốt thắng'));
+    expect(flight.keyframes).toEqual([
+      { translate: '878px 146px', rotate: '2.5deg' },
+      { translate: '862px 196px', rotate: '0deg' },
+    ]);
+    expect(boxOf(landing)).toBe('862px 196px');
+    // The real card waits under it, hidden, until it lands.
+    expect([...document.querySelectorAll('[data-landing]')]).toEqual([landing]);
+    expect(showing.has(popover)).toBe(true);
+    await flight.land();
+    expect(document.querySelector('[data-landing]')).toBeNull();
+    expect(popover.childElementCount).toBe(0);
+    expect(showing.has(popover)).toBe(false);
+
+    // A drag that moves nothing (Esc) flies back to the card's own place.
+    lift('n2');
+    move(WON, BETWEEN);
+    runFrames();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(flights).toHaveLength(2);
+    expect(flights[1]!.keyframes[1]).toEqual({ translate: boxOf(item('n2')), rotate: '0deg' });
+    expect(item('n2').closest('section')).toBe(region('Đàm phán'));
+    expect(item('n2')).toHaveAttribute('data-landing');
+    await flights[1]!.land();
+    release(WON, BETWEEN);
+    unmount();
+
+    // A duration in seconds.
+    motion('0.2s');
+    render(<MovingBoard />);
+    lift(N1);
+    dropOn(WON, BETWEEN);
+    expect(flights[2]!.options.duration).toBe(200);
+    await flights[2]!.land();
+  });
+
+  it('starts the flight from the tilt the floating card has', async () => {
+    // Forced colours and reduced motion take the tilt off the floating card (`rotate: none`).
+    motion('200ms', 'none');
+    render(<MovingBoard />);
+    lift(N1);
+    dropOn(WON, BETWEEN);
+    expect(flights).toHaveLength(1);
+    expect(flights[0]!.keyframes[0]).toEqual({ translate: '878px 146px', rotate: 'none' });
+    expect(flights[0]!.keyframes[1]).toEqual({ translate: '862px 196px', rotate: '0deg' });
+    await flights[0]!.land();
+  });
+
+  it('does not fly at 0ms, nor where there is no card to land on', () => {
+    motion('0ms');
+    const { unmount } = render(<MovingBoard />);
+    const popover = popoverOf();
+    lift(N1);
+    dropOn(WON, BETWEEN);
+    expect(flights).toEqual([]);
+    expect(popover.childElementCount).toBe(0);
+    expect(showing.has(popover)).toBe(false);
+    expect(document.querySelector('[data-landing]')).toBeNull();
+    unmount();
+
+    motion('200ms');
+    const controls = createRef<MovingBoardControls>();
+    render(<MovingBoard controls={controls} />);
+    const second = popoverOf();
+    // Onto a strip: the card is in a column that draws no card.
+    lift('n2');
+    dropOn(LOST, BETWEEN);
+    expect(region('Chốt thua, 3 cards')).toBeInTheDocument();
+    expect(flights).toEqual([]);
+    expect(second.childElementCount).toBe(0);
+    expect(showing.has(second)).toBe(false);
+    // A card that leaves the data mid-drag ends it quietly.
+    lift('n3');
+    move(WON, BETWEEN);
+    runFrames();
+    act(() => controls.current!.removeCard('n3'));
+    expect(flights).toEqual([]);
+    expect(second.childElementCount).toBe(0);
+    expect(showing.has(second)).toBe(false);
+    release(WON, BETWEEN);
+    expect(flights).toEqual([]);
+    expect(document.querySelector('[data-landing]')).toBeNull();
+  });
+
+  it('does not fly on a board that stops moving cards as the drag ends', () => {
+    motion('200ms');
+    // The app takes `onCardMove` away in its answer to the drop: the floating card goes with
+    // the popover, and nothing is left waiting for it.
+    function Stopping() {
+      const [moves, setMoves] = useState(true);
+      return <DealBoard onCardMove={moves ? () => setMoves(false) : undefined} />;
+    }
+    render(<Stopping />);
+    lift(N1);
+    dropOn(WON, BETWEEN);
+    expect(root()).not.toHaveAttribute('data-movable');
+    expect(root().querySelector(':scope > .flg-kanban-drag')).toBeNull();
+    expect(flights).toEqual([]);
+    expect(document.querySelector('[data-landing]')).toBeNull();
+  });
+
+  it('ends a flight at a new press', async () => {
+    motion('200ms');
+    render(<MovingBoard />);
+    const popover = popoverOf();
+    lift(N1);
+    dropOn(WON, BETWEEN);
+    const [flight] = flights as [Flight];
+    const landing = item(N1);
+    expect(landing).toHaveAttribute('data-landing');
+    const w2 = item('w2');
+    const { left, top } = w2.getBoundingClientRect();
+    press(w2.querySelector('.flg-kanban-card-head')!, left + 22, top + 20);
+    expect(flight.cancel.mock.calls.length + flight.finish.mock.calls.length).toBe(1);
+    expect(landing).not.toHaveAttribute('data-landing');
+    expect(popover.childElementCount).toBe(0);
+    expect(showing.has(popover)).toBe(false);
+    // The press drags as any other, and the flight it ended takes nothing of it.
+    move(left + 27, top + 20);
+    expect(root()).toHaveAttribute('data-dragging');
+    const clone = popover.firstElementChild;
+    expect(clone).toHaveAttribute('data-floating');
+    expect(clone).not.toBe(flight.element);
+    await settle();
+    expect(popover.firstElementChild).toBe(clone);
+    expect(showing.has(popover)).toBe(true);
+    release(left + 27, top + 20);
+  });
+
+  it('takes the floating card off after a drag let go before it rendered', () => {
+    render(<MovingBoard />);
+    const popover = popoverOf();
+    // A flick: the release comes before React has rendered the start of the drag.
+    act(() => {
+      const at = lift(N1);
+      release(at.x + 5, at.y);
+    });
+    expect(root()).not.toHaveAttribute('data-dragging');
+    expect(document.querySelector('[data-dragging-source]')).toBeNull();
+    expect(popover.childElementCount).toBe(0);
+    expect(showing.has(popover)).toBe(false);
+  });
+});

@@ -66,6 +66,44 @@ describe('a movable board', () => {
     expect(li.hasAttribute('aria-describedby')).toBe(false);
   });
 
+  it('gives the focus to a neighbour when the board stops moving a plain card that has it', () => {
+    // The `<li>` stays, but it is no longer a stop: the browser takes the focus off it (jsdom
+    // leaves it there). The focus goes as it does for a focus point that leaves.
+    const board = (movable: boolean) => (
+      <Kanban aria-label="B" onCardMove={movable ? noMove : undefined}>
+        <KanbanColumn value="a" title="A">
+          <KanbanCard value="p" title="P" />
+          <KanbanCard value="l" title="L" href="#l" />
+        </KanbanColumn>
+        <KanbanColumn value="c" title="C">
+          <KanbanCard value="q" title="Q" />
+        </KanbanColumn>
+      </Kanban>
+    );
+    const { rerender } = render(board(true));
+    item('P').focus();
+    expect(document.activeElement).toBe(item('P'));
+    rerender(board(false));
+    expect(item('P').hasAttribute('tabindex')).toBe(false);
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: 'L' }));
+
+    // With the focus already dropped to the page when the `tabindex` goes, as a browser may do it.
+    rerender(board(true));
+    item('Q').focus();
+    const remove = Element.prototype.removeAttribute;
+    const blur = vi.spyOn(Element.prototype, 'removeAttribute').mockImplementation(function (
+      this: Element,
+      name: string,
+    ) {
+      remove.call(this, name);
+      if (name === 'tabindex' && this === document.activeElement) (this as HTMLElement).blur();
+    });
+    rerender(board(false));
+    blur.mockRestore();
+    // No card of C takes the focus: its section does.
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'C' }));
+  });
+
   it('walks down from a link card to the plain card after it', () => {
     render(
       <Kanban aria-label="B" onCardMove={noMove}>

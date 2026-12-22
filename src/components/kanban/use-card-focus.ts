@@ -185,11 +185,28 @@ function refocus(root: HTMLElement, board: Board, lost: HeldCard): void {
 }
 
 /**
+ * Whether `element` is the `<li>` of a card of the board of `root` that is no longer its focus
+ * point: a plain card when the board stops moving cards, or a card that took a link or a button.
+ */
+function itemLeftTabOrder(root: HTMLElement, element: HTMLElement): boolean {
+  if (!element.matches('li.flg-kanban-card')) return false;
+  const at = cardOf(root, element);
+  const section = at === null ? undefined : columnSections(root)[at.column];
+  return (
+    at !== null &&
+    section !== undefined &&
+    cardItems(section)[at.card] === element &&
+    focusPointOf(element) !== element
+  );
+}
+
+/**
  * The "focus lost" step of a commit: the held element that the commit took out, with the focus
  * dropped to the page, hands the focus to the nearest place on the board. The element that takes
  * it is held from its `focusin`. The move menu of a card that the commit closed counts as taken
  * out with the focus still in it, too: its items go, but the menu itself, where a pointer that
- * leaves it puts the focus, stays hidden in the DOM.
+ * leaves it puts the focus, stays hidden in the DOM. So does the `<li>` of a card that the commit
+ * took out of the tab order: the browser takes the focus off it, at once or a little later.
  */
 function keepFocus(
   root: HTMLElement,
@@ -200,7 +217,8 @@ function keepFocus(
   const now = held.current;
   if (now === null) return;
   const closed = now.kind === 'card' && now.inMenu && menu === null;
-  if (now.element.isConnected && !closed) {
+  const unstopped = now.kind === 'card' && !now.inMenu && itemLeftTabOrder(root, now.element);
+  if (now.element.isConnected && !closed && !unstopped) {
     // Still there: note where it is now, so a removal later starts from its latest place.
     held.current = heldAt(root, board, now.element, menu) ?? now;
     return;
@@ -208,7 +226,8 @@ function keepFocus(
   held.current = null;
   const active = root.ownerDocument.activeElement;
   const inMenu = closed && active !== null && (moveMenuOf(root)?.contains(active) ?? false);
-  if (active !== null && active !== root.ownerDocument.body && !inMenu) return;
+  const stillOn = unstopped && active === now.element;
+  if (active !== null && active !== root.ownerDocument.body && !inMenu && !stillOn) return;
   if (now.kind === 'card') {
     refocus(root, board, now);
     return;
@@ -309,14 +328,14 @@ function followTo(
 
 /**
  * Keeps the keyboard focus on a board (spec §3.7). When a commit of the board takes out the element
- * of a card that has the focus (its focus point, or a control of the app's in it) and the focus
- * drops to the page, it goes to the nearest place on the board (Claude chốt 9). After a press of a
- * collapse button or a strip that had the focus, the focus goes to the strip, or to the collapse
- * button of the column that opened, if the very next commit draws the column that way; otherwise
- * the request is dropped (Claude chốt 10). A collapse button or a strip that has the focus and
- * leaves the DOM at a later commit (the app changed the column itself) hands the focus to its
- * column's button as it is drawn then: the strip, else the collapse button, else the column's
- * section.
+ * of a card that has the focus (its focus point, or a control of the app's in it), or takes the
+ * `<li>` that has it out of the tab order, and the focus drops to the page, it goes to the nearest
+ * place on the board (Claude chốt 9). After a press of a collapse button or a strip that had the
+ * focus, the focus goes to the strip, or to the collapse button of the column that opened, if the
+ * very next commit draws the column that way; otherwise the request is dropped (Claude chốt 10).
+ * A collapse button or a strip that has the focus and leaves the DOM at a later commit (the app
+ * changed the column itself) hands the focus to its column's button as it is drawn then: the
+ * strip, else the collapse button, else the column's section.
  *
  * The board moves the focus only when its own commit took the held element out. One that leaves
  * outside a commit of the board (a control of the app's that its own render took out of a card) is

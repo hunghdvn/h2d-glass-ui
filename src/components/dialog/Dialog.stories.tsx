@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useEffect, useRef, useState } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
-import { realUserEvent, settled } from '../../../.storybook/real-input';
+import { realFinger, realUserEvent, settled } from '../../../.storybook/real-input';
 import { withViewport } from '../../../.storybook/viewport';
 import { Avatar } from '../avatar/Avatar';
 import { Button } from '../button/Button';
@@ -1213,6 +1213,22 @@ export const MovableFollowsATouch: Story = {
       await settled(panel);
       same(boxOf(panel).left, before.left + 70);
       same(boxOf(panel).top, before.top + 40);
+
+      // A real finger (Chromium): the browser captures it on the title it pressed, and the drag takes
+      // that capture to its own element. The title's loss is not the drag's: the panel follows the
+      // finger to its end (PR #69 review).
+      const finger = await realFinger();
+      if (!finger) return;
+      const moved = boxOf(panel);
+      const grip = boxOf(title);
+      const from = { x: grip.left + 10, y: grip.top + 5 };
+      await finger.down(from);
+      await finger.move({ x: from.x - 20, y: from.y + 10 });
+      await finger.move({ x: from.x - 60, y: from.y + 30 });
+      await finger.up();
+      await settled(panel);
+      same(boxOf(panel).left, moved.left - 60);
+      same(boxOf(panel).top, moved.top + 30);
     });
   },
 };

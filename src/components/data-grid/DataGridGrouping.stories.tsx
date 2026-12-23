@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import { onPlatform } from '../../../.storybook/platform';
 import { noTitleIsCut, SALE_COLUMNS, SalesGrid } from '../../../.storybook/data-grid-orders';
-import { realUserEvent } from '../../../.storybook/real-input';
+import { realFinger, realUserEvent } from '../../../.storybook/real-input';
 import { Card } from '../card/Card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../table';
 import { DataGrid } from './DataGrid';
@@ -2454,6 +2454,34 @@ export const RowReorderTouch: Story = {
     );
     await expect(calls).toHaveBeenLastCalledWith('DH-1031', 'DH-1027', 'before');
     await dragIsOver(root, 'the finger');
+
+    // A real finger (Chromium), on the handle's icon: the browser captures it on the icon, and the
+    // drag takes that capture to the handle. The icon's loss is not the drag's: the row goes on to
+    // its drop (PR #69 review).
+    const hand = await realFinger();
+    if (!hand) return;
+    const grip = middleOf(handleOf(root, 'DH-1027'));
+    await expect(document.elementFromPoint(grip.x, grip.y)?.closest('svg')).not.toBeNull();
+    const second = dataRowsOf(root)[1]!.getBoundingClientRect();
+    const end = { x: grip.x + 60, y: second.top + second.height * 0.25 };
+    await hand.down(grip);
+    await hand.move({ x: grip.x, y: grip.y - 10 });
+    await hand.move(end);
+    await waitFor(() => expect(rowLineOf(root), 'the line is drawn').not.toBeNull(), RENDER_UPDATE);
+    await hand.move({ x: end.x, y: end.y + 1 });
+    await hand.up();
+    await waitFor(
+      () =>
+        expect(orderOf(root).slice(0, 4), 'DH-1027 is before DH-1030').toEqual([
+          'DH-1034',
+          'DH-1027',
+          'DH-1030',
+          'DH-1031',
+        ]),
+      RENDER_UPDATE,
+    );
+    await expect(calls).toHaveBeenLastCalledWith('DH-1027', 'DH-1030', 'before');
+    await dragIsOver(root, 'the real finger');
   },
 };
 

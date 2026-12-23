@@ -33,6 +33,50 @@ export async function realUserEventFor(part: string): Promise<RealUserEvent | nu
   return null;
 }
 
+/** A point in the story's own viewport, in CSS pixels, as `getBoundingClientRect` gives it. */
+export interface FramePoint {
+  x: number;
+  y: number;
+}
+
+/** A finger on the screen: pressed, moved and lifted at points of the story's viewport. */
+export interface RealFinger {
+  down: (at: FramePoint) => Promise<void>;
+  move: (to: FramePoint) => Promise<void>;
+  up: () => Promise<void>;
+}
+
+/**
+ * A real finger, in Chromium alone: touches sent through the DevTools protocol, which the browser
+ * turns into pointer events of type `touch` with their implicit capture, as a phone does. Touch
+ * emulation stays off: it belongs to the page, which the stories after this one share (see
+ * `Tabs.stories.tsx`). Null in the other engines, where Playwright only taps, and without real
+ * input, so the steps that need it are skipped there.
+ */
+export async function realFinger(): Promise<RealFinger | null> {
+  if (!(await realUserEvent())) return null;
+  const { cdp, server } = await import('vitest/browser');
+  if (server.browser !== 'chromium') return null;
+  const session = cdp();
+  // The protocol places a touch on the page, which holds the story in a scaled frame.
+  const onPage = (point: FramePoint) => {
+    const frame = window.frameElement?.getBoundingClientRect();
+    const scale = frame ? frame.width / window.innerWidth : 1;
+    return { x: (frame?.left ?? 0) + point.x * scale, y: (frame?.top ?? 0) + point.y * scale };
+  };
+  const touch = async (
+    type: 'touchStart' | 'touchMove' | 'touchEnd',
+    touchPoints: Array<{ x: number; y: number }>,
+  ) => {
+    await session.send('Input.dispatchTouchEvent', { type, touchPoints });
+  };
+  return {
+    down: (at) => touch('touchStart', [onPage(at)]),
+    move: (to) => touch('touchMove', [onPage(to)]),
+    up: () => touch('touchEnd', []),
+  };
+}
+
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
 /**

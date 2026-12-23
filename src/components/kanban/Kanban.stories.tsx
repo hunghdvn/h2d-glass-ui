@@ -5,7 +5,12 @@ import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import { holdTimeouts } from '../../../.storybook/clock';
 import { MoreIcon, TrashIcon } from '../../../.storybook/icons';
 import { onPlatform } from '../../../.storybook/platform';
-import { realUserEvent, realUserEventFor, settled } from '../../../.storybook/real-input';
+import {
+  realFinger,
+  realUserEvent,
+  realUserEventFor,
+  settled,
+} from '../../../.storybook/real-input';
 import type { RealUserEvent } from '../../../.storybook/real-input';
 import { afterLayout, withViewport } from '../../../.storybook/viewport';
 import { withoutHover } from '../../../.storybook/without-hover';
@@ -4344,7 +4349,8 @@ export const KanbanMouseDrops: Story = {
  * round it. A finger that moves 30px on the body of a card drags nothing, and the board cancels
  * none of its events, so the browser scrolls. On the handle the press gives the card the focus,
  * 30px drags it, and the drop moves it. A tap on a handle opens the menu, which axe then looks at.
- * The events are the board's; a real finger on a phone is a check by hand (spec §7 layer 6).
+ * The events are the board's, but for one drag in Chromium, by a finger the browser sends and
+ * captures on the handle it pressed. A real finger on a phone is a check by hand (spec §7 layer 6).
  */
 export const KanbanTouchHandle: Story = {
   tags: ['no-visual'],
@@ -4410,6 +4416,36 @@ export const KanbanTouchHandle: Story = {
           expect(linkOf(card(root, n1))).toHaveFocus();
         }, WAIT);
 
+        // A real finger (Chromium): the browser captures it on the handle it pressed, and the drag
+        // takes that capture to the board. The handle's loss is not the drag's: it goes on to the
+        // drop (PR #69 review).
+        const finger = await realFinger();
+        if (finger) {
+          const n4 = 'Tủ điện công nghiệp';
+          const end = slotPoint(won, 3);
+          const from = centreOf(handleOf(card(root, n4)));
+          await finger.down(from);
+          await finger.move({ x: from.x, y: from.y + 10 });
+          await finger.move({ x: from.x, y: from.y + 30 });
+          await lifted(root);
+          await finger.move(end);
+          await waitFor(() => expect(won).toHaveAttribute('data-drop', 'target'), WAIT);
+          await finger.move({ x: end.x, y: end.y + 2 });
+          await expect(root).toHaveAttribute('data-dragging');
+          await finger.up();
+          await expect(touchMoves).toHaveBeenLastCalledWith({
+            card: 'n4',
+            from: { column: 'negotiation', index: 2 },
+            to: { column: 'won', index: 3, after: 'w2', before: null },
+          });
+          await landed(root);
+          await waitFor(
+            () => expect(whereIs(root, n4)).toEqual({ column: 'Chốt thắng', index: 3 }),
+            WAIT,
+          );
+        }
+        const moved = finger ? 2 : 1;
+
         // A tap on a handle, which does not move: the menu. The browser's click after a tap is
         // sent by the story.
         const tapped = handleOf(card(root, 'Nâng cấp máy chủ'));
@@ -4423,8 +4459,8 @@ export const KanbanTouchHandle: Story = {
           expect(menu.matches(':popover-open')).toBe(true);
           expect(tapped).toHaveAttribute('aria-expanded', 'true');
         }, WAIT);
-        await expect(drags.count()).toBe(1);
-        await expect(touchMoves).toHaveBeenCalledTimes(1);
+        await expect(drags.count()).toBe(moved);
+        await expect(touchMoves).toHaveBeenCalledTimes(moved);
       });
     } finally {
       drags.stop();

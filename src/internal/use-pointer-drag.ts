@@ -432,9 +432,11 @@ export function usePointerDrag(options: PointerDragOptions): PointerDragHandlers
       // not such a case: no engine fires `lostpointercapture` on a removed element (Chromium and
       // Firefox fire none, WebKit one at the document), so its drag goes on through the document
       // listeners and ends with `onEnd`. After a normal release `release()` has removed this listener
-      // already, so the `lostpointercapture` that follows it is not a cancel.
+      // already, so the `lostpointercapture` that follows it is not a cancel. Only the element's own
+      // loss counts: a touch is captured at once by the element it pressed, a handle inside, which
+      // loses that capture when the drag takes it here, and its `lostpointercapture` bubbles.
       const onLostCapture = (lost: PointerEvent) => {
-        if (lost.pointerId === next.pointerId) cancel(true);
+        if (lost.target === target && lost.pointerId === next.pointerId) cancel(true);
       };
 
       // In the capture phase of the document, which hears an event before any element does: a

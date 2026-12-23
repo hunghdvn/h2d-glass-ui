@@ -178,7 +178,7 @@ interface KanbanCardMove {
 | Mọi loại | Thẻ khoá, thẻ trùng khoá, thẻ của bảng chỉ đọc | Không kéo |
 
 - **Lần nhấn** (chuột, và ngón tay hay bút trên tay cầm): `mousedown` của lần nhấn bị huỷ ở `<li>` của thẻ (không bôi đen chữ, không kéo liên kết hay ảnh theo kiểu HTML gốc, focus không tự chạy), rồi bảng đưa focus vào điểm focus của thẻ (`preventScroll`), như tay cầm dòng của DataGrid (Claude chốt). `pointerdown` không bị huỷ. Liên kết của thẻ trên bảng dời được còn mang `draggable={false}` (cũng có trong props của `renderLink`).
-- Một `usePointerDrag` cho cả bảng (như tay cầm dòng của DataGrid): `<li>` của mỗi thẻ có `onPointerDown`, chuyển cho hook khi lần nhấn đủ điều kiện ở bảng trên (với ngón tay: chỉ khi đích nằm trong tay cầm) và ghi khoá của thẻ được nhấn.
+- Một `usePointerDrag` cho cả bảng (như tay cầm dòng của DataGrid): `<li>` của mỗi thẻ có `onPointerDown`, chuyển cho hook khi lần nhấn đủ điều kiện ở bảng trên (với ngón tay và bút: chỉ khi đích nằm trong tay cầm) và ghi khoá của thẻ được nhấn.
 
 **Đo** (một lần khi bắt đầu; Claude chốt): lúc vượt ngưỡng, bảng ghi chỗ cho thẻ ở cuối các cột khác (**Chỗ cho thẻ**, mục "Vẽ một đích" dưới), rồi đọc một lần hộp của vùng cuộn ngang, hộp và `scrollTop` của thân mỗi cột mở, `offsetTop`/`offsetHeight` của mỗi thẻ so với `<ol>` của nó (vị trí bố cục, không bị `transform` làm sai), hộp của thẻ được kéo và chỗ con trỏ trong thẻ. Đo lại: khi vùng cuộn ngang hay thân một cột cuộn (sự kiện `scroll` thụ động; chỉ đọc `scrollLeft`/`scrollTop` mới), và khi dấu bố cục đổi giữa chừng (ứng dụng render lại với thẻ khác; đo lại ở khung hình kế), cũng như khi danh sách của một cột đã đo đổi cỡ (một thẻ cao lên hay thấp đi: dữ liệu mới từ máy chủ, một ảnh vừa tải, kể cả không có commit; `ResizeObserver` trên các `<ol>` trong lúc kéo, bỏ qua thông báo đầu; những gì lần kéo ghi không đổi hộp nội dung của danh sách; đo lại ở khung hình kế; Claude chốt, review PR #69); khi đo lại, chỗ cho thẻ được ghi lại trước (theo cột của lần đo đó), thẻ được kéo được tìm lại theo khoá, chỗ nắm giữ như lúc bắt đầu, câu trả lời của `canMove` giữ theo khoá cột (cột mới có giữa chừng được hỏi một lần), và lần thả tới trước khung hình đó thì đo lại ngay lúc thả. Thẻ được kéo biến khỏi dữ liệu giữa chừng: lần kéo kết thúc lặng lẽ, không gọi gì.
 
@@ -221,7 +221,6 @@ interface KanbanCardMove {
 - **Thả** trên một đích không dời gì, **Esc** (`cancelOnEscape` của `usePointerDrag`), `pointercancel`, mất capture: không gọi gì, `landing` về chỗ cũ.
 - **Phím trong lúc kéo:** Esc là của lần kéo; bảng không xử lý phím nào khác (phím dời, menu, mũi tên). Enter và Space bị huỷ (`preventDefault`), vì focus nằm trên thẻ đang kéo mà chúng sẽ mở (liên kết, `onSelect`); một Space nhấn trong lúc kéo bị huỷ cả các lần lặp và lúc nhả, kể cả sau khi thả, tới lần nhấn Space mới (Chromium và WebKit bấm nút khi nhả Space) (Claude chốt, review PR #69).
 - `onCardMove` thôi là hàm, thẻ biến khỏi dữ liệu, bảng gỡ: kết thúc lặng lẽ, không bay.
-- Phím trong lúc kéo (trừ Esc): bị bỏ qua.
 
 ### 3.5 Bàn phím
 

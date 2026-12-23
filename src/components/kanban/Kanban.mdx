@@ -422,7 +422,9 @@ a height a full column scrolls down to that room under a card held near its bott
 
 A drop on a column that refuses, on the card's old place or outside the columns moves nothing, and
 neither does a drop anywhere in the card's own column on a `sorted` board, or Esc: the card goes
-back. The board ignores the other keys while a card is dragged. Held near a side of the row of
+back. After a drop the card flies to its place: the new one when your app moves it in
+`onCardMove`, else the old one, and on from where it is to the new one when your answer comes later
+(after an `await`, a transition or a timer). The board ignores the other keys while a card is dragged. Held near a side of the row of
 columns, the row scrolls; near the top or the bottom of a column that overflows, that column
 scrolls, else the page (or the box around the board that scrolls) does, near its own edge.
 

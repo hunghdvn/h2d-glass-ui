@@ -18,6 +18,7 @@ import {
   label,
   launch,
   measure,
+  onCourse,
   pageOf,
   placeToDrag,
   rowArea,
@@ -26,6 +27,7 @@ import {
   show,
   STILL,
   teardown,
+  turn,
   unsteer,
 } from './kanban-drag-dom';
 import type { Flight, Session } from './kanban-drag-dom';
@@ -82,8 +84,10 @@ export interface KanbanDrag {
  * A release over a target that moves the card asks `onDrop` once, with the latest board; anything
  * else (no target, a refusal, the old place, Esc, `pointercancel`, a lost capture) moves nothing.
  * Every end, the board going included, takes off all that the drag wrote. Those that the user made
- * land: the floating card flies to the card's place in the commit that ended the drag, and a new
- * press on the board ends the flight at once. The quiet ends take the floating card off at once.
+ * land: the floating card flies to the card's place in the commit that ended the drag, and on to
+ * its new place from where it is when a later commit draws it elsewhere (an answer that came late);
+ * a new press on the board ends the flight at once. The quiet ends take the floating card off at
+ * once.
  */
 export function useKanbanDrag(options: KanbanDragOptions): KanbanDrag {
   const latest = useRef(options);
@@ -117,8 +121,10 @@ export function useKanbanDrag(options: KanbanDragOptions): KanbanDrag {
         clone: s.clone,
         key: s.key,
         from: s.translate,
+        rotate: null,
         waiting: true,
         item: null,
+        at: null,
         animation: null,
       };
       setLandings((count) => count + 1);
@@ -267,13 +273,16 @@ export function useKanbanDrag(options: KanbanDragOptions): KanbanDrag {
     },
   });
 
-  // Every commit: the commit that ended a drag that lands starts its flight. A board that stopped
-  // moving cards, or a card that left the data, stopped being drawn (its column collapsed or
-  // started loading) or became one that cannot move, ends the drag quietly. Another layout is
+  // Every commit: the commit that ended a drag that lands starts its flight. A later one that
+  // draws the card at another place (the app answered late), takes it away or stops moving cards
+  // turns the flight, which flies on from where the copy is, or ends. During a drag, a board that
+  // stopped moving cards, or a card that left the data, stopped being drawn (its column collapsed
+  // or started loading) or became one that cannot move, ends the drag quietly. Another layout is
   // measured again at the next frame, once. A drag whose session the cleanup below took (a hidden
   // Activity, a Fast Refresh) is over when the board shows again.
   useIsoLayoutEffect(() => {
     const f = flight.current;
+    if (f && !f.waiting && !onCourse(f, options.board)) turn(f);
     if (f?.waiting) {
       f.waiting = false;
       const animation = launch(f, options.board);

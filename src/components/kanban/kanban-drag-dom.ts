@@ -558,12 +558,15 @@ export interface Flight {
   clone: HTMLElement;
   /** The card it lands on, found by its key on the board of the commit that ended the drag. */
   key: KanbanKey;
-  /** Where the copy stood when the drag ended: the start of the flight. */
+  /** Where the copy stood when the drag ended, or when the flight turned: its start. */
   from: string;
+  /** The tilt it starts from when it turned; null for the tilt CSS gives the copy. */
+  rotate: string | null;
   /** Until that commit, which starts the flight. */
   waiting: boolean;
-  /** The real card under the flight, `data-landing` until it lands. */
+  /** The real card under the flight, `data-landing` until it lands, and its place on the board. */
   item: HTMLElement | null;
+  at: CardAt | null;
   animation: Animation | null;
 }
 
@@ -578,7 +581,8 @@ function msOf(value: string): number {
 
 /**
  * Starts the flight of the copy to the card with its key on `board`, in the layout effect of the
- * commit that ended the drag (Claude chốt 13): from where it was let go, tilted as CSS tilts it,
+ * commit that ended the drag (Claude chốt 13), or of a later one that turned it (`turn`): from
+ * where it was let go, tilted as CSS tilts it (or from where it turned, as tilted then),
  * to the box of the real card, straight, in `--flg-duration-normal` with `--flg-ease` of the
  * board. The real card is `data-landing` until it lands. Nothing flies at 0ms (reduced motion),
  * with no card drawn to land on (its column is collapsed or loading), on a board that stopped
@@ -595,7 +599,7 @@ export function launch(f: Flight, board: Board): Animation | null {
   if (duration === 0) return null;
   const easing = theme.getPropertyValue('--flg-ease').trim() || 'ease';
   // `none` in forced colours and under reduced motion.
-  const rotate = getComputedStyle(f.clone).rotate || 'none';
+  const rotate = f.rotate ?? (getComputedStyle(f.clone).rotate || 'none');
   const { left, top } = item.getBoundingClientRect();
   try {
     f.animation = f.clone.animate(
@@ -611,7 +615,43 @@ export function launch(f: Flight, board: Board): Animation | null {
   }
   item.setAttribute('data-landing', '');
   f.item = item;
+  f.at = at;
   return f.animation;
+}
+
+/**
+ * Whether a flight under way still flies to its card: the app may draw the card at another place
+ * in a later commit (an answer after a `startTransition`, an `await` or a timer), take it away, or
+ * stop moving cards.
+ */
+export function onCourse(f: Flight, board: Board): boolean {
+  if (!board.movable || !f.item || !f.at) return false;
+  const at = placeOfCard(board, f.key);
+  return (
+    at !== null &&
+    at.column === f.at.column &&
+    at.card === f.at.card &&
+    drawnItem(f.root, board, at) === f.item
+  );
+}
+
+/**
+ * Turns a flight that is off course back to waiting, from where the copy is now and as tilted:
+ * the commit that found it so starts it again (`launch`) to the card's new place, or ends it.
+ * The card it was flying to shows again.
+ */
+export function turn(f: Flight): void {
+  // Read before the animation goes, which holds the copy there.
+  const now = getComputedStyle(f.clone);
+  f.from = now.translate || f.from;
+  f.rotate = now.rotate || null;
+  const { animation } = f;
+  f.animation = null;
+  animation?.cancel();
+  f.item?.removeAttribute('data-landing');
+  f.item = null;
+  f.at = null;
+  f.waiting = true;
 }
 
 /**

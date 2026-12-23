@@ -1828,6 +1828,98 @@ describe('the flight back to place', () => {
     await flights[0]!.land();
   });
 
+  it('flies on to the card that the app moves during the flight', async () => {
+    motion('200ms');
+    let answer = () => {};
+    render(
+      <MovingBoard
+        answer={(apply) => {
+          answer = apply;
+        }}
+      />,
+    );
+    const popover = popoverOf();
+    lift(N1);
+    dropOn(WON, BETWEEN);
+    // No answer yet: the copy flies to the card's old place (spec §3.4).
+    expect(flights).toHaveLength(1);
+    const old = item(N1);
+    expect(old.closest('section')).toBe(region('Đàm phán'));
+    expect(flights[0]!.keyframes[1]).toEqual({ translate: boxOf(old), rotate: '0deg' });
+    // Half way, as the engine computes the copy then.
+    const tokens = globalThis.getComputedStyle;
+    vi.stubGlobal('getComputedStyle', (element: Element, pseudo?: string | null) =>
+      element.matches('[data-floating]')
+        ? { translate: '870px 160px', rotate: '1.25deg' }
+        : tokens(element, pseudo),
+    );
+    // The answer comes in a later commit (after a `startTransition`, an `await`, a timer): the
+    // copy flies on from where it is to the card's new place, which stays hidden until it lands.
+    act(() => answer());
+    const moved = item(N1);
+    expect(moved.closest('section')).toBe(region('Chốt thắng'));
+    expect(flights[0]!.cancel).toHaveBeenCalledTimes(1);
+    expect(flights).toHaveLength(2);
+    expect(flights[1]!.element).toBe(flights[0]!.element);
+    expect(flights[1]!.keyframes).toEqual([
+      { translate: '870px 160px', rotate: '1.25deg' },
+      { translate: boxOf(moved), rotate: '0deg' },
+    ]);
+    expect([...document.querySelectorAll('[data-landing]')]).toEqual([moved]);
+    // The flight cut short ends nothing.
+    await settle();
+    expect(popover.childElementCount).toBe(1);
+    expect(showing.has(popover)).toBe(true);
+    await flights[1]!.land();
+    expect(document.querySelector('[data-landing]')).toBeNull();
+    expect(popover.childElementCount).toBe(0);
+    expect(showing.has(popover)).toBe(false);
+  });
+
+  it('flies on when a late answer moves the card within its column, and stops for a board that stops moving cards', async () => {
+    motion('200ms');
+    let answer = () => {};
+    const { unmount } = render(
+      <MovingBoard
+        answer={(apply) => {
+          answer = apply;
+        }}
+      />,
+    );
+    // n2, second in "Đàm phán", to after n3: the same element, at another place.
+    lift('n2');
+    dropOn(NEGOTIATION, AFTER_SECOND);
+    expect(flights).toHaveLength(1);
+    const kept = item('n2');
+    const before = boxOf(kept);
+    expect(flights[0]!.keyframes[1]).toEqual({ translate: before, rotate: '0deg' });
+    act(() => answer());
+    expect(item('n2')).toBe(kept);
+    expect(boxOf(kept)).not.toBe(before);
+    expect(flights).toHaveLength(2);
+    expect(flights[1]!.keyframes[1]).toEqual({ translate: boxOf(kept), rotate: '0deg' });
+    expect(kept).toHaveAttribute('data-landing');
+    await flights[1]!.land();
+    unmount();
+
+    // A board that stops moving cards during a flight takes the copy off at once.
+    const controls = { stop: () => {} };
+    function Stopping() {
+      const [moves, setMoves] = useState(true);
+      controls.stop = () => setMoves(false);
+      return <DealBoard onCardMove={moves ? () => {} : undefined} />;
+    }
+    render(<Stopping />);
+    lift(N1);
+    dropOn(WON, BETWEEN);
+    expect(flights).toHaveLength(3);
+    expect(item(N1)).toHaveAttribute('data-landing');
+    act(() => controls.stop());
+    expect(flights[2]!.cancel).toHaveBeenCalledTimes(1);
+    expect(flights).toHaveLength(3);
+    expect(document.querySelector('[data-landing]')).toBeNull();
+  });
+
   it('does not fly at 0ms, nor where there is no card to land on', () => {
     motion('0ms');
     const { unmount } = render(<MovingBoard />);

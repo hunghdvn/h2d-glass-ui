@@ -2357,12 +2357,15 @@ function AnsweringBoard({
   columns,
   heard,
   apply = applyMove,
+  answer,
   ...props
 }: Omit<KanbanProps, 'children' | 'onCardMove'> & {
   start: Lanes;
   columns: (lanes: Lanes) => ReactNode;
   heard: (move: KanbanCardMove) => void;
   apply?: (lanes: Lanes, move: KanbanCardMove) => Lanes;
+  /** When the app answers: it calls `now` then; at once without it. */
+  answer?: (now: () => void) => void;
 }) {
   const [lanes, setLanes] = useState(start);
   return (
@@ -2370,7 +2373,9 @@ function AnsweringBoard({
       {...props}
       onCardMove={(move) => {
         heard(move);
-        setLanes((now) => apply(now, move));
+        const now = () => setLanes((before) => apply(before, move));
+        if (answer) answer(now);
+        else now();
       }}
     >
       {columns(lanes)}
@@ -4464,6 +4469,94 @@ export const KanbanTouchHandle: Story = {
       });
     } finally {
       drags.stop();
+    }
+  },
+};
+
+/**
+ * Counts the frames in which the card `title` shows while a floating card flies: two cards at
+ * once. The real card is hidden while it is dragged and while a flight lands on it.
+ */
+function twoCardFrames(root: HTMLElement, title: string) {
+  let frames = 0;
+  let looking = true;
+  const look = () => {
+    if (!looking) return;
+    const shown = all(root, 'ol.flg-kanban-cards > li.flg-kanban-card').some(
+      (item) =>
+        item.querySelector('.flg-kanban-card-title')?.textContent === title &&
+        !item.matches('[data-landing], [data-dragging-source]'),
+    );
+    if (shown && floatingOf(root)) frames += 1;
+    requestAnimationFrame(look);
+  };
+  requestAnimationFrame(look);
+  return () => {
+    looking = false;
+    return frames;
+  };
+}
+
+const lateDrops = fn();
+/** How the app of KanbanLateAnswer answers the drop it is making. */
+const lateAnswer: { now: (apply: () => void) => void } = { now: (apply) => apply() };
+
+/**
+ * An app that answers a drop late (PR #69 review): after a microtask, a `startTransition`, a timer
+ * of 0ms and one of 50ms. The floating card flies to the card's old place, then on from where it is
+ * to the new place that the answer draws. No frame shows the card twice: the real card at its new
+ * place while the copy flies on, or at its old place.
+ */
+export const KanbanLateAnswer: Story = {
+  tags: ['no-visual'],
+  beforeEach: [letGo],
+  render: () => (
+    <main style={{ width: 612 }}>
+      <AnsweringBoard
+        aria-label="Pipeline bán hàng"
+        columnWidth={272}
+        heard={lateDrops}
+        answer={(apply) => lateAnswer.now(apply)}
+        {...vi}
+        start={{ negotiation: NEGOTIATION, won: WON }}
+        columns={(lanes) => [
+          dealColumn('negotiation', 'Đàm phán', lanes.negotiation!, { tone: 'accent' }),
+          dealColumn('won', 'Chốt thắng', lanes.won!, { tone: 'success' }),
+        ]}
+      />
+    </main>
+  ),
+  play: async ({ canvasElement }) => {
+    lateDrops.mockClear();
+    const real = await realUserEventFor('KanbanLateAnswer: the drops of a real mouse');
+    if (!real) return;
+    const root = rootOf(canvasElement);
+    const frame = canvasElement.querySelector<HTMLElement>('main')!;
+    const ways: Array<[string, (apply: () => void) => void]> = [
+      ['a microtask', (apply) => void Promise.resolve().then(apply)],
+      ['a transition', (apply) => startTransition(apply)],
+      ['a timer of 0ms', (apply) => void setTimeout(apply, 0)],
+      ['a timer of 50ms', (apply) => void setTimeout(apply, 50)],
+    ];
+    try {
+      await atSize(1280, 720, async () => {
+        for (const [index, [way, wait]] of ways.entries()) {
+          lateAnswer.now = wait;
+          const title = NEGOTIATION[index]!.title;
+          const won = column(root, 'Chốt thắng');
+          const seen = twoCardFrames(root, title);
+          await dropAt(real, card(root, title), frame, slotPoint(won, 0));
+          await waitFor(
+            () => expect(whereIs(root, title), way).toEqual({ column: 'Chốt thắng', index: 0 }),
+            WAIT,
+          );
+          await landed(root);
+          await expect(seen(), `frames with two cards after ${way}`).toBe(0);
+        }
+        await expect(lateDrops).toHaveBeenCalledTimes(ways.length);
+      });
+    } finally {
+      lateAnswer.now = (apply) => apply();
     }
   },
 };

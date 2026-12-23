@@ -1093,6 +1093,101 @@ describe('while a card is dragged', () => {
     expect(moves).toHaveBeenCalledWith(5, expect.objectContaining({ card: 'n1' }));
   });
 
+  it.each([
+    ['at the next frame', true],
+    ['at a drop before that frame', false],
+  ])('measures again when a card changes size during the drag, %s', (_when, framed) => {
+    // jsdom has no ResizeObserver: these hand their notices to the test.
+    interface Watcher {
+      observed: Element[];
+      notice: () => void;
+      disconnect: () => void;
+    }
+    const watchers: Watcher[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        record: Watcher;
+        constructor(callback: ResizeObserverCallback) {
+          const self = this as unknown as ResizeObserver;
+          this.record = {
+            observed: [],
+            notice: () => act(() => callback([], self)),
+            disconnect: vi.fn(),
+          };
+          watchers.push(this.record);
+        }
+        observe(element: Element) {
+          this.record.observed.push(element);
+        }
+        unobserve() {}
+        disconnect() {
+          this.record.disconnect();
+        }
+      },
+    );
+    const onCardMove = vi.fn();
+    render(<MovingBoard onCardMove={onCardMove} />);
+    const before = watchers.length;
+    lift(N1);
+    // One more, on the lists of the open columns.
+    expect(watchers).toHaveLength(before + 1);
+    const { observed, notice, disconnect } = watchers.at(-1)!;
+    expect(observed).toEqual([...root().querySelectorAll('.flg-kanban-column-body > ol')]);
+    expect(observed).toHaveLength(4);
+    // The first notice gives the sizes at the start: no change, nothing measured.
+    move(WON, 320);
+    runFrames();
+    const still = reads();
+    notice();
+    runFrames();
+    expect(reads()).toEqual(still);
+    // An update makes w1 200px taller: w2 is lower, and the place under the pointer is between
+    // them now, not after w2 (spec §3.4).
+    const tall = item('w1');
+    const below = (li: Element) =>
+      li.parentElement === tall.parentElement && cardIndex(li) > cardIndex(tall);
+    const grow = <T,>(
+      name: 'getBoundingClientRect' | 'offsetTop' | 'offsetHeight',
+      by: (li: HTMLElement, was: T) => T,
+    ) => {
+      const spy =
+        name === 'getBoundingClientRect'
+          ? vi.spyOn(HTMLElement.prototype, name)
+          : vi.spyOn(HTMLElement.prototype, name, 'get');
+      const was = spy.getMockImplementation()! as (this: HTMLElement) => T;
+      spy.mockImplementation(function (this: HTMLElement) {
+        return by(this, was.call(this)) as never;
+      });
+    };
+    grow<DOMRect>('getBoundingClientRect', (li, was) =>
+      li === tall
+        ? box(was.left, was.top, was.right, was.bottom + 200)
+        : below(li)
+          ? box(was.left, was.top + 200, was.right, was.bottom + 200)
+          : was,
+    );
+    grow<number>('offsetTop', (li, was) => (below(li) ? was + 200 : was));
+    grow<number>('offsetHeight', (li, was) => (li === tall ? was + 200 : was));
+    // Before the notice, the old heights: after w2.
+    expect(activeSlots()).toHaveLength(1);
+    const after = (activeSlots()[0] as HTMLElement).style.top;
+    notice();
+    // Not measured in the notice.
+    expect(reads()).toEqual(still);
+    if (framed) {
+      runFrames();
+      expect(reads()[0]).toBeGreaterThan(still[0]!);
+      expect((activeSlots()[0] as HTMLElement).style.top).not.toBe(after);
+    }
+    release(WON, 320);
+    expect(onCardMove).toHaveBeenCalledWith(
+      expect.objectContaining({ to: { column: 'won', index: 1, after: 'w1', before: 'w2' } }),
+    );
+    // The drag's end lets go of the lists.
+    expect(disconnect).toHaveBeenCalled();
+  });
+
   it('measures again when the layout changes, and ends when its card goes', () => {
     let collapse: (next: boolean) => void = () => {};
     function App() {

@@ -4580,6 +4580,69 @@ export const KanbanLateAnswer: Story = {
   },
 };
 
+const growMoves = fn();
+
+/**
+ * A card that grows during a drag with nothing rendered (PR #69 review), as when an image in it
+ * loads: the board measures its lists again, so the slot opens between the cards under the pointer,
+ * not over the card that grew, and the drop goes there.
+ */
+export const KanbanCardGrows: Story = {
+  tags: ['no-visual'],
+  beforeEach: [letGo],
+  render: () => (
+    <main style={{ width: 612 }}>
+      <AnsweringBoard
+        aria-label="Pipeline bán hàng"
+        columnWidth={272}
+        heard={growMoves}
+        {...vi}
+        start={{ negotiation: NEGOTIATION, won: WON }}
+        columns={(lanes) => [
+          dealColumn('negotiation', 'Đàm phán', lanes.negotiation!, { tone: 'accent' }),
+          dealColumn('won', 'Chốt thắng', lanes.won!, { tone: 'success' }),
+        ]}
+      />
+    </main>
+  ),
+  play: async ({ canvasElement }) => {
+    growMoves.mockClear();
+    const root = rootOf(canvasElement);
+    const n1 = 'Gia hạn hợp đồng 2027';
+    const w1 = card(root, 'Hệ thống chấm công');
+    await atSize(1280, 720, async () => {
+      const won = column(root, 'Chốt thắng');
+      const from = centreOf(card(root, n1));
+      const drag = pressHeld(card(root, n1));
+      try {
+        await drag.to({ x: from.x, y: from.y + 30 });
+        await lifted(root);
+        // 200px more, with no commit of the board.
+        w1.style.paddingBlockEnd = '200px';
+        await afterLayout();
+        await afterLayout();
+        await drag.to(slotPoint(won, 1));
+        await expect(won).toHaveAttribute('data-drop', 'target');
+        const slot = won.querySelector<HTMLElement>('li.flg-kanban-slot[data-active]')!;
+        await settled(won);
+        await expect(box(slot).top, 'the slot is under the card that grew').toBeGreaterThanOrEqual(
+          box(w1).bottom,
+        );
+        drag.up();
+        await expect(growMoves).toHaveBeenLastCalledWith({
+          card: 'n1',
+          from: { column: 'negotiation', index: 0 },
+          to: { column: 'won', index: 1, after: 'w1', before: 'w2' },
+        });
+        await landed(root);
+      } finally {
+        drag.cancel();
+        w1.style.removeProperty('padding-block-end');
+      }
+    });
+  },
+};
+
 /** The boards of auto-scroll: their app never moves a card, so nothing changes under a drop. */
 function AutoScrollBoards() {
   return (

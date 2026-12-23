@@ -143,6 +143,32 @@ export interface Session extends Measure {
   /** A measure that waits for the next frame. */
   frame: number | null;
   onScroll: () => void;
+  /** Watches the lists of the measured columns for a change of size (`watchLists`). */
+  watch: ResizeObserver | null;
+}
+
+/**
+ * Watches the lists of the measured columns while the drag lasts, and calls `changed` when one
+ * changes size: a card that grows or shrinks (an update from the server, an image that loads) moves
+ * the places the measure read, with no change of the layout's signature and maybe no commit. What
+ * the drag writes changes no list's content box: the room is padding, the shifts are transforms,
+ * the slot is absolute. The first notice, of the sizes at the start, is no change. A measure
+ * watches its own lists, so this is called again after each. Nothing without `ResizeObserver`.
+ */
+export function watchLists(s: Session, changed: () => void): void {
+  s.watch?.disconnect();
+  s.watch = null;
+  if (typeof ResizeObserver !== 'function') return;
+  let first = true;
+  const watch = new ResizeObserver(() => {
+    if (first) first = false;
+    else changed();
+  });
+  for (const body of s.bodies) {
+    const list = body?.querySelector(':scope > ol.flg-kanban-cards');
+    if (list) watch.observe(list);
+  }
+  s.watch = watch;
 }
 
 /** The `<li>` of the card at `at` on `board`, or nothing when its column does not draw it. */
@@ -528,6 +554,8 @@ export function aim(s: Session): void {
  * stays for its flight, which reads where the card is once the room has gone.
  */
 export function teardown(s: Session, landing: boolean): void {
+  s.watch?.disconnect();
+  s.watch = null;
   s.row.stop();
   s.vertical.scroll.stop();
   s.page.stop();

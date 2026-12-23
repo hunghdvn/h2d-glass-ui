@@ -29,6 +29,7 @@ import {
   teardown,
   turn,
   unsteer,
+  watchLists,
 } from './kanban-drag-dom';
 import type { Flight, Session } from './kanban-drag-dom';
 import { askOf, sameKey } from './kanban-move';
@@ -70,9 +71,10 @@ export interface KanbanDrag {
  *
  * A scroll anywhere (the row, a column, the page or a box around the board) reads the scroll of the
  * row and the columns and the box of the root again, and looks again at the pointer's last place.
- * A commit that changes the layout measures again at the next frame: the card is found again by its
- * key, the grab is the first one, and `canMove`'s answers are kept by column. A drop before that
- * frame measures again at once. A card that leaves the data, or stops being drawn or movable, and a
+ * A commit that changes the layout, and a list of a measured column that changes size (a card that
+ * grows or shrinks, with or without a commit), measure again at the next frame: the card is found
+ * again by its key, the grab is the first one, and `canMove`'s answers are kept by column. A drop
+ * before that frame measures again at once. A card that leaves the data, or stops being drawn or movable, and a
  * board that stops moving cards, end the drag quietly.
  *
  * Near a side of the row of columns the row scrolls sideways; near the top or the bottom of the
@@ -148,7 +150,19 @@ export function useKanbanDrag(options: KanbanDragOptions): KanbanDrag {
     s.drawn = false;
     unsteer(s);
     label(s, labels);
+    watchLists(s, () => again(s));
     return true;
+  };
+
+  /** Measures again at the next frame, once, and looks again at the pointer's last place. */
+  const again = (s: Session) => {
+    if (s.frame !== null) return;
+    s.frame = requestAnimationFrame(() => {
+      s.frame = null;
+      if (session.current !== s) return;
+      if (remeasure(s)) aim(s);
+      else finish(s, false);
+    });
   };
 
   const start = (info: PointerDragInfo) => {
@@ -201,6 +215,7 @@ export function useKanbanDrag(options: KanbanDragOptions): KanbanDrag {
       lit: null,
       labelled: [],
       frame: null,
+      watch: null,
       onScroll: () => {
         const box = root.getBoundingClientRect();
         s.scroll = {
@@ -219,6 +234,7 @@ export function useKanbanDrag(options: KanbanDragOptions): KanbanDrag {
     doc.documentElement.setAttribute(CURSOR, 'grabbing');
     // Any scroll moves what is under the pointer: the row, a column, the page, a box around.
     doc.addEventListener('scroll', s.onScroll, { capture: true, passive: true });
+    watchLists(s, () => again(s));
     session.current = s;
     // Drawn in this move, not a task later: a narrow row stops snapping under `data-dragging`,
     // and a drag that starts in a zone scrolls it from the next frame, which may come before that
@@ -236,9 +252,9 @@ export function useKanbanDrag(options: KanbanDragOptions): KanbanDrag {
     let move: KanbanCardMove | null = null;
     let lands = false;
     // The target from the latest board at the pointer's last place; a layout that changed since
-    // the measure (no frame came between) is measured again first. A card that cannot be dragged
-    // any more ends quietly.
-    if (layoutSignature(board) === s.layout.signature || remeasure(s)) {
+    // the measure, or a measure waiting for its frame (a list changed size), is measured first. A
+    // card that cannot be dragged any more ends quietly.
+    if ((s.frame === null && layoutSignature(board) === s.layout.signature) || remeasure(s)) {
       const card = board.columns[s.at.column]?.cards[s.at.card];
       if (board.movable && card?.movable && sameKey(card.key, s.key)) {
         const target = targetAt(board, s.layout, s.scroll, s.x, s.y, s.target, s.refusing);
@@ -309,13 +325,7 @@ export function useKanbanDrag(options: KanbanDragOptions): KanbanDrag {
       finish(s, false);
       return;
     }
-    if (s.frame !== null || layoutSignature(board) === s.layout.signature) return;
-    s.frame = requestAnimationFrame(() => {
-      s.frame = null;
-      if (session.current !== s) return;
-      if (remeasure(s)) aim(s);
-      else finish(s, false);
-    });
+    if (layoutSignature(board) !== s.layout.signature) again(s);
   });
 
   // The board going takes the drag and the flight with it, with nothing called.

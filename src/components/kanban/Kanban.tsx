@@ -123,6 +123,7 @@ export const Kanban = forwardRef<HTMLDivElement, KanbanProps>(function Kanban(
     className,
     style,
     onKeyDown,
+    onKeyUp,
     onMouseDown,
     onPointerDown,
     onClick,
@@ -274,9 +275,25 @@ export const Kanban = forwardRef<HTMLDivElement, KanbanProps>(function Kanban(
   // strip's button. A key the board handles is cancelled even where it goes nowhere (an edge), so
   // the column and the page do not scroll instead. `board` is the one of the last commit. The
   // menu keys go to the move menu first. While a card is dragged no key does anything here (spec
-  // §3.4): Esc is the drag's own.
+  // §3.4): Esc is the drag's own. Enter and Space are cancelled then, since the focus is on the
+  // dragged card, which they would open (its link, its `onSelect`). A button takes Space when it
+  // is let go in Chromium and WebKit, so a Space pressed during a drag stays cancelled after the
+  // drop too, its repeats and its release, until a new press of it.
+  const spaceInDrag = useRef(false);
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (drag.dragging || menu.onKeyDown(event)) return;
+    if (drag.dragging) {
+      if (event.key === 'Enter' || event.key === ' ') event.preventDefault();
+      if (event.key === ' ') spaceInDrag.current = true;
+      return;
+    }
+    if (event.key === ' ' && spaceInDrag.current) {
+      if (event.repeat) {
+        event.preventDefault();
+        return;
+      }
+      spaceInDrag.current = false;
+    }
+    if (menu.onKeyDown(event)) return;
     if (event.defaultPrevented || event.nativeEvent.isComposing) return;
     // The move keys: the modifier of the platform (⌘ on Apple systems, else Control) and Shift
     // with an arrow, on a card of a movable board, with no other modifier.
@@ -368,6 +385,11 @@ export const Kanban = forwardRef<HTMLDivElement, KanbanProps>(function Kanban(
       data-order={movable ? (sorted ? 'sorted' : 'manual') : undefined}
       data-dragging={drag.dragging ? '' : undefined}
       onKeyDown={composeEventHandlers(onKeyDown, handleKeyDown)}
+      onKeyUp={composeEventHandlers(onKeyUp, (event) => {
+        if (event.key !== ' ' || !spaceInDrag.current) return;
+        spaceInDrag.current = false;
+        event.preventDefault();
+      })}
       onMouseDown={composeEventHandlers(onMouseDown, handleMouseDown)}
       onPointerDown={composeEventHandlers(onPointerDown, (event) => {
         menu.onPointerDown();

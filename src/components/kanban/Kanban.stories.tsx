@@ -4224,6 +4224,25 @@ export const KanbanMouseDrag: Story = {
         await waitFor(() => expect(dialog.open).toBe(false), WAIT);
         await kit.still();
 
+        // Enter and Space of a real keyboard do not open the card that is dragged, here one whose
+        // title is a button (`onSelect`): Chromium and WebKit press a button when Space is let go
+        // (PR #69 review). Only the held drag comes after it: the keys put the page in the keyboard
+        // modality, where a focused card is raised (`:focus-visible`) over the cards it hides.
+        clicks.heard.length = 0;
+        const titled = within(contact).getByRole('button', { name: 'Hội thảo khách hàng' });
+        const lifting = pressHeld(titled);
+        titled.focus({ preventScroll: true });
+        await lifting.to(slotPoint(won, 1));
+        await lifted(root);
+        await expect(titled).toHaveFocus();
+        await real.keyboard('{Enter}');
+        await real.keyboard(' ');
+        await settle();
+        lifting.cancel();
+        await landed(root);
+        await expect(dealOpened, 'the dragged card opened').toHaveBeenCalledTimes(1);
+        await expect(clicks.heard).toEqual([]);
+
         await holdOn();
       });
     } finally {

@@ -219,6 +219,7 @@ interface KanbanCardMove {
 
 - **Thả** trên một đích dời được: gọi `onCardMove` một lần với `to` của đích (đích tính lại từ dữ liệu mới nhất ở chỗ con trỏ cuối), đọc câu (§3.8), rồi `landing`.
 - **Thả** trên một đích không dời gì, **Esc** (`cancelOnEscape` của `usePointerDrag`), `pointercancel`, mất capture: không gọi gì, `landing` về chỗ cũ.
+- **Phím trong lúc kéo:** Esc là của lần kéo; bảng không xử lý phím nào khác (phím dời, menu, mũi tên). Enter và Space bị huỷ (`preventDefault`), vì focus nằm trên thẻ đang kéo mà chúng sẽ mở (liên kết, `onSelect`); một Space nhấn trong lúc kéo bị huỷ cả các lần lặp và lúc nhả, kể cả sau khi thả, tới lần nhấn Space mới (Chromium và WebKit bấm nút khi nhả Space) (Claude chốt, review PR #69).
 - `onCardMove` thôi là hàm, thẻ biến khỏi dữ liệu, bảng gỡ: kết thúc lặng lẽ, không bay.
 - Phím trong lúc kéo (trừ Esc): bị bỏ qua.
 

@@ -996,6 +996,37 @@ describe('while a card is dragged', () => {
     expect(onCardMove).not.toHaveBeenCalled();
   });
 
+  it('cancels Enter and Space while dragging, so that the dragged card does not open', () => {
+    const onKeyUp = vi.fn();
+    render(<MovingBoard onKeyUp={onKeyUp} />);
+    // At rest they are the card's: its link opens, its button is pressed.
+    expect(fireEvent.keyDown(link(N1), { key: 'Enter' })).toBe(true);
+    expect(fireEvent.keyDown(link(N1), { key: ' ' })).toBe(true);
+    expect(fireEvent.keyUp(link(N1), { key: ' ' })).toBe(true);
+    lift(N1);
+    expect(root()).toHaveAttribute('data-dragging');
+    expect(fireEvent.keyDown(link(N1), { key: 'Enter' })).toBe(false);
+    expect(fireEvent.keyDown(link(N1), { key: ' ' })).toBe(false);
+    // A button takes Space when it is let go (Chromium, WebKit), even after the drop.
+    move(WON, BETWEEN);
+    runFrames();
+    release(WON, BETWEEN);
+    expect(root()).not.toHaveAttribute('data-dragging');
+    // Held on, it repeats: still the drag's.
+    expect(fireEvent.keyDown(link(N1), { key: ' ', repeat: true })).toBe(false);
+    expect(fireEvent.keyUp(link(N1), { key: ' ' })).toBe(false);
+    // Only that one: the next Space is the card's again, and the app hears every key.
+    expect(fireEvent.keyDown(link(N1), { key: ' ' })).toBe(true);
+    expect(fireEvent.keyUp(link(N1), { key: ' ' })).toBe(true);
+    expect(onKeyUp).toHaveBeenCalledTimes(3);
+    // A Space of a drag whose release the board missed (let go elsewhere) leaves the next one alone.
+    lift('n2');
+    fireEvent.keyDown(link('n2'), { key: ' ' });
+    release(AFTER_LAST, BETWEEN);
+    expect(fireEvent.keyDown(link('n2'), { key: ' ' })).toBe(true);
+    expect(fireEvent.keyUp(link('n2'), { key: ' ' })).toBe(true);
+  });
+
   it('survives an app that renders with new inline callbacks during a drag', () => {
     const renderLink = vi.fn((props: KanbanCardLinkProps) => <a {...props}>{props.children}</a>);
     const moves = vi.fn();

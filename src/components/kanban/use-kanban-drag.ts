@@ -61,7 +61,7 @@ export interface KanbanDrag {
 
 /**
  * The drag of a card with a pointer (spec §3.4): one `usePointerDrag` for the whole board. A mouse
- * or a pen drags a card from anywhere on it but a control of the app's, a finger from its handle
+ * drags a card from anywhere on it but a control of the app's, a finger or a pen from its handle
  * only; a locked card, a duplicate one and a card of a read-only board never move. Past 4px the
  * other columns that can hold a slot get room for the card at their end, and the board is
  * measured once (`measure`); after that a move of the pointer reads no layout and writes to the
@@ -350,9 +350,10 @@ export function useKanbanDrag(options: KanbanDragOptions): KanbanDrag {
     const card = at ? board.columns[at.column]?.cards[at.card] : undefined;
     const item = at && card?.movable ? drawnItem(root, board, at) : undefined;
     if (!card || !item) return;
-    if (event.pointerType === 'touch') {
-      // A finger drags by the handle alone: on the card it scrolls the board (spec §3.4). It sends
-      // no `mousedown` first, so the card takes the focus here.
+    if (event.pointerType === 'touch' || event.pointerType === 'pen') {
+      // A finger, and a pen, drag by the handle alone: on the card they scroll the board, as a
+      // tablet pans under a pen too, and only the handle has `touch-action: none` (spec §3.4). A
+      // finger sends no `mousedown` first, nor may a pen (Safari), so the card takes the focus here.
       if (!handleOf(item)?.contains(target) || event.isPrimary === false) return;
       focusPointOf(item)?.focus({ preventScroll: true });
     } else if (appControlAt(item, target)) {

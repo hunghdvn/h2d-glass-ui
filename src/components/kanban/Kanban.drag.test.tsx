@@ -317,7 +317,7 @@ function expectNothingLeft(popover: HTMLElement) {
 }
 
 describe('a drag', () => {
-  it('starts after 4px with a mouse anywhere on the card, and with a finger only on the handle', () => {
+  it('starts after 4px with a mouse anywhere on the card, and with a finger or a pen only on the handle', () => {
     const { unmount } = render(<MovingBoard />);
     const sub = () => item('n2').querySelector('.flg-kanban-card-sub')!;
     // A mouse on the line under the title: 3px is a press, 5px a drag.
@@ -334,11 +334,16 @@ describe('a drag', () => {
     release(605, 230);
     expect(root()).not.toHaveAttribute('data-dragging');
 
-    // A pen is a mouse.
+    // A pen is a finger: a tablet scrolls under it on the card, so only its handle drags (PR #69
+    // review).
     press(sub(), 600, 230, 'pen');
-    move(606, 230, 'pen');
+    move(600, 250, 'pen');
+    expect(root()).not.toHaveAttribute('data-dragging');
+    release(600, 250, 'pen');
+    press(handleOf(item('n2')), 820, 205, 'pen');
+    move(820, 210, 'pen');
     expect(root()).toHaveAttribute('data-dragging');
-    release(606, 230, 'pen');
+    release(820, 210, 'pen');
 
     // A finger on the card leaves it to the browser, which scrolls; on the handle it drags.
     press(sub(), 600, 230, 'touch');
@@ -389,7 +394,7 @@ describe('a drag', () => {
     release(40, 120);
   });
 
-  it('focuses the card of a handle that a finger presses', () => {
+  it('focuses the card of a handle that a finger or a pen presses', () => {
     render(<MovingBoard />);
     const focus = vi.spyOn(HTMLElement.prototype, 'focus');
     // A finger on the card itself is the browser's: it scrolls, and nothing takes the focus.
@@ -401,6 +406,19 @@ describe('a drag', () => {
     expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
     expect(focus.mock.contexts[0]).toBe(link('n2'));
     release(820, 205, 'touch');
+    // A pen too, whose `mousedown` may come only after it is lifted (Safari).
+    act(() => link(N1).focus());
+    focus.mockClear();
+    fireEvent.pointerDown(handleOf(item('n2')), {
+      ...POINTER,
+      pointerType: 'pen',
+      buttons: 1,
+      clientX: 820,
+      clientY: 205,
+    });
+    expect(document.activeElement).toBe(link('n2'));
+    expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+    release(820, 205, 'pen');
   });
 
   it('presses a card without scrolling', () => {

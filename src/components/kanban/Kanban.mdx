@@ -400,11 +400,11 @@ another column. A right-click on a card is the browser's own: it does not open t
 
 ### Dragging
 
-A mouse or a pen drags a card from anywhere on it, its title included; a control of your own inside
-the card keeps its press. A finger drags by the handle only: on the rest of the card it scrolls the
-board. A drag starts after 4px, so a shorter press is still a click (the link opens, `onSelect`
-runs, the handle opens the menu). A `locked` card, a duplicate one and a card of a read-only board
-are not dragged.
+A mouse drags a card from anywhere on it, its title included; a control of your own inside the card
+keeps its press. A finger or a pen drags by the handle only: on the rest of the card it scrolls the
+board, as a tablet does under a pen. A drag starts after 4px, so a shorter press is still a click
+(the link opens, `onSelect` runs, the handle opens the menu). A `locked` card, a duplicate one and a
+card of a read-only board are not dragged.
 
 While a card is dragged, a copy of it floats under the pointer, and a dashed slot opens where it
 would land, with the other cards making room. `onCardMove` is called once, at the drop. For the

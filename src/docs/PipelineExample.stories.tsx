@@ -13,6 +13,7 @@ import {
   followed,
   linkOf,
   moveKeys,
+  near,
   rootOf,
   voiceOf,
   whereIs,
@@ -20,6 +21,7 @@ import {
 import { onPlatform } from '../../.storybook/platform';
 import { realUserEventFor, settled } from '../../.storybook/real-input';
 import type { RealUserEvent } from '../../.storybook/real-input';
+import { withViewport } from '../../.storybook/viewport';
 import { toast } from '../index';
 import { RecruitingPipeline } from './pipeline-example/RecruitingPipeline';
 import { SAVE_DELAY_MS, SalesPipeline } from './pipeline-example/SalesPipeline';
@@ -78,6 +80,72 @@ function dismissToasts() {
   toast.dismiss();
   return () => toast.dismiss();
 }
+
+// ---------------------------------------------------------------------------------------------------
+// The looks. What is asserted here holds in every mode the harness shoots (no background, shadow or
+// pseudo-element, and no width that depends on a font): the page has one `h1` and fits the window,
+// the board takes the rest of it, and the columns have the width the board gives them.
+
+/**
+ * One `h1`; what the board of this kind shows from its data; and at the size of the tag, a page that
+ * does not scroll, whose open columns are 300px wide, or on a phone 85% of the board, which is then
+ * at least 400px tall. The window of the test has a size of its own, so the story sets the one it
+ * draws at (the Storybook UI has no way to, and the shots are taken at the size of the tag).
+ */
+async function checkLook(root: HTMLElement, width: number, height: number, kind: 'crm' | 'hrm') {
+  await expect(root.querySelectorAll('h1')).toHaveLength(1);
+  const board = rootOf(root);
+  if (kind === 'crm') {
+    await expect(board.querySelectorAll('.flg-kanban-strip')).toHaveLength(1);
+    await expect(column(board, 'Đàm phán')).toHaveAttribute('data-over-limit');
+  } else {
+    await expect(column(board, 'Nhận việc').querySelector('.flg-kanban-empty')).not.toBeNull();
+  }
+  await withViewport(async (viewport) => {
+    await viewport.set(width, height);
+    await expect(box(board).bottom, 'the board ends inside the window').toBeLessThanOrEqual(
+      window.innerHeight + 0.5,
+    );
+    await expect(document.scrollingElement!.scrollHeight, 'the page fits').toBeLessThanOrEqual(
+      window.innerHeight + 1,
+    );
+    const open = all(board, 'section.flg-kanban-column:not(.flg-kanban-strip)');
+    await expect(open).toHaveLength(kind === 'crm' ? 4 : 5);
+    if (width < 600) {
+      await near(box(open[0]!).width, 0.85 * box(board).width, 'the first column');
+      await expect(box(board).height, 'the height of the board').toBeGreaterThanOrEqual(400);
+    } else {
+      for (const section of open) await near(box(section).width, 300, 'an open column');
+    }
+  });
+}
+
+/** The CRM on a wide screen: the filters, four columns, and "Chốt thua" collapsed past the edge. */
+export const PipelineCrm: Story = {
+  tags: ['viewport-1280x720'],
+  parameters: A_PAGE,
+  beforeEach: [onPlatform('other')],
+  render: () => sales,
+  play: ({ canvasElement }) => checkLook(canvasElement, 1280, 720, 'crm'),
+};
+
+/** The HRM on a wide screen: a board that sorts itself; its empty last column is past the edge. */
+export const PipelineHrm: Story = {
+  tags: ['viewport-1280x720'],
+  parameters: A_PAGE,
+  beforeEach: [onPlatform('other')],
+  render: () => recruiting,
+  play: ({ canvasElement }) => checkLook(canvasElement, 1280, 720, 'hrm'),
+};
+
+/** The CRM on a phone: the filters one under the other, and one column at a time. */
+export const PipelinePhone: Story = {
+  tags: ['viewport-390x844'],
+  parameters: A_PAGE,
+  beforeEach: [onPlatform('other')],
+  render: () => sales,
+  play: ({ canvasElement }) => checkLook(canvasElement, 390, 844, 'crm'),
+};
 
 // ---------------------------------------------------------------------------------------------------
 // Behaviour, in the real engines: the keys, presses and choices are real (Playwright). A play

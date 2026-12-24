@@ -1,10 +1,18 @@
 import { fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { Kanban, KanbanColumn } from '../../index';
-import { dealCard, useDealCards } from './cards';
+import { INITIAL_CANDIDATES } from './candidates';
+import { candidateCard, dealCard, useDealCards } from './cards';
 import { INITIAL_DEALS } from './deals';
 
 const dealOf = (id: string) => INITIAL_DEALS.find((deal) => deal.id === id)!;
+const candidateOf = (id: string) => INITIAL_CANDIDATES.find((entry) => entry.id === id)!;
+/** The text a card shows, without the words for a screen reader only. */
+const shown = (element: Element) => {
+  const copy = element.cloneNode(true) as Element;
+  copy.querySelectorAll('.pipeline-hidden').forEach((node) => node.remove());
+  return copy.textContent;
+};
 
 describe('the cards of the pipeline', () => {
   it('draws the facts of KC1', () => {
@@ -23,6 +31,31 @@ describe('the cards of the pipeline', () => {
     expect(screen.getByText('Hệ thống chấm công').closest('li')).toHaveAttribute('data-locked');
     fireEvent.click(screen.getByRole('button', { name: 'Bảo trì hệ thống 2027' }));
     expect(onOpen).toHaveBeenCalledWith('c2');
+  });
+
+  it('shows the step of a candidate short and says it whole', () => {
+    render(
+      <Kanban aria-label="Thử" locale="vi-VN">
+        <KanbanColumn value="x" title="X">
+          {candidateCard(candidateOf('a4'))}
+          {candidateCard(candidateOf('h2'))}
+          {candidateCard({ ...candidateOf('a1'), days: 0 })}
+        </KanbanColumn>
+      </Kanban>,
+    );
+    const cardOf = (name: string) => screen.getByText(name).closest('li')!;
+    const late = cardOf('Vũ Quang Huy');
+    expect(late).toHaveTextContent('9 ngày ở bước này');
+    expect(shown(late)).toContain('9 ngày');
+    expect(shown(late)).not.toContain('bước này');
+    const interview = cardOf('Bùi Thanh Tâm');
+    expect(interview).toHaveTextContent('Phỏng vấn 16/11 09:00');
+    expect(shown(interview)).toContain('16/11 09:00');
+    expect(shown(interview)).not.toContain('Phỏng vấn');
+    const fresh = cardOf('Nguyễn Thu Trang');
+    expect(fresh).toHaveTextContent('Mới vào bước này');
+    expect(shown(fresh)).toContain('Mới vào');
+    expect(shown(fresh)).not.toContain('bước này');
   });
 
   it('keeps the element of a deal that did not change', () => {

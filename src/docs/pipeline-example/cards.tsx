@@ -99,13 +99,21 @@ export function useDealCards(
 /** `2026-11-16T09:00:00+07:00` as `16/11 09:00`, the time of the office that wrote it. */
 const interviewTime = (iso: string) => `${dayMonth(iso)} ${iso.slice(11, 16)}`;
 
-/** What the card says about the step: the interview, or how long the candidate has been there. */
+/** Words a screen reader says and the card does not show (`.pipeline-hidden`, pipeline.css). */
+const hidden = (words: string) => <span className="pipeline-hidden">{words}</span>;
+
+/**
+ * What the card says about the step: the interview, or how long the candidate has been there. The
+ * card shows it short ("9 ngày"), so the Avatar keeps its place at the end of the meta row; a screen
+ * reader hears it whole ("9 ngày ở bước này").
+ */
 function candidateFact({ interviewAt, days }: Candidate) {
   if (interviewAt !== undefined) {
     return (
       <Badge variant="accent">
         <ClockIcon />
-        Phỏng vấn {interviewTime(interviewAt)}
+        {hidden('Phỏng vấn ')}
+        {interviewTime(interviewAt)}
       </Badge>
     );
   }
@@ -113,14 +121,15 @@ function candidateFact({ interviewAt, days }: Candidate) {
     return (
       <span style={{ color: 'var(--flg-warning)', fontWeight: 500 }}>
         <AlertCircleIcon />
-        {days} ngày ở bước này
+        {days} ngày{hidden(' ở bước này')}
       </span>
     );
   }
   return (
     <span>
       <ClockIcon />
-      {days === 0 ? 'Mới vào bước này' : `${days} ngày ở bước này`}
+      {days === 0 ? 'Mới vào' : `${days} ngày`}
+      {hidden(days === 0 ? ' bước này' : ' ở bước này')}
     </span>
   );
 }

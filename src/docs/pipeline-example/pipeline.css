@@ -78,6 +78,16 @@
 .pipeline-board .flg-kanban-card .flg-rating-stars {
   margin: 0 -3px;
 }
+/* Words for a screen reader only: the card shows "9 ngày", a reader hears "9 ngày ở bước này". */
+.pipeline-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 
 /* The form of the reason for a lost deal. */
 .pipeline-reason {

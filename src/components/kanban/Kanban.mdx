@@ -249,10 +249,11 @@ and has `aria-current="true"`.
 
 ## Moving cards
 
-Pass `onCardMove` and the board is movable: every card that is not `locked` can be moved with the
-keys or with a menu. The board keeps no data, so a move changes nothing by itself: `onCardMove` is
-called once for each move, you change your data, and the board draws what you give it. The board
-says the sentence of the move at once ("Renewal moved to Won, position 1 of 3"), before you answer.
+Pass `onCardMove` and the board is movable: every card that is not `locked` can be moved by
+dragging it, with the keys or with a menu. The board keeps no data, so a move changes nothing by
+itself: `onCardMove` is called once for each move, you change your data, and the board draws what
+you give it. The board says the sentence of the move at once ("Renewal moved to Won, position 1 of
+3"), before you answer.
 
 ```ts
 type KanbanCardMove = {
@@ -334,18 +335,19 @@ to its old place with no word is a surprise that nobody can explain.
 
 To refuse a move, do not change the data: the card stays, and so does the focus. You may ask first
 (a `Dialog` for a reason, say) and move the card once the user has answered. The board follows the
-card with its focus and its mark when it arrives, as long as the focus is still on the card (or
-nowhere): a user who went on to another place keeps the focus where they put it.
+card with its focus when it arrives (and marks it, after the keys or the menu), as long as the focus
+is still on the card (or nowhere): a user who went on to another place keeps the focus where they
+put it.
 
 ### Which column takes a card
 
 `canMove(card, from, to)` is asked when a card goes to another column. It returns `true` to take
 the card, `false` to refuse it, or a string to refuse it with a reason that the board says
 ("Renewal can't move to Won: Needs a signed quote"). Without it every column takes every card.
-Moves inside a column are not asked. It is called while a key is handled or the menu opens, once
-for each column asked, so keep it cheap and pure: no request, no state, no side effect. When it
-throws, the board does not: that column refuses with the general reason (`labels.cannotDrop`), and
-a warning is written in development.
+Moves inside a column are not asked. It is called while a key is handled, when the menu opens or
+when a drag starts, once for each column asked, so keep it cheap and pure: no request, no state, no
+side effect. When it throws, the board does not: that column refuses with the general reason
+(`labels.cannotDrop`), and a warning is written in development.
 
 ```tsx
 <Kanban
@@ -395,6 +397,42 @@ another column. A right-click on a card is the browser's own: it does not open t
 <Canvas of={Stories.KanbanMoved} />
 
 <Canvas of={Stories.KanbanMoveMenu} />
+
+### Dragging
+
+A mouse drags a card from anywhere on it, its title included; a control of your own inside the card
+keeps its press. A finger or a pen drags by the handle only: on the rest of the card it scrolls the
+board, as a tablet does under a pen. A drag starts after 4px, so a shorter press is still a click
+(the link opens, `onSelect` runs, the handle opens the menu). A `locked` card, a duplicate one and a
+card of a read-only board are not dragged.
+
+While a card is dragged, a copy of it floats under the pointer, and a dashed slot opens where it
+would land, with the other cards making room. `onCardMove` is called once, at the drop. For the
+time of the drag, every other column that a slot can open in has room for one more card at its
+end: a board without a height can grow by up to one card when a drag starts, and in a board with
+a height a full column scrolls down to that room under a card held near its bottom.
+
+- A collapsed column lights up with a small slot on its strip: the card goes to its top.
+- On a `sorted` board another column lights up whole and no slot opens in it: your sort places the
+  card. A loading column lights up whole too.
+- Held over a column that refuses it (`canMove`), the column is hatched, its cards are dimmed, and
+  a label gives the reason: your string, or `labels.cannotDrop`. A collapsed strip is hatched with
+  no label, which it has no room for. The label is only drawn: a refused drag says nothing to a
+  screen reader.
+
+A drop on a column that refuses, on the card's old place or outside the columns moves nothing, and
+neither does a drop anywhere in the card's own column on a `sorted` board, or Esc: the card goes
+back. After a drop the card flies to its place: the new one when your app moves it in `onCardMove`,
+else the old one, and on from where it is to the new one when your answer comes later (after an
+`await`, a transition or a timer). The board ignores the other keys while a card is dragged, and
+Enter and Space do not open the card you hold. Held near a side of the row of columns, the row
+scrolls; near the top or the bottom of a column that overflows, that column scrolls, else the page
+(or the box around the board that scrolls) does, near its own edge.
+
+Dragging is never the only way: every move that a drag makes can also be made with the keys, or with
+the move menu, which one click or tap on the handle opens (WCAG 2.5.7).
+
+<Canvas of={Stories.KanbanDragBetween} />
 
 ### What the board says
 
@@ -497,6 +535,9 @@ Each column has one layer of glass, and the cards have none: a board of 12 colum
   of a collapsed column), and the card is scrolled into view and marked for a second. When your app
   does not move the card, the focus stays. A late answer does not pull the focus back: the board
   follows the card only while the focus is still on it, on the strip it went into, or nowhere.
+- After a drop, the focus follows the card in the same way (or goes to the strip it was dropped on),
+  with no scrolling and with no mark.
+- Every drag has a keyboard way and a menu way (WCAG 2.5.7): see "Dragging".
 - Every card of a board that moves cards is a Tab stop. A card that can be moved has a hidden
   description of how to move it ("Control" or "Command", by the system); a locked card is described
   as locked. A sentence is said after each move: where the card went, or why it cannot go.

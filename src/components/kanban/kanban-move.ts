@@ -63,10 +63,21 @@ export function askOf(canMove: KanbanCanMove | undefined, warn: Warn): Ask {
   };
 }
 
+/** The place of the first card of `board` with the key `key`. */
+export function placeOfCard(board: Board, key: KanbanKey): CardAt | null {
+  for (let column = 0; column < board.columns.length; column += 1) {
+    const cards = board.columns[column]!.cards;
+    const card = cards.findIndex((candidate) => sameKey(candidate.key, key));
+    if (card >= 0) return { column, card };
+  }
+  return null;
+}
+
 /**
  * The move of the card at `at` to `index` of `column`, with the neighbours it would have. `index`
- * counts the target's cards once the card is out of it. A sorted board, a collapsed column and a
- * loading column take the card at index 0 with no neighbours.
+ * counts the target's cards once the card is out of it, and is clamped to them: a place past the
+ * end is the end, one before the start the start. A sorted board, a collapsed column and a loading
+ * column take the card at index 0 with no neighbours.
  */
 export function moveTo(board: Board, at: CardAt, column: number, index: number): KanbanCardMove {
   const source = board.columns[at.column]!;
@@ -82,14 +93,15 @@ export function moveTo(board: Board, at: CardAt, column: number, index: number):
   }
   // The cards of the target as they stand once the card is out of them.
   const rest = column === at.column ? target.cards.filter((_, i) => i !== at.card) : target.cards;
+  const place = Math.min(Math.max(index, 0), rest.length);
   return {
     card: card.key,
     from,
     to: {
       column: target.key,
-      index,
-      after: index > 0 ? rest[index - 1]!.key : null,
-      before: index < rest.length ? rest[index]!.key : null,
+      index: place,
+      after: place > 0 ? rest[place - 1]!.key : null,
+      before: place < rest.length ? rest[place]!.key : null,
     },
   };
 }

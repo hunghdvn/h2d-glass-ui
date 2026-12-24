@@ -401,6 +401,34 @@ describe('usePointerDrag', () => {
     expect(calls.onCancel).toHaveBeenCalledTimes(1);
   });
 
+  it('a capture that an element inside loses is not a cancel: a finger held it before the drag', () => {
+    // A touch is captured at once by the element it pressed. When the drag captures the pointer on
+    // its own element, that inner element loses the capture, and its `lostpointercapture` bubbles.
+    const calls = { onStart: vi.fn(), onEnd: vi.fn(), onCancel: vi.fn() };
+    function Board() {
+      const { onPointerDown } = usePointerDrag(calls);
+      return (
+        <div data-testid="root" onPointerDown={onPointerDown}>
+          <button type="button" data-testid="grip" />
+        </div>
+      );
+    }
+    const view = render(<Board />);
+    const grip = view.getByTestId('grip');
+    press(grip, 100, 100, { pointerType: 'touch' });
+    move(grip, 120, 100, { pointerType: 'touch' });
+    expect(calls.onStart).toHaveBeenCalledTimes(1);
+    fireEvent.lostPointerCapture(grip, { ...base, pointerType: 'touch' });
+    expect(calls.onCancel).not.toHaveBeenCalled();
+    release(grip, 140, 100);
+    expect(calls.onEnd).toHaveBeenCalledTimes(1);
+    // The element of the drag losing it still is one.
+    press(grip, 100, 100);
+    move(grip, 120, 100);
+    fireEvent.lostPointerCapture(view.getByTestId('root'), { ...base });
+    expect(calls.onCancel).toHaveBeenCalledTimes(1);
+  });
+
   it('lostpointercapture after a release is not a cancel', () => {
     const { handle, calls } = setup();
     press(handle);

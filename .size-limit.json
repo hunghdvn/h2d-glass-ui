@@ -3,7 +3,7 @@
     "name": "JS (all exports)",
     "path": "dist/index.js",
     "import": "*",
-    "limit": "165998 B"
+    "limit": "170784 B"
   },
   {
     "name": "JS (DataGrid)",
@@ -15,7 +15,7 @@
     "name": "CSS (styles.css)",
     "path": "dist/styles.css",
     "rolldown": false,
-    "limit": "30259 B"
+    "limit": "30847 B"
   },
   {
     "name": "JS (Button)",
@@ -27,7 +27,7 @@
     "name": "CSS (core.css)",
     "path": "dist/core.css",
     "rolldown": false,
-    "limit": "25722 B"
+    "limit": "26270 B"
   },
   {
     "name": "CSS (data-grid.css)",

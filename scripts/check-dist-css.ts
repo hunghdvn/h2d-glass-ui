@@ -286,6 +286,11 @@ const SHIPPED_CLASSES = [
   'flg-kanban-card-content',
   'flg-kanban-handle',
   'flg-kanban-menu',
+  'flg-kanban-slot',
+  'flg-kanban-strip-slot',
+  'flg-kanban-refusal',
+  'flg-kanban-refusal-label',
+  'flg-kanban-drag',
   'flg-table-frame',
   'flg-table',
   'flg-table-caption',
@@ -552,6 +557,21 @@ const requirements: Array<[string, string, boolean]> = [
     'ships the box of the content of empty',
     /\.flg-data-grid-empty-content\[data-custom\]/.test(read('data-grid.css')),
   ],
+  // The cursor of a drag of a Kanban card is on <html>, outside every class of the board.
+  [
+    'core.css',
+    'ships the page cursor of a Kanban drag',
+    /html\[data-flg-kanban-cursor=["']?grabbing["']?\]/.test(core),
+  ],
+  // So are the scrolls at once of that drag: a smooth scroll would leave auto-scroll stalled.
+  ...['grabbing', 'not-allowed'].map((cursor): [string, string, boolean] => [
+    'core.css',
+    `scrolls at once under the page cursor ${cursor} of a Kanban drag`,
+    new RegExp(
+      `html\\[data-flg-kanban-cursor=["']?${cursor}["']?\\],html\\[data-flg-kanban-cursor=["']?` +
+        `${cursor}["']?\\] \\*\\{[^}]*scroll-behavior:\\s*auto\\s*!important`,
+    ).test(core),
+  ]),
 ];
 const failed = requirements.filter(([, , ok]) => !ok);
 for (const [file, label, ok] of requirements)

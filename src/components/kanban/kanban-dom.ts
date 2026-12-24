@@ -20,10 +20,47 @@ export function columnSections(root: HTMLElement): HTMLElement[] {
   return childrenOf(childrenOf(root, '.flg-kanban-scroller')[0], '.flg-kanban-column');
 }
 
+/** The row of columns of a board: what scrolls sideways. */
+export function scrollerOf(root: HTMLElement): HTMLElement | null {
+  return childrenOf(root, '.flg-kanban-scroller')[0] ?? null;
+}
+
+/** The body of an open column: what scrolls its cards. `null` for a strip. */
+export function bodyOf(section: HTMLElement): HTMLElement | null {
+  return childrenOf(section, '.flg-kanban-column-body')[0] ?? null;
+}
+
 /** The `<li>` of the cards of an open column, in their order; none while it is loading. */
 export function cardItems(section: HTMLElement): HTMLElement[] {
   const body = childrenOf(section, '.flg-kanban-column-body')[0];
   return childrenOf(childrenOf(body, 'ol.flg-kanban-cards')[0], 'li.flg-kanban-card');
+}
+
+/** The `<li>` of the card at `at` on the board of `root`, if it is drawn. */
+export function itemAt(
+  root: HTMLElement,
+  at: { column: number; card: number },
+): HTMLElement | undefined {
+  const section = columnSections(root)[at.column];
+  return section ? cardItems(section)[at.card] : undefined;
+}
+
+/** The list of the cards of an open column; none for a strip. */
+export function listOf(section: HTMLElement): HTMLElement | null {
+  const body = childrenOf(section, '.flg-kanban-column-body')[0];
+  return childrenOf(body, 'ol.flg-kanban-cards')[0] ?? null;
+}
+
+/** The slot of a drag at the end of the list of an open column of a movable board. */
+export function slotOf(section: HTMLElement): HTMLElement | null {
+  const list = childrenOf(childrenOf(section, '.flg-kanban-column-body')[0], 'ol.flg-kanban-cards');
+  return childrenOf(list[0], 'li.flg-kanban-slot')[0] ?? null;
+}
+
+/** The label of the layer that an open column of a movable board shows when it refuses a card. */
+export function refusalLabelOf(section: HTMLElement): HTMLElement | null {
+  const layer = childrenOf(section, '.flg-kanban-refusal')[0];
+  return childrenOf(layer, '.flg-kanban-refusal-label')[0] ?? null;
 }
 
 /**
@@ -123,8 +160,7 @@ export function handleAt(
   const button = target.closest<HTMLElement>('button.flg-kanban-handle');
   const at = button ? cardOf(root, button) : null;
   if (!button || at === null) return null;
-  const section = columnSections(root)[at.column];
-  const item = section ? cardItems(section)[at.card] : undefined;
+  const item = itemAt(root, at);
   return item && handleOf(item) === button ? at : null;
 }
 

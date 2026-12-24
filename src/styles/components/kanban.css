@@ -447,13 +447,17 @@
   }
 
   /* A card that can be pressed lifts under the pointer (KC1 (b) `.is-hover`); the current card
-     keeps its own background. */
+     keeps its own background. Not while a card of its board is dragged (spec §4.3): the pointer
+     passes over the other cards then, and none of them lifts. The board is named in `:where()`,
+     which keeps these rules as weak as they were, so the ring of the focus still wins over them. */
   @media (hover: hover) {
-    .flg-kanban-card:is([data-interactive], [data-movable]):hover {
+    :where(.flg-kanban:not([data-dragging]))
+      .flg-kanban-card:is([data-interactive], [data-movable]):hover {
       translate: 0 -1px;
       box-shadow: var(--flg-list-card-shadow-hover);
     }
-    .flg-kanban-card:is([data-interactive], [data-movable]):not([data-current]):hover::before {
+    :where(.flg-kanban:not([data-dragging]))
+      .flg-kanban-card:is([data-interactive], [data-movable]):not([data-current]):hover::before {
       background: var(--flg-list-card-hover-bg);
     }
   }
@@ -520,7 +524,9 @@
     height: 14px;
   }
   @media (hover: hover) {
-    .flg-kanban-card[data-movable]:hover .flg-kanban-handle {
+    :where(.flg-kanban:not([data-dragging]))
+      .flg-kanban-card[data-movable]:hover
+      .flg-kanban-handle {
       opacity: 1;
     }
   }
@@ -628,18 +634,217 @@
     outline-offset: 2px;
     box-shadow: var(--flg-focus-ring);
   }
-  /* Under the pointer the strip lifts as a card does (KB1 (b) `.mk-hover`). */
+  /* Under the pointer the strip lifts as a card does (KB1 (b) `.mk-hover`), unless a card of its
+     board is dragged: then the strip is a target, which shows otherwise (below). */
   @media (hover: hover) {
-    .flg-kanban-strip:hover {
+    :where(.flg-kanban:not([data-dragging])) .flg-kanban-strip:hover {
       translate: 0 -1px;
       box-shadow: var(--flg-list-card-shadow-hover);
     }
-    .flg-kanban-strip:hover .flg-kanban-strip-button {
+    :where(.flg-kanban:not([data-dragging])) .flg-kanban-strip:hover .flg-kanban-strip-button {
       background: var(--flg-list-card-hover-bg);
     }
-    .flg-kanban-strip:hover .flg-kanban-strip-button > svg {
+    :where(.flg-kanban:not([data-dragging]))
+      .flg-kanban-strip:hover
+      .flg-kanban-strip-button
+      > svg {
       color: var(--flg-text);
     }
+  }
+
+  /* The drag of a card (KD1 (a) to (d); spec §3.4, §4.3). The drag writes attributes and the
+     custom properties `--flg-kanban-shift` and `--flg-kanban-head-height` straight to the DOM; the
+     parts it shows are drawn from the start, and take no room and draw nothing at rest. */
+
+  /* While a card of the board is dragged, each card of its lists moves by its shift: up, where the
+     dragged card has left, and down, where the slot opens. `transform`, so the `translate` of the
+     hover stays its own; only then, so a board at rest and the floating card have none. The chain
+     of the parts keeps a board drawn in a card out of it: the shift a card inherits from the card
+     around it is not its own. */
+  .flg-kanban[data-dragging]
+    > .flg-kanban-scroller
+    > .flg-kanban-column
+    > .flg-kanban-column-body
+    > .flg-kanban-cards
+    > .flg-kanban-card {
+    transform: translateY(var(--flg-kanban-shift, 0px));
+    transition:
+      box-shadow var(--flg-duration-fast) var(--flg-ease),
+      translate var(--flg-duration-fast) var(--flg-ease),
+      transform var(--flg-duration-normal) var(--flg-ease);
+  }
+  /* The card that is dragged keeps its place, and the real card under the floating one until it
+     lands (KD1 (a) "chỗ cũ đã khép": the cards after it close over the place). Hidden by `opacity`,
+     never `visibility`: a focused element that turns `visibility: hidden` gives the focus up to the
+     page, in every engine, and the press put the focus in this card. */
+  .flg-kanban-card:is([data-dragging-source], [data-landing]) {
+    opacity: 0;
+  }
+
+  /* The slot (KD1 `.mk-slot`): where the card would land, the size of the dragged card, placed by
+     the drag in its list, which it does not push. It slides as the cards do. In an empty column it
+     covers the empty cell, which hides under it. */
+  li.flg-kanban-slot {
+    position: absolute;
+    left: 0;
+    right: 0;
+    display: none;
+    box-sizing: border-box;
+    border: 1.5px dashed var(--flg-accent-solid);
+    border-radius: var(--flg-radius-md);
+    background: color-mix(in srgb, var(--flg-accent-solid) 7%, transparent);
+    pointer-events: none;
+    transition: top var(--flg-duration-normal) var(--flg-ease);
+  }
+  li.flg-kanban-slot[data-active] {
+    display: block;
+  }
+  /* The room for one more card at the end of a list (KD1 (a): the target column holds its slot),
+     which the drag writes in `--flg-kanban-room` on each open column but the card's own before it
+     measures, and takes off when it ends: a slot at the end, and the cards that move down for a
+     slot, stay inside the column, which grows by as much where it has less to spare. Read on the
+     list that the drag writes it on, never inherited: the root is `data-dragging` only after the
+     measure, and a board drawn in a card would take the room of the list around it. */
+  ol.flg-kanban-cards[style*='--flg-kanban-room'] {
+    padding-block-end: var(--flg-kanban-room);
+  }
+  .flg-kanban-column-body:has(> .flg-kanban-cards > li.flg-kanban-slot[data-active])
+    > .flg-kanban-empty {
+    visibility: hidden;
+  }
+
+  /* The target, a column or a strip (KD1 (a) (c) (d) `.mk-target`): an accent edge inside it, and
+     the accent at 9% over its glass, under its content. */
+  .flg-kanban-column[data-drop='target'] {
+    outline: 2px solid var(--flg-accent-solid);
+    outline-offset: -1px;
+  }
+  .flg-kanban-column[data-drop='target']::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: color-mix(in srgb, var(--flg-accent-solid) 9%, transparent);
+    pointer-events: none;
+  }
+  /* The slot of a strip that is the target (KD1 (c) `.mk-sslot`): the card would go to the top of
+     the column. KD1 draws it after the count and before the name, so while it shows, the slot and
+     the name come after the other parts of the button, in the order of the DOM. */
+  .flg-kanban-strip-slot {
+    display: none;
+    flex: none;
+    box-sizing: border-box;
+    width: 30px;
+    height: 44px;
+    border: 1.5px dashed var(--flg-accent-solid);
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--flg-accent-solid) 7%, transparent);
+  }
+  .flg-kanban-strip[data-drop='target'] .flg-kanban-strip-slot {
+    display: block;
+  }
+  .flg-kanban-strip[data-drop='target'] :is(.flg-kanban-strip-slot, .flg-kanban-strip-name) {
+    order: 1;
+  }
+
+  /* A column that refuses the card (KD1 (b) `.mk-no`, `.mk-hatch`, `.mk-nopill`): its cards are
+     dimmed, and a hatched layer from the bottom of its head holds a label with the reason, which
+     the drag writes in `data-reason`. The top of the layer is the height of the head, which the
+     drag measures; 55px only stands in for it. A strip that refuses it is hatched from 12px under
+     its top, with no label, which it has no room for. The hatching is interpolated `in srgb`, as
+     the colours of legacy syntax would be: with the colour of `color-mix()` the space would be
+     Oklab, in which Firefox draws two lines of a repeating gradient this thin, not the stripes. */
+  .flg-kanban-column[data-drop='refused'] > .flg-kanban-column-body > .flg-kanban-cards > * {
+    opacity: 0.45;
+  }
+  .flg-kanban-refusal,
+  .flg-kanban-strip[data-drop='refused']::after {
+    position: absolute;
+    z-index: 2;
+    border-radius: var(--flg-radius-md);
+    background: repeating-linear-gradient(
+      -45deg in srgb,
+      color-mix(in srgb, var(--flg-text-muted) 20%, transparent) 0 1.5px,
+      transparent 1.5px 8px
+    );
+    pointer-events: none;
+  }
+  .flg-kanban-refusal {
+    inset: var(--flg-kanban-head-height, 55px) 5px 5px;
+    display: none;
+    justify-content: center;
+    align-items: flex-start;
+    padding-top: 24px;
+  }
+  .flg-kanban-column[data-drop='refused'] > .flg-kanban-refusal {
+    display: flex;
+  }
+  .flg-kanban-strip[data-drop='refused']::after {
+    content: '';
+    inset: 12px 5px 5px;
+  }
+  /* A long reason goes to more lines, and the icon stays by the first: it is 1px down in its line
+     of 16px, where centring would put it on one line. */
+  .flg-kanban-refusal-label {
+    display: inline-flex;
+    align-items: flex-start;
+    gap: 6px;
+    box-sizing: border-box;
+    max-width: calc(100% - 16px);
+    padding: 5px 12px 5px 9px;
+    border-radius: var(--flg-radius-full);
+    background: var(--flg-glass-tint-solid);
+    box-shadow:
+      inset 0 0 0 1px var(--flg-control-border),
+      var(--flg-list-card-shadow);
+    color: var(--flg-text);
+    font-size: var(--flg-text-xs);
+    font-weight: var(--flg-weight-semibold);
+    line-height: 16px;
+  }
+  .flg-kanban-refusal-label > svg {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    margin-top: 1px;
+    color: var(--flg-danger);
+  }
+  .flg-kanban-refusal-label::after {
+    content: attr(data-reason);
+  }
+
+  /* The floating card (KD1 `.mk-fly`, `.mk-d1 .mk-fly`): a copy of the card in a popover, in the top
+     layer. The popover stands still at the corner of the viewport, with none of the box, margin,
+     colours or list marker the browser gives it; the copy in it moves by its `translate`. The copy
+     keeps the solid tint of the card, once, as KD1 fills it; it is tilted round its middle, lifted
+     by a deeper shadow, with its handle in the accent. It has none of the transitions of a card:
+     the drag writes its `translate` on every frame, which the one of the lift would make trail
+     behind the pointer. */
+  .flg-kanban-drag {
+    position: fixed;
+    inset: auto;
+    top: 0;
+    left: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    list-style: none;
+    overflow: visible;
+    pointer-events: none;
+  }
+  .flg-kanban-drag [data-floating] {
+    box-shadow:
+      0 2px 6px rgba(0, 0, 0, 0.08),
+      var(--flg-glass-shadow);
+    rotate: 2.5deg;
+    transition: none;
+  }
+  .flg-kanban-drag [data-floating] > .flg-kanban-handle {
+    opacity: 1;
+    color: var(--flg-accent-text);
   }
 
   /* Under 600px of the board (KM1 `.mk-snap`, `.mk-ph-col`, `.mk-ph-strip`; spec §3.11): a column
@@ -661,5 +866,28 @@
     .flg-kanban-column {
       scroll-snap-align: center;
     }
+  }
+  /* While a card is dragged the row does not snap: snapping would pull back each step that the
+     drag scrolls it by. Once the card is let go the row snaps to the nearest column again. */
+  .flg-kanban[data-dragging] > .flg-kanban-scroller {
+    scroll-snap-type: none;
+  }
+
+  /* While a card is dragged the whole page has the cursor of the drag (the drag marks <html>, as
+     data-grid.css does for its own), since the pointer is far from the card that was pressed, and
+     no text is selected under it. Every scroll goes at once, over a `scroll-behavior: smooth` of
+     the app's: auto-scroll reads how far each of its steps went as soon as it scrolls, and a
+     smooth one would not have moved yet, so it would rest until the pointer moved again. */
+  html[data-flg-kanban-cursor='grabbing'],
+  html[data-flg-kanban-cursor='grabbing'] * {
+    cursor: grabbing !important;
+    user-select: none;
+    scroll-behavior: auto !important;
+  }
+  html[data-flg-kanban-cursor='not-allowed'],
+  html[data-flg-kanban-cursor='not-allowed'] * {
+    cursor: not-allowed !important;
+    user-select: none;
+    scroll-behavior: auto !important;
   }
 }

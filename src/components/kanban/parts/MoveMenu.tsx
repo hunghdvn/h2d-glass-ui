@@ -36,6 +36,21 @@ const STEPS: readonly {
   { step: 'bottom', icon: <ChevronIcon direction="down" />, keys: null, word: 'moveToBottom' },
 ];
 
+export interface MoveMenuProps {
+  id: string;
+  /** The handle of the card, found when the menu opens. */
+  reference: () => HTMLElement | null;
+  restoreFocusTo: () => HTMLElement | null;
+  open: boolean;
+  /** The name of the card. */
+  name: string;
+  /** What the menu lists; `null` while it is closed. */
+  state: MenuState | null;
+  labels: KanbanLabels;
+  onChoose: (choice: MoveChoice) => void;
+  onClose: () => void;
+}
+
 /**
  * The one move menu of a board (spec §3.6), the menu of the library (`MenuPanel`) as the row menu
  * of the DataGrid composes it. It opens under the handle of its card: the columns of the board,
@@ -54,20 +69,7 @@ export function MoveMenu({
   labels,
   onChoose,
   onClose,
-}: {
-  id: string;
-  /** The handle of the card, found when the menu opens. */
-  reference: () => HTMLElement | null;
-  restoreFocusTo: () => HTMLElement | null;
-  open: boolean;
-  /** The name of the card. */
-  name: string;
-  /** What the menu lists; `null` while it is closed. */
-  state: MenuState | null;
-  labels: KanbanLabels;
-  onChoose: (choice: MoveChoice) => void;
-  onClose: () => void;
-}): ReactElement {
+}: MoveMenuProps): ReactElement {
   const tree = useMemo(() => ({ closeAll: onClose }), [onClose]);
   const within = state?.within ?? null;
   return (

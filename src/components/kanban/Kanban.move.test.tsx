@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import * as ReactModule from 'react';
 import {
   ViewTransition,
   createRef,
@@ -17,7 +18,7 @@ import { DEAL_COLUMNS, MovingBoard } from '../../../tests/kanban-deals';
 import type { MovingBoardControls } from '../../../tests/kanban-deals';
 import { IS_REACT_19 } from '../../internal/react-version';
 import { resetDevWarnings } from '../../internal/warn';
-import { Kanban, KanbanCard, KanbanColumn } from './Kanban';
+import { Kanban, KanbanCard, KanbanColumn, MOVED_MS } from './Kanban';
 import type { KanbanCardLinkProps, KanbanOrder, KanbanProps } from './Kanban';
 import { defaultKanbanLabels } from './labels';
 
@@ -455,6 +456,10 @@ describe('a movable board', () => {
   });
 });
 
+// React 19.2 has <Activity>; React 18 has not, so the test that uses it runs on React 19 only. A
+// namespace import, so that the missing export is undefined rather than an error on React 18.
+const Activity = (ReactModule as { Activity?: typeof ReactModule.Activity }).Activity;
+
 const N1 = 'Gia hạn hợp đồng 2027';
 const link = (name: string) => screen.getByRole('link', { name });
 const region = (name: string) => screen.getByRole('region', { name });
@@ -822,6 +827,47 @@ describe('focus after a move', () => {
     expect(marked()).toEqual([item(N1)]);
   });
 
+  it('stops the mark timer when the board goes', () => {
+    // Counted on the fake clock, not with a spy on `globalThis.setTimeout`: the top-level
+    // `vi.restoreAllMocks()` of a later test would put back the fake that the spy wrapped, long
+    // after `vi.useRealTimers()`, and a later test on real timers would wait forever.
+    const { unmount } = render(<MovingBoard answer="now" />);
+    link(N1).focus();
+    moveKey(link(N1), 'ArrowRight');
+    expect(marked()).toEqual([item(N1)]);
+    // The sentence of the live region comes a task later, and its render asks the scroll edges for
+    // a frame: once both have run, the mark timer is the only one left.
+    act(() => void vi.advanceTimersByTime(0));
+    act(() => void vi.advanceTimersByTime(100));
+    expect(marked()).toEqual([item(N1)]);
+    expect(vi.getTimerCount()).toBe(1);
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.skipIf(Activity === undefined)(
+    'takes the mark off a card that an Activity hid and showed again',
+    () => {
+      const Hideable = Activity!;
+      const page = (mode: 'visible' | 'hidden') => (
+        <Hideable mode={mode}>
+          <MovingBoard answer="now" />
+        </Hideable>
+      );
+      const { rerender } = render(page('visible'));
+      link(N1).focus();
+      moveKey(link(N1), 'ArrowRight');
+      expect(marked()).toEqual([item(N1)]);
+      act(() => void vi.advanceTimersByTime(300));
+      // A route kept by Next 16: the effects are cleaned up and run again, the state is kept.
+      rerender(page('hidden'));
+      act(() => void vi.advanceTimersByTime(2000));
+      rerender(page('visible'));
+      act(() => void vi.advanceTimersByTime(MOVED_MS));
+      expect(marked()).toEqual([]);
+    },
+  );
+
   describe('confirmed by the OK of a modal drawn after the board', () => {
     /**
      * Renders the board with a modal after it, which asks before each move. The modal closes in a
@@ -1001,5 +1047,31 @@ describe('focus after a move', () => {
       expect(document.activeElement).toBe(link(N1));
       expect(marked()).toEqual([item(N1)]);
     });
+
+    it.runIf(IS_REACT_19)(
+      'lets go of a card whose focus went to the page while the commit waited',
+      async () => {
+        waitForFont();
+        const controls = createRef<MovingBoardControls>();
+        render(
+          <ViewTransition>
+            <MovingBoard controls={controls} />
+          </ViewTransition>,
+        );
+        const n2 = link('n2');
+        n2.focus();
+        await act(async () => {
+          startTransition(() => controls.current!.removeCard('n3'));
+        });
+        await wait(100);
+        expect(n2.isConnected).toBe(true);
+        // A press on the page outside any control, while the layout effects wait.
+        n2.blur();
+        await wait(500);
+        // The app takes the card out later: the focus stays on the page.
+        act(() => controls.current!.removeCard('n2'));
+        expect(document.activeElement).toBe(document.body);
+      },
+    );
   });
 });

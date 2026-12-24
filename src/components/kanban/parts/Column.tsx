@@ -3,7 +3,7 @@ import { useId, useRef } from 'react';
 import type { ReactElement } from 'react';
 import { dataAttr } from '../../../internal/data-attr';
 import { hasContent } from '../../../internal/has-content';
-import { InboxIcon, PanelCollapseIcon, StatusIcon } from '../../../internal/icons';
+import { BanIcon, InboxIcon, PanelCollapseIcon, StatusIcon } from '../../../internal/icons';
 import { Badge } from '../../badge/Badge';
 import { IconButton } from '../../icon-button/IconButton';
 import { Skeleton } from '../../skeleton/Skeleton';
@@ -53,6 +53,8 @@ export function ColumnView({
   const empty = column.cards.length === 0 && !column.loading;
   const collapsible = props.collapsible === true;
   const hasActions = hasContent(props.actions) || collapsible;
+  // The parts a drag shows (spec §3.4): drawn once, hidden, so the drag adds and takes out no node.
+  const movable = helpId !== undefined;
   const bodyRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLOListElement>(null);
   // The fades at the ends of the body, and a stop for Tab on a body of plain cards that overflows.
@@ -114,7 +116,8 @@ export function ColumnView({
             <span>{hasContent(props.empty) ? props.empty : labels.emptyColumn}</span>
           </div>
         ) : null}
-        {/* Safari drops the list semantics of a list with `list-style: none`; the role says it again. */}
+        {/* Safari drops the list semantics of a list with `list-style: none`; the role says it
+            again. */}
         {/* eslint-disable-next-line jsx-a11y/no-redundant-roles */}
         <ol
           ref={listRef}
@@ -152,8 +155,18 @@ export function ColumnView({
                   }
                 />
               ))}
+          {/* Where a dragged card would land: placed and shown by the drag. */}
+          {movable ? <li className="flg-kanban-slot" aria-hidden="true" /> : null}
         </ol>
       </div>
+      {/* What a column that refuses a dragged card shows: the drag writes the reason. */}
+      {movable ? (
+        <div className="flg-kanban-refusal" aria-hidden="true">
+          <span className="flg-kanban-refusal-label">
+            <BanIcon width={14} height={14} />
+          </span>
+        </div>
+      ) : null}
       {hasContent(props.footer) ? (
         <div className="flg-kanban-column-footer">{props.footer}</div>
       ) : null}

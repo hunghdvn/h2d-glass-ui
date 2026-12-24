@@ -1,13 +1,17 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, waitFor, within } from 'storybook/test';
 import { PAGE_RULES } from '../../.storybook/app-shell-demo';
+import { atSize, centreOf, clicksOf, dropAt, landed } from '../../.storybook/kanban-drag';
 import {
   WAIT,
   all,
+  bodyOf,
   box,
   card,
   column,
   delay,
+  followed,
+  linkOf,
   moveKeys,
   rootOf,
   voiceOf,
@@ -17,6 +21,7 @@ import { onPlatform } from '../../.storybook/platform';
 import { realUserEventFor, settled } from '../../.storybook/real-input';
 import type { RealUserEvent } from '../../.storybook/real-input';
 import { toast } from '../index';
+import { RecruitingPipeline } from './pipeline-example/RecruitingPipeline';
 import { SAVE_DELAY_MS, SalesPipeline } from './pipeline-example/SalesPipeline';
 
 // The page "Examples/Pipeline": the sales pipeline of a CRM and the hiring pipeline of an HRM, put
@@ -38,6 +43,12 @@ const A_PAGE = { stage: 'page', a11y: { config: { rules: PAGE_RULES } } };
 const sales = (
   <main>
     <SalesPipeline />
+  </main>
+);
+
+const recruiting = (
+  <main>
+    <RecruitingPipeline />
   </main>
 );
 
@@ -364,5 +375,73 @@ export const PipelineCrmSaves: Story = {
     // It is back with its data too: it never reached "Đàm phán", so "Tiềm năng" takes it.
     await real.keyboard(moveKeys('ArrowLeft'));
     await focusedAt(root, c2, 'Tiềm năng', 0);
+  },
+};
+
+/**
+ * The hiring pipeline, a board that sorts itself (Review Focus 5): a candidate moved with the keys
+ * lands among equal scores by name, with the focus; a column takes no move within; a drop takes the
+ * whole column. Its cards are links, which no step of the play follows.
+ */
+export const PipelineHrmFlows: Story = {
+  tags: ['no-visual'],
+  parameters: A_PAGE,
+  beforeEach: [onPlatform('other')],
+  render: () => recruiting,
+  play: async ({ canvasElement }) => {
+    const real = await realUserEventFor('PipelineHrmFlows: the keys and pointer of a real user');
+    if (!real) return;
+    const page = within(canvasElement);
+    const root = rootOf(canvasElement);
+    const voice = voiceOf(root);
+    const clicks = clicksOf();
+    try {
+      // 1. One `h1`, which names the board; the board sorts itself, by score and then by name.
+      const headings = canvasElement.querySelectorAll('h1');
+      await expect(headings).toHaveLength(1);
+      await expect(headings[0]).toHaveTextContent('Tuyển dụng: Chuyên viên kinh doanh');
+      await expect(page.getByText('Phòng Kinh doanh · 11 ứng viên')).toBeVisible();
+      await expect(page.getByRole('group', { name: 'Tuyển dụng: Chuyên viên kinh doanh' })).toBe(
+        root,
+      );
+      await expect(root).toHaveAttribute('data-order', 'sorted');
+      await expect(titlesIn(root, 'Phỏng vấn')).toEqual([
+        'Bùi Thanh Tâm',
+        'Đặng Minh Khoa',
+        'Hoàng Yến Nhi',
+      ]);
+      await expect(emptyOf(root, 'Nhận việc')).toBe('Chưa có ứng viên');
+
+      // 2. A candidate moved on goes where the score and the name put them, with the focus.
+      const s1 = 'Lê Hoàng Anh';
+      const interview = ['Bùi Thanh Tâm', 'Đặng Minh Khoa', s1, 'Hoàng Yến Nhi'];
+      linkOf(card(root, s1))!.focus();
+      await real.keyboard(moveKeys('ArrowRight'));
+      await voice.says('Lê Hoàng Anh đã sang Phỏng vấn');
+      await followed(root, s1, 'Phỏng vấn', 2);
+      await expect(titlesIn(root, 'Phỏng vấn')).toEqual(interview);
+      await expect(card(root, s1)).toHaveTextContent('Mới vào bước này');
+
+      // 3. No move within a column: the board says why.
+      await real.keyboard(moveKeys('ArrowUp'));
+      await voice.says('Bảng này tự sắp thẻ, nên thẻ chỉ dời được sang cột khác.');
+      await expect(titlesIn(root, 'Phỏng vấn')).toEqual(interview);
+
+      // 4. A drop takes the whole column, here the empty one.
+      const o1 = 'Mai Anh Thư';
+      await atSize(1440, 900, async () => {
+        const hired = bodyOf(column(root, 'Nhận việc'));
+        await dropAt(real, card(root, o1), hired, centreOf(hired));
+        await landed(root);
+        await waitFor(() => expect(titlesIn(root, 'Nhận việc')).toEqual([o1]), WAIT);
+        await expect(emptyOf(root, 'Nhận việc')).toBeUndefined();
+        await expect(emptyOf(root, 'Đề nghị')).toBe('Chưa có thẻ');
+      });
+
+      await expect(clicks.heard, 'no link is followed').toEqual([]);
+    } finally {
+      clicks.stop();
+      voice.stop();
+    }
   },
 };

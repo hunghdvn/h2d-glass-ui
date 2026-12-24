@@ -87,10 +87,10 @@ function dismissToasts() {
 // the board takes the rest of it, and the columns have the width the board gives them.
 
 /**
- * One `h1`; what the board of this kind shows from its data; and at the size of the tag, a page that
- * does not scroll, whose open columns are 300px wide, or on a phone 85% of the board, which is then
- * at least 400px tall. The window of the test has a size of its own, so the story sets the one it
- * draws at (the Storybook UI has no way to, and the shots are taken at the size of the tag).
+ * One `h1`; what the board of this kind shows from its data; and at the size of the tag, a page
+ * that does not scroll, whose open columns are 300px wide, or on a phone 85% of the board, which is
+ * then at least 400px tall. The window of the test has a size of its own, so the story sets the one
+ * it draws at (the Storybook UI has no way to, and the shots are taken at the size of the tag).
  */
 async function checkLook(root: HTMLElement, width: number, height: number, kind: 'crm' | 'hrm') {
   await expect(root.querySelectorAll('h1')).toHaveLength(1);

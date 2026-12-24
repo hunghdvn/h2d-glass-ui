@@ -65,8 +65,8 @@
   min-height: 0;
 }
 
-/* The content of the cards as the mockup KC1 draws it, with CSS of the app's: the icon of a Badge,
-   and the stars of a Rating in the meta row. */
+/* The content of the cards as the Kanban docs draw them, with CSS of the app's: the icon of a
+   Badge, and the stars of a Rating in the meta row. */
 .pipeline-board .flg-kanban-card .flg-badge > svg {
   flex: none;
   width: 11px;

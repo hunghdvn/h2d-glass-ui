@@ -98,8 +98,8 @@ export function SalesPipeline(): ReactElement {
 
   /**
    * Moves a deal where the board asks, then saves it. By the keys of its neighbours, not by an
-   * index: a filtered board shows part of a stage only (spec §3.3). `lost` is the answer of the
-   * Dialog for a move to "Chốt thua".
+   * index: a filtered board shows part of a stage only (see 'Moving cards' on the Kanban page).
+   * `lost` is the answer of the Dialog for a move to "Chốt thua".
    */
   const move = (asked: KanbanCardMove, lost?: { reason: string; note: string }) => {
     const id = String(asked.card);
@@ -136,13 +136,13 @@ export function SalesPipeline(): ReactElement {
     });
   };
 
-  // A move to "Chốt thua" changes nothing yet: the Dialog asks why first (Claude chốt 2).
+  // A move to "Chốt thua" changes nothing yet: the Dialog asks why first.
   const onCardMove = (asked: KanbanCardMove) => {
     if (asked.to.column === 'lost' && asked.from.column !== 'lost') setAsking(asked);
     else move(asked);
   };
 
-  // A deal that went through negotiation does not go back to "Tiềm năng" (Claude chốt 3).
+  // A deal that went through negotiation does not go back to "Tiềm năng".
   const canMove: KanbanCanMove = (card, _from, to) =>
     to === 'prospect' && byId.get(String(card))?.negotiated === true
       ? 'Deal đã qua đàm phán'
@@ -165,7 +165,7 @@ export function SalesPipeline(): ReactElement {
         collapsible={stage.collapsed}
         defaultCollapsed={stage.collapsed}
         // The count is the whole stage's, so a limit warns while a filter is on; the total is
-        // that of the deals on show (Claude chốt 4).
+        // that of the deals on show.
         count={inStage.length}
         summary={moneyShort(shown.reduce((sum, deal) => sum + deal.amount, 0))}
         empty={inStage.length === 0 ? 'Chưa có deal' : 'Không có deal khớp bộ lọc'}

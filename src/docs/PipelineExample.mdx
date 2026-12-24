@@ -66,10 +66,12 @@ is the sales pipeline.
 
 ## Moving deals
 
-A move changes the data at once, and is saved after (the example waits 800 ms in place of a server).
-When the save fails, the deal goes back beside the neighbours it had, with the data it had, and a
+A move changes the data at once, and is saved after (the example waits 800 ms in place of a server,
+and keeps a copy of what the server has). When the save fails, the deal goes back to where the
+server still has it, beside the neighbours that are still there, with the data it has there, and a
 Toast says so. This happens only if that save was of the latest move of that deal: the failure of a
-move that a later one has replaced changes nothing, and says nothing.
+move that a later one has replaced changes nothing, and says nothing. So when two quick moves of a
+deal both fail, it goes back to where it was before both.
 
 A move to "Chốt thua" asks first. A `Dialog` wants a reason, and takes a note; "Huỷ" changes
 nothing, and the card stays where it was, with the focus. The board says the sentence of a move when

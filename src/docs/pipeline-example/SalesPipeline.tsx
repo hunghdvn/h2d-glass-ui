@@ -45,13 +45,13 @@ const OWNER_ORDER: readonly OwnerId[] = ['TB', 'LH', 'PH', 'VL'];
 /** A key of the board as the id of a deal. */
 const idOf = (key: KanbanKey | null) => (key === null ? null : String(key));
 
-/** What a failed save puts back, besides the place: the data the move changed. */
+/** The data a move changes besides the place, which a failed save puts back. */
 type Kept = Pick<Deal, 'negotiated' | 'lostReason' | 'activities'>;
 
 /**
  * The sales pipeline of a CRM. A move changes the data at once and is saved after; a save that
- * fails puts the deal back where it was. A move to "Chốt thua" asks for a reason first. A deal
- * opens in a Drawer beside the board.
+ * fails puts the deal back where the server has it. A move to "Chốt thua" asks for a reason first.
+ * A deal opens in a Drawer beside the board.
  */
 export function SalesPipeline(): ReactElement {
   const titleId = useId();
@@ -65,9 +65,12 @@ export function SalesPipeline(): ReactElement {
   const cardOf = useDealCards(openId, setOpenId);
   const byId = useMemo(() => new Map(deals.map((deal) => [deal.id, deal])), [deals]);
 
-  // The pretend server. Each move has a number, and each deal keeps the number of its latest move:
-  // the failure of an older one is dropped, since the place it would put back is not the place to
-  // go back to any more. The answers that are still on their way when the page goes do nothing.
+  // The pretend server. `saved` is what it has: a move it saves is made there too. Each move has a
+  // number, and each deal keeps the number of its latest move. When the save of the latest move
+  // fails, the deal goes back to where the server has it, with the data it has there; the failure
+  // of an older move is dropped, since a later move has replaced it. The answers that are still on
+  // their way when the page goes do nothing.
+  const saved = useRef<readonly Deal[]>(INITIAL_DEALS);
   const moves = useRef(0);
   const latest = useRef(new Map<string, number>());
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
@@ -79,18 +82,28 @@ export function SalesPipeline(): ReactElement {
     };
   }, []);
 
-  /** Saves move `ticket` of `deal`; on a failure it goes back to `back`, with the data it had. */
-  const save = (deal: Deal, ticket: number, back: DealPlace, kept: Kept) => {
+  /** Saves move `ticket` of the deal `id`, which put it at `place` with `change`. */
+  const save = (id: string, ticket: number, place: DealPlace, change?: Partial<Kept>) => {
     // Drawn now, when the deal moves, and not when the answer comes.
     const fails = failSometimes && Math.random() < FAIL_RATE;
-    latest.current.set(deal.id, ticket);
+    latest.current.set(id, ticket);
     const timer = setTimeout(() => {
       timers.current.delete(timer);
-      if (!fails || latest.current.get(deal.id) !== ticket) return;
-      setDeals((now) => placeDeal(now, deal.id, back, kept));
+      if (!fails) {
+        // The server makes the move as the page did.
+        saved.current = placeDeal(saved.current, id, place, change);
+        return;
+      }
+      // A later move of the deal has replaced this one: its own answer decides.
+      if (latest.current.get(id) !== ticket) return;
+      const kept = saved.current.find((deal) => deal.id === id);
+      const back = placeOf(saved.current, id);
+      if (kept === undefined || back === null) return;
+      const { negotiated, lostReason, activities } = kept;
+      setDeals((now) => placeDeal(now, id, back, { negotiated, lostReason, activities }));
       toast.error({
         title: 'Không lưu được',
-        description: `${deal.title} đã về ${STAGE_TITLES[back.stage]}.`,
+        description: `${kept.title} đã về ${STAGE_TITLES[back.stage]}.`,
       });
     }, SAVE_DELAY_MS);
     timers.current.add(timer);
@@ -104,8 +117,7 @@ export function SalesPipeline(): ReactElement {
   const move = (asked: KanbanCardMove, lost?: { reason: string; note: string }) => {
     const id = String(asked.card);
     const deal = byId.get(id);
-    const back = placeOf(deals, id);
-    if (deal === undefined || back === null) return;
+    if (deal === undefined) return;
     const to = asked.to.column as StageId;
     moves.current += 1;
     const ticket = moves.current;
@@ -129,11 +141,7 @@ export function SalesPipeline(): ReactElement {
     }
     const place = { stage: to, after: idOf(asked.to.after), before: idOf(asked.to.before) };
     setDeals((now) => placeDeal(now, id, place, change));
-    save(deal, ticket, back, {
-      negotiated: deal.negotiated,
-      lostReason: deal.lostReason,
-      activities: deal.activities,
-    });
+    save(id, ticket, place, change);
   };
 
   // A move to "Chốt thua" changes nothing yet: the Dialog asks why first.
@@ -148,9 +156,15 @@ export function SalesPipeline(): ReactElement {
       ? 'Deal đã qua đàm phán'
       : true;
 
-  // Every other deal keeps its object, so every other card keeps its element.
-  const rename = (id: string, title: string) =>
-    setDeals((now) => now.map((deal) => (deal.id === id ? { ...deal, title } : deal)));
+  // A new name is not sent through the pretend server: it is written to its copy at once, so a
+  // deal put back after a failed save keeps it, and so does the Toast that says so. Every other
+  // deal keeps its object, so every other card keeps its element.
+  const rename = (id: string, title: string) => {
+    const renamed = (list: readonly Deal[]) =>
+      list.map((deal) => (deal.id === id ? { ...deal, title } : deal));
+    saved.current = renamed(saved.current);
+    setDeals(renamed);
+  };
 
   const columns = STAGES.map((stage) => {
     const inStage = deals.filter((deal) => deal.stage === stage.id);

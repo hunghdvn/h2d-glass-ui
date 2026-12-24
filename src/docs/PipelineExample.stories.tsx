@@ -397,7 +397,8 @@ const toastsOf = (root: Element) =>
  * The saves that fail (Review Focus 2), from the data at first. The failure of a move that a later
  * move of the same card replaced changes nothing: no card goes back, no toast. The failure of the
  * latest move puts the card back where it was, by its neighbours, with its data, says so in a
- * toast, and the focus follows the card back.
+ * toast, and the focus follows the card back. When two moves of a card both fail, it goes back to
+ * where the server still has it, before both.
  */
 export const PipelineCrmSaves: Story = {
   tags: ['no-visual'],
@@ -443,6 +444,42 @@ export const PipelineCrmSaves: Story = {
     // It is back with its data too: it never reached "Đàm phán", so "Tiềm năng" takes it.
     await real.keyboard(moveKeys('ArrowLeft'));
     await focusedAt(root, c2, 'Tiềm năng', 0);
+
+    // Two quick moves of one card whose saves both fail, as they do while the server is down: the
+    // card goes back to where the server still has it, before both moves, with the data it has
+    // there. "Phần mềm kế toán" goes to "Tiếp cận" first, and that move is saved.
+    const p1 = 'Phần mềm kế toán';
+    titleOf(card(root, p1)).focus();
+    await real.keyboard(moveKeys('ArrowRight'));
+    await focusedAt(root, p1, 'Tiếp cận', 0);
+    random!.mockReturnValueOnce(0);
+    random!.mockReturnValueOnce(0);
+    await real.keyboard(moveKeys('ArrowRight'));
+    await focusedAt(root, p1, 'Đàm phán', 0);
+    await real.keyboard(moveKeys('ArrowRight'));
+    await focusedAt(root, p1, 'Chốt thắng', 0);
+    await waitFor(
+      () =>
+        expect(toastsOf(canvasElement)).toContainEqual({
+          title: 'Không lưu được',
+          description: 'Phần mềm kế toán đã về Tiếp cận.',
+        }),
+      { timeout: 2 * SAVE_DELAY_MS + WAIT.timeout },
+    );
+    await focusedAt(root, p1, 'Tiếp cận', 0);
+    // Its activity has the move that was saved, and neither of the two the server refused.
+    await real.click(titleOf(card(root, p1)));
+    const drawer = await page.findByRole('dialog', { name: p1 }, WAIT);
+    await expect(all(drawer, '.flg-timeline-title').map((title) => title.textContent)).toEqual([
+      'Chuyển giai đoạn Tiềm năng → Tiếp cận',
+      'Tạo deal',
+    ]);
+    await real.keyboard('{Escape}');
+    await waitFor(() => expect(drawer).not.toHaveAttribute('open'), WAIT);
+    await focusedAt(root, p1, 'Tiếp cận', 0);
+    // The server never had it in "Đàm phán", so "Tiềm năng" takes it.
+    await real.keyboard(moveKeys('ArrowLeft'));
+    await focusedAt(root, p1, 'Tiềm năng', 0);
   },
 };
 

@@ -136,7 +136,8 @@ const freshCard = (deal: Deal) => dealCard(deal, { current: false, onOpen: OPEN_
 /**
  * What the bench measured; `ms` for a mount or a move, the rest for a drag. `targets` are the
  * columns that were the target of the drag in one frame or more, in the order they first were;
- * `rowScroll` is the furthest the row of columns scrolled sideways during the drag, in px.
+ * `rowScroll` is the furthest the row of columns scrolled sideways during the drag, in px, from
+ * where it was at the press.
  */
 interface PerfResult {
   kind: 'mount' | 'move' | 'drag';
@@ -170,8 +171,11 @@ function afterNextFrame(done: (at: number) => void) {
   });
 }
 
-/** How long the drag of the bench runs, in ms. */
+/** How long the drag of the bench runs, in ms, when the engine draws frames often enough. */
 const DRAG_MS = 4000;
+
+/** The longest the drag rests at its right stop, in ms, when frames are few (see `driveDrag`). */
+const STOP_CAP_MS = 3000;
 
 /** Sends a pointer event of the pointer `HELD`, a mouse with its button down, at `point`. */
 function sendPointer(target: EventTarget, type: string, point: Point) {
@@ -192,15 +196,21 @@ function sendPointer(target: EventTarget, type: string, point: Point) {
 }
 
 /**
- * A drag of `ms` across every column (spec §3.12), one move a frame. The third card with a handle
- * of the first column is pressed; `x` goes from the middle of that column to 8px inside the right
- * edge of the row of columns in 1.5 s, rests 0.5 s, goes back to 8px inside its left edge in 1.5 s
- * and rests 0.5 s, so the row scrolls each way; `y` goes up and down once a second between 60px
- * below the top of what is seen of the first column's body and 8px above its bottom, so a body or
- * the page scrolls. Then the browser takes the pointer back and the card lands. The frames are
- * timed, and the long tasks where the engine reports them. Each frame notes which column is the
- * target (`data-drop="target"`) and how far the row has scrolled, so a play can tell where the drag
- * went at any frame rate.
+ * A drag of `ms` across the row of columns, which it scrolls sideways (spec §3.12): at 1280px it
+ * reaches c5 in Chromium and c4 in Firefox and WebKit, not every column. One move a frame. The
+ * third card with a handle of the first column is pressed; `x` goes from the middle of that column
+ * to 8px inside the right edge of the row of columns in 1.5 s, rests 0.5 s, goes back to 8px inside
+ * its left edge in 1.5 s and rests 0.5 s, so the row scrolls each way; `y` goes up and down once a
+ * second between 60px below the top of what is seen of the first column's body and 8px above its
+ * bottom, so a body or the page scrolls. Then the browser takes the pointer back and the card
+ * lands. The frames are timed, and the long tasks where the engine reports them.
+ *
+ * Each frame notes which column is the target (`data-drop="target"`) and how far the row has
+ * scrolled since the press. The row scrolls a step a frame while the pointer is near its edge, so
+ * the rest at the right stop goes on past 0.5 s until 3 frames have put the pointer there (by
+ * `STOP_CAP_MS` at the stop at most), and `x` comes back that much later: the row scrolls, and a
+ * column past its edge is reached, at a few frames a second too. At 60 frames a second it rests
+ * 0.5 s, as before.
  */
 async function driveDrag(root: HTMLElement, ms: number): Promise<PerfResult> {
   const sections = all(root, ':scope > .flg-kanban-scroller > section.flg-kanban-column');
@@ -216,17 +226,18 @@ async function driveDrag(root: HTMLElement, ms: number): Promise<PerfResult> {
   const top = Math.max(body.top, 0) + 60;
   const bottom = Math.min(body.bottom, window.innerHeight) - 8;
   const start = middleX(first);
-  const pointAt = (t: number): Point => {
-    const x =
-      t < 1500
-        ? start + ((right - start) * t) / 1500
-        : t < 2000
-          ? right
-          : t < 3500
-            ? right + ((left - right) * (t - 2000)) / 1500
-            : left;
+  /** `x` at `t` on the path as planned, with a rest of 0.5 s at the right stop. */
+  const xAt = (t: number) =>
+    t < 1500
+      ? start + ((right - start) * t) / 1500
+      : t < 2000
+        ? right
+        : t < 3500
+          ? right + ((left - right) * (t - 2000)) / 1500
+          : left;
+  const yAt = (t: number) => {
     const phase = (t % 1000) / 1000;
-    return { x, y: top + (bottom - top) * (1 - Math.abs(2 * phase - 1)) };
+    return top + (bottom - top) * (1 - Math.abs(2 * phase - 1));
   };
 
   const longTasks: number[] = [];
@@ -236,22 +247,36 @@ async function driveDrag(root: HTMLElement, ms: number): Promise<PerfResult> {
       })
     : null;
   observer?.observe({ type: 'longtask' });
+  const rowAt = scroller.scrollLeft;
   const held = pressHeld(pressed);
   const stamps: number[] = [];
   const targets = new Set<string>();
   let rowScroll = 0;
+  // The rest at the right stop: the frames that have put the pointer there; `due`, the time of the
+  // first frame from 2000 ms on, when it was planned to end; and `late`, how much later than `due`
+  // it did end, which delays the rest of `x` (`null` while it lasts). `y` keeps its beat.
+  let atStop = 0;
+  let due: number | null = null;
+  let late: number | null = null;
   await new Promise<void>((resolve) => {
     const frame = (now: number) => {
       stamps.push(now);
       const target = sections.findIndex((section) => section.dataset.drop === 'target');
       if (target >= 0) targets.add(`c${target}`);
-      rowScroll = Math.max(rowScroll, scroller.scrollLeft);
+      rowScroll = Math.max(rowScroll, scroller.scrollLeft - rowAt);
       const t = now - stamps[0]!;
-      if (t >= ms) {
+      if (late === null && t >= 2000) {
+        due ??= t;
+        if (atStop >= 3 || t >= 1500 + STOP_CAP_MS) late = t - due;
+      }
+      if (late !== null && t - late >= ms) {
         resolve();
         return;
       }
-      sendPointer(document, 'pointermove', pointAt(t));
+      const resting = late === null && t >= 1500;
+      if (resting) atStop += 1;
+      const x = resting ? right : xAt(t - (late ?? 0));
+      sendPointer(document, 'pointermove', { x, y: yAt(t) });
       requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
@@ -557,8 +582,9 @@ async function inside(inner: Element, outer: { top: number; bottom: number }, wh
 /**
  * How fast a board of 500 cards draws and moves (spec §3.12), in a window of 1280 × 720, on the
  * board in a box 640px tall: three mounts, three moves with the keys while the elements of the
- * cards that did not change are kept (as the example does), and a drag of 4 seconds across every
- * column. The console says every number, in every engine.
+ * cards that did not change are kept (as the example does), and a drag of 4 seconds across the row,
+ * which it scrolls sideways: at 1280px it reaches c5 in Chromium and c4 in Firefox and WebKit, not
+ * every column. The console says every number, in every engine.
  *
  * In solid mode, for the whole play: a headless browser has no GPU, so the `backdrop-filter` of the
  * columns is drawn in software, and the times of the frames would measure that rasteriser rather
@@ -571,9 +597,12 @@ async function inside(inner: Element, outer: { top: number; bottom: number }, wh
  * more than 60 frames. Firefox and WebKit only say their numbers: this is the development build,
  * headless, where Firefox draws at 30 Hz and is slow across the row, and WebKit (on Windows, and
  * 2–3 times slower again on the Linux of CI) draws about 10 frames a second while any card of 500
- * is held. Every engine checks, at any frame rate, that the drag went its way: it began over its
- * own column, reached one past the edge of the row at 1280 (from "Báo giá" on), and scrolled the
- * row; and that it moved nothing. Outside Vitest the play only says the numbers.
+ * is held. Every engine checks that the drag went its way: it began over its own column, reached
+ * one past the edge of the row at 1280 (from "Báo giá" on), and scrolled the row; and that it moved
+ * nothing. The drag rests at its right stop until three frames have put the pointer there, so the
+ * row scrolls and a column past its edge is reached at a few frames a second too (`driveDrag`); the
+ * first column needs a frame or two in the 0.2 s the pointer starts over it. Outside Vitest the
+ * play only says the numbers.
  */
 export const KanbanPerf500: Story = {
   tags: ['no-visual'],
@@ -609,7 +638,7 @@ export const KanbanPerf500: Story = {
         await afterLayout();
       }
       const keyMoves = perfMoves.mock.calls.length;
-      const drag = await pressBench(canvasElement, 'drag', DRAG_MS + 8000);
+      const drag = await pressBench(canvasElement, 'drag', DRAG_MS + STOP_CAP_MS + 8000);
       console.info(
         `KanbanPerf500 ${engine ?? 'outside Vitest'}: mount ${mounts.join(', ')} ms, ` +
           `move ${moves.join(', ')} ms, drag p95 ${drag.p95} max ${drag.max} ms ` +
@@ -710,13 +739,17 @@ export const KanbanFullColumnTarget: Story = {
         await lifted(root);
         const sideways: number[] = [];
         const scrolledBodies = new Set<number>();
-        await frameUntil(() => {
-          sideways.push(row.scrollLeft);
-          bodies.forEach((body, i) => {
-            if (body.scrollTop !== 0) scrolledBodies.add(i);
-          });
-          return page.scrollTop - pageAt > 200;
-        }, 'the page scrolls 200px down');
+        await frameUntil(
+          () => {
+            sideways.push(row.scrollLeft);
+            bodies.forEach((body, i) => {
+              if (body.scrollTop !== 0) scrolledBodies.add(i);
+            });
+            return page.scrollTop - pageAt > 200;
+          },
+          'the page scrolls 200px down',
+          15_000,
+        );
         await expect(new Set(sideways), 'the row keeps its place').toEqual(new Set([rowAt]));
         await expect([...scrolledBodies], 'no body of a column scrolls').toEqual([]);
 
@@ -801,7 +834,11 @@ export const KanbanInAppShell: Story = {
         const drag = pressHeld(item);
         await drag.to({ x: middleX(prospect), y: window.innerHeight - 8 });
         await lifted(root);
-        await frameUntil(() => page.scrollTop - pageAt > 200, 'the page scrolls 200px down');
+        await frameUntil(
+          () => page.scrollTop - pageAt > 200,
+          'the page scrolls 200px down',
+          15_000,
+        );
         await expect(main.scrollTop).toBe(0);
         await expect(sidebar.scrollTop).toBe(sidebarAt);
         await expect(box(header).top, 'the header stays at the top').toBe(0);
@@ -809,7 +846,11 @@ export const KanbanInAppShell: Story = {
         // Over the header, in the top 40px of the window: the page scrolls back.
         const down = page.scrollTop;
         await drag.to({ x: middleX(prospect), y: 20 });
-        await frameUntil(() => down - page.scrollTop > 100, 'the page scrolls 100px back up');
+        await frameUntil(
+          () => down - page.scrollTop > 100,
+          'the page scrolls 100px back up',
+          15_000,
+        );
 
         await drag.to({ x: middleX(prospect), y: window.innerHeight / 2 });
         await standsStill(page, 'the page stops');

@@ -23,6 +23,7 @@ describe('the deals of the pipeline', () => {
     expect(moneyShort(630_000_000)).toBe('630 tr ₫');
     expect(moneyShort(4_580_000_000)).toBe('4,58 tỷ ₫');
     expect(moneyShort(1_200_000_000)).toBe('1,20 tỷ ₫');
+    expect(moneyShort(999_600_000)).toBe('1,00 tỷ ₫');
     expect(moneyShort(0)).toBe('0 ₫');
     expect(dayMonth('2026-11-20')).toBe('20/11');
     expect(daysBetween('2026-11-10', EXAMPLE_TODAY)).toBe(4);

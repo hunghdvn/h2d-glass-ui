@@ -321,12 +321,16 @@ export const INITIAL_DEALS: readonly Deal[] = [
 export const moneyFull = (amount: number): string =>
   `${new Intl.NumberFormat('vi-VN').format(amount)} ₫`;
 
-/** The total of a column: "4,58 tỷ ₫" from a billion up, "785 tr ₫" below. */
+/**
+ * The total of a column: "785 tr ₫" in millions, and "4,58 tỷ ₫" once that rounds to a thousand
+ * millions or more, so 999.6 million is "1,00 tỷ ₫" and never "1000 tr ₫".
+ */
 export function moneyShort(amount: number): string {
   if (amount === 0) return '0 ₫';
-  return amount >= 1e9
+  const millions = Math.round(amount / 1e6);
+  return millions >= 1000
     ? `${(Math.round(amount / 1e7) / 100).toFixed(2).replace('.', ',')} tỷ ₫`
-    : `${Math.round(amount / 1e6)} tr ₫`;
+    : `${millions} tr ₫`;
 }
 
 /** `2026-11-20` as `20/11`. */

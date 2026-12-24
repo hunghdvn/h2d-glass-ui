@@ -1,0 +1,95 @@
+/* The CSS of the example "Pipeline". Nothing here is in the library: it lays the page out, and the
+   rules for the content of the cards are the app's own. It is not in a layer, so it wins over the
+   library's without `!important`. */
+
+/* The page is as tall as the window, and the board takes what the head and the filters leave, so
+   the columns scroll inside the board. `.pipeline-page` is the container of the query below. */
+.pipeline-page {
+  container: pipeline / inline-size;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  /* A container has no width of its own: it fills its row, in a grid or a flex column too. */
+  width: 100%;
+  width: -webkit-fill-available;
+  width: -moz-available;
+  width: stretch;
+  height: 100dvh;
+  padding: 24px;
+  font-family: var(--flg-font-sans);
+  color: var(--flg-text);
+}
+
+.pipeline-title {
+  margin: 0;
+  font-size: var(--flg-text-lg);
+  font-weight: var(--flg-weight-semibold);
+}
+.pipeline-sub {
+  margin: 2px 0 0;
+  font-size: var(--flg-text-xs);
+  color: var(--flg-text-muted);
+}
+
+.pipeline-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.pipeline-search {
+  width: 280px;
+}
+.pipeline-owner {
+  width: 240px;
+}
+.pipeline-switch {
+  margin-left: auto;
+}
+@container pipeline (width < 600px) {
+  .pipeline-search,
+  .pipeline-owner {
+    width: 100%;
+  }
+  .pipeline-switch {
+    margin-left: 0;
+  }
+}
+
+.pipeline-board {
+  flex: 1;
+  min-height: 0;
+}
+
+/* The content of the cards as the mockup KC1 draws it, with CSS of the app's: the icon of a Badge,
+   and the stars of a Rating in the meta row. */
+.pipeline-board .flg-kanban-card .flg-badge > svg {
+  flex: none;
+  width: 11px;
+  height: 11px;
+}
+.pipeline-board .flg-kanban-card .flg-rating {
+  margin-right: 2px;
+}
+.pipeline-board .flg-kanban-card .flg-rating-stars {
+  margin: 0 -3px;
+}
+
+/* The form of the reason for a lost deal. */
+.pipeline-reason {
+  display: grid;
+  gap: 14px;
+}
+
+/* The Drawer of a deal: the owner beside their avatar, and the heading of the activity. */
+.pipeline-person {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.pipeline-activity {
+  margin: 6px 0 0;
+  font-size: var(--flg-text-sm);
+  font-weight: var(--flg-weight-semibold);
+}

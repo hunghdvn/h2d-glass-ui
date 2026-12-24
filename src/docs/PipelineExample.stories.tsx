@@ -1,0 +1,360 @@
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect, waitFor, within } from 'storybook/test';
+import { PAGE_RULES } from '../../.storybook/app-shell-demo';
+import {
+  WAIT,
+  all,
+  card,
+  column,
+  delay,
+  moveKeys,
+  rootOf,
+  voiceOf,
+  whereIs,
+} from '../../.storybook/kanban-queries';
+import { onPlatform } from '../../.storybook/platform';
+import { realUserEventFor, settled } from '../../.storybook/real-input';
+import type { RealUserEvent } from '../../.storybook/real-input';
+import { toast } from '../index';
+import { SAVE_DELAY_MS, SalesPipeline } from './pipeline-example/SalesPipeline';
+
+// The page "Examples/Pipeline": the sales pipeline of a CRM and the hiring pipeline of an HRM, put
+// together from the Kanban and the components the library already has (a filter bar, a Dialog, a
+// Drawer with a DescriptionList and a Timeline, a Toaster). The code is in `pipeline-example/`, and
+// `PipelineExample.mdx` shows that very code, so what a reader copies is what the stories run.
+const meta = {
+  title: 'Examples/Pipeline',
+} satisfies Meta;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+// Both boards are pages: the stage is `page`, and axe is asked the rules about pages (one `h1`, the
+// landmarks), as the record page and the application of "Examples/App shell" are.
+const A_PAGE = { stage: 'page', a11y: { config: { rules: PAGE_RULES } } };
+
+// The board is the content of the page that an application's own frame holds, in its `main`.
+const sales = (
+  <main>
+    <SalesPipeline />
+  </main>
+);
+
+/** The stand-in for `Math.random` of the story that runs: what a save draws when a card moves. */
+let random: { mockReturnValueOnce: (value: number) => void } | null = null;
+
+/**
+ * Every save succeeds (0.9 is not below 1/3), unless the play asks for one draw of 0. A plain
+ * stand-in and not `spyOn`: Storybook logs each call of its spies as an action, whose id it draws
+ * from `Math.random`, so a spy on `Math.random` calls itself until the stack runs out. Vitest's own
+ * messages to Playwright draw from the `Math.random` it kept when it loaded, so they take nothing
+ * from the queue.
+ */
+function mathRandom() {
+  const real = Math.random;
+  const queued: number[] = [];
+  Math.random = () => queued.shift() ?? 0.9;
+  random = { mockReturnValueOnce: (value) => queued.push(value) };
+  return () => {
+    random = null;
+    Math.random = real;
+  };
+}
+
+/** The toasts are the store's: none is left over from the story before, nor for the next one. */
+function dismissToasts() {
+  toast.dismiss();
+  return () => toast.dismiss();
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Behaviour, in the real engines: the keys, presses and choices are real (Playwright). A play
+// without real input fails clearly on CI and is skipped elsewhere.
+
+/** The title of a card, its focus point: a button on this board, which opens the deal. */
+const titleOf = (item: Element) =>
+  item.querySelector<HTMLElement>(':scope > .flg-kanban-card-head > .flg-kanban-card-title')!;
+
+/** The titles of the cards of an open column, in order. */
+const titlesIn = (root: Element, name: string) =>
+  all(column(root, name), '.flg-kanban-card-title').map((title) => title.textContent);
+
+const summaryOf = (root: Element, name: string) =>
+  column(root, name).querySelector('.flg-kanban-column-summary')?.textContent;
+
+/** What a screen reader hears of the count of a column. */
+const countOf = (root: Element, name: string) =>
+  column(root, name).querySelector('.flg-kanban-count > .flg-visually-hidden')?.textContent;
+
+const emptyOf = (root: Element, name: string) =>
+  column(root, name).querySelector('.flg-kanban-empty')?.textContent;
+
+/** That the card with this title is at `index` of the column `name`, its title with the focus. */
+const focusedAt = (root: Element, title: string, name: string, index: number) =>
+  waitFor(() => {
+    expect(whereIs(root, title)).toEqual({ column: name, index });
+    expect(titleOf(card(root, title))).toHaveFocus();
+  }, WAIT);
+
+/** Chooses `option` in the Select of `trigger`, with a real pointer. */
+async function choose(real: RealUserEvent, trigger: HTMLElement, option: string) {
+  await real.click(trigger);
+  await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'true'), WAIT);
+  const listbox = document.getElementById(trigger.getAttribute('aria-controls')!)!;
+  await settled(listbox);
+  await real.click(within(listbox).getByRole('option', { name: option }));
+  await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'), WAIT);
+}
+
+/**
+ * The CRM from the keyboard and the pointer, each step from where the one before left it: the
+ * totals and counts of the columns; the search and the owner filter, under which a move lands among
+ * the deals the board does not show (by key); a move to "Tiềm năng" refused for a deal that went
+ * through negotiation; a move to "Chốt thua" that asks for a reason first, cancelled and then
+ * confirmed; and a deal opened in the Drawer and renamed there, its card current while it is open.
+ */
+export const PipelineCrmFlows: Story = {
+  tags: ['no-visual'],
+  parameters: A_PAGE,
+  beforeEach: [onPlatform('other'), mathRandom, dismissToasts],
+  render: () => sales,
+  play: async ({ canvasElement }) => {
+    const real = await realUserEventFor('PipelineCrmFlows: the keys and presses of a real user');
+    if (!real) return;
+    const page = within(canvasElement);
+    const root = rootOf(canvasElement);
+    const voice = voiceOf(root);
+    try {
+      // 1. One `h1`, which names the board; four open columns and the strip of "Chốt thua"; the
+      //    count of "Đàm phán" over its limit; the totals.
+      const headings = canvasElement.querySelectorAll('h1');
+      await expect(headings).toHaveLength(1);
+      await expect(headings[0]).toHaveTextContent('Pipeline bán hàng');
+      await expect(page.getByRole('group', { name: 'Pipeline bán hàng' })).toBe(root);
+      const open = all(root, 'section.flg-kanban-column:not(.flg-kanban-strip)');
+      await expect(open.map((section) => section.querySelector('h2')?.textContent)).toEqual([
+        'Tiềm năng',
+        'Tiếp cận',
+        'Đàm phán',
+        'Chốt thắng',
+      ]);
+      await expect(within(root).getByRole('button', { name: 'Chốt thua, 5 thẻ' })).toBeVisible();
+      await expect(countOf(root, 'Đàm phán')).toBe('4 thẻ, vượt giới hạn 3');
+      await expect(summaryOf(root, 'Tiềm năng')).toBe('785 tr ₫');
+      await expect(summaryOf(root, 'Tiếp cận')).toBe('630 tr ₫');
+      await expect(summaryOf(root, 'Đàm phán')).toBe('4,58 tỷ ₫');
+      await expect(summaryOf(root, 'Chốt thắng')).toBe('245 tr ₫');
+
+      // 2. The search: the totals are those of the deals on show, the count that of the stage.
+      await real.type(page.getByRole('searchbox', { name: 'Tìm deal' }), 'gia han');
+      await waitFor(() => {
+        expect(titlesIn(root, 'Đàm phán')).toEqual(['Gia hạn hợp đồng 2027']);
+        expect(summaryOf(root, 'Đàm phán')).toBe('1,20 tỷ ₫');
+        expect(countOf(root, 'Đàm phán')).toBe('4 thẻ, vượt giới hạn 3');
+        expect(titlesIn(root, 'Tiềm năng')).toEqual([]);
+        expect(emptyOf(root, 'Tiềm năng')).toBe('Không có deal khớp bộ lọc');
+        expect(summaryOf(root, 'Tiềm năng')).toBe('0 ₫');
+      }, WAIT);
+      await real.click(page.getByRole('button', { name: 'Xoá chữ tìm' }));
+      await waitFor(() => expect(titlesIn(root, 'Tiềm năng')).toHaveLength(4), WAIT);
+
+      // 3. The owner filter (Review Focus 1, 4): "Phần mềm kế toán" goes into a column that shows
+      //    no deal, then before the one deal "Đàm phán" shows; without the filter, it is just
+      //    before that deal there too, and no other deal has moved.
+      const owner = page.getByRole('combobox', { name: 'Người phụ trách' });
+      await choose(real, owner, 'Phạm Gia Huy');
+      await waitFor(() => {
+        expect(titlesIn(root, 'Tiềm năng')).toEqual(['Phần mềm kế toán', 'Đào tạo nhân sự']);
+        expect(summaryOf(root, 'Tiềm năng')).toBe('145 tr ₫');
+        expect(titlesIn(root, 'Tiếp cận')).toEqual([]);
+        expect(summaryOf(root, 'Tiếp cận')).toBe('0 ₫');
+        expect(titlesIn(root, 'Đàm phán')).toEqual(['Bản quyền Office 365']);
+        expect(summaryOf(root, 'Đàm phán')).toBe('320 tr ₫');
+      }, WAIT);
+      const p1 = 'Phần mềm kế toán';
+      titleOf(card(root, p1)).focus();
+      await real.keyboard(moveKeys('ArrowRight'));
+      await voice.says('Phần mềm kế toán đã sang Tiếp cận, vị trí 1 trên 1');
+      await focusedAt(root, p1, 'Tiếp cận', 0);
+      await expect(summaryOf(root, 'Tiếp cận')).toBe('85 tr ₫');
+      await expect(summaryOf(root, 'Tiềm năng')).toBe('60 tr ₫');
+      await real.keyboard(moveKeys('ArrowRight'));
+      await voice.says('Phần mềm kế toán đã sang Đàm phán, vị trí 1 trên 2');
+      await focusedAt(root, p1, 'Đàm phán', 0);
+      await expect(titlesIn(root, 'Đàm phán')).toEqual([p1, 'Bản quyền Office 365']);
+      await expect(summaryOf(root, 'Đàm phán')).toBe('405 tr ₫');
+      await expect(countOf(root, 'Đàm phán')).toBe('5 thẻ, vượt giới hạn 3');
+      await choose(real, owner, 'Tất cả người phụ trách');
+      await waitFor(() => expect(titlesIn(root, 'Đàm phán')).toHaveLength(5), WAIT);
+      for (const [title, index] of [
+        ['Gia hạn hợp đồng 2027', 0],
+        ['Nâng cấp máy chủ', 1],
+        [p1, 2],
+        ['Bản quyền Office 365', 3],
+        ['Tủ điện công nghiệp', 4],
+      ] as const) {
+        await expect(whereIs(root, title)).toEqual({ column: 'Đàm phán', index });
+      }
+      await expect(whereIs(root, 'Gói CRM 50 người dùng')).toEqual({
+        column: 'Tiếp cận',
+        index: 0,
+      });
+      await expect(whereIs(root, 'Bảo trì hệ thống 2027')).toEqual({
+        column: 'Tiếp cận',
+        index: 1,
+      });
+
+      // 4. A deal that went through negotiation does not go back to "Tiềm năng", and says why.
+      const n2 = 'Nâng cấp máy chủ';
+      titleOf(card(root, n2)).focus();
+      await real.keyboard(moveKeys('ArrowLeft'));
+      await voice.says('Nâng cấp máy chủ đã sang Tiếp cận, vị trí 2 trên 3');
+      await focusedAt(root, n2, 'Tiếp cận', 1);
+      await real.keyboard(moveKeys('ArrowLeft'));
+      await voice.says('Nâng cấp máy chủ không sang Tiềm năng được: Deal đã qua đàm phán');
+      await focusedAt(root, n2, 'Tiếp cận', 1);
+
+      // 5. "Chốt thua" from the move menu: the board says its sentence when it asks the app,
+      //    before the app asks for a reason (Claude chốt 2). "Huỷ" changes nothing and gives the
+      //    focus back to the card; "Chốt thua" with a reason moves it into the collapsed column,
+      //    whose strip takes the focus.
+      const n4 = 'Tủ điện công nghiệp';
+      const menu = root.querySelector<HTMLElement>(':scope > .flg-kanban-menu')!;
+      const askLost = async () => {
+        await real.keyboard('{Shift>}{F10}{/Shift}');
+        await waitFor(() => {
+          expect(menu.matches(':popover-open')).toBe(true);
+          expect(menu).toHaveAttribute('aria-label', `Dời ${n4}`);
+          expect(menu.contains(document.activeElement)).toBe(true);
+        }, WAIT);
+        within(menu).getByRole('menuitemradio', { name: 'Chốt thua' }).focus();
+        await real.keyboard('{Enter}');
+        await voice.says('Tủ điện công nghiệp đã sang đầu cột Chốt thua, cột đang thu gọn');
+        const dialog = await page.findByRole('dialog', { name: 'Lý do chốt thua' }, WAIT);
+        await expect(dialog).toHaveAccessibleDescription(
+          'Deal “Tủ điện công nghiệp” sẽ chuyển sang Chốt thua.',
+        );
+        await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true), WAIT);
+        return dialog;
+      };
+      titleOf(card(root, n4)).focus();
+      let dialog = await askLost();
+      await real.click(within(dialog).getByRole('button', { name: 'Huỷ' }));
+      await waitFor(() => expect(dialog).not.toHaveAttribute('open'), WAIT);
+      await focusedAt(root, n4, 'Đàm phán', 3);
+
+      dialog = await askLost();
+      // Without a reason the form says so, and stays open.
+      await real.click(within(dialog).getByRole('button', { name: 'Chốt thua' }));
+      await expect(await within(dialog).findByText('Chọn một lý do')).toBeVisible();
+      await choose(
+        real,
+        within(dialog).getByRole('combobox', { name: 'Lý do' }),
+        'Không đủ ngân sách',
+      );
+      await real.click(within(dialog).getByRole('button', { name: 'Chốt thua' }));
+      await waitFor(() => expect(dialog).not.toHaveAttribute('open'), WAIT);
+      await waitFor(
+        () => expect(within(root).getByRole('button', { name: 'Chốt thua, 6 thẻ' })).toHaveFocus(),
+        WAIT,
+      );
+      await expect(titlesIn(root, 'Đàm phán')).toEqual([
+        'Gia hạn hợp đồng 2027',
+        p1,
+        'Bản quyền Office 365',
+      ]);
+
+      // 6. The Drawer of a deal (Review Focus 3): its card is current while it is open; a name
+      //    edited there shows on the card at once, which stays where it was, and the focus goes
+      //    back to it.
+      const n1 = 'Gia hạn hợp đồng 2027';
+      await real.click(titleOf(card(root, n1)));
+      const drawer = await page.findByRole('dialog', { name: n1 }, WAIT);
+      await expect(titleOf(card(root, n1))).toHaveAttribute('aria-current', 'true');
+      await expect(all(drawer, '.flg-timeline-title').map((title) => title.textContent)).toEqual(
+        expect.arrayContaining(['Tạo deal', 'Cuộc gọi với Nguyễn Minh Anh']),
+      );
+      const nameRow = all(drawer, '.flg-description-item').find(
+        (item) => item.querySelector('dt')?.textContent === 'Tên deal',
+      )!;
+      await real.click(within(drawer).getByRole('button', { name: 'Sửa Tên deal' }));
+      const field = await waitFor(() => {
+        const found = nameRow.querySelector<HTMLInputElement>('input');
+        expect(found).toHaveFocus();
+        return found!;
+      }, WAIT);
+      await real.fill(field, 'Gia hạn hợp đồng 2028');
+      await real.keyboard('{Enter}');
+      await waitFor(
+        () => expect(nameRow.querySelector('[aria-live]')).toHaveTextContent('Đã lưu'),
+        WAIT,
+      );
+      await real.keyboard('{Escape}');
+      await waitFor(() => expect(drawer).not.toHaveAttribute('open'), WAIT);
+      await focusedAt(root, 'Gia hạn hợp đồng 2028', 'Đàm phán', 0);
+      await expect(canvasElement.querySelectorAll('[aria-current]')).toHaveLength(0);
+    } finally {
+      voice.stop();
+    }
+  },
+};
+
+/** The titles and the descriptions of the toasts on show. */
+const toastsOf = (root: Element) =>
+  all(root, '.flg-toast').map((item) => ({
+    title: item.querySelector('.flg-toast-title')?.textContent,
+    description: item.querySelector('.flg-toast-description')?.textContent,
+  }));
+
+/**
+ * The saves that fail (Review Focus 2), from the data at first. The failure of a move that a later
+ * move of the same card replaced changes nothing: no card goes back, no toast. The failure of the
+ * latest move puts the card back where it was, by its neighbours, with its data, says so in a
+ * toast, and the focus follows the card back.
+ */
+export const PipelineCrmSaves: Story = {
+  tags: ['no-visual'],
+  parameters: A_PAGE,
+  beforeEach: [onPlatform('other'), mathRandom, dismissToasts],
+  render: () => sales,
+  play: async ({ canvasElement }) => {
+    const real = await realUserEventFor('PipelineCrmSaves: the move keys of a real keyboard');
+    if (!real) return;
+    const page = within(canvasElement);
+    const root = rootOf(canvasElement);
+    const failing = page.getByRole('switch', { name: 'Lưu đôi khi thất bại' });
+    await real.click(failing);
+    await waitFor(() => expect(failing).toBeChecked(), WAIT);
+
+    // The first save fails, but the second move of the card replaced it before it came back.
+    const c1 = 'Gói CRM 50 người dùng';
+    random!.mockReturnValueOnce(0);
+    titleOf(card(root, c1)).focus();
+    await real.keyboard(moveKeys('ArrowRight'));
+    await focusedAt(root, c1, 'Đàm phán', 0);
+    await real.keyboard(moveKeys('ArrowRight'));
+    await focusedAt(root, c1, 'Chốt thắng', 0);
+    await delay(SAVE_DELAY_MS * 2 + 400);
+    await expect(whereIs(root, c1)).toEqual({ column: 'Chốt thắng', index: 0 });
+    await expect(toastsOf(canvasElement).map((one) => one.title)).not.toContain('Không lưu được');
+
+    // The save of the latest move fails: the card goes back, and the focus with it.
+    const c2 = 'Bảo trì hệ thống 2027';
+    random!.mockReturnValueOnce(0);
+    titleOf(card(root, c2)).focus();
+    await real.keyboard(moveKeys('ArrowRight'));
+    await focusedAt(root, c2, 'Đàm phán', 0);
+    await waitFor(
+      () =>
+        expect(toastsOf(canvasElement)).toContainEqual({
+          title: 'Không lưu được',
+          description: 'Bảo trì hệ thống 2027 đã về Tiếp cận.',
+        }),
+      { timeout: SAVE_DELAY_MS + WAIT.timeout },
+    );
+    await focusedAt(root, c2, 'Tiếp cận', 0);
+    // It is back with its data too: it never reached "Đàm phán", so "Tiềm năng" takes it.
+    await real.keyboard(moveKeys('ArrowLeft'));
+    await focusedAt(root, c2, 'Tiềm năng', 0);
+  },
+};

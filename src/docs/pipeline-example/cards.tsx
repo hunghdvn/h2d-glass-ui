@@ -76,7 +76,8 @@ export function dealCard(deal: Deal, { current, onOpen }: DealCardOptions): Reac
 
 /**
  * `dealCard` with a cache: the same deal object, open or not as before, gives the same element. A
- * changed deal is a new object, so the `WeakMap` misses it and drops the old one with it.
+ * changed deal is a new object, so the `WeakMap` misses it and drops the old one with it. Pass a
+ * stable `onOpen` (a state setter, or a `useCallback`): a new one builds every element again.
  */
 export function useDealCards(
   currentId: string | null,

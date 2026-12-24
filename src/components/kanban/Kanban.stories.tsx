@@ -978,8 +978,15 @@ export const KanbanDragBetween: Story = {
   play: async ({ canvasElement }) => {
     const root = rootOf(canvasElement);
     await checkAtRest(root);
+    // The gap as laid out, without the lift of a card under the real pointer (`translate`, 1px up):
+    // a story before this one may have left the pointer where this board draws a card.
+    const laidOut = (title: string) => {
+      const item = card(root, title);
+      const lift = Number.parseFloat(css(item).translate.split(' ')[1] ?? '0') || 0;
+      return { top: box(item).top - lift, bottom: box(item).bottom - lift };
+    };
     await near(
-      box(card(root, 'Website thương mại')).top - box(card(root, 'Hệ thống chấm công')).bottom,
+      laidOut('Website thương mại').top - laidOut('Hệ thống chấm công').bottom,
       8,
       'the gap between the two cards of "Chốt thắng"',
     );

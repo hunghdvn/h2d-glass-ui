@@ -358,8 +358,10 @@ export function placeOf(deals: readonly Deal[], id: string): DealPlace | null {
 
 /**
  * The deals with one moved: just after `after`, else just before `before`, else at the start of the
- * stage, else at the end. Keys and not an index, so a move on a filtered board lands right among
- * the deals it does not show. Every other deal keeps its object.
+ * stage, else at the end. A neighbour counts only while it is in `place.stage`: one that has left
+ * it since (a deal put back after a failed save, whose neighbour moved meanwhile) is passed over.
+ * Keys and not an index, so a move on a filtered board lands right among the deals it does not
+ * show. Every other deal keeps its object.
  */
 export function placeDeal(
   deals: readonly Deal[],
@@ -370,9 +372,11 @@ export function placeDeal(
   const taken = deals.find((deal) => deal.id === id);
   if (!taken) return [...deals];
   const rest = deals.filter((deal) => deal !== taken);
-  const indexOf = (other: string | null) => rest.findIndex((deal) => deal.id === other);
-  const after = indexOf(place.after);
-  let at = after < 0 ? indexOf(place.before) : after + 1;
+  // A neighbour counts only while it is still in the stage.
+  const inStage = (other: string | null) =>
+    rest.findIndex((deal) => deal.id === other && deal.stage === place.stage);
+  const after = inStage(place.after);
+  let at = after < 0 ? inStage(place.before) : after + 1;
   if (at < 0) at = rest.findIndex((deal) => deal.stage === place.stage);
   if (at < 0) at = rest.length;
   rest.splice(at, 0, { ...taken, ...change, stage: place.stage });

@@ -88,4 +88,30 @@ describe('the deals of the pipeline', () => {
     const back = placeDeal(moved, 'p1', placeOf(INITIAL_DEALS, 'p1')!);
     expect(back.map((deal) => deal.id)).toEqual(INITIAL_DEALS.map((deal) => deal.id));
   });
+
+  it('ignores a neighbour that has left the stage', () => {
+    // n3 goes back beside n2 and n4, but n2 has gone to "Tiếp cận" meanwhile: n4 places it.
+    const n2InContact = placeDeal(INITIAL_DEALS, 'n2', {
+      stage: 'contact',
+      after: null,
+      before: null,
+    });
+    const afterGone = placeDeal(n2InContact, 'n3', {
+      stage: 'negotiation',
+      after: 'n2',
+      before: 'n4',
+    });
+    expect(idsIn(afterGone, 'negotiation')).toEqual(['n1', 'n3', 'n4']);
+    expect(idsIn(afterGone, 'contact')).toEqual(['n2', 'c1', 'c2']);
+
+    // The one neighbour, below, has gone to "Chốt thắng": the deal goes to the top of its stage.
+    const n2InWon = placeDeal(INITIAL_DEALS, 'n2', { stage: 'won', after: 'w2', before: null });
+    const beforeGone = placeDeal(n2InWon, 'n3', {
+      stage: 'negotiation',
+      after: null,
+      before: 'n2',
+    });
+    expect(idsIn(beforeGone, 'negotiation')).toEqual(['n3', 'n1', 'n4']);
+    expect(idsIn(beforeGone, 'won')).toEqual(['w1', 'w2', 'n2']);
+  });
 });

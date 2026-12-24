@@ -357,11 +357,12 @@ export function placeOf(deals: readonly Deal[], id: string): DealPlace | null {
 }
 
 /**
- * The deals with one moved: just after `after`, else just before `before`, else at the start of the
- * stage, else at the end. A neighbour counts only while it is in `place.stage`: one that has left
- * it since (a deal put back after a failed save, whose neighbour moved meanwhile) is passed over.
- * Keys and not an index, so a move on a filtered board lands right among the deals it does not
- * show. Every other deal keeps its object.
+ * The deals with one moved: just after `after`, else just before `before`. With neither in the
+ * stage, it goes to the end of the stage if it was last there (`before` is `null`), else to its
+ * start; and to the end of the list if the stage has no deal. A neighbour counts only while it is
+ * in `place.stage`: one that has left it since (a deal put back after a failed save, whose
+ * neighbour moved meanwhile) is passed over. Keys and not an index, so a move on a filtered board
+ * lands right among the deals it does not show. Every other deal keeps its object.
  */
 export function placeDeal(
   deals: readonly Deal[],
@@ -377,6 +378,11 @@ export function placeDeal(
     rest.findIndex((deal) => deal.id === other && deal.stage === place.stage);
   const after = inStage(place.after);
   let at = after < 0 ? inStage(place.before) : after + 1;
+  if (at < 0 && place.after !== null && place.before === null) {
+    // It was last, and the deal before it has left: it goes back to the end of the stage.
+    const last = rest.findLastIndex((deal) => deal.stage === place.stage);
+    at = last < 0 ? rest.length : last + 1;
+  }
   if (at < 0) at = rest.findIndex((deal) => deal.stage === place.stage);
   if (at < 0) at = rest.length;
   rest.splice(at, 0, { ...taken, ...change, stage: place.stage });

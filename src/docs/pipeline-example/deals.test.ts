@@ -114,4 +114,17 @@ describe('the deals of the pipeline', () => {
     expect(idsIn(beforeGone, 'negotiation')).toEqual(['n3', 'n1', 'n4']);
     expect(idsIn(beforeGone, 'won')).toEqual(['w1', 'w2', 'n2']);
   });
+
+  it('puts a deal that was last back at the end, when the deal before it has left', () => {
+    // n4 was last in "Đàm phán", after n3; n4 has moved to "Chốt thắng", and n3 to "Tiếp cận".
+    const n4InWon = placeDeal(INITIAL_DEALS, 'n4', { stage: 'won', after: 'w2', before: null });
+    const n3InContact = placeDeal(n4InWon, 'n3', { stage: 'contact', after: 'c2', before: null });
+    const back = placeDeal(n3InContact, 'n4', { stage: 'negotiation', after: 'n3', before: null });
+    expect(idsIn(back, 'negotiation')).toEqual(['n1', 'n2', 'n4']);
+
+    // In a stage that has no deal left, it goes to the end of the list.
+    const noWon = INITIAL_DEALS.filter((deal) => deal.stage !== 'won');
+    const alone = placeDeal(noWon, 'n4', { stage: 'won', after: 'w2', before: null });
+    expect(alone.at(-1)).toMatchObject({ id: 'n4', stage: 'won' });
+  });
 });

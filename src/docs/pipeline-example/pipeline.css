@@ -16,7 +16,10 @@
   width: -moz-available;
   width: stretch;
   height: 100dvh;
-  padding: 24px;
+  /* 36px at the bottom: the room the board's scroller keeps below its columns for the shadow of
+     the glass (its margin is -12px -24px -36px, its padding the same, kanban.css). With 24px the
+     scroller would reach 12px past the page, and a real page would scroll by 12px. */
+  padding: 24px 24px 36px;
   font-family: var(--flg-font-sans);
   color: var(--flg-text);
 }

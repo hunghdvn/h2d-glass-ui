@@ -4,6 +4,7 @@ import { PAGE_RULES } from '../../.storybook/app-shell-demo';
 import {
   WAIT,
   all,
+  box,
   card,
   column,
   delay,
@@ -144,6 +145,13 @@ export const PipelineCrmFlows: Story = {
       await expect(summaryOf(root, 'Tiếp cận')).toBe('630 tr ₫');
       await expect(summaryOf(root, 'Đàm phán')).toBe('4,58 tỷ ₫');
       await expect(summaryOf(root, 'Chốt thắng')).toBe('245 tr ₫');
+      // The room the board's scroller keeps below its columns is inside the page: a page that no
+      // stage clips does not scroll.
+      const pageBox = box(canvasElement.querySelector('.pipeline-page')!);
+      await expect(
+        box(root.querySelector(':scope > .flg-kanban-scroller')!).bottom,
+        'the board keeps its room inside the page',
+      ).toBeLessThanOrEqual(pageBox.bottom + 0.5);
 
       // 2. The search: the totals are those of the deals on show, the count that of the stage.
       await real.type(page.getByRole('searchbox', { name: 'Tìm deal' }), 'gia han');

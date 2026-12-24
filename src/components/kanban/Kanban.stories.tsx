@@ -4030,7 +4030,7 @@ export const KanbanMouseDrag: Story = {
       await near(new DOMMatrixReadOnly(css(w2).transform).f, height + 8, 'the shift of w2');
       const copy = floatingOf(root)!;
       await expect(popoverOf(root).matches(':popover-open')).toBe(true);
-      await expect(css(copy).rotate).toBe('2.5deg');
+      await expect(css(copy).rotate).toBe(`${TILT}deg`);
       await near(Number.parseFloat(css(copy).width), width, 'the floating card');
       await near(middleX(copy), between.x, 'the middle of the floating card');
       await near(middle(copy), between.y, 'the middle of the floating card');
@@ -4085,11 +4085,20 @@ export const KanbanMouseDrag: Story = {
         });
         await waitFor(() => expect(clicks.heard).toEqual([link(n1)]), WAIT);
         await expect(link(n1)).toHaveFocus();
-        await real.click(within(contact).getByRole('button', { name: 'Hội thảo khách hàng' }));
+        const button = within(contact).getByRole('button', { name: 'Hội thảo khách hàng' });
+        const onButton = { x: box(button).width / 2, y: box(button).height / 2 };
+        await real.dragAndDrop(button, button, {
+          sourcePosition: onButton,
+          targetPosition: { x: onButton.x + 3, y: onButton.y },
+        });
         await expect(dealOpened).toHaveBeenCalledTimes(1);
         const menu = root.querySelector<HTMLElement>(':scope > .flg-kanban-menu')!;
         const grip = handleOf(card(root, 'Nâng cấp máy chủ'));
-        await real.click(grip);
+        const onGrip = { x: box(grip).width / 2, y: box(grip).height / 2 };
+        await real.dragAndDrop(grip, grip, {
+          sourcePosition: onGrip,
+          targetPosition: { x: onGrip.x + 3, y: onGrip.y },
+        });
         await waitFor(() => {
           expect(menu.matches(':popover-open')).toBe(true);
           expect(grip).toHaveAttribute('aria-expanded', 'true');
@@ -4151,17 +4160,13 @@ export const KanbanMouseDrag: Story = {
         await underPointer('before the wheel');
         const before = placed();
         await real.wheel(body, { delta: { y: 120 } });
-        let last = -1;
-        await waitFor(
-          () => {
-            const now = body.scrollTop;
-            const resting = now === last;
-            last = now;
-            expect(now).toBeGreaterThan(0);
-            expect(resting, 'the body has stopped scrolling').toBe(true);
-          },
-          { timeout: 3000, interval: 100 },
-        );
+        // Read once a frame: at rest when three reads in a row are the same, past the top.
+        const reads: number[] = [];
+        await frameUntil(() => {
+          reads.push(body.scrollTop);
+          const [a, b, c] = reads.slice(-3);
+          return c !== undefined && c > 0 && a === b && b === c;
+        }, 'the body has stopped scrolling');
         await afterLayout();
         await expect(placed()).toBeGreaterThan(before);
         await underPointer('after the wheel');
@@ -4287,12 +4292,15 @@ export const KanbanMouseDrops: Story = {
         // was pressed is a click).
         await kit.drop(real, card(root, n4), frame, centreOf(bodyOf(prospect)));
         await landed(root);
+        await expect(kit.link(n4)).toHaveFocus();
         const outside = { x: box(sorted).right + 200, y: middle(sorted) };
         await kit.drop(real, card(root, n4), frame, outside);
         await landed(root);
+        await expect(kit.link(n4)).toHaveFocus();
         const own = card(root, n4);
         await kit.drop(real, own, frame, { x: middleX(own), y: middle(own) + 20 });
         await landed(root);
+        await expect(kit.link(n4)).toHaveFocus();
         await expect(dragMoves).not.toHaveBeenCalled();
         await expect(whereIs(root, n4)).toEqual({ column: 'Đàm phán', index: 3 });
         await kit.clean();
@@ -4913,10 +4921,6 @@ export const KanbanReducedMotion: Story = {
   ),
   play: async ({ canvasElement }) => {
     motionMoves.mockClear();
-    const real = await realUserEventFor(
-      'KanbanReducedMotion: the move keys of a real keyboard and the emulated preference',
-    );
-    if (!real) return;
     const root = rootOf(canvasElement);
     /**
      * A drag of the card `title` let go between the first two cards of "Chốt thắng": the tilt of
@@ -4950,11 +4954,15 @@ export const KanbanReducedMotion: Story = {
       const token = msOf(css(root).getPropertyValue('--flg-duration-normal'));
       await expect(token).toBeGreaterThan(0);
       await expect(await dropOf('Gia hạn hợp đồng 2027')).toEqual({
-        rotate: '2.5deg',
+        rotate: `${TILT}deg`,
         connected: true,
         durations: [token],
       });
       await landed(root);
+      const real = await realUserEventFor(
+        'KanbanReducedMotion: the move keys of a real keyboard and the emulated preference',
+      );
+      if (!real) return;
       const { cdp, server } = await import('vitest/browser');
       if (server.browser !== 'chromium') {
         console.info(

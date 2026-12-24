@@ -1126,9 +1126,15 @@ async function checkPipeline(browser, url, app) {
     await page.keyboard.press('Control+Shift+ArrowRight');
     await says('Phần mềm kế toán moved to Đàm phán, position 1 of 2');
     await holds('Đàm phán', ['Phần mềm kế toán', 'Gia hạn hợp đồng 2027']);
-    await waitUntil(page, 'the focus to follow Phần mềm kế toán', () =>
-      document.activeElement?.textContent?.includes('Phần mềm kế toán'),
-    );
+    // The focus is on the card's own link: the body's text holds every title, so text alone would pass
+    // with the focus lost.
+    await waitUntil(page, 'the focus to follow Phần mềm kế toán to its link', () => {
+      const focused = document.activeElement;
+      return (
+        focused?.matches('[aria-label="Pipeline dời được"] a.flg-kanban-card-title') === true &&
+        focused.textContent === 'Phần mềm kế toán'
+      );
+    });
 
     await link('Gia hạn hợp đồng 2027').focus();
     await page.keyboard.press('Control+Shift+ArrowRight');

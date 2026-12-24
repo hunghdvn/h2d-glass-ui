@@ -3,9 +3,15 @@
 // of Kanban.stories.tsx, so their ids stay those of one set of stories.
 //
 // One harness, `PerfBench`, serves the plays and a bench run outside the repo: its buttons, its
-// box and its result are a DOM API (`data-bench`). The bench opens a story with
-// `&args=bench:!true;layout:<box|page|shell>`, and a play that sees `bench` does nothing, so the
-// bench measures a cold page.
+// box and its result are a DOM API (`data-bench`), and a play that sees `bench` does nothing, so
+// the bench measures a cold page. The three stories render the same harness.
+//
+// KanbanPerf500 runs in solid mode through its story globals: a headless browser in CI has no GPU
+// (see the story). Story globals win over the globals of the URL, so `&globals=simulate:none`
+// cannot bring its glass back. A bench that measures the glass opens
+// `components-kanban--kanban-full-column-target` with `&args=bench:!true;layout:<box|page|shell>`
+// instead: that story has no story globals, renders the same harness and returns at once on
+// `bench`. For the numbers in solid mode, it adds `&globals=simulate:solid` to that address.
 
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useLayoutEffect, useRef, useState } from 'react';
@@ -557,7 +563,8 @@ async function inside(inner: Element, outer: { top: number; bottom: number }, wh
  * In solid mode, for the whole play: a headless browser has no GPU, so the `backdrop-filter` of the
  * columns is drawn in software, and the times of the frames would measure that rasteriser rather
  * than the board (a drag at a 95th percentile of 67–83 ms with the glass, 17 ms without it, in
- * Chromium). What the glass costs is measured by the bench of the PR, in a browser with a GPU.
+ * Chromium). What the glass costs is measured by the bench of the PR, in a browser with a GPU,
+ * on KanbanFullColumnTarget (the head of this file says why not here).
  *
  * Chromium alone, the engine of the budgets of spec §3.12, checks the loose limits of CI: a median
  * mount within 750 ms, a median move within 150 ms, frames within 50 ms at the 95th percentile, and

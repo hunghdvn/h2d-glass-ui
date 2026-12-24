@@ -42,6 +42,7 @@ import {
   lifted,
   msOf,
   popoverOf,
+  pressBy,
   pressHeld,
   slotPoint,
 } from '../../../.storybook/kanban-drag';
@@ -464,30 +465,21 @@ export const KanbanMouseDrag: Story = {
         // The button that Esc found down is let go where the page cannot hear it.
         escaped.cancel();
 
-        // Less than 4px is a press: the link's click, `onSelect`, the menu of the handle.
+        // Less than 4px is a press: the link's click, `onSelect`, the menu of the handle. Each
+        // slides 3px, and nothing scrolls under it before it is let go (`pressBy`).
         const started = drags.count();
-        const pressed = card(root, n1);
-        const half = { x: box(pressed).width / 2, y: box(pressed).height / 2 };
-        await real.dragAndDrop(pressed, pressed, {
-          sourcePosition: half,
-          targetPosition: { x: half.x + 3, y: half.y },
-        });
+        await pressBy(real, card(root, n1), 3);
         await waitFor(() => expect(clicks.heard).toEqual([link(n1)]), WAIT);
         await expect(link(n1)).toHaveFocus();
-        const button = within(contact).getByRole('button', { name: 'Hội thảo khách hàng' });
-        const onButton = { x: box(button).width / 2, y: box(button).height / 2 };
-        await real.dragAndDrop(button, button, {
-          sourcePosition: onButton,
-          targetPosition: { x: onButton.x + 3, y: onButton.y },
-        });
+        await pressBy(
+          real,
+          within(contact).getByRole('button', { name: 'Hội thảo khách hàng' }),
+          3,
+        );
         await expect(dealOpened).toHaveBeenCalledTimes(1);
         const menu = root.querySelector<HTMLElement>(':scope > .flg-kanban-menu')!;
         const grip = handleOf(card(root, 'Nâng cấp máy chủ'));
-        const onGrip = { x: box(grip).width / 2, y: box(grip).height / 2 };
-        await real.dragAndDrop(grip, grip, {
-          sourcePosition: onGrip,
-          targetPosition: { x: onGrip.x + 3, y: onGrip.y },
-        });
+        await pressBy(real, grip, 3);
         await waitFor(() => {
           expect(menu.matches(':popover-open')).toBe(true);
           expect(grip).toHaveAttribute('aria-expanded', 'true');

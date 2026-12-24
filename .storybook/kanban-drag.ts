@@ -161,6 +161,33 @@ export async function dropAt(real: RealUserEvent, item: Element, target: Element
 }
 
 /**
+ * A real press of `element` at its middle that slides `dx` px sideways before it is let go: less
+ * than the threshold of a drag (4px), it stays a click. The pointer rests on the element first,
+ * until its box holds still (a card lifts 1px under the pointer, over 120ms), so the release is
+ * `dx` from the press and no further. Nothing scrolls between the press and the release (`scroll:
+ * 'none'`): Playwright, finding the element still moving before the release, tries again with it
+ * scrolled to the end and then to the middle of its scroller, which in a column that overflows
+ * takes it from under the held button, and the release that follows it is a drag.
+ */
+export async function pressBy(real: RealUserEvent, element: Element, dx: number) {
+  // A new object for each call: Vitest scales the position it is given in place.
+  const half = () => ({ x: box(element).width / 2, y: box(element).height / 2 });
+  await real.hover(element, { position: half() });
+  const seen: string[] = [];
+  await frameUntil(() => {
+    seen.push(`${box(element).left} ${box(element).top}`);
+    const [a, b, c] = seen.slice(-3);
+    return c !== undefined && a === b && b === c;
+  }, 'the pressed element holds still under the pointer');
+  const at = half();
+  await real.dragAndDrop(element, element, {
+    sourcePosition: at,
+    targetPosition: { x: at.x + dx, y: at.y },
+    scroll: 'none',
+  });
+}
+
+/**
  * Where the pointer puts the slot at `index` of the open column `section` (spec §3.4, step 4): half
  * way between the middles of the cards on either side of the place, across the middle of the
  * column. The list is the one without `dragged`, where a card after it stands higher by its height

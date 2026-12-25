@@ -129,15 +129,23 @@ export const animationsOf = (element: Element | null) =>
     .getAnimations()
     .filter((animation) => (animation.effect as KeyframeEffect | null)?.target === element);
 
-/** Waits for the end of a drag: the floating card has landed (no animation of it runs) and gone. */
+/**
+ * Waits for the end of a drag: the floating card has landed (no animation of it runs) and gone. It
+ * lands in the first frame drawn once its flight is over. That frame can take seconds where a browser
+ * draws many cards in software, so the limit is there to catch a card that never lands, and says
+ * nothing of how fast one does.
+ */
 export async function landed(root: HTMLElement) {
   const copy = floatingOf(root);
-  await waitFor(() => {
-    expect(root).not.toHaveAttribute('data-dragging');
-    expect(animationsOf(copy)).toEqual([]);
-    expect(floatingOf(root)).toBeNull();
-    expect(popoverOf(root).matches(':popover-open')).toBe(false);
-  }, WAIT);
+  await waitFor(
+    () => {
+      expect(root).not.toHaveAttribute('data-dragging');
+      expect(animationsOf(copy)).toEqual([]);
+      expect(floatingOf(root)).toBeNull();
+      expect(popoverOf(root).matches(':popover-open')).toBe(false);
+    },
+    { timeout: 10_000 },
+  );
 }
 
 /** The alpha of a computed colour, in whichever syntax the engine writes it. */

@@ -161,7 +161,8 @@ The icons are the application's own:
 ### The stylesheet
 
 It is not in a layer, so it wins over the library's without `!important`. The page is as tall as the
-window and the board takes what is left, so the columns scroll inside the board. The 36px below are
+window and the board takes what is left, so the columns scroll inside the board. In a short window,
+or at a high zoom, `min-height` keeps 320px of board and the page scrolls. The 36px below are
 the room the board keeps for the shadow of its columns (see "Height" on the
 [Kanban](?path=/docs/components-kanban--docs) page).
 

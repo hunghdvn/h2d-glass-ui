@@ -3,7 +3,8 @@
    library's without `!important`. */
 
 /* The page is as tall as the window, and the board takes what the head and the filters leave, so
-   the columns scroll inside the board. `.pipeline-page` is the container of the query below. */
+   the columns scroll inside the board. In a short window, or at a high zoom, the page is taller than
+   the window and scrolls. `.pipeline-page` is the container of the query below. */
 .pipeline-page {
   container: pipeline / inline-size;
   box-sizing: border-box;
@@ -16,6 +17,8 @@
   width: -moz-available;
   width: stretch;
   height: 100dvh;
+  /* The head and the filters on a phone (212px), 320px of board, and the 36px below it. */
+  min-height: 568px;
   /* 36px at the bottom: the room the board's scroller keeps below its columns for the shadow of
      the glass (its margin is -12px -24px -36px, its padding the same, kanban.css). With 24px the
      scroller would reach 12px past the page, and a real page would scroll by 12px. */

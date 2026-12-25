@@ -147,6 +147,45 @@ export const PipelinePhone: Story = {
   play: ({ canvasElement }) => checkLook(canvasElement, 390, 844, 'crm'),
 };
 
+/**
+ * A window shorter than the page needs, as a wide one is at a high zoom: 1280x720 at 200%, and
+ * 1280x1024 at 400% (WCAG 1.4.10). The board keeps 320px, the page scrolls to its end, and the
+ * columns still scroll inside the board.
+ */
+export const PipelineShortWindow: Story = {
+  tags: ['no-visual'],
+  parameters: A_PAGE,
+  beforeEach: [onPlatform('other')],
+  render: () => sales,
+  play: async ({ canvasElement }) => {
+    const root = rootOf(canvasElement);
+    const page = canvasElement.querySelector('.pipeline-page')!;
+    await withViewport(async (viewport) => {
+      for (const [width, height] of [
+        [640, 360],
+        [320, 256],
+      ] as const) {
+        const at = `at ${width}x${height}`;
+        await viewport.set(width, height);
+        await expect(box(root).height, `the height of the board ${at}`).toBeGreaterThanOrEqual(
+          319.5,
+        );
+        await expect(
+          document.scrollingElement!.scrollHeight,
+          `the page scrolls to its end ${at}`,
+        ).toBeGreaterThanOrEqual(Math.floor(box(page).height));
+        await expect(box(page).height, `the page holds the board ${at}`).toBeGreaterThanOrEqual(
+          box(root).bottom - box(page).top,
+        );
+        const cards = bodyOf(column(root, 'Tiềm năng'));
+        await expect(cards.scrollHeight, `the column scrolls ${at}`).toBeGreaterThan(
+          cards.clientHeight,
+        );
+      }
+    });
+  },
+};
+
 // ---------------------------------------------------------------------------------------------------
 // Behaviour, in the real engines: the keys, presses and choices are real (Playwright). A play
 // without real input fails clearly on CI and is skipped elsewhere.

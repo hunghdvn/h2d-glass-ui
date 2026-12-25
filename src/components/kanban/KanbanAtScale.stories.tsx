@@ -1,6 +1,6 @@
 // The stories of Kanban at scale: a board of 500 cards, how fast it draws and moves (spec §3.12),
-// and two drags on it where the page is what scrolls (spec §3.4 "Tự cuộn"). They share the `title`
-// of Kanban.stories.tsx, so their ids stay those of one set of stories.
+// and two drags where the page is what scrolls (spec §3.4 "Tự cuộn"), on a board of 38. They share
+// the `title` of Kanban.stories.tsx, so their ids stay those of one set of stories.
 //
 // One harness, `PerfBench`, serves the plays and a bench run outside the repo: its buttons, its
 // box and its result are a DOM API (`data-bench`), and a play that sees `bench` does nothing, so
@@ -11,7 +11,8 @@
 // cannot bring its glass back. A bench that measures the glass opens
 // `components-kanban--kanban-full-column-target` with `&args=bench:!true;layout:<box|page|shell>`
 // instead: that story has no story globals, renders the same harness and returns at once on
-// `bench`. For the numbers in solid mode, it adds `&globals=simulate:solid` to that address.
+// `bench`, which also gives it the 500 cards. For the numbers in solid mode, it adds
+// `&globals=simulate:solid` to that address.
 
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useLayoutEffect, useRef, useState } from 'react';
@@ -76,6 +77,14 @@ type Story = StoryObj<PerfStoryArgs>;
 // The board of 500 cards (spec §3.12): eight columns, the cards of the deals of Examples/Pipeline.
 
 const PERF_SIZES = [200, 100, 60, 50, 40, 30, 15, 5] as const;
+
+/**
+ * The cards of the plays where the page scrolls. They check where a drag goes and not how fast, so
+ * they need a first column much longer than the second one, on a page a few windows tall, and no
+ * more. The Linux WebKit of CI draws in software, the shadows of the cards above all: with 500 cards
+ * one frame after a drop took it more than 3 s, and a play came near its limit of 30 s.
+ */
+const PAGE_SIZES = [24, 6, 2, 2, 1, 1, 1, 1] as const;
 
 const PERF_TITLES = [
   'Tiềm năng',
@@ -303,7 +312,7 @@ async function driveDrag(root: HTMLElement, ms: number): Promise<PerfResult> {
 }
 
 /**
- * The bench: a board of 500 cards, shown by "mount", and its app, which moves a card by index.
+ * The bench: a board of `sizes` cards, shown by "mount", and its app, which moves a card by index.
  * `t0` is taken just before the state changes ("mount") or when the app hears `onCardMove`
  * ("move": `Ctrl+Shift+→` on `d0`, then `←`, so the data come back); `t1` once the first frame
  * after the commit is drawn. Each result is written straight into the `output`, never through
@@ -313,9 +322,10 @@ async function driveDrag(root: HTMLElement, ms: number): Promise<PerfResult> {
  * height on the page. `shell`: a board with no height in the `main` of an AppShell, where the
  * document scrolls under the sticky header.
  */
-function PerfBench({ layout }: { layout: PerfLayout }) {
+function PerfBench({ layout, sizes }: { layout: PerfLayout; sizes: readonly number[] }) {
   const [mounted, setMounted] = useState(false);
-  const [lanes, setLanes] = useState(() => manyDeals(PERF_SIZES));
+  const [lanes, setLanes] = useState(() => manyDeals(sizes));
+  const count = sizes.reduce((sum, size) => sum + size, 0);
   const [keep, setKeep] = useState(true);
   const keptCard = useDealCards(null, OPEN_NOTHING);
   const cardOf = keep ? keptCard : freshCard;
@@ -392,7 +402,7 @@ function PerfBench({ layout }: { layout: PerfLayout }) {
         aria-pressed={mounted}
         onClick={toggle}
       >
-        Bảng 500 thẻ
+        Bảng {count} thẻ
       </Button>
       <Button
         size="sm"
@@ -422,7 +432,7 @@ function PerfBench({ layout }: { layout: PerfLayout }) {
   const board = mounted ? (
     <Kanban
       ref={boardRef}
-      aria-label="Pipeline 500 thẻ"
+      aria-label={`Pipeline ${count} thẻ`}
       locale="vi-VN"
       labels={KANBAN_LABELS}
       onCardMove={onCardMove}
@@ -459,7 +469,11 @@ function PerfBench({ layout }: { layout: PerfLayout }) {
   );
 }
 
-const renderBench = ({ layout }: PerfStoryArgs) => <PerfBench layout={layout} />;
+/** 500 cards for a bench and for KanbanPerf500, the one play on a board in a box. */
+const renderBench = ({ bench, layout }: PerfStoryArgs) => {
+  const sizes = bench || layout === 'box' ? PERF_SIZES : PAGE_SIZES;
+  return <PerfBench key={sizes === PERF_SIZES ? '500' : 'page'} layout={layout} sizes={sizes} />;
+};
 
 // ---------------------------------------------------------------------------------------------------
 // What the plays share.

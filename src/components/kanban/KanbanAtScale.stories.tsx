@@ -580,6 +580,14 @@ async function inside(inner: Element, outer: { top: number; bottom: number }, wh
 // The stories.
 
 /**
+ * The limits of KanbanPerf500 in CI: five times what a good run there took on 2026-12-25 (a median
+ * mount of 351 ms and a median move of 72 ms, frames of 33.4 ms at the 95th percentile, 202 frames).
+ * The first limits, three times the budgets or less, measured the runner: one a third slower gave
+ * 83.4 ms for a limit of 50, with the same board.
+ */
+const CI_LIMITS = { mount: 1750, move: 360, p95: 170, frames: 40 };
+
+/**
  * How fast a board of 500 cards draws and moves (spec §3.12), in a window of 1280 × 720, on the
  * board in a box 640px tall: three mounts, three moves with the keys while the elements of the
  * cards that did not change are kept (as the example does), and a drag of 4 seconds across the row,
@@ -592,12 +600,12 @@ async function inside(inner: Element, outer: { top: number; bottom: number }, wh
  * Chromium). What the glass costs is measured by the bench of the PR, in a browser with a GPU,
  * on KanbanFullColumnTarget (the head of this file says why not here).
  *
- * Chromium alone, the engine of the budgets of spec §3.12, checks the loose limits of CI: a median
- * mount within 750 ms, a median move within 150 ms, frames within 50 ms at the 95th percentile, and
- * more than 60 frames. Firefox and WebKit only say their numbers: this is the development build,
- * headless, where Firefox draws at 30 Hz and is slow across the row, and WebKit (on Windows, and
- * 2–3 times slower again on the Linux of CI) draws about 10 frames a second while any card of 500
- * is held. Every engine checks that the drag went its way: it began over its own column, reached
+ * Chromium alone, the engine of the budgets of spec §3.12, checks the limits of CI (`CI_LIMITS`),
+ * which only a gross slowdown exceeds: the unit tests count what the board renders and measures
+ * during a drag, on a machine of any speed. Firefox and WebKit only say their numbers: this is the
+ * development build, headless, where Firefox draws at 30 Hz and is slow across the row, and WebKit
+ * (on Windows, and 2–3 times slower again on the Linux of CI) draws about 10 frames a second while
+ * any card of 500 is held. Every engine checks that the drag went its way: it began over its own column, reached
  * one past the edge of the row at 1280 (from "Báo giá" on), and scrolled the row; and that it moved
  * nothing. The drag rests at its right stop until three frames have put the pointer there, so the
  * row scrolls and a column past its edge is reached at a few frames a second too (`driveDrag`); the
@@ -658,14 +666,16 @@ export const KanbanPerf500: Story = {
         await expect(perfMoves, 'the drag moves nothing').toHaveBeenCalledTimes(3);
         if (engine === 'chromium') {
           await expect(median(mounts), `the mounts ${mounts.join(', ')} ms`).toBeLessThanOrEqual(
-            750,
+            CI_LIMITS.mount,
           );
-          await expect(median(moves), `the moves ${moves.join(', ')} ms`).toBeLessThanOrEqual(150);
+          await expect(median(moves), `the moves ${moves.join(', ')} ms`).toBeLessThanOrEqual(
+            CI_LIMITS.move,
+          );
           await expect(
             drag.p95,
             'the frames of the drag at the 95th percentile',
-          ).toBeLessThanOrEqual(50);
-          await expect(drag.frames, 'the frames of the drag').toBeGreaterThan(60);
+          ).toBeLessThanOrEqual(CI_LIMITS.p95);
+          await expect(drag.frames, 'the frames of the drag').toBeGreaterThan(CI_LIMITS.frames);
         }
       }
       await offForAxe(canvasElement);

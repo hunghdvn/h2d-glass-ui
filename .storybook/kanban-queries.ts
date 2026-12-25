@@ -146,6 +146,28 @@ export function voiceOf(root: Element) {
 /** The cards that have the mark of a card that has just moved. */
 export const marked = (root: Element) => all(root, 'li[data-moved]');
 
+/**
+ * Listens to the marks of a board from now on, for as long as the board is there, and gives a
+ * function that reads the cards that had the mark when it was last drawn, gone since or not: a mark
+ * goes after a second (`MOVED_MS`), and a busy runner can lose that second between a key and the
+ * check of it.
+ */
+export function marksOf(root: Element): () => HTMLElement[] {
+  let last = marked(root);
+  const observer = new MutationObserver(() => {
+    const now = marked(root);
+    if (now.length > 0) last = now;
+  });
+  // A card that goes to another column is a new element, drawn with its mark.
+  observer.observe(root, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    attributeFilter: ['data-moved'],
+  });
+  return () => last;
+}
+
 /** Where the card with this title stands: the name of its column, and its index there. */
 export function whereIs(root: Element, title: string) {
   const item = card(root, title);
@@ -158,13 +180,20 @@ export function whereIs(root: Element, title: string) {
 
 /**
  * That the focus followed the card with this title to `index` of the column `name`, and that the
- * card alone has the mark of a card just moved (spec §3.7).
+ * card alone got the mark of a card just moved (spec §3.7): `marks` listens since before the move.
  */
-export async function followed(root: Element, title: string, name: string, index: number) {
+export async function followed(
+  root: Element,
+  title: string,
+  name: string,
+  index: number,
+  marks: () => HTMLElement[],
+) {
   await waitFor(() => {
     expect(whereIs(root, title)).toEqual({ column: name, index });
     expect(linkOf(card(root, title))).toHaveFocus();
-    expect(marked(root)).toEqual([card(root, title)]);
+    expect(marks()).toHaveLength(1);
+    expect(marks()[0]).toBe(card(root, title));
   }, WAIT);
 }
 

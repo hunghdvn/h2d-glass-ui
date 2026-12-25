@@ -38,6 +38,7 @@ import {
   keysOf,
   linkOf,
   marked,
+  marksOf,
   moveKeys,
   rootOf,
   settle,
@@ -278,6 +279,7 @@ export const KanbanKeyMoves: Story = {
     ];
     const keys = keysOf(real);
     const voice = voiceOf(pipeline);
+    const marks = marksOf(pipeline);
     const link = (title: string) => linkOf(card(pipeline, title))!;
     const n1 = 'Gia hạn hợp đồng 2027';
     try {
@@ -294,12 +296,12 @@ export const KanbanKeyMoves: Story = {
         to: { column: 'negotiation', index: 1, after: 'n2', before: 'n3' },
       });
       await voice.says(`${n1} đã sang Đàm phán, vị trí 2 trên 4`);
-      await followed(pipeline, n1, 'Đàm phán', 1);
+      await followed(pipeline, n1, 'Đàm phán', 1, marks);
       await keys.press(moveKeys('ArrowDown'));
       await voice.says(`${n1} đã sang Đàm phán, vị trí 3 trên 4`);
       await keys.press(moveKeys('ArrowDown'));
       await voice.says(`${n1} đã sang Đàm phán, vị trí 4 trên 4`);
-      await followed(pipeline, n1, 'Đàm phán', 3);
+      await followed(pipeline, n1, 'Đàm phán', 3, marks);
       await expect(await keys.press(moveKeys('ArrowDown'))).toBe(true);
       await voice.silent();
       await expect(keyMoves).toHaveBeenCalledTimes(3);
@@ -312,7 +314,7 @@ export const KanbanKeyMoves: Story = {
         to: { column: 'contact', index: 2, after: 'c2', before: null },
       });
       await voice.says(`${n1} đã sang Tiếp cận, vị trí 3 trên 3`);
-      await followed(pipeline, n1, 'Tiếp cận', 2);
+      await followed(pipeline, n1, 'Tiếp cận', 2, marks);
       await keys.press(moveKeys('ArrowRight'));
       await expect(keyMoves).toHaveBeenLastCalledWith({
         card: 'n1',
@@ -320,7 +322,7 @@ export const KanbanKeyMoves: Story = {
         to: { column: 'negotiation', index: 2, after: 'n3', before: 'n4' },
       });
       await voice.says(`${n1} đã sang Đàm phán, vị trí 3 trên 4`);
-      await followed(pipeline, n1, 'Đàm phán', 2);
+      await followed(pipeline, n1, 'Đàm phán', 2, marks);
 
       // ← from "Tiếp cận" passes "Tiềm năng" for "Đồng bộ", which is loading: the card is not
       // drawn there, and the card now at its old place takes the focus.
@@ -346,7 +348,7 @@ export const KanbanKeyMoves: Story = {
         to: { column: 'paused', index: 0, after: null, before: null },
       });
       await voice.says('Website thương mại đã sang Tạm dừng, vị trí 1 trên 1');
-      await followed(pipeline, 'Website thương mại', 'Tạm dừng', 0);
+      await followed(pipeline, 'Website thương mại', 'Tạm dừng', 0, marks);
       await keys.press(moveKeys('ArrowRight'));
       await expect(keyMoves).toHaveBeenLastCalledWith({
         card: 'w2',
@@ -394,7 +396,7 @@ export const KanbanKeyMoves: Story = {
         [2, 3],
       ]);
       await voice.saysLast('Nâng cấp máy chủ đã sang Đàm phán, vị trí 4 trên 4');
-      await followed(pipeline, 'Nâng cấp máy chủ', 'Đàm phán', 3);
+      await followed(pipeline, 'Nâng cấp máy chủ', 'Đàm phán', 3, marks);
       await waitFor(async () => {
         expect(body.scrollTop, 'the body of "Đàm phán" scrolled').toBeGreaterThan(0);
         await staysInside(link('Nâng cấp máy chủ'), body, 0, 'the moved card');
@@ -420,12 +422,13 @@ export const KanbanKeyMoves: Story = {
         to: { column: 'negotiation', index: 2, after: 'n1', before: 'n4' },
       });
       await voice.says('Nâng cấp máy chủ đã sang Đàm phán, vị trí 3 trên 4');
-      await followed(pipeline, 'Nâng cấp máy chủ', 'Đàm phán', 2);
+      await followed(pipeline, 'Nâng cấp máy chủ', 'Đàm phán', 2, marks);
 
       // The sorted board: ↓ says that it sorts, once for a held key; "Đã ký" refuses "Nâng cấp
       // máy chủ" with the app's reason; and → puts "Gia hạn hợp đồng 2027" where the app sorts it.
       voice.stop();
       const sortedVoice = voiceOf(sorted);
+      const sortedMarks = marksOf(sorted);
       const sortedLink = (title: string) => linkOf(card(sorted, title))!;
       sortedLink(n1).focus();
       await expect(await keys.press(moveKeys('ArrowDown'))).toBe(true);
@@ -448,7 +451,7 @@ export const KanbanKeyMoves: Story = {
         to: { column: 'signed', index: 0, after: null, before: null },
       });
       await sortedVoice.says(`${n1} đã sang Đã ký`);
-      await followed(sorted, n1, 'Đã ký', 2);
+      await followed(sorted, n1, 'Đã ký', 2, sortedMarks);
       sortedVoice.stop();
     } finally {
       voice.stop();
@@ -487,13 +490,14 @@ export const KanbanKeyMoves: Story = {
       LATE_FONT.family = family;
     };
     const vtLink = (title: string) => linkOf(card(transitions, title))!;
+    const vtMarks = marksOf(transitions);
     let first: Element | null = null;
     try {
       // A move answered in a view transition: the end only.
       await lateFont();
       vtLink(n1).focus();
       await real.keyboard(moveKeys('ArrowRight'));
-      await followed(transitions, n1, 'Đã chốt', 0);
+      await followed(transitions, n1, 'Đã chốt', 0, vtMarks);
       if (chromium) await expect(started, 'the move ran as a view transition').toHaveLength(1);
 
       // Delete, with which the app removes the card that has the focus.
@@ -621,6 +625,7 @@ export const KanbanMoveMenuKeys: Story = {
     const link = (title: string) => linkOf(card(root, title))!;
     const handle = (title: string) => handleOf(card(root, title));
     const voice = voiceOf(root);
+    const marks = marksOf(root);
     // Every `contextmenu`, and whether the board had cancelled it by the time the window heard it.
     // The window then cancels it, so no menu of the browser's stays open over the page.
     const menus: { target: EventTarget | null; cancelled: boolean }[] = [];
@@ -739,7 +744,7 @@ export const KanbanMoveMenuKeys: Story = {
           to: { column: 'negotiation', index: 3, after: 'n4', before: null },
         });
         await voice.says(`${n1} đã sang Đàm phán, vị trí 4 trên 4`);
-        await followed(root, n1, 'Đàm phán', 3);
+        await followed(root, n1, 'Đàm phán', 3, marks);
         await expect(isOpen()).toBe(false);
 
         // A real right press keeps the browser's menu: its `contextmenu` is not cancelled.
@@ -949,6 +954,7 @@ export const KanbanAsyncAnswer: Story = {
     const root = rootOf(canvasElement);
     const n1 = 'Gia hạn hợp đồng 2027';
     const voice = voiceOf(root);
+    const marks = marksOf(root);
     const summary = column(root, 'Đàm phán').querySelector('.flg-kanban-column-summary')!;
     try {
       const before = linkOf(card(root, n1))!;
@@ -975,7 +981,7 @@ export const KanbanAsyncAnswer: Story = {
         marked: 0,
         place: { column: 'Đàm phán', index: 0 },
       });
-      await followed(root, n1, 'Chốt thắng', 0);
+      await followed(root, n1, 'Chốt thắng', 0, marks);
       await expect(summary).toHaveTextContent('4,58 tỷ ₫');
 
       // The mark goes after a second; then a move within "Đàm phán", past a deal added meanwhile.
@@ -989,7 +995,7 @@ export const KanbanAsyncAnswer: Story = {
       await expect(n2).toHaveFocus();
       await expect(marked(root)).toEqual([]);
       await voice.says('Nâng cấp máy chủ đã sang Đàm phán, vị trí 2 trên 3');
-      await followed(root, 'Nâng cấp máy chủ', 'Đàm phán', 1);
+      await followed(root, 'Nâng cấp máy chủ', 'Đàm phán', 1, marks);
       await expect(lateMoves).toHaveBeenCalledTimes(2);
     } finally {
       voice.stop();
@@ -1058,6 +1064,7 @@ export const KanbanAskFirst: Story = {
     const real = await realUserEventFor('KanbanAskFirst: the move keys of a real keyboard');
     if (!real) return;
     const root = rootOf(canvasElement);
+    const marks = marksOf(root);
     const n1 = 'Gia hạn hợp đồng 2027';
     /** Presses "Dời" in the Dialog that the last move opened, and waits for it to close. */
     const confirm = async () => {
@@ -1078,7 +1085,7 @@ export const KanbanAskFirst: Story = {
       }),
     );
     await confirm();
-    await followed(root, n1, 'Đàm phán', 1);
+    await followed(root, n1, 'Đàm phán', 1, marks);
     await waitFor(() => expect(marked(root)).toEqual([]), WAIT);
     await real.keyboard(moveKeys('ArrowRight'));
     await expect(askedMoves).toHaveBeenLastCalledWith({
@@ -1087,7 +1094,7 @@ export const KanbanAskFirst: Story = {
       to: { column: 'won', index: 1, after: 'w1', before: 'w2' },
     });
     await confirm();
-    await followed(root, n1, 'Chốt thắng', 1);
+    await followed(root, n1, 'Chốt thắng', 1, marks);
     await expect(askedMoves).toHaveBeenCalledTimes(2);
   },
 };

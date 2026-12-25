@@ -13,6 +13,7 @@ import {
   delay,
   followed,
   linkOf,
+  marksOf,
   moveKeys,
   near,
   rootOf,
@@ -674,6 +675,7 @@ export const PipelineHrmFlows: Story = {
     const page = within(canvasElement);
     const root = rootOf(canvasElement);
     const voice = voiceOf(root);
+    const marks = marksOf(root);
     const clicks = clicksOf();
     try {
       // 1. One `h1`, which names the board; the board sorts itself, by score and then by name.
@@ -698,7 +700,7 @@ export const PipelineHrmFlows: Story = {
       linkOf(card(root, s1))!.focus();
       await real.keyboard(moveKeys('ArrowRight'));
       await voice.says('Lê Hoàng Anh đã sang Phỏng vấn');
-      await followed(root, s1, 'Phỏng vấn', 2);
+      await followed(root, s1, 'Phỏng vấn', 2, marks);
       await expect(titlesIn(root, 'Phỏng vấn')).toEqual(interview);
       await expect(card(root, s1)).toHaveTextContent('Mới vào bước này');
 

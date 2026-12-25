@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, waitFor, within } from 'storybook/test';
 import { PAGE_RULES } from '../../.storybook/app-shell-demo';
+import { holdTimeouts } from '../../.storybook/clock';
 import { atSize, centreOf, clicksOf, dropAt, landed } from '../../.storybook/kanban-drag';
 import {
   WAIT,
@@ -225,12 +226,51 @@ async function choose(real: RealUserEvent, trigger: HTMLElement, option: string)
   await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'), WAIT);
 }
 
+/** Chooses "Chốt thua" in the move menu of the card with the focus; gives the Dialog that asks. */
+async function askLost(real: RealUserEvent, canvas: HTMLElement, title: string) {
+  const menu = rootOf(canvas).querySelector<HTMLElement>(':scope > .flg-kanban-menu')!;
+  await real.keyboard('{Shift>}{F10}{/Shift}');
+  await waitFor(() => {
+    expect(menu.matches(':popover-open')).toBe(true);
+    expect(menu).toHaveAttribute('aria-label', `Dời ${title}`);
+    expect(menu.contains(document.activeElement)).toBe(true);
+  }, WAIT);
+  within(menu).getByRole('menuitemradio', { name: 'Chốt thua' }).focus();
+  await real.keyboard('{Enter}');
+  const dialog = await within(canvas).findByRole('dialog', { name: 'Lý do chốt thua' }, WAIT);
+  await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true), WAIT);
+  return dialog;
+}
+
+/** Changes the name of the deal in its open Drawer. */
+async function renameIn(real: RealUserEvent, drawer: HTMLElement, title: string) {
+  const row = all(drawer, '.flg-description-item').find(
+    (item) => item.querySelector('dt')?.textContent === 'Tên deal',
+  )!;
+  await real.click(within(drawer).getByRole('button', { name: 'Sửa Tên deal' }));
+  const field = await waitFor(() => {
+    const found = row.querySelector<HTMLInputElement>('input');
+    expect(found).toHaveFocus();
+    return found!;
+  }, WAIT);
+  await real.fill(field, title);
+  await real.keyboard('{Enter}');
+  await waitFor(() => expect(row.querySelector('[aria-live]')).toHaveTextContent('Đã lưu'), WAIT);
+}
+
+/** Presses Esc and waits until the Drawer or the Dialog has closed. */
+async function escape(real: RealUserEvent, dialog: HTMLElement) {
+  await real.keyboard('{Escape}');
+  await waitFor(() => expect(dialog).not.toHaveAttribute('open'), WAIT);
+}
+
 /**
  * The CRM from the keyboard and the pointer, each step from where the one before left it: the
  * totals and counts of the columns; the search and the owner filter, under which a move lands among
  * the deals the board does not show (by key); a move to "Tiềm năng" refused for a deal that went
  * through negotiation; a move to "Chốt thua" that asks for a reason first, cancelled and then
- * confirmed; and a deal opened in the Drawer and renamed there, its card current while it is open.
+ * confirmed; a deal opened in the Drawer and renamed there, its card current while it is open; and
+ * one renamed there so that the search no longer finds it.
  */
 export const PipelineCrmFlows: Story = {
   tags: ['no-visual'],
@@ -345,31 +385,21 @@ export const PipelineCrmFlows: Story = {
       //    focus back to the card; "Chốt thua" with a reason moves it into the collapsed column,
       //    whose strip takes the focus.
       const n4 = 'Tủ điện công nghiệp';
-      const menu = root.querySelector<HTMLElement>(':scope > .flg-kanban-menu')!;
-      const askLost = async () => {
-        await real.keyboard('{Shift>}{F10}{/Shift}');
-        await waitFor(() => {
-          expect(menu.matches(':popover-open')).toBe(true);
-          expect(menu).toHaveAttribute('aria-label', `Dời ${n4}`);
-          expect(menu.contains(document.activeElement)).toBe(true);
-        }, WAIT);
-        within(menu).getByRole('menuitemradio', { name: 'Chốt thua' }).focus();
-        await real.keyboard('{Enter}');
+      const askLostN4 = async () => {
+        const asked = await askLost(real, canvasElement, n4);
         await voice.says('Tủ điện công nghiệp đã sang đầu cột Chốt thua, cột đang thu gọn');
-        const dialog = await page.findByRole('dialog', { name: 'Lý do chốt thua' }, WAIT);
-        await expect(dialog).toHaveAccessibleDescription(
+        await expect(asked).toHaveAccessibleDescription(
           'Deal “Tủ điện công nghiệp” sẽ chuyển sang Chốt thua.',
         );
-        await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true), WAIT);
-        return dialog;
+        return asked;
       };
       titleOf(card(root, n4)).focus();
-      let dialog = await askLost();
+      let dialog = await askLostN4();
       await real.click(within(dialog).getByRole('button', { name: 'Huỷ' }));
       await waitFor(() => expect(dialog).not.toHaveAttribute('open'), WAIT);
       await focusedAt(root, n4, 'Đàm phán', 3);
 
-      dialog = await askLost();
+      dialog = await askLostN4();
       // Without a reason the form says so, and stays open.
       await real.click(within(dialog).getByRole('button', { name: 'Chốt thua' }));
       await expect(await within(dialog).findByText('Chọn một lý do')).toBeVisible();
@@ -400,25 +430,24 @@ export const PipelineCrmFlows: Story = {
       await expect(all(drawer, '.flg-timeline-title').map((title) => title.textContent)).toEqual(
         expect.arrayContaining(['Tạo deal', 'Cuộc gọi với Nguyễn Minh Anh']),
       );
-      const nameRow = all(drawer, '.flg-description-item').find(
-        (item) => item.querySelector('dt')?.textContent === 'Tên deal',
-      )!;
-      await real.click(within(drawer).getByRole('button', { name: 'Sửa Tên deal' }));
-      const field = await waitFor(() => {
-        const found = nameRow.querySelector<HTMLInputElement>('input');
-        expect(found).toHaveFocus();
-        return found!;
-      }, WAIT);
-      await real.fill(field, 'Gia hạn hợp đồng 2028');
-      await real.keyboard('{Enter}');
-      await waitFor(
-        () => expect(nameRow.querySelector('[aria-live]')).toHaveTextContent('Đã lưu'),
-        WAIT,
-      );
-      await real.keyboard('{Escape}');
-      await waitFor(() => expect(drawer).not.toHaveAttribute('open'), WAIT);
-      await focusedAt(root, 'Gia hạn hợp đồng 2028', 'Đàm phán', 0);
+      const renamed = 'Gia hạn hợp đồng 2028';
+      await renameIn(real, drawer, renamed);
+      await escape(real, drawer);
+      await focusedAt(root, renamed, 'Đàm phán', 0);
       await expect(canvasElement.querySelectorAll('[aria-current]')).toHaveLength(0);
+
+      // 7. A new name that the search does not find takes the card off the board, so the focus has
+      //    no card to go back to: it goes to the search field.
+      const search = page.getByRole('searchbox', { name: 'Tìm deal' });
+      await real.type(search, 'gia han');
+      await waitFor(() => expect(titlesIn(root, 'Đàm phán')).toEqual([renamed]), WAIT);
+      titleOf(card(root, renamed)).focus();
+      await real.keyboard('{Enter}');
+      const again = await page.findByRole('dialog', { name: renamed }, WAIT);
+      await renameIn(real, again, 'Hợp đồng mới');
+      await expect(titlesIn(root, 'Đàm phán')).toEqual([]);
+      await escape(real, again);
+      await waitFor(() => expect(search).toHaveFocus(), WAIT);
     } finally {
       voice.stop();
     }
@@ -519,6 +548,113 @@ export const PipelineCrmSaves: Story = {
     // The server never had it in "Đàm phán", so "Tiềm năng" takes it.
     await real.keyboard(moveKeys('ArrowLeft'));
     await focusedAt(root, p1, 'Tiềm năng', 0);
+  },
+};
+
+/** Holds the answers of the pretend server, so that a play says when they come. */
+const answers = holdTimeouts(SAVE_DELAY_MS);
+
+/**
+ * The answers of the saves come when the play says so. One that fails while the Drawer or the Dialog
+ * is open takes the card back to its old column, where it is drawn again: when they close, the
+ * focus goes to the card where it is now, or to the search field when the deal went into the
+ * collapsed column. A reorder that is saved after a stage move that was not has the data of that
+ * move too, so a later failure puts the deal back with it.
+ */
+export const PipelineCrmLateAnswers: Story = {
+  tags: ['no-visual'],
+  parameters: A_PAGE,
+  beforeEach: [onPlatform('other'), mathRandom, dismissToasts, answers.beforeEach],
+  render: () => sales,
+  play: async ({ canvasElement }) => {
+    const real = await realUserEventFor('PipelineCrmLateAnswers: the keys of a real keyboard');
+    if (!real) return;
+    const page = within(canvasElement);
+    const root = rootOf(canvasElement);
+    const failing = page.getByRole('switch', { name: 'Lưu đôi khi thất bại' });
+    await real.click(failing);
+    await waitFor(() => expect(failing).toBeChecked(), WAIT);
+    const c2 = 'Bảo trì hệ thống 2027';
+    /** Moves the deal to the next column, with a held save that will fail; gives its place there. */
+    const moveOn = async (to: string) => {
+      answers.arm();
+      random!.mockReturnValueOnce(0);
+      titleOf(card(root, c2)).focus();
+      await real.keyboard(moveKeys('ArrowRight'));
+      await waitFor(() => {
+        expect(whereIs(root, c2).column).toBe(to);
+        expect(titleOf(card(root, c2))).toHaveFocus();
+      }, WAIT);
+      return whereIs(root, c2).index;
+    };
+    /** The answers come: the deal is back in `column`. */
+    const answered = async (name: string, index: number) => {
+      answers.release();
+      await waitFor(() => expect(whereIs(root, c2)).toEqual({ column: name, index }), WAIT);
+    };
+
+    // 1. While the Drawer is open.
+    await moveOn('Đàm phán');
+    await real.keyboard('{Enter}');
+    const drawer = await page.findByRole('dialog', { name: c2 }, WAIT);
+    await answered('Tiếp cận', 1);
+    await escape(real, drawer);
+    await focusedAt(root, c2, 'Tiếp cận', 1);
+
+    // 2. While the Dialog asks for the reason, then "Huỷ".
+    await moveOn('Đàm phán');
+    let dialog = await askLost(real, canvasElement, c2);
+    await answered('Tiếp cận', 1);
+    await real.click(within(dialog).getByRole('button', { name: 'Huỷ' }));
+    await waitFor(() => expect(dialog).not.toHaveAttribute('open'), WAIT);
+    await focusedAt(root, c2, 'Tiếp cận', 1);
+
+    // 3. Three saves, which fail, succeed and fail. The first two are a stage move and a reorder
+    //    before its answer: the server has the deal in "Đàm phán" from the reorder alone.
+    const at = (await moveOn('Đàm phán')) + 1;
+    await real.keyboard(moveKeys('ArrowDown'));
+    await focusedAt(root, c2, 'Đàm phán', at);
+    await answered('Đàm phán', at);
+    await moveOn('Chốt thắng');
+    await answered('Đàm phán', at);
+    // It has the activity of the move, and it has been in negotiation: no way to "Tiềm năng".
+    titleOf(card(root, c2)).focus();
+    await real.keyboard('{Enter}');
+    const history = await page.findByRole('dialog', { name: c2 }, WAIT);
+    await expect(all(history, '.flg-timeline-title').map((title) => title.textContent)).toEqual([
+      'Chuyển giai đoạn Tiếp cận → Đàm phán',
+      'Tạo deal',
+    ]);
+    await escape(real, history);
+    await focusedAt(root, c2, 'Đàm phán', at);
+    answers.arm();
+    await real.keyboard(moveKeys('ArrowLeft'));
+    await waitFor(() => expect(whereIs(root, c2).column).toBe('Tiếp cận'), WAIT);
+    await real.keyboard(moveKeys('ArrowLeft'));
+    await waitFor(
+      () => expect(root).toHaveTextContent(`${c2} không sang Tiềm năng được: Deal đã qua đàm phán`),
+      WAIT,
+    );
+    await expect(whereIs(root, c2).column).toBe('Tiếp cận');
+
+    // 4. While the Dialog asks, then "Chốt thua": the deal goes into the collapsed column.
+    const { index } = whereIs(root, c2);
+    await answered('Tiếp cận', index);
+    await moveOn('Đàm phán');
+    dialog = await askLost(real, canvasElement, c2);
+    await answered('Tiếp cận', index);
+    await choose(
+      real,
+      within(dialog).getByRole('combobox', { name: 'Lý do' }),
+      'Không đủ ngân sách',
+    );
+    await real.click(within(dialog).getByRole('button', { name: 'Chốt thua' }));
+    await waitFor(() => expect(dialog).not.toHaveAttribute('open'), WAIT);
+    await expect(within(root).getByRole('button', { name: 'Chốt thua, 6 thẻ' })).toBeVisible();
+    await waitFor(
+      () => expect(page.getByRole('searchbox', { name: 'Tìm deal' })).toHaveFocus(),
+      WAIT,
+    );
   },
 };
 

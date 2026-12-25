@@ -13,7 +13,7 @@ import {
   toast,
 } from '../../index';
 import type { KanbanCanMove, KanbanCardMove, KanbanKey } from '../../index';
-import { useDealCards } from './cards';
+import { dealCardClass, useDealCards } from './cards';
 import { DealDrawer } from './DealDrawer';
 import {
   EXAMPLE_NOW,
@@ -45,7 +45,7 @@ const OWNER_ORDER: readonly OwnerId[] = ['TB', 'LH', 'PH', 'VL'];
 /** A key of the board as the id of a deal. */
 const idOf = (key: KanbanKey | null) => (key === null ? null : String(key));
 
-/** The data a move changes besides the place, which a failed save puts back. */
+/** The data of a deal that a move can change besides its place: a failed save puts it back. */
 type Kept = Pick<Deal, 'negotiated' | 'lostReason' | 'activities'>;
 
 /**
@@ -65,6 +65,27 @@ export function SalesPipeline(): ReactElement {
   const cardOf = useDealCards(openId, setOpenId);
   const byId = useMemo(() => new Map(deals.map((deal) => [deal.id, deal])), [deals]);
 
+  // The Dialog and the Drawer give the focus back to what had it, the title of the deal's card.
+  // That title is gone when the card was drawn again in another column meanwhile (its save failed),
+  // or left the board (its new name is not the one searched for), and the focus is on nothing. It
+  // then goes to the card where it is now, or to the search when the board does not draw it. This
+  // waits a frame: the board may still be giving the focus to a card that has just moved.
+  const boardRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const inModal = asking === null ? openId : String(asking.card);
+  const lastInModal = useRef(inModal);
+  useEffect(() => {
+    const closed = lastInModal.current;
+    lastInModal.current = inModal;
+    if (closed === null || inModal !== null) return;
+    const frame = requestAnimationFrame(() => {
+      if (document.activeElement !== document.body) return;
+      const card = boardRef.current?.getElementsByClassName(dealCardClass(closed))[0];
+      (card?.querySelector('button') ?? searchRef.current)?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [inModal]);
+
   // The pretend server. `saved` is what it has: a move it saves is made there too. Each move has a
   // number, and each deal keeps the number of its latest move. When the save of the latest move
   // fails, the deal goes back to where the server has it, with the data it has there; the failure
@@ -82,8 +103,8 @@ export function SalesPipeline(): ReactElement {
     };
   }, []);
 
-  /** Saves move `ticket` of the deal `id`, which put it at `place` with `change`. */
-  const save = (id: string, ticket: number, place: DealPlace, change?: Partial<Kept>) => {
+  /** Saves move `ticket` of the deal `id`, which put it at `place` with `data`. */
+  const save = (id: string, ticket: number, place: DealPlace, data: Kept) => {
     // Drawn now, when the deal moves, and not when the answer comes.
     const fails = failSometimes && Math.random() < FAIL_RATE;
     latest.current.set(id, ticket);
@@ -91,7 +112,7 @@ export function SalesPipeline(): ReactElement {
       timers.current.delete(timer);
       if (!fails) {
         // The server makes the move as the page did.
-        saved.current = placeDeal(saved.current, id, place, change);
+        saved.current = placeDeal(saved.current, id, place, data);
         return;
       }
       // A later move of the deal has replaced this one: its own answer decides.
@@ -121,7 +142,13 @@ export function SalesPipeline(): ReactElement {
     const to = asked.to.column as StageId;
     moves.current += 1;
     const ticket = moves.current;
-    let change: Partial<Kept> | undefined;
+    // A move sends all the data and not only what it changed: when the save of the move before it
+    // fails, the server has nothing of that one.
+    let data: Kept = {
+      negotiated: deal.negotiated,
+      lostReason: deal.lostReason,
+      activities: deal.activities,
+    };
     if (to !== deal.stage) {
       const activity: DealActivity = {
         id: `${id}-move-${ticket}`,
@@ -133,15 +160,15 @@ export function SalesPipeline(): ReactElement {
         tone: lost ? 'danger' : 'accent',
         ...(lost && lost.note !== '' ? { note: lost.note } : {}),
       };
-      change = {
+      data = {
         negotiated: deal.negotiated === true || to === 'negotiation',
         lostReason: lost?.reason,
         activities: [activity, ...deal.activities],
       };
     }
     const place = { stage: to, after: idOf(asked.to.after), before: idOf(asked.to.before) };
-    setDeals((now) => placeDeal(now, id, place, change));
-    save(id, ticket, place, change);
+    setDeals((now) => placeDeal(now, id, place, data));
+    save(id, ticket, place, data);
   };
 
   // A move to "Chốt thua" changes nothing yet: the Dialog asks why first.
@@ -199,6 +226,7 @@ export function SalesPipeline(): ReactElement {
       </header>
       <div className="pipeline-toolbar">
         <SearchField
+          ref={searchRef}
           className="pipeline-search"
           aria-label="Tìm deal"
           placeholder="Tìm theo tên deal"
@@ -229,7 +257,7 @@ export function SalesPipeline(): ReactElement {
           Lưu đôi khi thất bại
         </Switch>
       </div>
-      <div className="pipeline-board">
+      <div ref={boardRef} className="pipeline-board">
         <Kanban
           aria-labelledby={titleId}
           headingLevel={2}

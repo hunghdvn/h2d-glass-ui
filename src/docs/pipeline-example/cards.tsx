@@ -46,12 +46,16 @@ function dealFact(deal: Deal) {
   );
 }
 
+/** The class of the card of a deal, by which the page finds the card on the board. */
+export const dealCardClass = (id: string) => `pipeline-deal-${id}`;
+
 export function dealCard(deal: Deal, { current, onOpen }: DealCardOptions): ReactElement {
   const fact = dealFact(deal);
   return (
     <KanbanCard
       key={deal.id}
       value={deal.id}
+      className={dealCardClass(deal.id)}
       title={deal.title}
       description={deal.company}
       badge={deal.priority ? <Badge variant="warning">Ưu tiên cao</Badge> : undefined}

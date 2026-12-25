@@ -71,12 +71,18 @@ and keeps a copy of what the server has). When the save fails, the deal goes bac
 server still has it, beside the neighbours that are still there, with the data it has there, and a
 Toast says so. This happens only if that save was of the latest move of that deal: the failure of a
 move that a later one has replaced changes nothing, and says nothing. So when two quick moves of a
-deal both fail, it goes back to where it was before both.
+deal both fail, it goes back to where it was before both. For the same reason each save sends all the
+data a move can change, even for a move within a column: the save before it may have failed.
 
 A move to "Chốt thua" asks first. A `Dialog` wants a reason, and takes a note; "Huỷ" changes
 nothing, and the card stays where it was, with the focus. The board says the sentence of a move when
 it calls `onCardMove`, so a screen reader hears that the deal has moved before the `Dialog` asks,
 and hears nothing more after "Huỷ". Plan your own question with that in mind.
+
+The `Dialog` and the `Drawer` give the focus back to the card that had it. That card may be gone when
+they close: a failed save has put it back in its old column, where it is drawn again, or its new name
+is not the one searched for. The page then gives the focus to the card where it is now, or to the
+search field when the board does not draw it.
 
 A deal that has been negotiated does not go back to "Tiềm năng": `canMove` answers with the reason,
 which the board shows and says.

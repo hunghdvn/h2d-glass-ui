@@ -1,0 +1,175 @@
+import { Meta, Source } from '@storybook/addon-docs/blocks';
+import { StoryFrame } from '../../.storybook/story-frame';
+import * as Stories from './PipelineExample.stories';
+import candidatesCode from './pipeline-example/candidates.ts?raw';
+import cardsCode from './pipeline-example/cards.tsx?raw';
+import drawerCode from './pipeline-example/DealDrawer.tsx?raw';
+import dealsCode from './pipeline-example/deals.ts?raw';
+import iconsCode from './pipeline-example/icons.tsx?raw';
+import labelsCode from './pipeline-example/labels.tsx?raw';
+import dialogCode from './pipeline-example/LostReasonDialog.tsx?raw';
+import pipelineCss from './pipeline-example/pipeline.css?raw';
+import recruitingCode from './pipeline-example/RecruitingPipeline.tsx?raw';
+import salesCode from './pipeline-example/SalesPipeline.tsx?raw';
+
+export const asShown = (code) => code.replaceAll("'../../index'", "'h2d-glass-ui'");
+
+<Meta of={Stories} />
+
+# Pipeline
+
+The sales pipeline of a CRM, and the hiring pipeline of an HRM, put together from the `Kanban` and
+blocks the library already has. There is nothing new in the library for it: the stylesheet is the
+example's own, and so is the data. This page shows both boards, and gives the code of each part. The
+code is the code the stories run: it is copied from the files, not written again for the page.
+
+## The sales pipeline
+
+Five stages of deals, a search and an owner filter above them, and a limit of three deals on
+"Đàm phán". Each open column has its total in its head. "Chốt thua" starts collapsed, as a strip
+that shows no total. A press on a deal opens it in a `Drawer`, where its name can be changed. The
+switch "Lưu đôi khi thất bại" makes some saves fail, to show what the page does then.
+
+<StoryFrame title="The sales pipeline" id="examples-pipeline--pipeline-crm" />
+
+## The hiring pipeline
+
+Five steps of candidates. Each card is a link to the candidate, with the score, what happens at this
+step and the person's initials. The board sorts itself.
+
+<StoryFrame title="The hiring pipeline" id="examples-pipeline--pipeline-hrm" />
+
+## On a phone
+
+One column at a time, with the edge of the next one, and the filters one under the other. Here it
+is the sales pipeline.
+
+<StoryFrame title="The sales pipeline on a phone" id="examples-pipeline--pipeline-phone" phone />
+
+## The parts
+
+- [Kanban](?path=/docs/components-kanban--docs): the board, its columns and its cards.
+- [SearchField](?path=/docs/components-searchfield--docs): the search by the name of a deal.
+- [Select](?path=/docs/components-select--docs): the owner filter, and the reason for a lost deal.
+- [Switch](?path=/docs/components-switch--docs): saves that sometimes fail.
+- [Dialog](?path=/docs/components-dialog--docs): the question before a deal is lost.
+- [Textarea](?path=/docs/components-textarea--docs): the note that goes with the reason.
+- [Drawer](?path=/docs/components-drawer--docs): a deal, beside the board.
+- [DescriptionList](?path=/docs/components-descriptionlist--docs): the facts of the deal.
+- [InlineEdit](?path=/docs/components-inlineedit--docs): the name of the deal, changed where it is
+  read.
+- [Timeline](?path=/docs/components-timeline--docs): the activity of the deal.
+- [Toast](?path=/docs/components-toast--docs): a save that failed.
+- [Avatar](?path=/docs/components-avatar--docs): the owner of a deal, and a candidate.
+- [Rating](?path=/docs/components-rating--docs): the score of a candidate.
+- [Badge](?path=/docs/components-badge--docs): a deal of high priority, and an interview.
+
+## Moving deals
+
+A move changes the data at once, and is saved after (the example waits 800 ms in place of a server,
+and keeps a copy of what the server has). When the save fails, the deal goes back to where the
+server still has it, beside the neighbours that are still there, with the data it has there, and a
+Toast says so. This happens only if that save was of the latest move of that deal: the failure of a
+move that a later one has replaced changes nothing, and says nothing. So when two quick moves of a
+deal both fail, it goes back to where it was before both. For the same reason each save sends all the
+data a move can change, even for a move within a column: the save before it may have failed.
+
+A move to "Chốt thua" asks first. A `Dialog` wants a reason, and takes a note; "Huỷ" changes
+nothing, and the card stays where it was, with the focus. The board says the sentence of a move when
+it calls `onCardMove`, so a screen reader hears that the deal has moved before the `Dialog` asks,
+and hears nothing more after "Huỷ". Plan your own question with that in mind.
+
+The `Dialog` and the `Drawer` give the focus back to the card that had it. That card may be gone when
+they close: a failed save has put it back in its old column, where it is drawn again, or its new name
+is not the one searched for. The page then gives the focus to the card where it is now, or to the
+search field when the board does not draw it.
+
+A deal that has been negotiated does not go back to "Tiềm năng": `canMove` answers with the reason,
+which the board shows and says.
+
+With a filter on, a column shows part of its stage. `count` is then the whole stage, so the limit
+still warns, and `summary` is the total of the deals on show. A move cannot go by index, because the
+index counts the cards that are drawn: it inserts the deal after `to.after`, or else before
+`to.before`, so it lands where it was put among the deals the board does not show.
+
+## Cards that stay the same
+
+A board renders again only the cards whose elements changed. `useDealCards` keeps the element of
+each card in a `WeakMap` by the deal object: the same object, `current` or not as before, gives the
+same element. A move or a new name makes a new object for that one deal and keeps every other one,
+so one card is built again, and the object that was replaced takes its element with it when it is
+dropped. `onOpen` must be stable (here it is a state setter), or every element is built again.
+`current` marks the card of the deal that is in the `Drawer`.
+
+## A sorted board
+
+The hiring board is `order="sorted"`: a column shows its candidates by score, the highest first,
+then by name (`Intl.Collator('vi')`). A candidate is moved to a step, not to a place, so there is no
+move within a column, and the sentence the board says names the column and no position. A
+candidate who has just moved has no interview yet, and is new to the step.
+
+## Headings and names
+
+Each page has one `h1`. The columns are `h2` (`headingLevel={2}`), and the board takes the name of
+the `h1` with `aria-labelledby`. In the `Drawer`, the title is an `h2` and "Hoạt động" is an `h3`.
+
+## Server and client
+
+Both boards move cards, so both live in a Client Component: `onCardMove` is a function, and so are
+`canMove` and the `labels` that have functions, which a server cannot send. A read-only board is
+written directly in a Server Component. See "On the server" on the
+[Kanban](?path=/docs/components-kanban--docs) page.
+
+## The code
+
+### The deals
+
+The deals, and the functions that filter, total and move them. There is no React here.
+
+<Source code={asShown(dealsCode)} language="tsx" />
+
+### The candidates
+
+<Source code={asShown(candidatesCode)} language="tsx" />
+
+### The cards
+
+<Source code={asShown(cardsCode)} language="tsx" />
+
+### The words
+
+The words of the library's components in Vietnamese.
+
+<Source code={asShown(labelsCode)} language="tsx" />
+
+### The sales pipeline
+
+<Source code={asShown(salesCode)} language="tsx" />
+
+### The reason for a lost deal
+
+<Source code={asShown(dialogCode)} language="tsx" />
+
+### The deal in a Drawer
+
+<Source code={asShown(drawerCode)} language="tsx" />
+
+### The hiring pipeline
+
+<Source code={asShown(recruitingCode)} language="tsx" />
+
+### The icons
+
+The icons are the application's own:
+
+<Source code={asShown(iconsCode)} language="tsx" />
+
+### The stylesheet
+
+It is not in a layer, so it wins over the library's without `!important`. The page is as tall as the
+window and the board takes what is left, so the columns scroll inside the board. In a short window,
+or at a high zoom, `min-height` keeps 320px of board and the page scrolls. The 36px below are
+the room the board keeps for the shadow of its columns (see "Height" on the
+[Kanban](?path=/docs/components-kanban--docs) page).
+
+<Source code={pipelineCss} language="css" />

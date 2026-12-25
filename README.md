@@ -4,7 +4,7 @@
 [![CI](https://github.com/hunghdvn/h2d-glass-ui/actions/workflows/ci.yml/badge.svg)](https://github.com/hunghdvn/h2d-glass-ui/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/npm/l/h2d-glass-ui)](LICENSE)
 
-Glassmorphism UI components for React 18.3+ and 19: 58 accessible components with light and dark
+Glassmorphism UI components for React 18.3+ and 19: 59 accessible components with light and dark
 themes, in plain CSS with no runtime styling, ready for React Server Components.
 
 <p align="center">
@@ -43,7 +43,7 @@ themes, in plain CSS with no runtime styling, ready for React Server Components.
 - **Accessible.** Keyboard and screen-reader behaviour target WCAG 2.2 AA (see
   [Accessibility](#accessibility)).
 - **Small.** Two runtime dependencies (`@floating-ui/dom` and `clsx`). Every export together is about
-  139 kB of JavaScript (107 kB of it the data grid) and 25 kB of CSS, minified and compressed with
+  152 kB of JavaScript (107 kB of it the data grid) and 27 kB of CSS, minified and compressed with
   Brotli, and the JavaScript tree-shakes to what you import: an app that does not import the data
   grid does not load it. Size limits are checked in CI.
 
@@ -103,7 +103,7 @@ With next-themes, pass `attribute="data-flg-theme"` to its `ThemeProvider`.
 - **Forms:** [Field], [Input], [Textarea], [Checkbox], [RadioGroup], [Switch], [Select], [Combobox], [TagInput], [Slider], [NumberInput], [SegmentedControl], [FileUpload], [Calendar], [DatePicker], [TimePicker], [DateTimePicker], [DateRangePicker], [MonthPicker], [Rating], [InlineEdit]
 - **Overlays:** [Dialog], [Drawer], [Popover], [Tooltip], [DropdownMenu], [ContextMenu], [Toast]
 - **Navigation:** [Tabs], [Accordion], [Breadcrumb], [Pagination], [Stepper]
-- **Data display:** [Table], [DataGrid], [List], [Badge], [Avatar], [Kbd], [Stat], [DescriptionList], [Timeline]
+- **Data display:** [Table], [DataGrid], [List], [Badge], [Avatar], [Kbd], [Stat], [DescriptionList], [Timeline], [Kanban]
 - **Feedback:** [Alert], [Progress], [Skeleton], [Spinner], [EmptyState]
 - **Application frame:** [AppShell], [Nav], [Indicator], [SearchField], [ThemeSwitch], [UserMenu]
 
@@ -207,6 +207,7 @@ If h2d-glass-ui saves you time, you can support its development through
 [Stat]: https://hunghdvn.github.io/h2d-glass-ui/?path=/docs/components-stat--docs
 [DescriptionList]: https://hunghdvn.github.io/h2d-glass-ui/?path=/docs/components-descriptionlist--docs
 [Timeline]: https://hunghdvn.github.io/h2d-glass-ui/?path=/docs/components-timeline--docs
+[Kanban]: https://hunghdvn.github.io/h2d-glass-ui/?path=/docs/components-kanban--docs
 [Alert]: https://hunghdvn.github.io/h2d-glass-ui/?path=/docs/components-alert--docs
 [Progress]: https://hunghdvn.github.io/h2d-glass-ui/?path=/docs/components-progress--docs
 [Skeleton]: https://hunghdvn.github.io/h2d-glass-ui/?path=/docs/components-skeleton--docs

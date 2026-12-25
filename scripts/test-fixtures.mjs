@@ -26,6 +26,8 @@ const APPS = {
     datesPath: '/dates.html',
     // The page of a record, as a fifth entry.
     recordPath: '/record.html',
+    // The pipeline, a board that moves cards, as a sixth entry.
+    pipelinePath: '/pipeline.html',
     // Vite listens on one address of the host it is given. Inside the Playwright container CI uses,
     // `localhost` also names ::1, and Vite listened there while the check below never reached it,
     // so the host is an address. Next.js listens on every interface, so `localhost` is fine there.
@@ -57,6 +59,9 @@ const APPS = {
     datesPath: '/dates',
     // The route of the record page: a Server Component with a Client Component half.
     recordPath: '/record',
+    // The route of the pipeline: a read-only board in a Server Component, one that moves cards in a
+    // Client Component.
+    pipelinePath: '/pipeline',
     servers: [
       {
         mode: 'production',
@@ -1012,6 +1017,162 @@ async function checkGridDates(browser, url) {
 }
 
 /**
+ * Phase 9: what the server sends for the pipeline, read with scripts off: the read-only board written in
+ * the Server Component holds its columns and cards, and the movable board is already marked and has its
+ * key help.
+ */
+async function checkPipelineHtml(browser, origin, path) {
+  const problems = [];
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  try {
+    const page = await context.newPage();
+    await page.goto(origin + path);
+    const board = page.locator('[aria-label="Pipeline chỉ đọc"]');
+    const has = async (locator, what) => {
+      if ((await locator.count()) === 0) problems.push(`the server HTML lacks ${what}`);
+    };
+    for (const name of ['Tiềm năng', 'Chốt thắng', 'Tạm dừng']) {
+      await has(board.locator('h3', { hasText: name }), `the column heading ${name}`);
+    }
+    await has(
+      board.locator('button[aria-label="Chốt thua, 2 cards"][aria-expanded="false"]'),
+      'the strip "Chốt thua, 2 cards"',
+    );
+    const prospects = board.locator('section', {
+      has: page.locator('h3', { hasText: 'Tiềm năng' }),
+    });
+    await has(
+      prospects.locator('.flg-kanban-count .flg-visually-hidden', { hasText: /^2 cards$/ }),
+      'the hidden count "2 cards" of Tiềm năng',
+    );
+    await has(
+      board.locator('a.flg-kanban-card-title[href="/pipeline/deals/p1"]', {
+        hasText: 'Phần mềm kế toán',
+      }),
+      'the link of the deal p1',
+    );
+    await has(
+      board.locator('li[data-current][aria-current="true"]', { hasText: 'Thiết bị văn phòng' }),
+      'the current card Thiết bị văn phòng',
+    );
+    await has(
+      board.locator('li', { hasText: 'Hệ thống chấm công' }).getByText('Locked'),
+      '"Locked" on the card Hệ thống chấm công',
+    );
+    await has(board.getByText('Chưa có deal'), '"Chưa có deal"');
+    await has(
+      page.locator('[aria-label="Pipeline dời được"][data-movable] p.flg-visually-hidden', {
+        hasText: 'Control',
+      }),
+      'the key help of the movable board',
+    );
+  } catch (error) {
+    problems.push(error instanceof Error ? error.message.split('\n')[0] : String(error));
+  } finally {
+    await context.close();
+  }
+  return problems;
+}
+
+/**
+ * Phase 9: the movable board in a real browser. A key moves a card and says so, `canMove` refuses one with
+ * its reason, the mouse drags one, the move menu moves one back, and a card's link opens its deal.
+ */
+async function checkPipeline(browser, url, app) {
+  const problems = [];
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  page.setDefaultTimeout(15_000);
+  listenForProblems(page, problems);
+  try {
+    await page.goto(url);
+    await page.locator('[data-hydrated]').waitFor({ timeout: 60_000 });
+    await page.waitForLoadState('networkidle');
+    const board = page.locator('[aria-label="Pipeline dời được"]');
+    const column = (name) =>
+      board.locator('section.flg-kanban-column').filter({
+        has: page.getByRole('heading', { name, exact: true }),
+      });
+    const titles = async (name) => column(name).locator('.flg-kanban-card-title').allTextContents();
+    const link = (name) => board.getByRole('link', { name, exact: true });
+    const says = (sentence) =>
+      waitUntil(
+        page,
+        `the board to say "${sentence}"`,
+        (wanted) =>
+          [...document.querySelectorAll('[aria-label="Pipeline dời được"] [aria-live]')].some(
+            (live) => live.textContent === wanted,
+          ),
+        sentence,
+      );
+    /** Waits for the cards of a column to read `expected`, in order. */
+    const holds = (name, expected) =>
+      waitUntil(
+        page,
+        `${name} to hold ${JSON.stringify(expected)}`,
+        ({ name, expected }) => {
+          const section = [
+            ...document.querySelectorAll('[aria-label="Pipeline dời được"] section'),
+          ].find((el) => el.querySelector('h3')?.textContent === name);
+          const cards = [...(section?.querySelectorAll('.flg-kanban-card-title') ?? [])];
+          return JSON.stringify(cards.map((card) => card.textContent)) === JSON.stringify(expected);
+        },
+        { name, expected },
+      ).catch(async (error) => {
+        throw new Error(`${error.message}, it holds ${JSON.stringify(await titles(name))}`);
+      });
+
+    await link('Phần mềm kế toán').focus();
+    await page.keyboard.press('Control+Shift+ArrowRight');
+    await says('Phần mềm kế toán moved to Đàm phán, position 1 of 2');
+    await holds('Đàm phán', ['Phần mềm kế toán', 'Gia hạn hợp đồng 2027']);
+    // The focus is on the card's own link: the body's text holds every title, so text alone would pass
+    // with the focus lost.
+    await waitUntil(page, 'the focus to follow Phần mềm kế toán to its link', () => {
+      const focused = document.activeElement;
+      return (
+        focused?.matches('[aria-label="Pipeline dời được"] a.flg-kanban-card-title') === true &&
+        focused.textContent === 'Phần mềm kế toán'
+      );
+    });
+
+    await link('Gia hạn hợp đồng 2027').focus();
+    await page.keyboard.press('Control+Shift+ArrowRight');
+    await says("Gia hạn hợp đồng 2027 can't move to Chốt thắng: Cần hợp đồng đã ký");
+    await holds('Đàm phán', ['Phần mềm kế toán', 'Gia hạn hợp đồng 2027']);
+
+    await column('Đàm phán').scrollIntoViewIfNeeded();
+    const card = await board.locator('li', { hasText: 'Thiết bị văn phòng' }).boundingBox();
+    const target = await column('Đàm phán').boundingBox();
+    const last = await column('Đàm phán').locator('li.flg-kanban-card').last().boundingBox();
+    await page.mouse.move(card.x + card.width / 2, card.y + card.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(target.x + target.width / 2, last.y + last.height + 20, { steps: 12 });
+    await page.mouse.up();
+    await holds('Đàm phán', ['Phần mềm kế toán', 'Gia hạn hợp đồng 2027', 'Thiết bị văn phòng']);
+    await column('Tiềm năng').getByText('No cards').waitFor();
+
+    await link('Gia hạn hợp đồng 2027').focus();
+    await page.keyboard.press('Shift+F10');
+    const menu = page.getByRole('menu', { name: 'Move Gia hạn hợp đồng 2027' });
+    await menu.getByRole('menuitemradio', { name: /^Tiềm năng/ }).click();
+    await holds('Tiềm năng', ['Gia hạn hợp đồng 2027']);
+
+    await link('Phần mềm kế toán').click();
+    if (app.serverRendered) {
+      await page.waitForURL(/\/pipeline\/deals\/p1$/, { timeout: 60_000 });
+      await page.getByRole('heading', { name: 'Deal p1' }).waitFor({ timeout: 60_000 });
+    } else {
+      await waitUntil(page, 'the hash to be #deal-p1', () => location.hash === '#deal-p1');
+    }
+  } catch (error) {
+    problems.push(error instanceof Error ? error.message.split('\n')[0] : String(error));
+  }
+  await context.close();
+  return problems;
+}
+
+/**
  * Phase 6: a page that does not draw the grid does not carry it. The scripts a production page loads
  * are searched for `flg-data-grid-frame`, a class name the grid writes literally and no `devWarn` or
  * label builds from a template (spec §7). The grid page has it, or the check is broken and says so.
@@ -1043,6 +1204,11 @@ async function checkTreeShaking(browser, origin, app) {
   // The shell page is a second page without the grid: it must not carry it either.
   if ((await scriptsOf(app.shellPath)).includes(marker)) {
     return [`the scripts of the shell page (${app.shellPath}) carry the data grid (${marker})`];
+  }
+  if ((await scriptsOf(app.pipelinePath)).includes(marker)) {
+    return [
+      `the scripts of the pipeline page (${app.pipelinePath}) carry the data grid (${marker})`,
+    ];
   }
   return [];
 }
@@ -1290,6 +1456,12 @@ async function testApp(name, browser) {
         ...(await checkRecord(browser, origin + app.recordPath)),
       ];
       for (const problem of recordProblems) problems.push(`${label} record: ${problem}`);
+      // Phase 9: the pipeline, a read-only board from the server and a board that moves cards.
+      const pipelineProblems = [
+        ...(app.serverRendered ? await checkPipelineHtml(browser, origin, app.pipelinePath) : []),
+        ...(await checkPipeline(browser, origin + app.pipelinePath, app)),
+      ];
+      for (const problem of pipelineProblems) problems.push(`${label} pipeline: ${problem}`);
       if (server.mode === 'production') {
         for (const problem of await checkTreeShaking(browser, origin, app)) {
           problems.push(`${label} tree-shaking: ${problem}`);

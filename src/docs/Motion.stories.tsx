@@ -392,7 +392,8 @@ export const MenuItemsFollow: Story = {
     }
 
     // Unseen, an item that has yet to come is found by a press where it is drawn at that moment,
-    // which is below where it will rest.
+    // which is below where it will rest: less than half its height below, so most of it is still on
+    // its own place, and an early press there is meant for it.
     holdAtStart(menu);
     const third = items[2]!;
     await expect(getComputedStyle(third).opacity).toBe('0');
@@ -417,10 +418,34 @@ export const MenuItemsFollow: Story = {
     ]);
     await expect(getComputedStyle(third).translate).toBe('none');
 
+    // In lively an item starts so far below its place that it lies over the next one's. Unseen, none
+    // of them is found by a press there, so none runs from a place that looks empty.
+    const record = canvas.getByRole('button', { name: 'Record' });
+    await userEvent.click(record);
+    await waitFor(() => expect(menu.matches(':popover-open')).toBe(false));
+    menu.setAttribute('data-flg-motion', 'lively');
+    await userEvent.click(record);
+    const unseen = items.slice(0, 8);
+    await waitFor(() => expect(animationsOf(unseen)).toEqual(Array(8).fill(1)));
+    // The panel at rest, its items still held where they start.
+    holdAtStart(menu);
+    for (const animation of menu.getAnimations()) animation.finish();
+    const hitAt = (item: Element) => {
+      const { x, y, width, height } = item.getBoundingClientRect();
+      return document.elementFromPoint(x + width / 2, y + height / 2);
+    };
+    await expect(unseen.map((item) => getComputedStyle(item).opacity)).toEqual(Array(8).fill('0'));
+    await expect(unseen.filter((item) => item.contains(hitAt(item)))).toEqual([]);
+    // Once it is there, it takes the pointer as ever.
+    for (const animation of menu.getAnimations({ subtree: true })) animation.finish();
+    await waitFor(() => expect(menu).not.toHaveAttribute('data-staggering'));
+    await expect(third.contains(hitAt(third))).toBe(true);
+    await userEvent.click(record);
+    await waitFor(() => expect(menu.matches(':popover-open')).toBe(false));
+    menu.removeAttribute('data-flg-motion');
+
     // A menu whose last item moves is longer while it does, and still shows no scrollbar. Headless
     // engines may draw none anyway, so the rule that holds it off is asked for by name.
-    await userEvent.click(canvas.getByRole('button', { name: 'Record' }));
-    await waitFor(() => expect(menu.matches(':popover-open')).toBe(false));
     await userEvent.click(canvas.getByRole('button', { name: 'Short' }));
     const short = canvas.getByRole('menu', { name: 'Short' });
     await waitFor(() => expect(short).toHaveAttribute('data-side'));

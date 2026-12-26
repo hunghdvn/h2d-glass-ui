@@ -161,6 +161,34 @@ describe('staggerIn', () => {
     );
   });
 
+  const firstFrames = () =>
+    animate.mock.calls.map((call) => (call[0] as Keyframe[])[0] as Keyframe);
+
+  it('keeps an item from the pointer while it lies more than half over the next one', () => {
+    const { panel } = menu(3);
+    panel.style.setProperty('--flg-motion-shift', '16px');
+    staggerIn(panel);
+    expect(firstFrames()).toHaveLength(3);
+    for (const frame of firstFrames()) expect(frame.pointerEvents).toBe('none');
+  });
+
+  it('leaves an item to the pointer while most of it is still on its own place', () => {
+    const { panel } = menu(3);
+    // Half its height, to the pixel.
+    panel.style.setProperty('--flg-motion-shift', '15px');
+    staggerIn(panel);
+    expect(firstFrames()).toHaveLength(3);
+    for (const frame of firstFrames()) expect(frame).not.toHaveProperty('pointerEvents');
+  });
+
+  it('asks each item by its own height', () => {
+    const { panel, items } = menu(2);
+    panel.style.setProperty('--flg-motion-shift', '20px');
+    box(items[1]!, { offsetHeight: 48 });
+    staggerIn(panel);
+    expect(firstFrames().map((frame) => frame.pointerEvents)).toEqual(['none', undefined]);
+  });
+
   it('takes the eight that show in a list opened part of the way down', () => {
     const { panel, items } = menu(60);
     Object.defineProperty(panel, 'scrollTop', { value: 1035 });

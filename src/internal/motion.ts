@@ -92,21 +92,32 @@ export function staggerIn(panel: HTMLElement | null): void {
   // the browser work the list out again, and a list can hold a thousand options. Only these reads are
   // kept apart: `play` still reads the style of each item before it animates it.
   const items: HTMLElement[] = [];
+  const heights: number[] = [];
   // Measured by the layout and not by rectangles: the panel is still scaled down.
   for (const item of panel.querySelectorAll<HTMLElement>('.flg-menu-item')) {
     // The items of a submenu are in this panel in the DOM, and follow when it opens itself.
     if (item.closest('.flg-menu') !== panel) continue;
     const top = topWithin(item, panel);
     if (top >= bottom) break;
-    if (top + item.offsetHeight <= panel.scrollTop) continue;
+    const height = item.offsetHeight;
+    if (top + height <= panel.scrollTop) continue;
+    heights.push(height);
     if (items.push(item) === STAGGERED) break;
   }
+  const shift = Number.parseFloat(getComputedStyle(panel).getPropertyValue('--flg-motion-shift'));
   const running: Animation[] = [];
-  for (const item of items) {
+  for (const [at, item] of items.entries()) {
+    const from: Keyframe = { opacity: 0, translate: '0 var(--flg-motion-shift)' };
+    // Started more than half its height below its place, an item lies mostly over the next one's,
+    // unseen until its turn: a press there, on what looks empty, would run its command. So it takes
+    // no pointer until half way in (a discrete property flips there, and the backwards fill holds it
+    // through the delay). Started nearer, most of it is on its own place, where an early press is
+    // meant for it and must still find it.
+    if (shift > heights[at]! / 2) from.pointerEvents = 'none';
     const animation = play(
       item,
       // No opacity at the end, so that it is the item's own: a disabled one is dimmed.
-      [{ opacity: 0, translate: '0 var(--flg-motion-shift)' }, { translate: '0 0' }],
+      [from, { translate: '0 0' }],
       { easing: 'spring', delay: running.length * 0.7 * stagger },
     );
     if (!animation) break;

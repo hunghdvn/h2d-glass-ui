@@ -125,26 +125,17 @@ export const AlwaysOn: Story = {
 // Long enough that an animation cannot end before the story has paused it.
 const slow = { '--flg-duration-normal': '10s' } as CSSProperties;
 
-/** Stops the enter animations of a panel that has just been placed, at `time` ms. */
+/** Stops the enter animation of a panel that has just been placed, at `time` ms. */
 const freeze = async (panel: Element, time: number) => {
   await waitFor(() => expect(panel).toHaveAttribute('data-side'));
   const animations = panel.getAnimations();
-  await expect(animations).toHaveLength(2);
+  await expect(animations).toHaveLength(1);
   for (const animation of animations) {
     animation.pause();
     animation.currentTime = time;
   }
   return animations;
 };
-
-/** `--flg-ease`, the curve with no spring. */
-const PLAIN_EASE = 'cubic-bezier(0.2, 0, 0, 1)';
-
-/** The curve of the fade among the CSS animations of a panel: it is on their keyframes. */
-const fadeEasing = (animations: Animation[]) =>
-  animations
-    .map((animation) => (animation.effect as KeyframeEffect).getKeyframes())
-    .find((frames) => frames.some((frame) => 'opacity' in frame))?.[0]?.easing;
 
 /** The point of the panel it scales about, in halves of its size: `0 0.5` is the left, middle. */
 const originOf = (panel: HTMLElement) => {
@@ -210,9 +201,10 @@ export const OpensFromItsTrigger: Story = {
         await expect(originOf(menu)).toBe(origin);
 
         if (lively) {
-          // Part of the way, the spring has passed the panel's own size; the fade has no spring.
+          // Part of the way, the spring has passed the panel's own size. The fade rides it too, so
+          // the panel is opaque by then.
           for (const animation of animations) animation.currentTime = 4000;
-          await expect(fadeEasing(animations)).toBe(PLAIN_EASE);
+          await expect(style.opacity).toBe('1');
           await expect(Number(style.scale)).toBeGreaterThan(1);
         }
 
@@ -314,13 +306,11 @@ export const TooltipOnlyFades: Story = {
     const tip = canvas.getByRole('tooltip', { hidden: true });
     await waitFor(() => expect(tip.matches(':popover-open')).toBe(true));
     const animations = await freeze(tip, 0);
-    // The slide has the curve of the fade, without the bounce that the panels have.
-    const curveOf = (name: string) => {
-      const found = animations.find((it) => (it as CSSAnimation).animationName === name)!;
-      return (found.effect as KeyframeEffect).getKeyframes()[0]!.easing;
-    };
-    await expect(curveOf('flg-float-in')).toMatch(/^cubic-bezier/);
-    await expect(curveOf('flg-float-in')).toBe(curveOf('flg-float-fade'));
+    // The slide and the fade are without the bounce that the panels have.
+    const [opening] = animations;
+    await expect((opening!.effect as KeyframeEffect).getKeyframes()[0]!.easing).toMatch(
+      /^cubic-bezier/,
+    );
     await expect(tip).toHaveAttribute('data-side', 'top');
     await expect(tip).toHaveAttribute('data-align', 'center');
     const style = getComputedStyle(tip);
@@ -562,10 +552,6 @@ const holdAt = (animations: Animation[], time: number) => {
 };
 const propertiesOf = (animations: CSSTransition[]) =>
   animations.map((animation) => animation.transitionProperty).sort();
-/** The curve of the transition of `property`: that of a transition is on its effect. */
-const transitionEasing = (animations: CSSTransition[], property: string) =>
-  animations.find((animation) => animation.transitionProperty === property)?.effect?.getTiming()
-    .easing;
 /** The size that a `matrix(…)` scales to. */
 const scaleIn = (transform: string) => new DOMMatrixReadOnly(transform).a;
 
@@ -610,10 +596,11 @@ export const DialogRises: Story = {
           );
           await expect(style.opacity).toBe('0');
           if (lively) {
-            // Part of the way, the spring has passed the panel's own size; the fade has no spring.
+            // Part of the way, the spring has passed the panel's own size. The fade rides it
+            // too, so the panel is opaque by then.
             holdAt(animations, 4000);
             await expect(scaleIn(style.transform)).toBeGreaterThan(1);
-            await expect(transitionEasing(animations, 'opacity')).toBe(PLAIN_EASE);
+            await expect(style.opacity).toBe('1');
           }
           // The end is the panel's own style: nothing of the opening stays on it.
           for (const animation of animations) animation.finish();
@@ -812,7 +799,8 @@ export const ToastSlidesFromItsEdge: Story = {
         if (lively) {
           holdAt(animations, 4000);
           await expect(Number(style.scale)).toBeGreaterThan(1);
-          await expect(transitionEasing(animations, 'opacity')).toBe(PLAIN_EASE);
+          // The fade rides the spring too.
+          await expect(style.opacity).toBe('1');
         }
         for (const animation of animations) animation.finish();
         await waitFor(() => expect(item.getAnimations()).toHaveLength(0));

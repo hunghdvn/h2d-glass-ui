@@ -41,7 +41,7 @@
     overflow: auto;
     outline: none;
     transition:
-      opacity var(--flg-duration-normal) var(--flg-ease),
+      opacity var(--flg-duration-normal) var(--flg-ease-spring),
       transform var(--flg-duration-normal) var(--flg-ease-spring);
   }
   /* The panel is a flex column with a capped height, which would shrink its children to fit (a
@@ -59,7 +59,8 @@
   }
 
   /* Enter animations (spec §3.5, phase 10 §3.3); there is no exit animation yet. The panel rises
-     and grows with `transform` alone: `translate` and `scale` are a movable panel's, below. */
+     and grows with `transform` alone: `translate` and `scale` are a movable panel's, below. Its fade
+     is on the spring of that rise, so it is opaque when it passes its size; the backdrop's is not. */
   @starting-style {
     .flg-dialog[open]::backdrop {
       opacity: 0;
@@ -86,7 +87,7 @@
       --flg-dialog-y: 0px;
       translate: var(--flg-dialog-x) var(--flg-dialog-y);
       transition:
-        opacity var(--flg-duration-normal) var(--flg-ease),
+        opacity var(--flg-duration-normal) var(--flg-ease-spring),
         transform var(--flg-duration-normal) var(--flg-ease-spring),
         scale var(--flg-duration-fast) var(--flg-ease),
         box-shadow var(--flg-duration-fast) var(--flg-ease);

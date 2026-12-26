@@ -1,8 +1,8 @@
 /* How everything that floats next to a trigger opens (spec phase 10 §3.3): it fades in, slides
-   away from the trigger and grows from the side that faces it. A Tooltip only fades and moves 4px,
-   as before. `data-side` and `data-align` are where Floating UI placed it. Every panel here sets
-   each variable on itself: variables are inherited, and a submenu is inside its menu in the DOM, as
-   a tooltip can be inside a popover.
+   away from the trigger and grows from the side that faces it, in one animation on one curve. A
+   Tooltip only fades and moves 4px, as before. `data-side` and `data-align` are where Floating UI
+   placed it. Every panel here sets each variable on itself: variables are inherited, and a submenu
+   is inside its menu in the DOM, as a tooltip can be inside a popover.
 
    These are animations, not transitions from `@starting-style`: a transition fixes where it starts
    when the panel shows, before Floating UI has flipped it, so a flipped menu would slide the wrong
@@ -15,7 +15,7 @@
     --flg-float-y: 0;
     --flg-float-shift: calc(0.5 * var(--flg-motion-shift));
     --flg-float-scale: var(--flg-motion-scale);
-    /* The curve of the slide and the growth. */
+    /* The curve of the whole opening: the fade, the slide and the growth. */
     --flg-float-ease: var(--flg-ease-spring);
     --flg-float-origin-x: center;
     --flg-float-origin-y: center;
@@ -72,19 +72,14 @@
     --flg-float-origin-y: bottom;
   }
 
-  /* The fade does not bounce; the slide and the growth of a panel do, by the level of motion. */
+  /* The fade is on the curve of the slide and the growth: the spring of a panel passes its size
+     only once the panel is opaque. */
   :is(.flg-popover, .flg-tooltip, .flg-menu, .flg-date-picker-popup):popover-open {
-    animation:
-      flg-float-fade var(--flg-duration-normal) var(--flg-ease) backwards,
-      flg-float-in var(--flg-duration-normal) var(--flg-float-ease) backwards;
-  }
-  @keyframes flg-float-fade {
-    from {
-      opacity: 0;
-    }
+    animation: flg-float-in var(--flg-duration-normal) var(--flg-float-ease) backwards;
   }
   @keyframes flg-float-in {
     from {
+      opacity: 0;
       translate: calc(var(--flg-float-x) * var(--flg-float-shift))
         calc(var(--flg-float-y) * var(--flg-float-shift));
       scale: var(--flg-float-scale);

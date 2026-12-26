@@ -73,7 +73,7 @@ function animationsAround(el: Element): Animation[] {
 /**
  * What to place against for `el`: a button shrinks while pressed (button.css) and is still coming
  * back when its click opens something, so it is measured as it is at rest. Its scale is uniform and
- * about its centre.
+ * about its centre. A `scale` that the app puts on a button is divided out too.
  */
 function atRest(el: ReferenceElement): ReferenceElement {
   if (!(el instanceof Element) || !el.matches('.flg-button')) return el;

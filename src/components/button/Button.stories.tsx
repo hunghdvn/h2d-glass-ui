@@ -113,8 +113,8 @@ async function everyFrame<Value>(read: () => Value, act: () => Promise<void>): P
 
 /**
  * A pressed button shrinks, and a press on its very edge is still a click: the box under the pointer
- * stays the size of the button at rest, and gives the scroll box around the button nothing to scroll
- * while it is held. The button fills that box, so anything larger would show.
+ * covers the button at rest, and neither that box nor the button coming back gives the scroll box
+ * around it anything to scroll. The button fills that box, so anything larger would show.
  */
 export const PressedAtTheEdge: Story = {
   tags: ['no-visual'],
@@ -160,26 +160,18 @@ export const PressedAtTheEdge: Story = {
     ].map(({ x, y }) => ({ x: x - button.clientLeft, y: y - button.clientTop }));
     let clicks = 0;
     for (const position of edges) {
-      // The press before has sprung back a little past the size of the button. WebKit goes on
-      // counting that as something to scroll until the box is laid out again.
-      await settled(button);
-      box.style.width = '345px';
-      void box.scrollWidth;
-      box.style.width = '344px';
+      // From before the press until the button is at rest again.
       const seen = await everyFrame(
-        () => ({
-          held: button.matches(':active'),
-          scale: parseFloat(getComputedStyle(button).scale),
-          room: room(),
-        }),
-        () => real.click(button, { position, delay: 350 }),
+        () => ({ scale: parseFloat(getComputedStyle(button).scale), room: room() }),
+        async () => {
+          await real.click(button, { position, delay: 350 });
+          await settled(button);
+        },
       );
-      // Let go, the button springs back a little past its size, which this does not look at.
-      const held = seen.filter((frame) => frame.held);
       clicks += 1;
       await expect(args.onClick).toHaveBeenCalledTimes(clicks);
-      await expect(held.some((frame) => frame.scale < 1)).toBe(true);
-      await expect([...new Set(held.map((frame) => frame.room))]).toEqual([atRest]);
+      await expect(seen.some((frame) => frame.scale < 1)).toBe(true);
+      await expect([...new Set(seen.map((frame) => frame.room))]).toEqual([atRest]);
     }
 
     // What is inside the button stays the target of the pointer, so its own click handler is called.
@@ -191,10 +183,12 @@ export const PressedAtTheEdge: Story = {
     for (const name of ['Disabled', 'Saving', 'Input']) {
       const still = canvas.getByRole('button', { name });
       const seen = await everyFrame(
-        () => getComputedStyle(still).scale,
+        () => ({ scale: getComputedStyle(still).scale, pressed: still.matches(':active') }),
         () => real.click(still, { force: true, delay: 350 }),
       );
-      await expect([...new Set(seen)]).toEqual(['none']);
+      await expect([...new Set(seen.map((frame) => frame.scale))]).toEqual(['none']);
+      // The press does reach the `<input>`: it is left as it is by its rule, not by being missed.
+      if (name === 'Input') await expect(seen.some((frame) => frame.pressed)).toBe(true);
     }
   },
 };

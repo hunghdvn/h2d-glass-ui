@@ -230,12 +230,6 @@ export const RatingSizes: Story = {
 
 const onPointerChange = fn();
 
-/**
- * Half stars under the real mouse: a quarter of the way into a star is half of it, three quarters is
- * the whole of it; the stars follow the pointer and go back when it leaves; a press chooses, and a
- * second press on the chosen level clears it, with the stars showing it at once. The Rating stands
- * in the middle of the stage, so the stars would move if the word beside them changed its width.
- */
 /** Choosing a star swells it once. Nothing swells when the page shows or when a level is cleared. */
 export const RatingPop: Story = {
   tags: ['no-visual'],
@@ -269,6 +263,12 @@ export const RatingPop: Story = {
   },
 };
 
+/**
+ * Half stars under the real mouse: a quarter of the way into a star is half of it, three quarters is
+ * the whole of it; the stars follow the pointer and go back when it leaves; a press chooses, and a
+ * second press on the chosen level clears it, with the stars showing it at once. The Rating stands
+ * in the middle of the stage, so the stars would move if the word beside them changed its width.
+ */
 export const RatingPointerPreview: Story = {
   tags: ['no-visual'],
   render: () => (

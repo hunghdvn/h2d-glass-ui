@@ -8,6 +8,7 @@ import {
   Fragment,
   isValidElement,
   useContext,
+  useEffect,
   useId,
   useMemo,
   useRef,
@@ -34,7 +35,6 @@ import { growIn } from '../../internal/motion';
 import { resolveLazy } from '../../internal/react-lazy';
 import { Slot } from '../../internal/slot';
 import { useControllableState } from '../../internal/use-controllable-state';
-import { useIsoLayoutEffect } from '../../internal/use-iso-layout-effect';
 import { devWarn } from '../../internal/warn';
 import { withDefaults } from '../../internal/with-defaults';
 import { AppShellContext } from '../app-shell/app-shell-context';
@@ -301,18 +301,28 @@ export const NavItem = markPart(
     if (!nav) devWarn('<NavItem> must be rendered inside <Nav>, <NavSection> or <NavGroup>.');
     const look = nav?.variant ?? 'pill';
 
-    // A link that becomes the current page grows into it. `aria-current` is read off the element, so
-    // that a router's link which sets it itself (`asChild`) counts too. What the last commit left
-    // decides: the first show of a link is no change, nor is StrictMode's second run of the effect.
-    const own = useRef<HTMLElement>(null);
-    const mergedRef = useMemo(() => mergeRefs(ref as Ref<HTMLElement>, own), [ref]);
-    const wasCurrent = useRef<boolean | null>(null);
-    useIsoLayoutEffect(() => {
-      if (!own.current) return;
-      const current = own.current.getAttribute('aria-current') === 'page';
-      if (current && wasCurrent.current === false) growIn(own.current);
-      wasCurrent.current = current;
-    });
+    // A link that becomes the current page grows into it. The attribute is watched in the DOM, so
+    // that a router's link which sets it itself (`asChild`) counts too, with no render of this item
+    // and no ref of its child. What the link has when it shows is no change. One observer for the life
+    // of the <li>: one made again at each render would be gone before it is told of the change.
+    const item = useRef<HTMLLIElement>(null);
+    useEffect(() => {
+      const li = item.current;
+      if (!li) return;
+      const observer = new MutationObserver((records) => {
+        for (const { target, oldValue } of records) {
+          const link = target as Element;
+          if (oldValue !== 'page' && link.getAttribute('aria-current') === 'page') growIn(link);
+        }
+      });
+      observer.observe(li, {
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['aria-current'],
+        attributeOldValue: true,
+      });
+      return () => observer.disconnect();
+    }, []);
 
     // Only a plain click takes the person to the page here (internal/click.ts): the sheet and the
     // flyout close after it, and stay for one that opens the page elsewhere or that a handler took. It
@@ -371,7 +381,7 @@ export const NavItem = markPart(
         ? cloneElement(element, undefined, inside(label))
         : element;
       link = (
-        <Slot ref={mergedRef} {...shared} tabIndex={disabled ? -1 : props.tabIndex}>
+        <Slot ref={ref as Ref<HTMLElement>} {...shared} tabIndex={disabled ? -1 : props.tabIndex}>
           {child}
         </Slot>
       );
@@ -379,22 +389,22 @@ export const NavItem = markPart(
       // An <a> without an `href` is not a link and cannot be reached, which is what a disabled one
       // is; the role says it is a link all the same, so its name and state are read.
       link = (
-        <a ref={mergedRef} role="link" {...shared}>
+        <a ref={ref} role="link" {...shared}>
           {inside(children)}
         </a>
       );
     } else {
       link = (
-        <a ref={mergedRef} href={href} {...shared}>
+        <a ref={ref} href={href} {...shared}>
           {inside(children)}
         </a>
       );
     }
     // A link that is disabled cannot be reached, which the Tooltip asks of its trigger, and its label
     // is not worth a tooltip to a person who cannot use it.
-    if (!railable || disabled) return <li>{link}</li>;
+    if (!railable || disabled) return <li ref={item}>{link}</li>;
     return (
-      <li>
+      <li ref={item}>
         <RailTooltip rail={rail} label={label}>
           {link}
         </RailTooltip>

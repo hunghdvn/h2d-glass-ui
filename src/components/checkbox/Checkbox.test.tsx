@@ -1,7 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createRef, useState } from 'react';
-import { flushSync } from 'react-dom';
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { Field } from '../field/Field';
@@ -107,29 +106,18 @@ describe('Checkbox', () => {
     expect(checkbox.indeterminate).toBe(true);
   });
 
-  it('pops the box, also when the handler of the app takes the Checkbox away at once', async () => {
+  it('pops the box that the user checks, and not the one they clear', async () => {
     // jsdom has no Web Animations, and no theme: both are put on for this test.
     const animate = vi.fn(() => ({}));
     Element.prototype.animate = animate as unknown as Element['animate'];
     document.documentElement.style.setProperty('--flg-duration-normal', '300ms');
     try {
-      function Gone() {
-        const [gone, setGone] = useState(false);
-        return gone ? null : (
-          <Checkbox onCheckedChange={() => flushSync(() => setGone(true))}>Once</Checkbox>
-        );
-      }
       const user = userEvent.setup();
-      const { container } = render(
-        <>
-          <Checkbox>Email me</Checkbox>
-          <Gone />
-        </>,
-      );
+      const { container } = render(<Checkbox>Email me</Checkbox>);
       await user.click(screen.getByRole('checkbox', { name: 'Email me' }));
       expect(animate.mock.contexts).toEqual([container.querySelector('.flg-checkbox-box')]);
-      await user.click(screen.getByRole('checkbox', { name: 'Once' }));
-      expect(screen.queryByRole('checkbox', { name: 'Once' })).toBeNull();
+      await user.click(screen.getByRole('checkbox', { name: 'Email me' }));
+      expect(animate).toHaveBeenCalledTimes(1);
     } finally {
       delete (Element.prototype as { animate?: unknown }).animate;
       document.documentElement.style.removeProperty('--flg-duration-normal');

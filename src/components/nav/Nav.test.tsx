@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Fragment, StrictMode, createElement, createRef, forwardRef } from 'react';
+import { Fragment, StrictMode, createElement, createRef, useState } from 'react';
 import type { ComponentProps, MouseEvent, ReactNode } from 'react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -1401,58 +1401,72 @@ describe('NavItem that becomes the current page', () => {
   });
 
   const Two = ({ page }: { page: 'a' | 'b' }) => (
-    <StrictMode>
-      <Nav>
-        <NavItem href="/a" active={page === 'a'}>
-          A
-        </NavItem>
-        <NavItem href="/b" active={page === 'b'}>
-          B
-        </NavItem>
-      </Nav>
-    </StrictMode>
+    <Nav>
+      <NavItem href="/a" active={page === 'a'}>
+        A
+      </NavItem>
+      <NavItem href="/b" active={page === 'b'}>
+        B
+      </NavItem>
+    </Nav>
   );
+  // A MutationObserver tells of a change after the task that made it.
+  const told = () => act(async () => {});
 
-  it('does not grow on the first show', () => {
-    render(<Two page="a" />);
+  it.each([
+    ['', Fragment],
+    [' under StrictMode', StrictMode],
+  ])('does not grow on the first show%s', async (_, Mode) => {
+    render(
+      <Mode>
+        <Two page="a" />
+      </Mode>,
+    );
+    await told();
     expect(animate).not.toHaveBeenCalled();
   });
 
-  it('grows the link that becomes the page once, and not the one that stops being it', () => {
-    const { rerender } = render(<Two page="a" />);
+  it('grows the link that becomes the page once, and not the one that stops being it', async () => {
+    const { rerender } = render(<Two page="a" />, { wrapper: StrictMode });
     rerender(<Two page="b" />);
+    await told();
     expect(animate.mock.contexts).toEqual([screen.getByRole('link', { name: 'B' })]);
     rerender(<Two page="b" />);
+    await told();
     expect(animate).toHaveBeenCalledTimes(1);
     rerender(<Two page="a" />);
+    await told();
     expect(animate.mock.contexts.at(-1)).toBe(screen.getByRole('link', { name: 'A' }));
     expect(animate).toHaveBeenCalledTimes(2);
   });
 
-  it('sees an aria-current that the link of a router sets itself', () => {
-    // It hands its ref to the `<a>`, as a router's link does: React 18 needs that to reach it.
-    const RouterLink = forwardRef<HTMLAnchorElement, ComponentProps<'a'> & { current: boolean }>(
-      function RouterLink({ current, children, ...props }, ref) {
-        return (
-          <a ref={ref} {...props} aria-current={current ? 'page' : undefined}>
-            {children}
-          </a>
-        );
-      },
+  it('grows a link that sets aria-current itself, at once, and asks nothing of it', async () => {
+    const error = vi.spyOn(console, 'error');
+    let go = () => {};
+    // As a router's link: it knows by itself where the person is. A plain function component, which
+    // React 18 can give no ref.
+    function RouterLink({ children, ...props }: ComponentProps<'a'>) {
+      const [current, setCurrent] = useState(false);
+      go = () => setCurrent(true);
+      return (
+        <a {...props} aria-current={current ? 'page' : undefined}>
+          {children}
+        </a>
+      );
+    }
+    const Page = () => (
+      <Nav>
+        <NavItem asChild>
+          <RouterLink href="/a">A</RouterLink>
+        </NavItem>
+      </Nav>
     );
-    const Page = ({ current }: { current: boolean }) => (
-      <StrictMode>
-        <Nav>
-          <NavItem asChild>
-            <RouterLink href="/a" current={current}>
-              A
-            </RouterLink>
-          </NavItem>
-        </Nav>
-      </StrictMode>
-    );
-    const { rerender } = render(<Page current={false} />);
-    rerender(<Page current />);
+    const { rerender } = render(<Page />, { wrapper: StrictMode });
+    await act(async () => go());
     expect(animate.mock.contexts).toEqual([screen.getByRole('link', { name: 'A' })]);
+    rerender(<Page />);
+    await told();
+    expect(animate).toHaveBeenCalledTimes(1);
+    expect(error).not.toHaveBeenCalled();
   });
 });

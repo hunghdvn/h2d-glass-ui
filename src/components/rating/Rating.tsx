@@ -312,10 +312,8 @@ export const Rating = markAsFieldGroup(
                   data-half={perStar === 2 ? (part === 0 ? 'start' : 'end') : undefined}
                   aria-label={words.value(step, max, wordOf(step))}
                   onChange={(event) => {
-                    // Read now: `onValueChange` may take the Rating away.
-                    const star = event.currentTarget.closest('.flg-rating-star');
                     choose(step);
-                    pop(star);
+                    pop(event.currentTarget.closest('.flg-rating-star'));
                   }}
                   onClick={() => {
                     if (!arrowing.current) clear(step);

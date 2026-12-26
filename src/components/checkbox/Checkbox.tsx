@@ -36,7 +36,6 @@ export const Checkbox = markAsFieldControl(
     });
 
     const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
-      // Read now: a handler of the caller's may take the Checkbox away.
       const input = event.currentTarget;
       composeEventHandlers(onChange, (changed) => onCheckedChange?.(changed.target.checked))(event);
       // The click cleared it. When the parent did not re-render, no effect restores it.

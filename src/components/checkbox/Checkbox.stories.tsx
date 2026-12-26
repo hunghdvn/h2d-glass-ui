@@ -4,6 +4,7 @@ import type { CSSProperties } from 'react';
 import { expect, fn, userEvent } from 'storybook/test';
 import { Field } from '../field/Field';
 import { Checkbox } from './Checkbox';
+import type { CheckboxProps } from './Checkbox';
 
 const row = { display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'center' } as const;
 const column = { display: 'grid', gap: 8 } as const;
@@ -122,13 +123,10 @@ export const ChecksWithAPop: Story = {
     const mark = (name: string, part: 'check' | 'dash') =>
       getComputedStyle(box(name).querySelector(`.flg-checkbox-${part}`)!);
     await expect(box('Kept').getAnimations({ subtree: true })).toHaveLength(0);
-    await expect(mark('Kept', 'check').visibility).toBe('visible');
     await expect(mark('Kept', 'check').strokeDashoffset).toBe('0px');
-    await expect(mark('All', 'dash').visibility).toBe('visible');
     await expect(mark('All', 'dash').scale).toBe('none');
-    await expect(mark('All', 'check').visibility).toBe('hidden');
-    await expect(mark('Email', 'check').visibility).toBe('hidden');
-    await expect(mark('Email', 'check').strokeDashoffset).toBe('12px');
+    await expect(mark('All', 'check').strokeDashoffset).toBe('13px');
+    await expect(mark('Email', 'check').strokeDashoffset).toBe('13px');
     await expect(mark('Email', 'dash').scale).toBe('0 1');
 
     await userEvent.click(input('Email'));
@@ -143,13 +141,65 @@ export const ChecksWithAPop: Story = {
     await expect(Number(getComputedStyle(box('Email')).scale)).toBeCloseTo(1.175, 2);
     swell!.cancel();
 
+    // The check that goes is drawn where it was.
+    const check = box('Email').querySelector('.flg-checkbox-check')!;
+    const { x, y } = check.getBoundingClientRect();
     await userEvent.click(input('Email'));
     await expect(input('Email')).not.toBeChecked();
+    await expect(check.getBoundingClientRect().x).toBeCloseTo(x, 1);
+    await expect(check.getBoundingClientRect().y).toBeCloseTo(y, 1);
     await expect(box('Email').getAnimations()).toHaveLength(0);
 
     await userEvent.click(canvas.getByRole('button', { name: 'Subscribe' }));
     await expect(input('News')).toBeChecked();
     await expect(box('News').getAnimations()).toHaveLength(0);
+  },
+};
+
+const line = (name: string, props: CheckboxProps) => (
+  <p style={{ margin: 0 }}>
+    Text <span data-baseline="" style={{ display: 'inline-block', height: 0 }} />
+    <Checkbox {...props}>{name}</Checkbox> after
+  </p>
+);
+
+/**
+ * In a line of text an empty box stands on the baseline, and a box with a mark has its mark there:
+ * the mark that is not shown must not give an empty box a baseline of its own. A mark is hidden with
+ * whatever hides the Checkbox.
+ */
+export const InALineOfText: Story = {
+  tags: ['no-visual'],
+  render: () => (
+    <div>
+      {line('Unchecked', {})}
+      {line('Checked', { defaultChecked: true })}
+      {line('Some', { indeterminate: true })}
+      <div data-testid="hidden" style={{ visibility: 'hidden' }}>
+        <Checkbox defaultChecked>Hidden</Checkbox>
+        <Checkbox indeterminate>Hidden too</Checkbox>
+      </div>
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    const boxOf = (name: string) =>
+      canvas.getByRole('checkbox', { name }).nextElementSibling as HTMLElement;
+    const bottom = (element: Element) => element.getBoundingClientRect().bottom;
+    // How far the bottom edge of the box is under the baseline of the text beside it.
+    const under = (name: string) => {
+      const box = boxOf(name);
+      return bottom(box) - bottom(box.closest('p')!.querySelector('[data-baseline]')!);
+    };
+    // How far the bottom edge of the mark is above that of its box.
+    const above = (name: string, part: 'check' | 'dash') =>
+      bottom(boxOf(name)) - bottom(boxOf(name).querySelector(`.flg-checkbox-${part}`)!);
+    await expect(under('Unchecked')).toBeCloseTo(0, 0);
+    await expect(under('Checked')).toBeCloseTo(above('Checked', 'check'), 0);
+    await expect(under('Some')).toBeCloseTo(above('Some', 'dash'), 0);
+
+    const marks = canvas.getByTestId('hidden').querySelectorAll('svg');
+    await expect(marks).toHaveLength(4);
+    for (const mark of marks) await expect(getComputedStyle(mark).visibility).toBe('hidden');
   },
 };
 

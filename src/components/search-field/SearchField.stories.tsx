@@ -731,6 +731,8 @@ export const InAPopoverOfTheHeader: Story = {
       const bar = header(canvasElement);
       const panel = bar.querySelector<HTMLElement>('.flg-popover')!;
       await waitFor(() => expect(panel.matches(':popover-open')).toBe(true));
+      // The popover grows as it opens: its field is measured once it is at rest.
+      await settled(panel);
       const projects = within(panel).getByRole('searchbox', { name: 'Projects' });
       const root = projects.closest<HTMLElement>('.flg-search-field')!;
       const fills = async () => {
@@ -754,6 +756,7 @@ export const InAPopoverOfTheHeader: Story = {
       await real.click(within(panel).getByRole('button', { name: 'Search' }));
       const filter = within(panel).getByRole('searchbox', { name: 'Filter' });
       await expect(filter).toHaveFocus();
+      await settled(panel);
       const open = filter.closest<HTMLElement>('.flg-search-field')!;
       await expect(getComputedStyle(open).position).not.toBe('absolute');
       // By its attribute: what is not drawn has no name in the accessibility tree.
@@ -764,12 +767,18 @@ export const InAPopoverOfTheHeader: Story = {
   },
 };
 
-/** Every computed property of `el`, by name: what the cascade gave it, all of it. */
+/**
+ * Every computed property of `el`, by name: what the cascade gave it, all of it but the
+ * `--flg-float-*` variables. A popover sets those on itself to say where it landed, and its fields
+ * inherit them: the two popovers of the story land on different sides, and no rule of the header,
+ * which is what the story guards, has a part in that.
+ */
 function computedStyleOf(el: Element): Record<string, string> {
   const style = getComputedStyle(el);
   const all: Record<string, string> = {};
   for (let index = 0; index < style.length; index += 1) {
     const name = style.item(index);
+    if (name.startsWith('--flg-float-')) continue;
     all[name] = style.getPropertyValue(name);
   }
   return all;

@@ -99,11 +99,17 @@ export const AlwaysOn: Story = {
     const lively = canvas.getByTestId('lively');
     const fill = soft.querySelector('.flg-progress-fill')!;
     const page = document.documentElement;
+    // The toolbar, or another story, may have put the attributes there: the checks start without them
+    // and leave <html> as it was.
+    const found = ['data-flg-motion', 'data-flg-motion-always'].map(
+      (name) => [name, page.getAttribute(name)] as const,
+    );
     const session = cdp();
     await session.send('Emulation.setEmulatedMedia', {
       features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
     });
     try {
+      for (const [name] of found) page.removeAttribute(name);
       await waitFor(() =>
         expect(matchMedia('(prefers-reduced-motion: reduce)').matches).toBe(true),
       );
@@ -116,7 +122,10 @@ export const AlwaysOn: Story = {
       await expect(token(lively, 'duration-normal')).toBe('520ms');
       await expect(fill.getAnimations()).toHaveLength(1);
     } finally {
-      page.removeAttribute('data-flg-motion-always');
+      for (const [name, value] of found) {
+        if (value === null) page.removeAttribute(name);
+        else page.setAttribute(name, value);
+      }
       await restoreEmulatedMedia(session);
     }
   },

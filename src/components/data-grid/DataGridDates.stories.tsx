@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor } from 'storybook/test';
 import { onClock, STORY_NOW } from '../../../.storybook/clock';
+import { restoreEmulatedMedia } from '../../../.storybook/emulated-media';
 import { realUserEvent, settled } from '../../../.storybook/real-input';
 import { withViewport } from '../../../.storybook/viewport';
 import { Avatar } from '../avatar/Avatar';
@@ -1090,7 +1091,7 @@ export const EditorPopupFrame: Story = {
           await drawsFocusFrame(cell, accent, 'the cell of the DatePicker editor, forced colours');
           await expect(dayOf(popup, '2026-11-14')).toHaveFocus();
         } finally {
-          await session.send('Emulation.setEmulatedMedia', { features: [] });
+          await restoreEmulatedMedia(session);
         }
       }
       await real.keyboard('{Escape}');
@@ -1176,7 +1177,7 @@ export const ForcedColors: Story = {
         });
         await expect(viewport !== undefined).toBe(true);
       } finally {
-        await session.send('Emulation.setEmulatedMedia', { features: [] });
+        await restoreEmulatedMedia(session);
       }
     }),
 };

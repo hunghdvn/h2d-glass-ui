@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, waitFor } from 'storybook/test';
+import { restoreEmulatedMedia } from '../../../.storybook/emulated-media';
 import { FillFrames, checkFillFrames } from '../../../.storybook/fill-frames';
 import { Avatar } from '../avatar/Avatar';
 import { Card, CardHeader, CardTitle } from '../card/Card';
@@ -303,7 +304,7 @@ export const ReducedMotion: Story = {
       await expect(getComputedStyle(blocks[0]!).opacity).toBe('1');
       await expect(getComputedStyle(blocks[1]!, '::after').display).toBe('none');
     } finally {
-      await session.send('Emulation.setEmulatedMedia', { features: [] });
+      await restoreEmulatedMedia(session);
     }
   },
 };

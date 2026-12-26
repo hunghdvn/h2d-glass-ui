@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { expect, fn, userEvent, waitFor } from 'storybook/test';
+import { restoreEmulatedMedia } from '../../../.storybook/emulated-media';
 import { FillFrames, checkFillFrames } from '../../../.storybook/fill-frames';
 import { paintedPixels } from '../../../.storybook/painted-pixel';
 import type { Rgb } from '../../../.storybook/painted-pixel';
@@ -755,7 +756,7 @@ export const StickyHeaderGapInForcedColours: Story = {
         }
       }
     } finally {
-      await session.send('Emulation.setEmulatedMedia', { features: [] });
+      await restoreEmulatedMedia(session);
     }
   },
 };
@@ -1377,7 +1378,7 @@ export const FocusRingsInsideLinedFrame: Story = {
           focus.blur();
         }
       } finally {
-        await session.send('Emulation.setEmulatedMedia', { features: [] });
+        await restoreEmulatedMedia(session);
       }
     }
   },
@@ -1568,7 +1569,7 @@ export const FocusRingsInPaddedFrame: Story = {
           }
           sortButton.blur();
         } finally {
-          await session?.send('Emulation.setEmulatedMedia', { features: [] });
+          if (session) await restoreEmulatedMedia(session);
         }
       }
     }
@@ -1788,7 +1789,7 @@ export const StripedPreferences: Story = {
       );
       await expect(cell(footer).borderBottomWidth).toBe('1px');
     } finally {
-      await session.send('Emulation.setEmulatedMedia', { features: [] });
+      await restoreEmulatedMedia(session);
     }
   },
 };

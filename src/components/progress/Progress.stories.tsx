@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
 import { expect, userEvent, waitFor } from 'storybook/test';
+import { restoreEmulatedMedia } from '../../../.storybook/emulated-media';
 import { FillFrames, checkFillFrames } from '../../../.storybook/fill-frames';
 import { CloseIcon, FileIcon } from '../../internal/icons';
 import { Button } from '../button/Button';
@@ -187,13 +188,7 @@ export const IndeterminateStatusStill: Story = {
         await spansTrack(bar);
       }
     } finally {
-      await session.send('Emulation.setEmulatedMedia', {
-        features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }],
-      });
-      // The next story must not start while the preference is still on.
-      await waitFor(() =>
-        expect(matchMedia('(prefers-reduced-motion: reduce)').matches).toBe(false),
-      );
+      await restoreEmulatedMedia(session);
     }
   },
 };
@@ -349,10 +344,7 @@ export const ReducedMotion: Story = {
         0,
       );
     } finally {
-      // `features: []` does not switch it off again; the next story would still see it on.
-      await session.send('Emulation.setEmulatedMedia', {
-        features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }],
-      });
+      await restoreEmulatedMedia(session);
     }
   },
 };

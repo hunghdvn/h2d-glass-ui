@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, waitFor } from 'storybook/test';
+import { restoreEmulatedMedia } from '../../.storybook/emulated-media';
 import { Progress } from '../components/progress/Progress';
 
 // What the two attributes of motion do to the tokens (spec phase 10 §3.2). `no-visual`: nothing here
@@ -84,7 +85,7 @@ export const AlwaysOn: Story = {
       await expect(fill.getAnimations()).toHaveLength(1);
     } finally {
       page.removeAttribute('data-flg-motion-always');
-      await session.send('Emulation.setEmulatedMedia', { features: [] });
+      await restoreEmulatedMedia(session);
     }
   },
 };

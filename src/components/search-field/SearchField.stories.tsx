@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { CSSProperties } from 'react';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { DemoBrand, DemoContent, DemoNav, DemoStyles } from '../../../.storybook/app-shell-demo';
+import { restoreEmulatedMedia } from '../../../.storybook/emulated-media';
 import { App, End, Strip, strips } from '../../../.storybook/header-strip';
 import { paintedPixels } from '../../../.storybook/painted-pixel';
 import { realUserEvent, settled } from '../../../.storybook/real-input';
@@ -1014,7 +1015,7 @@ export const ForcedColors: Story = {
       const clear = await canvas.findByRole('button', { name: 'Clear search' });
       await expect(getComputedStyle(clear).color).toBe(colorOf('ButtonText'));
     } finally {
-      await session.send('Emulation.setEmulatedMedia', { features: [] });
+      await restoreEmulatedMedia(session);
     }
   },
 };

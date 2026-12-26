@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { HTMLAttributes, ReactNode } from 'react';
 import { expect, fn, userEvent, waitFor } from 'storybook/test';
 import { holdTimeouts, onClock } from '../../../.storybook/clock';
+import { restoreEmulatedMedia } from '../../../.storybook/emulated-media';
 import { onPlatform } from '../../../.storybook/platform';
 import { realUserEvent, settled } from '../../../.storybook/real-input';
 import { withoutHover } from '../../../.storybook/without-hover';
@@ -1014,7 +1015,7 @@ export const InlineEditReducedMotion: Story = {
       hold.release();
       await waitFor(() => expect(root).not.toHaveAttribute('data-saved'), HELD);
     } finally {
-      await session.send('Emulation.setEmulatedMedia', { features: [] });
+      await restoreEmulatedMedia(session);
     }
   },
 };

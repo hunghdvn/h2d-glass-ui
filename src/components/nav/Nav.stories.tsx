@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import type { CSSProperties, ReactNode } from 'react';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
+import { restoreEmulatedMedia } from '../../../.storybook/emulated-media';
 import { paintedPixels } from '../../../.storybook/painted-pixel';
 import { realUserEvent, settled } from '../../../.storybook/real-input';
 import { afterLayout, withViewport } from '../../../.storybook/viewport';
@@ -471,7 +472,7 @@ export const FocusRings: Story = {
             link.blur();
           }
         } finally {
-          await session.send('Emulation.setEmulatedMedia', { features: [] });
+          await restoreEmulatedMedia(session);
         }
       }
     });
@@ -515,7 +516,7 @@ export const PillCurrentItemKeepsItsFocusRing: Story = {
       await expect(focused.outlineOffset).toBe('2px');
       await expect(focused.outlineColor).toBe(colorOf('CanvasText'));
     } finally {
-      await session.send('Emulation.setEmulatedMedia', { features: [] });
+      await restoreEmulatedMedia(session);
     }
   },
 };
@@ -931,7 +932,7 @@ export const RailDotOnTheCurrentItem: Story = {
         );
         await expect(dotOf(current).backgroundColor).toBe(colorOf('Highlight'));
       } finally {
-        await session.send('Emulation.setEmulatedMedia', { features: [] });
+        await restoreEmulatedMedia(session);
       }
     });
   },

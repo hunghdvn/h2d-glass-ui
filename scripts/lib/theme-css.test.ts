@@ -1,5 +1,6 @@
 import { transform } from 'lightningcss';
 import { describe, expect, it } from 'vitest';
+import { spring } from '../../src/styles/theme/spring';
 import * as values from '../../src/styles/theme/values';
 import { buildAaOverrideSnippet, buildSimulateCss, buildThemeCss, SEL } from './theme-css';
 
@@ -193,11 +194,82 @@ describe('buildThemeCss', () => {
       ),
     ).toBe(blockBody(css, SEL.dark, '@media (prefers-contrast: more) {'));
   });
+});
 
-  it('removes motion under prefers-reduced-motion but keeps the spinner turning', () => {
-    const body = blockBody(css, ':root', '@media (prefers-reduced-motion: reduce)');
-    expect(body).toContain('--flg-duration-normal: 0ms;');
-    expect(body).toContain('--flg-spinner-duration: 2400ms;');
+describe('motion', () => {
+  const css = buildThemeCss();
+
+  it('pins the values of the approved mockup', () => {
+    expect(values.motion.soft).toEqual({
+      'duration-fast': '160ms',
+      'duration-normal': '300ms',
+      'duration-exit': '180ms',
+      'duration-count': '550ms',
+      stagger: '26ms',
+      ease: 'cubic-bezier(0.2, 0, 0, 1)',
+      'ease-spring': spring(0.76),
+      'ease-exit': 'cubic-bezier(0.4, 0, 1, 1)',
+      'motion-shift': '14px',
+      'motion-scale': '0.92',
+      'press-scale': '0.965',
+    });
+    // The two curves that are the same in both levels are inherited from the root.
+    expect(values.motion.lively).toEqual({
+      'duration-fast': '240ms',
+      'duration-normal': '520ms',
+      'duration-exit': '240ms',
+      'duration-count': '1100ms',
+      stagger: '65ms',
+      'ease-spring': spring(0.48),
+      'motion-shift': '30px',
+      'motion-scale': '0.8',
+      'press-scale': '0.92',
+    });
+  });
+
+  it('writes soft on the root and each level on any element', () => {
+    expect(blockBody(css, SEL.soft, '@layer flg.tokens')).toContain(
+      '--flg-duration-normal: 300ms;',
+    );
+    expect(blockBody(css, SEL.lively, '@layer flg.tokens')).toContain(
+      '--flg-duration-normal: 520ms;',
+    );
+    expect(SEL.soft).toBe(':root, [data-flg-motion="soft"]');
+    expect(SEL.lively).toBe('[data-flg-motion="lively"]');
+  });
+
+  it('stops every level under prefers-reduced-motion, unless the page opts out', () => {
+    expect(SEL.reducedMotion).toBe(
+      ':root:not([data-flg-motion-always]), :root:not([data-flg-motion-always]) [data-flg-motion]',
+    );
+    const body = blockBody(css, SEL.reducedMotion, '@media (prefers-reduced-motion: reduce)');
+    for (const line of [
+      '--flg-duration-fast: 0ms;',
+      '--flg-duration-normal: 0ms;',
+      '--flg-duration-exit: 0ms;',
+      '--flg-duration-count: 0ms;',
+      '--flg-stagger: 0ms;',
+      '--flg-motion-shift: 0px;',
+      '--flg-motion-scale: 1;',
+      '--flg-press-scale: 1;',
+      '--flg-spinner-duration: 2400ms;',
+    ]) {
+      expect(body).toContain(line);
+    }
+  });
+});
+
+describe('spring', () => {
+  const points = (css: string) => css.slice('linear('.length, -1).split(', ').map(Number);
+  it.each([
+    [0.76, 1.025],
+    [0.48, 1.179],
+  ])('damping %s starts at 0, passes 1 up to %s and lands at 1', (damping, peak) => {
+    const list = points(spring(damping));
+    expect(list).toHaveLength(33);
+    expect(list[0]).toBe(0);
+    expect(list[32]).toBe(1);
+    expect(Math.max(...list)).toBeCloseTo(peak, 3);
   });
 });
 

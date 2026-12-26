@@ -5,7 +5,10 @@
  * MOCKUP LOCK: the per-theme values reproduce the approved mockups in
  * docs/superpowers/specs/mockups/ exactly. Only tokens marked "(outside mockup)" may be tuned
  * without the project owner's approval. scripts/lib/theme-css.test.ts fails if a mockup value drifts.
+ * The same lock covers `motion`, whose values are those of mockups/phase-10-motion.html.
  */
+import { spring } from './spring';
+
 export type ThemeName = 'light' | 'dark';
 export type TokenMap = Readonly<Record<string, string>>;
 
@@ -35,11 +38,41 @@ export const baseTokens: TokenMap = {
   'control-h-sm': '28px',
   'control-h-md': '34px',
   'control-h-lg': '40px',
-  'duration-fast': '120ms',
-  'duration-normal': '200ms',
-  ease: 'cubic-bezier(0.2, 0, 0, 1)',
   'spinner-duration': '800ms',
   'scrim-blur': '6px',
+};
+
+export type MotionLevel = 'soft' | 'lively';
+
+/**
+ * The two levels of motion (spec phase 10 §3.1). `soft` is on `:root`; `data-flg-motion` chooses a
+ * level on any element. `lively` has no `ease` and `ease-exit`: they are the same as in `soft`.
+ */
+export const motion: Readonly<Record<MotionLevel, TokenMap>> = {
+  soft: {
+    'duration-fast': '160ms',
+    'duration-normal': '300ms',
+    'duration-exit': '180ms',
+    'duration-count': '550ms',
+    stagger: '26ms',
+    ease: 'cubic-bezier(0.2, 0, 0, 1)',
+    'ease-spring': spring(0.76),
+    'ease-exit': 'cubic-bezier(0.4, 0, 1, 1)',
+    'motion-shift': '14px',
+    'motion-scale': '0.92',
+    'press-scale': '0.965',
+  },
+  lively: {
+    'duration-fast': '240ms',
+    'duration-normal': '520ms',
+    'duration-exit': '240ms',
+    'duration-count': '1100ms',
+    stagger: '65ms',
+    'ease-spring': spring(0.48),
+    'motion-shift': '30px',
+    'motion-scale': '0.8',
+    'press-scale': '0.92',
+  },
 };
 
 export const LIGHT_NOISE =
@@ -233,9 +266,16 @@ export const contrastMore: Readonly<{ shared: TokenMap; light: TokenMap; dark: T
   },
 };
 
+/** prefers-reduced-motion, for every level of motion. The curves stay: nothing takes any time. */
 export const reducedMotion: TokenMap = {
   'duration-fast': '0ms',
   'duration-normal': '0ms',
+  'duration-exit': '0ms',
+  'duration-count': '0ms',
+  stagger: '0ms',
+  'motion-shift': '0px',
+  'motion-scale': '1',
+  'press-scale': '1',
   'spinner-duration': '2400ms',
 };
 

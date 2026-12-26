@@ -105,11 +105,16 @@ export function useMovable({
     // The size is the layout size, which the `scale` of a lifted panel does not touch; the middle of
     // the rectangle does not move with a scale either, so together they say where the panel would be
     // without the offset, lifted or not. While it opens, its `transform` holds it lower than that
-    // (dialog.css), which is no part of where it is. What an engine then says of the rectangle can be
-    // a hair off, and a panel with no room to move would be given that hair as its offset: round it.
+    // (dialog.css), which is no part of where it is; a `transform` that the app itself puts on the
+    // panel is taken off as well. The `scale` enlarges that translation too. What an engine then
+    // says of the rectangle can be a hair off, and a panel with no room to move would be given that
+    // hair as its offset: round it.
     const rect = panel.getBoundingClientRect();
-    const { transform } = getComputedStyle(panel);
-    const rising = transform && transform !== 'none' ? new DOMMatrixReadOnly(transform).m42 : 0;
+    const { transform, scale } = getComputedStyle(panel);
+    // `none` reads as 1.
+    const lift = parseFloat(scale) || 1;
+    const rising =
+      transform && transform !== 'none' ? new DOMMatrixReadOnly(transform).m42 * lift : 0;
     const left = rect.left + rect.width / 2 - offset.current.x - panel.offsetWidth / 2;
     const seen = rect.top + rect.height / 2 - offset.current.y - panel.offsetHeight / 2;
     const top = rising ? Math.round((seen - rising) * 100) / 100 : seen;

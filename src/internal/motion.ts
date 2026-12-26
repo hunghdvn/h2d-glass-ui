@@ -88,8 +88,9 @@ export function staggerIn(panel: HTMLElement | null): void {
   // scrollbar on one that does not scroll (menu.css). Asked before they move.
   const fits = panel.scrollHeight <= panel.clientHeight;
   const bottom = panel.scrollTop + panel.clientHeight;
-  // Every item is measured before the first one moves: a style or a layout read after `animate`
-  // makes the browser work the list out again, and a list can hold a thousand options.
+  // The layout of every item is read before the first one moves: a layout read after `animate` makes
+  // the browser work the list out again, and a list can hold a thousand options. Only these reads are
+  // kept apart: `play` still reads the style of each item before it animates it.
   const items: HTMLElement[] = [];
   // Measured by the layout and not by rectangles: the panel is still scaled down.
   for (const item of panel.querySelectorAll<HTMLElement>('.flg-menu-item')) {

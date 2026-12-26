@@ -137,6 +137,15 @@ const freeze = async (panel: Element, time: number) => {
   return animations;
 };
 
+/** `--flg-ease`, the curve with no spring. */
+const PLAIN_EASE = 'cubic-bezier(0.2, 0, 0, 1)';
+
+/** The curve of the fade among the CSS animations of a panel: it is on their keyframes. */
+const fadeEasing = (animations: Animation[]) =>
+  animations
+    .map((animation) => (animation.effect as KeyframeEffect).getKeyframes())
+    .find((frames) => frames.some((frame) => 'opacity' in frame))?.[0]?.easing;
+
 /** The point of the panel it scales about, in halves of its size: `0 0.5` is the left, middle. */
 const originOf = (panel: HTMLElement) => {
   const [x, y] = getComputedStyle(panel).transformOrigin.split(' ').map(parseFloat);
@@ -203,7 +212,7 @@ export const OpensFromItsTrigger: Story = {
         if (lively) {
           // Part of the way, the spring has passed the panel's own size; the fade has no spring.
           for (const animation of animations) animation.currentTime = 4000;
-          await expect(Number(style.opacity)).toBeLessThanOrEqual(1);
+          await expect(fadeEasing(animations)).toBe(PLAIN_EASE);
           await expect(Number(style.scale)).toBeGreaterThan(1);
         }
 
@@ -553,6 +562,10 @@ const holdAt = (animations: Animation[], time: number) => {
 };
 const propertiesOf = (animations: CSSTransition[]) =>
   animations.map((animation) => animation.transitionProperty).sort();
+/** The curve of the transition of `property`: that of a transition is on its effect. */
+const transitionEasing = (animations: CSSTransition[], property: string) =>
+  animations.find((animation) => animation.transitionProperty === property)?.effect?.getTiming()
+    .easing;
 /** The size that a `matrix(…)` scales to. */
 const scaleIn = (transform: string) => new DOMMatrixReadOnly(transform).a;
 
@@ -600,7 +613,7 @@ export const DialogRises: Story = {
             // Part of the way, the spring has passed the panel's own size; the fade has no spring.
             holdAt(animations, 4000);
             await expect(scaleIn(style.transform)).toBeGreaterThan(1);
-            await expect(Number(style.opacity)).toBeLessThanOrEqual(1);
+            await expect(transitionEasing(animations, 'opacity')).toBe(PLAIN_EASE);
           }
           // The end is the panel's own style: nothing of the opening stays on it.
           for (const animation of animations) animation.finish();
@@ -689,6 +702,23 @@ export const DraggedWhileItRises: Story = {
       await atTheTop(short.panel);
       short.dialog.close();
       await waitFor(() => expect(short.dialog.querySelector('.flg-dialog-panel')).toBeNull());
+
+      // A panel that is measured while it is lifted: the `scale` of the lift enlarges the rise too.
+      const lifted = await open('Short');
+      lifted.dialog.toggleAttribute('data-dragging', true);
+      for (const animation of lifted.panel.getAnimations() as CSSTransition[]) {
+        if (animation.transitionProperty === 'scale') animation.finish();
+      }
+      await expect(getComputedStyle(lifted.panel).scale).toBe('1.02');
+      const grip = within(lifted.dialog).getByRole('heading');
+      send(grip, 'pointerdown', 0);
+      send(document, 'pointermove', -2000);
+      send(document, 'pointerup', -2000);
+      await finish(lifted.panel, lifted.animations);
+      // Closer than `atTheTop`: the lift is only 0.9px of the rise.
+      await expect(Math.abs(lifted.panel.getBoundingClientRect().top - 16)).toBeLessThan(0.5);
+      lifted.dialog.close();
+      await waitFor(() => expect(lifted.dialog.querySelector('.flg-dialog-panel')).toBeNull());
 
       // A panel as high as the frame has nowhere to go: opening it must leave it where it is.
       const tall = await open('Tall');
@@ -782,7 +812,7 @@ export const ToastSlidesFromItsEdge: Story = {
         if (lively) {
           holdAt(animations, 4000);
           await expect(Number(style.scale)).toBeGreaterThan(1);
-          await expect(Number(style.opacity)).toBeLessThanOrEqual(1);
+          await expect(transitionEasing(animations, 'opacity')).toBe(PLAIN_EASE);
         }
         for (const animation of animations) animation.finish();
         await waitFor(() => expect(item.getAnimations()).toHaveLength(0));

@@ -8,13 +8,14 @@ import { describe, expect, it } from 'vitest';
 // reads them.
 
 const STYLES = resolve(process.cwd(), 'src/styles');
-const QUERY = '@media (prefers-reduced-motion: reduce)';
+// Also in a combined query, such as `(hover: hover) and (prefers-reduced-motion: reduce)`.
+const QUERY = /@media[^{};]*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)[^{};]*\{/g;
 
 /** The bodies of the reduced motion blocks of a stylesheet without comments, up to the brace that closes each. */
 function blocksOf(css: string): string[] {
   const blocks: string[] = [];
-  for (let at = css.indexOf(QUERY); at >= 0; at = css.indexOf(QUERY, at + 1)) {
-    const open = css.indexOf('{', at);
+  for (const query of css.matchAll(QUERY)) {
+    const open = query.index + query[0].length - 1;
     let depth = 1;
     let end = open + 1;
     for (; depth > 0 && end < css.length; end += 1) {
@@ -26,7 +27,23 @@ function blocksOf(css: string): string[] {
   return blocks;
 }
 
-/** Every selector of every rule in those blocks, as `file: selector`. A comma inside parentheses is not a split. */
+/** The selectors of a list: split at the commas that are outside all parentheses, nested ones included. */
+function selectorsOf(list: string): string[] {
+  const selectors: string[] = [];
+  let depth = 0;
+  let from = 0;
+  for (let at = 0; at < list.length; at += 1) {
+    if (list[at] === '(') depth += 1;
+    if (list[at] === ')') depth -= 1;
+    if (list[at] === ',' && depth === 0) {
+      selectors.push(list.slice(from, at));
+      from = at + 1;
+    }
+  }
+  return [...selectors, list.slice(from)].map((one) => one.replace(/\s+/g, ' ').trim());
+}
+
+/** Every selector of every rule in those blocks, as `file: selector`. */
 function reducedMotionSelectors(): string[] {
   const files = readdirSync(STYLES, { recursive: true, encoding: 'utf8' })
     .map((name) => join(STYLES, name))
@@ -37,9 +54,7 @@ function reducedMotionSelectors(): string[] {
     const plain = readFileSync(path, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     return blocksOf(plain).flatMap((body) =>
       [...body.matchAll(/([^{}]+)\{[^{}]*\}/g)].flatMap((rule) =>
-        rule[1]!
-          .split(/,(?![^(]*\))/)
-          .map((selector) => `${name}: ${selector.replace(/\s+/g, ' ').trim()}`),
+        selectorsOf(rule[1]!).map((selector) => `${name}: ${selector}`),
       ),
     );
   });

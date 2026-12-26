@@ -25,7 +25,8 @@
     transition:
       background-color var(--flg-duration-fast) var(--flg-ease),
       box-shadow var(--flg-duration-fast) var(--flg-ease),
-      filter var(--flg-duration-fast) var(--flg-ease);
+      filter var(--flg-duration-fast) var(--flg-ease),
+      scale var(--flg-duration-fast) var(--flg-ease-spring);
   }
   .flg-button[data-size='sm'] {
     --flg-button-h: var(--flg-control-h-sm);
@@ -87,6 +88,28 @@
   }
   .flg-button:not(:disabled, [aria-disabled='true']):active {
     filter: brightness(0.96);
+  }
+  /* An <input> has no ::before to keep its edges under the pointer, so it does not shrink. */
+  .flg-button:not(:disabled, [aria-disabled='true'], input):active {
+    scale: var(--flg-press-scale);
+  }
+  /* A press near the edge of a button that shrinks would be let go outside it, and be no click. This
+     box grows as the button shrinks, so the two together stay the size of the button at rest; a box
+     that is only larger would give the scroll box around the button a scrollbar for a moment. The
+     scale makes the button a stacking context, so at `z-index: -1` the box lies over the background
+     of the button and under what is inside it, which stays the target of the pointer. */
+  .flg-button:not(:disabled, [aria-disabled='true'], input):active::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: -1px;
+    scale: calc(1 / var(--flg-press-scale));
+    transition: scale var(--flg-duration-fast) var(--flg-ease-spring);
+  }
+  @starting-style {
+    .flg-button:not(:disabled, [aria-disabled='true'], input):active::before {
+      scale: 1;
+    }
   }
 
   .flg-button:focus-visible {

@@ -9,7 +9,7 @@ import {
   MoreIcon,
   TrashIcon,
 } from '../../../.storybook/icons';
-import { realUserEvent, settled } from '../../../.storybook/real-input';
+import { realUserEvent, realUserEventFor, settled } from '../../../.storybook/real-input';
 import { TYPEAHEAD_TIMEOUT } from '../../internal/use-typeahead';
 import { Button } from '../button/Button';
 import { Checkbox } from '../checkbox/Checkbox';
@@ -907,5 +907,50 @@ export const TallMenu: Story = {
       expect(item.top).toBeGreaterThanOrEqual(box.top - 1);
       expect(item.bottom).toBeLessThanOrEqual(box.bottom + 1);
     });
+  },
+};
+
+/**
+ * The press that opens the menu shrinks its button. The menu is placed against the button at rest,
+ * so it does not move as the button comes back.
+ */
+export const StaysPutAsItsButtonRises: Story = {
+  tags: ['no-visual'],
+  // Away from the edge of the viewport, where the margin kept to it would hide a move.
+  render: (args) => (
+    <div data-flg-motion="lively" style={{ ...corner, margin: 40 }}>
+      <DropdownMenu {...args}>
+        <DropdownMenuTrigger variant="secondary">Project</DropdownMenuTrigger>
+        <ProjectMenu />
+      </DropdownMenu>
+    </div>
+  ),
+  play: async ({ canvas, canvasElement }) => {
+    const real = await realUserEventFor('the press that opens a menu');
+    if (!real) return;
+    const trigger = canvas.getByRole('button', { name: 'Project' });
+    const places: { left: number; top: number }[] = [];
+    let since: number | undefined;
+    const watched = new Promise<void>((resolve) => {
+      const look = (now: number) => {
+        const menu = rootMenu(canvasElement);
+        if (menu?.style.left) {
+          since ??= now;
+          places.push({ left: parseFloat(menu.style.left), top: parseFloat(menu.style.top) });
+        }
+        if (since !== undefined && now - since >= 600) resolve();
+        else requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+    await real.click(trigger, { delay: 350 });
+    await watched;
+    // Where it is once the button is at rest. The engines measure a scaled box to within a few
+    // hundredths of a pixel; a menu placed against the shrunk button is pixels off.
+    const last = places.at(-1)!;
+    const moved = places.filter(
+      ({ left, top }) => Math.abs(left - last.left) > 0.1 || Math.abs(top - last.top) > 0.1,
+    );
+    await expect(moved).toEqual([]);
   },
 };

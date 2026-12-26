@@ -71,6 +71,32 @@ function animationsAround(el: Element): Animation[] {
 }
 
 /**
+ * What to place against for `el`: a button shrinks while pressed (button.css) and is still coming
+ * back when its click opens something, so it is measured as it is at rest. Its scale is uniform and
+ * about its centre.
+ */
+function atRest(el: ReferenceElement): ReferenceElement {
+  if (!(el instanceof Element) || !el.matches('.flg-button')) return el;
+  return {
+    contextElement: el,
+    getBoundingClientRect: () => {
+      const box = el.getBoundingClientRect();
+      // The first number of "none", or of a value that cannot be read, is NaN.
+      const scale = parseFloat(getComputedStyle(el).scale);
+      if (!scale) return box;
+      const width = box.width / scale;
+      const height = box.height / scale;
+      return DOMRect.fromRect({
+        x: box.x + (box.width - width) / 2,
+        y: box.y + (box.height - height) / 2,
+        width,
+        height,
+      });
+    },
+  };
+}
+
+/**
  * Places `floating` next to `reference` while `open`, and keeps it there as either moves (scroll,
  * resize, layout; and once the animations moving the reference when it opens have ended). Writes
  * `left`/`top` straight to the element, so nothing re-renders, and sets `data-side`/`data-align` to
@@ -109,9 +135,10 @@ export function useFloating({
       const ref = getReference.current();
       const el = floating.current;
       if (!active || !ref || !el) return;
+      const anchor = atRest(ref);
       const update = () => {
         const arrowEl = arrow?.current ?? null;
-        void computePosition(ref, el, {
+        void computePosition(anchor, el, {
           strategy: 'fixed',
           placement,
           middleware: [
@@ -154,7 +181,7 @@ export function useFloating({
           }
         });
       };
-      stop = autoUpdate(ref, el, update);
+      stop = autoUpdate(anchor, el, update);
       // Placed against a reference that an animation around it is still moving, it would stay where
       // the reference was when it opened: place it again once they end. A cancelled one counts as
       // ended. A virtual reference (a point) has nothing around it.

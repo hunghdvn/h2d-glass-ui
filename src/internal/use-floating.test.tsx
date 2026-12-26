@@ -167,3 +167,57 @@ describe('useFloating sizing and onPlaced', () => {
     expect(thrownAway).not.toHaveBeenCalled();
   });
 });
+
+/** Opens it against a trigger of the given class whose `scale` reads as given. */
+async function placeAgainst(className: string, scale: string) {
+  const view = render(<Harness open={false} />);
+  const trigger = view.getByRole('button', { name: 'Trigger' });
+  trigger.className = className;
+  // Half its size about its centre: what the browser measures of a 100 by 40 button at (75, 40).
+  trigger.getBoundingClientRect = () => DOMRect.fromRect({ x: 100, y: 50, width: 50, height: 20 });
+  const computed = window.getComputedStyle;
+  vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
+    const style = computed.call(window, el, pseudo);
+    // jsdom knows nothing of the `scale` property.
+    if (el === trigger) Object.defineProperty(style, 'scale', { configurable: true, value: scale });
+    return style;
+  });
+  view.rerender(<Harness open />);
+  await flush();
+  return view.getByTestId('floating').style;
+}
+
+describe('useFloating against a button that shrinks while pressed', () => {
+  // Room around it, so that neither flip nor shift moves it.
+  beforeEach(() => {
+    for (const property of ['clientWidth', 'clientHeight']) {
+      Object.defineProperty(document.documentElement, property, {
+        configurable: true,
+        value: 1000,
+      });
+    }
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    Reflect.deleteProperty(document.documentElement, 'clientWidth');
+    Reflect.deleteProperty(document.documentElement, 'clientHeight');
+  });
+
+  it('places it against the box of the button at rest', async () => {
+    const style = await placeAgainst('flg-button', '0.5');
+    expect(style.left).toBe('75px');
+    expect(style.top).toBe('84px');
+  });
+
+  it('takes the box as it is where the button does not scale', async () => {
+    const style = await placeAgainst('flg-button', 'none');
+    expect(style.left).toBe('100px');
+    expect(style.top).toBe('74px');
+  });
+
+  it('takes the box of anything else as it is', async () => {
+    const style = await placeAgainst('', '0.5');
+    expect(style.left).toBe('100px');
+    expect(style.top).toBe('74px');
+  });
+});

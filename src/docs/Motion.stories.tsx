@@ -313,6 +313,15 @@ export const TooltipOnlyFades: Story = {
 
 const itemsOf = (panel: Element) => [...panel.querySelectorAll<HTMLElement>('.flg-menu-item')];
 const animationsOf = (items: Element[]) => items.map((item) => item.getAnimations().length);
+/** Stops the animations of the items where they start, so that no read depends on the runner. */
+const holdAtStart = (panel: Element) => {
+  for (const item of itemsOf(panel)) {
+    for (const animation of item.getAnimations()) {
+      animation.pause();
+      animation.currentTime = 0;
+    }
+  }
+};
 /** The width of the scrollbar of a panel, with the border that it has none of. */
 const scrollbarOf = (panel: HTMLElement) => panel.offsetWidth - panel.clientWidth;
 
@@ -361,7 +370,9 @@ export const MenuItemsFollow: Story = {
       await expect(still.getAnimations()).toHaveLength(0);
     }
 
-    // Unseen, and still on its way, an item is already where a press finds it.
+    // Unseen, an item that has yet to come is found by a press where it is drawn at that moment,
+    // which is below where it will rest.
+    holdAtStart(menu);
     const third = items[2]!;
     await expect(getComputedStyle(third).opacity).toBe('0');
     const box = third.getBoundingClientRect();
@@ -392,6 +403,7 @@ export const MenuItemsFollow: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Short' }));
     const short = canvas.getByRole('menu', { name: 'Short' });
     await waitFor(() => expect(short).toHaveAttribute('data-side'));
+    holdAtStart(short);
     await expect(short.scrollHeight).toBeGreaterThan(short.clientHeight);
     await expect(getComputedStyle(short).overflowY).toBe('hidden');
     const moving = scrollbarOf(short);
@@ -487,17 +499,26 @@ export const ReopenedAtOnce: Story = {
       </DropdownMenu>
     </div>
   ),
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement }) => {
     const real = await realUserEventFor('Closing a menu with Esc');
     if (!real) return;
     const trigger = canvas.getByRole('button', { name: 'Record' });
+    // By its attribute: closed, it has no name to be found by.
+    const menu = canvasElement.querySelector<HTMLElement>('[role="menu"]')!;
+    // Real durations here: the attribute of each opening is recorded, since a slow runner could
+    // look for it after it has gone.
+    let openings = 0;
+    const observer = new MutationObserver(() => {
+      if (menu.hasAttribute('data-staggering')) openings += 1;
+    });
+    observer.observe(menu, { attributeFilter: ['data-staggering'] });
     await userEvent.click(trigger);
-    const menu = canvas.getByRole('menu', { name: 'Record' });
-    await waitFor(() => expect(menu).toHaveAttribute('data-staggering'));
+    await waitFor(() => expect(openings).toBe(1));
     await real.keyboard('{Escape}');
     await waitFor(() => expect(menu.matches(':popover-open')).toBe(false));
     trigger.click();
-    await waitFor(() => expect(menu).toHaveAttribute('data-staggering'));
+    await waitFor(() => expect(openings).toBe(2));
+    observer.disconnect();
     await settled(menu);
     await expect(itemsOf(menu).map((item) => getComputedStyle(item).opacity)).toEqual(
       Array(8).fill('1'),

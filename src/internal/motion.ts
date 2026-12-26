@@ -88,7 +88,9 @@ export function staggerIn(panel: HTMLElement | null): void {
   // scrollbar on one that does not scroll (menu.css). Asked before they move.
   const fits = panel.scrollHeight <= panel.clientHeight;
   const bottom = panel.scrollTop + panel.clientHeight;
-  const running: Animation[] = [];
+  // Every item is measured before the first one moves: a style or a layout read after `animate`
+  // makes the browser work the list out again, and a list can hold a thousand options.
+  const items: HTMLElement[] = [];
   // Measured by the layout and not by rectangles: the panel is still scaled down.
   for (const item of panel.querySelectorAll<HTMLElement>('.flg-menu-item')) {
     // The items of a submenu are in this panel in the DOM, and follow when it opens itself.
@@ -96,6 +98,10 @@ export function staggerIn(panel: HTMLElement | null): void {
     const top = topWithin(item, panel);
     if (top >= bottom) break;
     if (top + item.offsetHeight <= panel.scrollTop) continue;
+    if (items.push(item) === STAGGERED) break;
+  }
+  const running: Animation[] = [];
+  for (const item of items) {
     const animation = play(
       item,
       // No opacity at the end, so that it is the item's own: a disabled one is dimmed.
@@ -103,7 +109,7 @@ export function staggerIn(panel: HTMLElement | null): void {
       { easing: 'spring', delay: running.length * 0.7 * stagger },
     );
     if (!animation) break;
-    if (running.push(animation) === STAGGERED) break;
+    running.push(animation);
   }
   if (running.length === 0) return;
   staggered.set(panel, running);

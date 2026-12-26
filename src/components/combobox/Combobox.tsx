@@ -18,6 +18,7 @@ import { CheckIcon, ChevronIcon } from '../../internal/icons';
 import { readRows } from '../../internal/list-rows';
 import type { ListParts, Option, Row } from '../../internal/list-rows';
 import { mergeRefs } from '../../internal/merge-refs';
+import { staggerIn } from '../../internal/motion';
 import { getNextIndex, isComposing } from '../../internal/roving';
 import { useControllableState } from '../../internal/use-controllable-state';
 import { useFloating } from '../../internal/use-floating';
@@ -621,7 +622,10 @@ export const Combobox = markAsFieldControl(
       // Also in select.css, so that the first placement measures the capped height.
       maxHeight: 320,
       matchWidth: true,
-      onPlaced: scrollToHighlighted,
+      onPlaced: () => {
+        scrollToHighlighted();
+        staggerIn(contentRef.current);
+      },
     });
     useIsoLayoutEffect(() => {
       if (open && keyed.current) scrollToHighlighted();

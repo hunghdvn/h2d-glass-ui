@@ -18,6 +18,11 @@
     overscroll-behavior: contain;
     outline: none;
   }
+  /* While its items follow one another in (internal/motion.ts). They start below their places, so
+     they make the panel longer for a while: a scrollbar would flash on one that does not scroll. */
+  .flg-menu[data-staggering] {
+    overflow-y: hidden;
+  }
   .flg-menu-item {
     display: flex;
     align-items: center;

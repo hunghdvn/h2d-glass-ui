@@ -2,15 +2,25 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import type { CSSProperties } from 'react';
 import { expect, userEvent, waitFor } from 'storybook/test';
 import { restoreEmulatedMedia } from '../../.storybook/emulated-media';
+import { realUserEventFor, settled } from '../../.storybook/real-input';
 import { Button } from '../components/button/Button';
+import { Combobox, ComboboxItem } from '../components/combobox/Combobox';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from '../components/dropdown-menu/DropdownMenu';
-import { MenuItem, MenuSub, MenuSubContent, MenuSubTrigger } from '../components/menu/Menu';
+import {
+  MenuItem,
+  MenuLabel,
+  MenuSeparator,
+  MenuSub,
+  MenuSubContent,
+  MenuSubTrigger,
+} from '../components/menu/Menu';
 import { Popover, PopoverContent, PopoverTrigger } from '../components/popover/Popover';
 import { Progress } from '../components/progress/Progress';
+import { Select, SelectItem } from '../components/select/Select';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../components/tooltip/Tooltip';
 
 // What the two attributes of motion do to the tokens (spec phase 10 §3.2). `no-visual`: nothing here
@@ -298,5 +308,200 @@ export const TooltipOnlyFades: Story = {
     await expect(style.opacity).toBe('0');
     // The bottom middle, not the left edge that the popover scales about.
     await expect(originOf(tip)).toBe('0.5 1');
+  },
+};
+
+const itemsOf = (panel: Element) => [...panel.querySelectorAll<HTMLElement>('.flg-menu-item')];
+const animationsOf = (items: Element[]) => items.map((item) => item.getAnimations().length);
+/** The width of the scrollbar of a panel, with the border that it has none of. */
+const scrollbarOf = (panel: HTMLElement) => panel.offsetWidth - panel.clientWidth;
+
+/**
+ * The first eight items of a menu follow one another in as it opens (spec phase 10 §3.3), a
+ * disabled one too; a label and a separator are there at once. A panel that does not scroll shows no
+ * scrollbar meanwhile.
+ */
+export const MenuItemsFollow: Story = {
+  parameters: { stage: 'viewport' },
+  render: () => (
+    <div style={{ ...slow, position: 'fixed', top: 8, left: 8 }}>
+      <DropdownMenu>
+        <DropdownMenuTrigger variant="secondary">Record</DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <MenuLabel>Actions</MenuLabel>
+          <MenuItem>Item 1</MenuItem>
+          <MenuItem disabled>Item 2</MenuItem>
+          <MenuSeparator />
+          {[3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
+            <MenuItem key={n}>Item {n}</MenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <DropdownMenu>
+        <DropdownMenuTrigger variant="secondary">Short</DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <MenuItem>Rename</MenuItem>
+          <MenuItem>Duplicate</MenuItem>
+          <MenuItem>Archive</MenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Record' }));
+    const menu = canvas.getByRole('menu', { name: 'Record' });
+    await waitFor(() => expect(menu).toHaveAttribute('data-side'));
+    const items = itemsOf(menu);
+    await expect(animationsOf(items)).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 0, 0]);
+    const delays = items
+      .slice(0, 8)
+      .map((item) => item.getAnimations()[0]!.effect!.getComputedTiming().delay as number);
+    delays.slice(1).forEach((delay, at) => expect(delay).toBeGreaterThan(delays[at]!));
+    for (const still of menu.querySelectorAll('.flg-menu-label, .flg-menu-separator')) {
+      await expect(still.getAnimations()).toHaveLength(0);
+    }
+
+    // Unseen, and still on its way, an item is already where a press finds it.
+    const third = items[2]!;
+    await expect(getComputedStyle(third).opacity).toBe('0');
+    const box = third.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(third.contains(hit)).toBe(true);
+
+    for (const animation of menu.getAnimations({ subtree: true })) animation.finish();
+    await waitFor(() => expect(menu).not.toHaveAttribute('data-staggering'));
+    // Nothing is left of it: the disabled item is as dimmed as ever.
+    await expect(items.map((item) => getComputedStyle(item).opacity)).toEqual([
+      '1',
+      '0.5',
+      '1',
+      '1',
+      '1',
+      '1',
+      '1',
+      '1',
+      '1',
+      '1',
+    ]);
+    await expect(getComputedStyle(third).translate).toBe('none');
+
+    // A menu whose last item moves is longer while it does, and still shows no scrollbar. Headless
+    // engines may draw none anyway, so the rule that holds it off is asked for by name.
+    await userEvent.click(canvas.getByRole('button', { name: 'Record' }));
+    await waitFor(() => expect(menu.matches(':popover-open')).toBe(false));
+    await userEvent.click(canvas.getByRole('button', { name: 'Short' }));
+    const short = canvas.getByRole('menu', { name: 'Short' });
+    await waitFor(() => expect(short).toHaveAttribute('data-side'));
+    await expect(short.scrollHeight).toBeGreaterThan(short.clientHeight);
+    await expect(getComputedStyle(short).overflowY).toBe('hidden');
+    const moving = scrollbarOf(short);
+    for (const animation of short.getAnimations({ subtree: true })) animation.finish();
+    await waitFor(() => expect(short).not.toHaveAttribute('data-staggering'));
+    await expect(getComputedStyle(short).overflowY).toBe('auto');
+    await expect(scrollbarOf(short)).toBe(moving);
+  },
+};
+
+const numbers = Array.from({ length: 60 }, (_, at) => at + 1);
+
+/** A list opened part of the way down: the eight that show there follow, not the first eight. */
+export const LongSelectFollowsFromTheChosenOne: Story = {
+  parameters: { stage: 'viewport' },
+  render: () => (
+    <div style={{ ...slow, position: 'fixed', top: 8, left: 8, width: 200 }}>
+      <Select aria-label="Week" defaultValue="40">
+        {numbers.map((n) => (
+          <SelectItem key={n} value={String(n)}>
+            Week {n}
+          </SelectItem>
+        ))}
+      </Select>
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole('combobox', { name: 'Week' }));
+    const list = canvas.getByRole('listbox', { name: 'Week' });
+    await waitFor(() => expect(list).toHaveAttribute('data-side'));
+    const items = itemsOf(list);
+    const inView = (item: HTMLElement) =>
+      item.offsetTop + item.offsetHeight > list.scrollTop &&
+      item.offsetTop < list.scrollTop + list.clientHeight;
+    await expect(inView(items[39]!)).toBe(true);
+    await expect(items[0]!.getAnimations()).toHaveLength(0);
+    const moving = items.filter((item) => item.getAnimations().length > 0);
+    await expect(moving).toHaveLength(8);
+    await expect(moving.every(inView)).toBe(true);
+    // It scrolls, so it keeps its scrollbar.
+    await expect(list).not.toHaveAttribute('data-staggering');
+  },
+};
+
+/** The items follow as the list opens, not as what is typed changes it. */
+export const FilteringDoesNotReplay: Story = {
+  parameters: { stage: 'viewport' },
+  render: () => (
+    <div style={{ ...slow, position: 'fixed', top: 8, left: 8, width: 200 }}>
+      <Combobox aria-label="City">
+        {['Hanoi', 'Hue', 'Da Nang', 'Da Lat', 'Can Tho'].map((city) => (
+          <ComboboxItem key={city} value={city}>
+            {city}
+          </ComboboxItem>
+        ))}
+      </Combobox>
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    const input = canvas.getByRole('combobox', { name: 'City' });
+    input.focus();
+    await userEvent.keyboard('{ArrowDown}');
+    const list = canvas.getByRole('listbox', { name: 'City' });
+    await waitFor(() => expect(list).toHaveAttribute('data-side'));
+    await expect(animationsOf(itemsOf(list))).toEqual([1, 1, 1, 1, 1]);
+    for (const animation of list.getAnimations({ subtree: true })) animation.finish();
+
+    // The second letter leaves fewer, and taking it away brings back items that are new elements.
+    for (const [keys, left] of [
+      ['h', 3],
+      ['u', 1],
+      ['{Backspace}', 3],
+    ] as const) {
+      await userEvent.keyboard(keys);
+      await waitFor(() => expect(itemsOf(list)).toHaveLength(left));
+      await expect(animationsOf(itemsOf(list)).every((count) => count === 0)).toBe(true);
+    }
+  },
+};
+
+/** Closed with Esc and opened again at once, a menu ends as any other. */
+export const ReopenedAtOnce: Story = {
+  parameters: { stage: 'viewport' },
+  render: () => (
+    <div data-flg-motion="lively" style={{ position: 'fixed', top: 8, left: 8 }}>
+      <DropdownMenu>
+        <DropdownMenuTrigger variant="secondary">Record</DropdownMenuTrigger>
+        <DropdownMenuContent>
+          {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
+            <MenuItem key={n}>Item {n}</MenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    const real = await realUserEventFor('Closing a menu with Esc');
+    if (!real) return;
+    const trigger = canvas.getByRole('button', { name: 'Record' });
+    await userEvent.click(trigger);
+    const menu = canvas.getByRole('menu', { name: 'Record' });
+    await waitFor(() => expect(menu).toHaveAttribute('data-staggering'));
+    await real.keyboard('{Escape}');
+    await waitFor(() => expect(menu.matches(':popover-open')).toBe(false));
+    trigger.click();
+    await waitFor(() => expect(menu).toHaveAttribute('data-staggering'));
+    await settled(menu);
+    await expect(itemsOf(menu).map((item) => getComputedStyle(item).opacity)).toEqual(
+      Array(8).fill('1'),
+    );
+    await waitFor(() => expect(menu).not.toHaveAttribute('data-staggering'));
   },
 };

@@ -10,6 +10,7 @@ import type {
 } from 'react';
 import { composeEventHandlers } from '../../internal/compose-event-handlers';
 import { mergeRefs } from '../../internal/merge-refs';
+import { staggerIn } from '../../internal/motion';
 import { focusNext, hasModifier } from '../../internal/roving';
 import { useFloating } from '../../internal/use-floating';
 import type { Align, Side } from '../../internal/use-floating';
@@ -137,6 +138,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
       ) {
         active.scrollIntoView({ block: 'nearest' });
       }
+      staggerIn(content);
     },
   });
 

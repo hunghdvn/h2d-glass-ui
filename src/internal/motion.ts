@@ -54,3 +54,69 @@ export function growIn(el: Element | null): void {
   if (!el) return;
   play(el, [{ scale: 'var(--flg-press-scale)' }, { scale: '1' }], { easing: 'spring' });
 }
+
+/** How many items follow one another, at most: the rest of a longer list is there at once. */
+const STAGGERED = 8;
+/** The animations of the last opening of each panel. */
+const staggered = new WeakMap<Element, Animation[]>();
+
+/** Where an item is in its panel, past any positioned wrapper between them. Layout, not paint. */
+function topWithin(item: HTMLElement, panel: HTMLElement): number {
+  let top = 0;
+  let node: HTMLElement | null = item;
+  while (node && node !== panel) {
+    top += node.offsetTop;
+    node = node.offsetParent as HTMLElement | null;
+  }
+  return top;
+}
+
+/**
+ * The first items that show in a menu or listbox that has just been placed, and scrolled to where
+ * it opens, follow one another into their places (spec phase 10 §3.3). Call it once an opening.
+ */
+export function staggerIn(panel: HTMLElement | null): void {
+  if (!panel) return;
+  // Those of an opening that was closed and opened again at once would still be running, and their
+  // items, moved down, would make this panel look as if it scrolls.
+  staggered.get(panel)?.forEach((animation) => animation.cancel());
+  staggered.delete(panel);
+  panel.removeAttribute('data-staggering');
+  const stagger = msOf(getComputedStyle(panel).getPropertyValue('--flg-stagger'));
+  if (stagger === 0) return;
+  // The items start below their places, which makes the panel longer for a while and would flash a
+  // scrollbar on one that does not scroll (menu.css). Asked before they move.
+  const fits = panel.scrollHeight <= panel.clientHeight;
+  const bottom = panel.scrollTop + panel.clientHeight;
+  const running: Animation[] = [];
+  // Measured by the layout and not by rectangles: the panel is still scaled down.
+  for (const item of panel.querySelectorAll<HTMLElement>('.flg-menu-item')) {
+    // The items of a submenu are in this panel in the DOM, and follow when it opens itself.
+    if (item.closest('.flg-menu') !== panel) continue;
+    const top = topWithin(item, panel);
+    if (top >= bottom) break;
+    if (top + item.offsetHeight <= panel.scrollTop) continue;
+    const animation = play(
+      item,
+      // No opacity at the end, so that it is the item's own: a disabled one is dimmed.
+      [{ opacity: 0, translate: '0 var(--flg-motion-shift)' }, { translate: '0 0' }],
+      { easing: 'spring', delay: running.length * 0.7 * stagger },
+    );
+    if (!animation) break;
+    if (running.push(animation) === STAGGERED) break;
+  }
+  if (running.length === 0) return;
+  staggered.set(panel, running);
+  if (fits) panel.setAttribute('data-staggering', '');
+  // A key may scroll the list to an item (the arrows, Home, typeahead), and the browser measures an
+  // item where it is drawn: one still on its way would end up partly out of view. So a key ends the
+  // motion, caught on the document before the component reads it. Focus is not always in the panel.
+  const doc = panel.ownerDocument;
+  const end = () => running.forEach((animation) => animation.finish());
+  doc.addEventListener('keydown', end, true);
+  // A cancelled one counts as ended. A later opening has its own animations and its own attribute.
+  void Promise.all(running.map((one) => one.finished.catch(() => undefined))).then(() => {
+    doc.removeEventListener('keydown', end, true);
+    if (staggered.get(panel) === running) panel.removeAttribute('data-staggering');
+  });
+}

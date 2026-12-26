@@ -46,7 +46,7 @@ import {
   staysInside,
 } from '../../../.storybook/kanban-queries';
 import { onPlatform } from '../../../.storybook/platform';
-import { realUserEvent, realUserEventFor } from '../../../.storybook/real-input';
+import { realUserEvent, realUserEventFor, settled } from '../../../.storybook/real-input';
 import { afterLayout, withViewport } from '../../../.storybook/viewport';
 import { withoutHover } from '../../../.storybook/without-hover';
 import { AlertCircleIcon, ClockIcon, PlusIcon } from '../../internal/icons';
@@ -748,6 +748,7 @@ async function openMenu(root: Element) {
     expect(handleOf(item)).toHaveAttribute('aria-expanded', 'true');
     return found!;
   }, WAIT);
+  await settled(menu);
   const choice = (name: string) =>
     within(menu).getByRole('menuitemradio', { name: new RegExp(name) });
   choice('Chốt thắng').setAttribute('data-visual-hover', '');

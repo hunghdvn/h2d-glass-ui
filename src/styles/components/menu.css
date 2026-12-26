@@ -17,9 +17,6 @@
     overflow-y: auto;
     overscroll-behavior: contain;
     outline: none;
-    transition:
-      opacity var(--flg-duration-normal) var(--flg-ease),
-      translate var(--flg-duration-normal) var(--flg-ease);
   }
   .flg-menu-item {
     display: flex;

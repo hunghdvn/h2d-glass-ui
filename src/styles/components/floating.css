@@ -1,41 +1,90 @@
-/* Enter animation shared by everything that floats next to a trigger (spec §3.5): it fades in and
-   moves 4px away from the trigger. `data-side` is where Floating UI placed it. */
+/* How everything that floats next to a trigger opens (spec phase 10 §3.3): it fades in, slides
+   away from the trigger and grows from the side that faces it. A Tooltip only fades and moves 4px,
+   as before. `data-side` and `data-align` are where Floating UI placed it. Every panel here sets
+   each variable on itself: variables are inherited, and a submenu is inside its menu in the DOM, as
+   a tooltip can be inside a popover.
+
+   These are animations, not transitions from `@starting-style`: a transition fixes where it starts
+   when the panel shows, before Floating UI has flipped it, so a flipped menu would slide the wrong
+   way (spec §3.9). Keyframes that read variables follow `data-side` within the same frame. They
+   have no end of their own, so at rest nothing of them is left on the panel. */
 @layer flg.components {
-  @starting-style {
-    :is(.flg-popover, .flg-tooltip, .flg-menu, .flg-date-picker-popup):popover-open {
+  :is(.flg-popover, .flg-tooltip, .flg-menu, .flg-date-picker-popup) {
+    /* The direction of the slide: -1, 0 or 1 on each axis. */
+    --flg-float-x: 0;
+    --flg-float-y: 0;
+    --flg-float-shift: calc(0.5 * var(--flg-motion-shift));
+    --flg-float-scale: var(--flg-motion-scale);
+    --flg-float-origin-x: center;
+    --flg-float-origin-y: center;
+    transform-origin: var(--flg-float-origin-x) var(--flg-float-origin-y);
+  }
+  .flg-tooltip {
+    --flg-float-shift: 4px;
+    --flg-float-scale: 1;
+  }
+
+  /* The side of the trigger it landed on: it starts towards the trigger, and the edge that faces
+     the trigger stays where it is. */
+  :is(.flg-popover, .flg-tooltip, .flg-menu, .flg-date-picker-popup)[data-side='bottom'] {
+    --flg-float-y: -1;
+    --flg-float-origin-y: top;
+  }
+  :is(.flg-popover, .flg-tooltip, .flg-menu, .flg-date-picker-popup)[data-side='top'] {
+    --flg-float-y: 1;
+    --flg-float-origin-y: bottom;
+  }
+  :is(.flg-popover, .flg-tooltip, .flg-menu, .flg-date-picker-popup)[data-side='right'] {
+    --flg-float-x: -1;
+    --flg-float-origin-x: left;
+  }
+  :is(.flg-popover, .flg-tooltip, .flg-menu, .flg-date-picker-popup)[data-side='left'] {
+    --flg-float-x: 1;
+    --flg-float-origin-x: right;
+  }
+
+  /* How it lines up along that side gives the other axis of the origin; `center` is the default. */
+  :is(.flg-popover, .flg-tooltip, .flg-menu, .flg-date-picker-popup):is(
+      [data-side='top'],
+      [data-side='bottom']
+    )[data-align='start'] {
+    --flg-float-origin-x: left;
+  }
+  :is(.flg-popover, .flg-tooltip, .flg-menu, .flg-date-picker-popup):is(
+      [data-side='top'],
+      [data-side='bottom']
+    )[data-align='end'] {
+    --flg-float-origin-x: right;
+  }
+  :is(.flg-popover, .flg-tooltip, .flg-menu, .flg-date-picker-popup):is(
+      [data-side='left'],
+      [data-side='right']
+    )[data-align='start'] {
+    --flg-float-origin-y: top;
+  }
+  :is(.flg-popover, .flg-tooltip, .flg-menu, .flg-date-picker-popup):is(
+      [data-side='left'],
+      [data-side='right']
+    )[data-align='end'] {
+    --flg-float-origin-y: bottom;
+  }
+
+  /* The fade does not bounce; the slide and the growth do, by the level of motion. */
+  :is(.flg-popover, .flg-tooltip, .flg-menu, .flg-date-picker-popup):popover-open {
+    animation:
+      flg-float-fade var(--flg-duration-normal) var(--flg-ease) backwards,
+      flg-float-in var(--flg-duration-normal) var(--flg-ease-spring) backwards;
+  }
+  @keyframes flg-float-fade {
+    from {
       opacity: 0;
     }
-    :is(
-        .flg-popover,
-        .flg-tooltip,
-        .flg-menu,
-        .flg-date-picker-popup
-      )[data-side='bottom']:popover-open {
-      translate: 0 -4px;
-    }
-    :is(
-        .flg-popover,
-        .flg-tooltip,
-        .flg-menu,
-        .flg-date-picker-popup
-      )[data-side='top']:popover-open {
-      translate: 0 4px;
-    }
-    :is(
-        .flg-popover,
-        .flg-tooltip,
-        .flg-menu,
-        .flg-date-picker-popup
-      )[data-side='right']:popover-open {
-      translate: -4px 0;
-    }
-    :is(
-        .flg-popover,
-        .flg-tooltip,
-        .flg-menu,
-        .flg-date-picker-popup
-      )[data-side='left']:popover-open {
-      translate: 4px 0;
+  }
+  @keyframes flg-float-in {
+    from {
+      translate: calc(var(--flg-float-x) * var(--flg-float-shift))
+        calc(var(--flg-float-y) * var(--flg-float-shift));
+      scale: var(--flg-float-scale);
     }
   }
 }

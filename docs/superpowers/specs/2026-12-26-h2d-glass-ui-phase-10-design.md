@@ -112,7 +112,7 @@ Khai trong `src/styles/theme/values.ts`, sinh ra `theme.css`. Giá trị lấy t
 | Tooltip | Mờ dần, dịch 4px như hôm nay | Chỉ mờ, trong `duration-fast` |
 | Toast | Mờ dần, `motion-scale`, trượt vào 2 × `motion-shift` từ mép gần nhất | Trượt ngang 3 × `motion-shift` và mờ; các toast còn lại trượt về chỗ mới (§3.6). Chỉ toast đã rời store mới có bản sao: vùng toast dời vào hay ra khỏi Dialog không làm toast nào bay |
 
-- **Mục trong menu** vào lần lượt, lệch 0.7 × `--flg-stagger`, tối đa 8 mục đầu **đang thấy** (một Select mở ra ở giữa danh sách dài thì là 8 mục đó), chỉ ở lần mở: danh sách của Combobox đang lọc theo chữ gõ thì không chạy lại. Mục trượt từ dưới lên làm menu dài ra tạm thời, nên trong lúc chạy menu không hiện thanh cuộn (đã đo: thanh cuộn 15px lóe lên trong Chromium).
+- **Mục trong menu** vào lần lượt, lệch 0.7 × `--flg-stagger`, tối đa 8 mục đầu **đang thấy** (một Select mở ra ở giữa danh sách dài thì là 8 mục đó), chỉ ở lần mở: danh sách của Combobox đang lọc theo chữ gõ thì không chạy lại. Khi quãng dịch lớn hơn nửa chiều cao của mục (mức Sống động), một mục đang chờ còn trong suốt nằm đè lên chỗ của mục kế tiếp, nên nó chưa nhận con trỏ cho tới nửa đường. Mục trượt từ dưới lên làm menu dài ra tạm thời, nên trong lúc chạy menu không hiện thanh cuộn (đã đo: thanh cuộn 15px lóe lên trong Chromium).
 - **Hướng bung theo chỗ đã đặt.** `@starting-style` chốt hướng trước khi Floating UI lật menu lên trên, nên menu bị lật sẽ trượt ngược chiều (đã đo ở cả ba engine; với 4px hôm nay thì không ai thấy). Phần mở của các ô nổi dùng keyframe đọc biến theo `data-side`, đổi hướng kịp trong cùng khung hình.
 - **Sidebar trượt của AppShell** không phải dialog hay popover: nó là chính sidebar, không bao giờ bị gỡ. Nó không cần bản sao: `data-closing` giữ sidebar và lớp phủ hiển thị (và `inert`) cho tới khi trượt về mép xong. Cửa sổ vừa rộng ra thì bỏ qua bước này.
 
@@ -162,7 +162,7 @@ Một công cụ nội bộ `src/internal/list-motion.tsx`, dùng chung cho List
 
 ### 3.8 Hiệu năng
 
-- Chỉ chạy `translate`, `scale`, `transform` và `opacity`, trừ chiều cao mở gập và bề rộng của dấu chọn. Không bao giờ chạy `backdrop-filter`.
+- Chỉ chạy `translate`, `scale`, `transform` và `opacity`, trừ chiều cao mở gập, bề rộng của dấu chọn và nét của dấu ✓ (`stroke-dashoffset`, §3.7). Không bao giờ chạy `backdrop-filter`.
 - Chụp bản sao một Dialog 300 phần tử: ≤ 4 ms trong Chromium, đo và ghi vào PR của Plan B.
 - `KanbanPerf500` và phép đo 10.000 hàng của DataGrid giữ nguyên ngân sách; chạy lại ở Plan C.
 - Remote Desktop không đo tự động được. Chủ dự án xem bản dựng của mỗi plan trên trang docs trước khi merge.

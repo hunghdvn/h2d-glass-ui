@@ -25,12 +25,18 @@
   .flg-radio:has(> input:checked) .flg-radio-dot {
     border-color: var(--flg-accent-solid);
   }
-  .flg-radio:has(> input:checked) .flg-radio-dot::after {
+  /* The dot is always there, at no size, so that it grows when its radio is chosen. */
+  .flg-radio-dot::after {
     content: '';
     position: absolute;
     inset: 3px;
     border-radius: inherit;
     background: var(--flg-accent-gradient);
+    scale: 0;
+    transition: scale var(--flg-duration-normal) var(--flg-ease-spring);
+  }
+  .flg-radio:has(> input:checked) .flg-radio-dot::after {
+    scale: none;
   }
   .flg-radio-group[data-invalid] .flg-radio-dot {
     border-color: var(--flg-danger);

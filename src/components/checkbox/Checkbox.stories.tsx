@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
+import type { CSSProperties } from 'react';
 import { expect, fn, userEvent } from 'storybook/test';
 import { Field } from '../field/Field';
 import { Checkbox } from './Checkbox';
@@ -88,6 +89,67 @@ export const Indeterminate: Story = {
     await userEvent.click(all);
     await expect(all).toBeChecked();
     await expect(canvas.getByRole('checkbox', { name: 'PUSH' })).toBeChecked();
+  },
+};
+
+function Pops() {
+  const [news, setNews] = useState(false);
+  return (
+    <div style={{ ...column, '--flg-duration-normal': '10s' } as CSSProperties}>
+      <Checkbox defaultChecked>Kept</Checkbox>
+      <Checkbox indeterminate>All</Checkbox>
+      <Checkbox>Email</Checkbox>
+      <Checkbox checked={news} onCheckedChange={setNews}>
+        News
+      </Checkbox>
+      <button type="button" onClick={() => setNews(true)}>
+        Subscribe
+      </button>
+    </div>
+  );
+}
+
+/**
+ * A check of the user's own swells the box once. Nothing moves when the page shows, when a box is
+ * cleared, or when the app checks it.
+ */
+export const ChecksWithAPop: Story = {
+  tags: ['no-visual'],
+  render: () => <Pops />,
+  play: async ({ canvas }) => {
+    const input = (name: string) => canvas.getByRole('checkbox', { name });
+    const box = (name: string) => input(name).nextElementSibling as HTMLElement;
+    const mark = (name: string, part: 'check' | 'dash') =>
+      getComputedStyle(box(name).querySelector(`.flg-checkbox-${part}`)!);
+    await expect(box('Kept').getAnimations({ subtree: true })).toHaveLength(0);
+    await expect(mark('Kept', 'check').visibility).toBe('visible');
+    await expect(mark('Kept', 'check').strokeDashoffset).toBe('0px');
+    await expect(mark('All', 'dash').visibility).toBe('visible');
+    await expect(mark('All', 'dash').scale).toBe('none');
+    await expect(mark('All', 'check').visibility).toBe('hidden');
+    await expect(mark('Email', 'check').visibility).toBe('hidden');
+    await expect(mark('Email', 'check').strokeDashoffset).toBe('12px');
+    await expect(mark('Email', 'dash').scale).toBe('0 1');
+
+    await userEvent.click(input('Email'));
+    const [swell, ...others] = box('Email')
+      .getAnimations()
+      .filter((animation) => !(animation instanceof CSSTransition));
+    await expect(others).toHaveLength(0);
+    swell!.pause();
+    swell!.effect!.updateTiming({ easing: 'linear' });
+    swell!.currentTime = 5000;
+    // Half way, at the top of the swell: 1 + 5 × (1 − 0.965).
+    await expect(Number(getComputedStyle(box('Email')).scale)).toBeCloseTo(1.175, 2);
+    swell!.cancel();
+
+    await userEvent.click(input('Email'));
+    await expect(input('Email')).not.toBeChecked();
+    await expect(box('Email').getAnimations()).toHaveLength(0);
+
+    await userEvent.click(canvas.getByRole('button', { name: 'Subscribe' }));
+    await expect(input('News')).toBeChecked();
+    await expect(box('News').getAnimations()).toHaveLength(0);
   },
 };
 

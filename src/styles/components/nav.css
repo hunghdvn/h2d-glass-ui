@@ -90,6 +90,9 @@
     text-decoration: none;
     cursor: pointer;
     outline: none;
+    transition:
+      background-color var(--flg-duration-fast) var(--flg-ease),
+      color var(--flg-duration-fast) var(--flg-ease);
   }
   .flg-nav-item-icon {
     display: inline-flex;

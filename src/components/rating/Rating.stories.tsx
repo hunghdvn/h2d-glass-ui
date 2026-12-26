@@ -236,6 +236,39 @@ const onPointerChange = fn();
  * second press on the chosen level clears it, with the stars showing it at once. The Rating stands
  * in the middle of the stage, so the stars would move if the word beside them changed its width.
  */
+/** Choosing a star swells it once. Nothing swells when the page shows or when a level is cleared. */
+export const RatingPop: Story = {
+  tags: ['no-visual'],
+  render: () => (
+    <div style={{ '--flg-duration-normal': '10s' } as CSSProperties}>
+      <Rating {...vi} aria-label="Điểm" defaultValue={2} />
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    const root = canvas.getByRole('radiogroup', { name: 'Điểm' });
+    const star = starsOf(root)[3]!;
+    // The hover and the fill of a star have transitions of their own, which are not the pop.
+    const pops = () =>
+      root
+        .getAnimations({ subtree: true })
+        .filter((animation) => !(animation instanceof CSSTransition));
+    await expect(pops()).toHaveLength(0);
+    await userEvent.click(radiosOf(root)[3]!);
+    const [swell, ...others] = pops();
+    await expect(others).toHaveLength(0);
+    await expect((swell!.effect as KeyframeEffect).target).toBe(star);
+    swell!.pause();
+    swell!.effect!.updateTiming({ easing: 'linear' });
+    swell!.currentTime = 5000;
+    await expect(Number(getComputedStyle(star).scale)).toBeCloseTo(1.175, 2);
+    swell!.cancel();
+
+    await userEvent.click(radiosOf(root)[3]!);
+    await expect(checkedOf(root)).toBeNull();
+    await expect(pops()).toHaveLength(0);
+  },
+};
+
 export const RatingPointerPreview: Story = {
   tags: ['no-visual'],
   render: () => (

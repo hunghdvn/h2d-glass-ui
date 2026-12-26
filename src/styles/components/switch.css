@@ -22,7 +22,7 @@
     height: 14px;
     border-radius: var(--flg-radius-full);
     background: var(--flg-control-thumb);
-    transition: transform var(--flg-duration-normal) var(--flg-ease);
+    transition: transform var(--flg-duration-normal) var(--flg-ease-spring);
   }
   .flg-switch:has(> input:checked) .flg-switch-track {
     border-color: transparent;

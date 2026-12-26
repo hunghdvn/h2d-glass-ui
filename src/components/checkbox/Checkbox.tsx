@@ -8,6 +8,7 @@ import { composeEventHandlers } from '../../internal/compose-event-handlers';
 import { markAsFieldControl, useFieldProps } from '../../internal/field-context';
 import { hasContent } from '../../internal/has-content';
 import { BoxCheckIcon } from '../../internal/icons';
+import { pop } from '../../internal/motion';
 
 export interface CheckboxProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> {
   /** Shows a dash instead of a check, for "some of these are selected". */
@@ -35,9 +36,14 @@ export const Checkbox = markAsFieldControl(
     });
 
     const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
+      // Read now: a handler of the caller's may take the Checkbox away.
+      const input = event.currentTarget;
       composeEventHandlers(onChange, (changed) => onCheckedChange?.(changed.target.checked))(event);
       // The click cleared it. When the parent did not re-render, no effect restores it.
-      event.currentTarget.indeterminate = indeterminate;
+      input.indeterminate = indeterminate;
+      // After that line: `pop` reads the styles, which would start the marks towards a state that
+      // the line takes back.
+      if (input.checked) pop(input.nextElementSibling);
     };
 
     return (

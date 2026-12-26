@@ -30,9 +30,11 @@ import { firstLetter } from '../../internal/first-letter';
 import { hasContent } from '../../internal/has-content';
 import { ChevronIcon } from '../../internal/icons';
 import { mergeRefs } from '../../internal/merge-refs';
+import { growIn } from '../../internal/motion';
 import { resolveLazy } from '../../internal/react-lazy';
 import { Slot } from '../../internal/slot';
 import { useControllableState } from '../../internal/use-controllable-state';
+import { useIsoLayoutEffect } from '../../internal/use-iso-layout-effect';
 import { devWarn } from '../../internal/warn';
 import { withDefaults } from '../../internal/with-defaults';
 import { AppShellContext } from '../app-shell/app-shell-context';
@@ -299,6 +301,19 @@ export const NavItem = markPart(
     if (!nav) devWarn('<NavItem> must be rendered inside <Nav>, <NavSection> or <NavGroup>.');
     const look = nav?.variant ?? 'pill';
 
+    // A link that becomes the current page grows into it. `aria-current` is read off the element, so
+    // that a router's link which sets it itself (`asChild`) counts too. What the last commit left
+    // decides: the first show of a link is no change, nor is StrictMode's second run of the effect.
+    const own = useRef<HTMLElement>(null);
+    const mergedRef = useMemo(() => mergeRefs(ref as Ref<HTMLElement>, own), [ref]);
+    const wasCurrent = useRef<boolean | null>(null);
+    useIsoLayoutEffect(() => {
+      if (!own.current) return;
+      const current = own.current.getAttribute('aria-current') === 'page';
+      if (current && wasCurrent.current === false) growIn(own.current);
+      wasCurrent.current = current;
+    });
+
     // Only a plain click takes the person to the page here (internal/click.ts): the sheet and the
     // flyout close after it, and stay for one that opens the page elsewhere or that a handler took. It
     // runs from the link's own handler, which a router's link calls before it navigates. Neither
@@ -356,7 +371,7 @@ export const NavItem = markPart(
         ? cloneElement(element, undefined, inside(label))
         : element;
       link = (
-        <Slot ref={ref as Ref<HTMLElement>} {...shared} tabIndex={disabled ? -1 : props.tabIndex}>
+        <Slot ref={mergedRef} {...shared} tabIndex={disabled ? -1 : props.tabIndex}>
           {child}
         </Slot>
       );
@@ -364,13 +379,13 @@ export const NavItem = markPart(
       // An <a> without an `href` is not a link and cannot be reached, which is what a disabled one
       // is; the role says it is a link all the same, so its name and state are read.
       link = (
-        <a ref={ref} role="link" {...shared}>
+        <a ref={mergedRef} role="link" {...shared}>
           {inside(children)}
         </a>
       );
     } else {
       link = (
-        <a ref={ref} href={href} {...shared}>
+        <a ref={mergedRef} href={href} {...shared}>
           {inside(children)}
         </a>
       );

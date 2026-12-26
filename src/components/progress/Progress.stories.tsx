@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
+import type { CSSProperties } from 'react';
 import { expect, userEvent, waitFor } from 'storybook/test';
 import { restoreEmulatedMedia } from '../../../.storybook/emulated-media';
 import { FillFrames, checkFillFrames } from '../../../.storybook/fill-frames';
@@ -275,6 +276,43 @@ export const ValueChange: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Advance' }));
     await waitFor(() => expect(bar).toHaveAttribute('aria-valuetext', '100 of 100 MB, Success'));
     await expect(bar).toHaveAttribute('aria-valuenow', '100');
+  },
+};
+
+function Filling() {
+  const [value, setValue] = useState(40);
+  return (
+    <div
+      data-flg-motion="lively"
+      style={{ width: 400, '--flg-duration-normal': '10s' } as CSSProperties}
+    >
+      <Progress variant="glow" label="Uploading" value={value} />
+      <Button onClick={() => setValue(100)}>Finish</Button>
+    </div>
+  );
+}
+
+/** The spring goes past a full bar; the fill stops at the end of the track, which clips nothing. */
+export const StaysInItsTrack: Story = {
+  tags: ['no-visual'],
+  render: () => <Filling />,
+  play: async ({ canvas, canvasElement }) => {
+    const track = canvasElement.querySelector<HTMLElement>('.flg-progress-track')!;
+    const fill = canvasElement.querySelector<HTMLElement>('.flg-progress-fill')!;
+    await userEvent.click(canvas.getByRole('button', { name: 'Finish' }));
+    const grows = () =>
+      fill
+        .getAnimations()
+        .find((one) => one instanceof CSSTransition && one.transitionProperty === 'width');
+    await waitFor(() => expect(grows()).toBeDefined());
+    const grow = grows()!;
+    grow.pause();
+    // Past the value on the way: without the limit the fill would be wider than the track here.
+    grow.currentTime = 4000;
+    await expect(fill.getBoundingClientRect().width).toBeCloseTo(
+      track.getBoundingClientRect().width,
+      1,
+    );
   },
 };
 

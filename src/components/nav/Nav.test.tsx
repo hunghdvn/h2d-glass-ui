@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Fragment, StrictMode, createElement, createRef } from 'react';
+import { Fragment, StrictMode, createElement, createRef, forwardRef } from 'react';
 import type { ComponentProps, MouseEvent, ReactNode } from 'react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -1383,5 +1383,76 @@ describe('inside an AppShell', () => {
     expect(screen.getAllByText(/Brand 2/).length).toBeGreaterThan(0);
     expect(screen.getByRole('link', { name: 'Skip 2' })).toBeInTheDocument();
     expect(renders).toHaveBeenCalledTimes(mounted);
+  });
+});
+
+describe('NavItem that becomes the current page', () => {
+  let animate: ReturnType<typeof vi.fn>;
+
+  // jsdom has no Web Animations, and no theme: both are put on for these tests.
+  beforeEach(() => {
+    animate = vi.fn(() => ({}));
+    Element.prototype.animate = animate as unknown as Element['animate'];
+    document.documentElement.style.setProperty('--flg-duration-normal', '300ms');
+  });
+  afterEach(() => {
+    delete (Element.prototype as { animate?: unknown }).animate;
+    document.documentElement.style.removeProperty('--flg-duration-normal');
+  });
+
+  const Two = ({ page }: { page: 'a' | 'b' }) => (
+    <StrictMode>
+      <Nav>
+        <NavItem href="/a" active={page === 'a'}>
+          A
+        </NavItem>
+        <NavItem href="/b" active={page === 'b'}>
+          B
+        </NavItem>
+      </Nav>
+    </StrictMode>
+  );
+
+  it('does not grow on the first show', () => {
+    render(<Two page="a" />);
+    expect(animate).not.toHaveBeenCalled();
+  });
+
+  it('grows the link that becomes the page once, and not the one that stops being it', () => {
+    const { rerender } = render(<Two page="a" />);
+    rerender(<Two page="b" />);
+    expect(animate.mock.contexts).toEqual([screen.getByRole('link', { name: 'B' })]);
+    rerender(<Two page="b" />);
+    expect(animate).toHaveBeenCalledTimes(1);
+    rerender(<Two page="a" />);
+    expect(animate.mock.contexts.at(-1)).toBe(screen.getByRole('link', { name: 'A' }));
+    expect(animate).toHaveBeenCalledTimes(2);
+  });
+
+  it('sees an aria-current that the link of a router sets itself', () => {
+    // It hands its ref to the `<a>`, as a router's link does: React 18 needs that to reach it.
+    const RouterLink = forwardRef<HTMLAnchorElement, ComponentProps<'a'> & { current: boolean }>(
+      function RouterLink({ current, children, ...props }, ref) {
+        return (
+          <a ref={ref} {...props} aria-current={current ? 'page' : undefined}>
+            {children}
+          </a>
+        );
+      },
+    );
+    const Page = ({ current }: { current: boolean }) => (
+      <StrictMode>
+        <Nav>
+          <NavItem asChild>
+            <RouterLink href="/a" current={current}>
+              A
+            </RouterLink>
+          </NavItem>
+        </Nav>
+      </StrictMode>
+    );
+    const { rerender } = render(<Page current={false} />);
+    rerender(<Page current />);
+    expect(animate.mock.contexts).toEqual([screen.getByRole('link', { name: 'A' })]);
   });
 });

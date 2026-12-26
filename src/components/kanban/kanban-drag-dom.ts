@@ -1,5 +1,6 @@
 import { createAutoScroll } from '../../internal/auto-scroll';
 import type { AutoScroll } from '../../internal/auto-scroll';
+import { msOf } from '../../internal/motion';
 import {
   bodyOf,
   cardItems,
@@ -596,15 +597,6 @@ export interface Flight {
   item: HTMLElement | null;
   at: CardAt | null;
   animation: Animation | null;
-}
-
-/** A duration of the theme in milliseconds: `ms` or `s`; 0 for anything else. */
-function msOf(value: string): number {
-  const text = value.trim();
-  const amount = Number.parseFloat(text);
-  if (!Number.isFinite(amount) || amount <= 0) return 0;
-  if (text.endsWith('ms')) return amount;
-  return text.endsWith('s') ? amount * 1000 : 0;
 }
 
 /**

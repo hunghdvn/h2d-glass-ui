@@ -15,10 +15,29 @@
     background: var(--flg-control-bg);
     color: var(--flg-on-accent);
   }
+  /* The check and the dash share one cell and are always drawn, so that either can change into view;
+     the one that is not the state is hidden. */
   .flg-checkbox-box > svg {
-    display: none;
+    grid-area: 1 / 1;
+    visibility: hidden;
     width: 11px;
     height: 11px;
+  }
+  /* The check is drawn along its stroke (its path is shorter than one dash of 12), the dash grows
+     from the middle. Transitions, so neither runs again when the page loads or a box is shown again.
+     `visibility` takes the same time, so a mark that goes stays until it has gone. */
+  .flg-checkbox-box > .flg-checkbox-check {
+    stroke-dasharray: 12;
+    stroke-dashoffset: 12;
+    transition:
+      stroke-dashoffset var(--flg-duration-normal) ease-out,
+      visibility var(--flg-duration-normal);
+  }
+  .flg-checkbox-box > .flg-checkbox-dash {
+    scale: 0 1;
+    transition:
+      scale var(--flg-duration-normal) ease-out,
+      visibility var(--flg-duration-normal);
   }
   .flg-checkbox:has(> input:checked) .flg-checkbox-box,
   .flg-checkbox:has(> input:indeterminate) .flg-checkbox-box,
@@ -27,10 +46,14 @@
     background: var(--flg-accent-gradient);
   }
   .flg-checkbox:not([data-indeterminate]):has(> input:checked:not(:indeterminate))
-    .flg-checkbox-check,
+    .flg-checkbox-check {
+    visibility: visible;
+    stroke-dashoffset: 0;
+  }
   .flg-checkbox:has(> input:indeterminate) .flg-checkbox-dash,
   .flg-checkbox[data-indeterminate] .flg-checkbox-dash {
-    display: block;
+    visibility: visible;
+    scale: none;
   }
   .flg-checkbox[data-invalid] .flg-checkbox-box {
     border-color: var(--flg-danger);

@@ -33,7 +33,7 @@
     height: calc(var(--flg-rating-size) + 6px);
     border-radius: var(--flg-radius-md);
     cursor: pointer;
-    transition: transform var(--flg-duration-fast) var(--flg-ease);
+    transition: transform var(--flg-duration-fast) var(--flg-ease-spring);
   }
   .flg-rating-star[data-hovered] {
     transform: scale(1.15);

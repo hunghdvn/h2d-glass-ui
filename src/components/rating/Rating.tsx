@@ -13,6 +13,7 @@ import {
 import { hasContent } from '../../internal/has-content';
 import { StarIcon } from '../../internal/icons';
 import { mergeRefs } from '../../internal/merge-refs';
+import { pop } from '../../internal/motion';
 import { useControllableState } from '../../internal/use-controllable-state';
 import { useFormReset } from '../../internal/use-form-reset';
 import { useRequireName } from '../../internal/use-require-name';
@@ -310,7 +311,12 @@ export const Rating = markAsFieldGroup(
                   checked={current === step}
                   data-half={perStar === 2 ? (part === 0 ? 'start' : 'end') : undefined}
                   aria-label={words.value(step, max, wordOf(step))}
-                  onChange={() => choose(step)}
+                  onChange={(event) => {
+                    // Read now: `onValueChange` may take the Rating away.
+                    const star = event.currentTarget.closest('.flg-rating-star');
+                    choose(step);
+                    pop(star);
+                  }}
                   onClick={() => {
                     if (!arrowing.current) clear(step);
                   }}

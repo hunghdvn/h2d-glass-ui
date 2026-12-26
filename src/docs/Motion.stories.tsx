@@ -1,10 +1,20 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { useState } from 'react';
 import type { CSSProperties } from 'react';
-import { expect, userEvent, waitFor } from 'storybook/test';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { restoreEmulatedMedia } from '../../.storybook/emulated-media';
 import { realUserEventFor, settled } from '../../.storybook/real-input';
+import { afterLayout, withViewport } from '../../.storybook/viewport';
 import { Button } from '../components/button/Button';
 import { Combobox, ComboboxItem } from '../components/combobox/Combobox';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '../components/dialog/Dialog';
+import { Drawer, DrawerContent, DrawerTitle, DrawerTrigger } from '../components/drawer/Drawer';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -21,6 +31,8 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '../components/popover/Popover';
 import { Progress } from '../components/progress/Progress';
 import { Select, SelectItem } from '../components/select/Select';
+import { toast } from '../components/toast/toast';
+import { Toaster } from '../components/toast/Toaster';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../components/tooltip/Tooltip';
 
 // What the two attributes of motion do to the tokens (spec phase 10 §3.2). `no-visual`: nothing here
@@ -524,5 +536,261 @@ export const ReopenedAtOnce: Story = {
       Array(8).fill('1'),
     );
     await waitFor(() => expect(menu).not.toHaveAttribute('data-staggering'));
+  },
+};
+
+/** The transitions of an element itself, once there are as many as `count`. */
+const transitionsOf = async (element: Element, count: number) => {
+  await waitFor(() => expect(element.getAnimations()).toHaveLength(count));
+  return element.getAnimations() as CSSTransition[];
+};
+/** Stops animations at `time` ms. */
+const holdAt = (animations: Animation[], time: number) => {
+  for (const animation of animations) {
+    animation.pause();
+    animation.currentTime = time;
+  }
+};
+const propertiesOf = (animations: CSSTransition[]) =>
+  animations.map((animation) => animation.transitionProperty).sort();
+/** The size that a `matrix(…)` scales to. */
+const scaleIn = (transform: string) => new DOMMatrixReadOnly(transform).a;
+
+/**
+ * A Dialog fades in, grows from `motion-scale` and rises one and a half `motion-shift`, with a
+ * spring (spec phase 10 §3.3). A movable one does it with `transform` too: `translate` holds where
+ * it was dragged to and `scale` how far it is lifted.
+ */
+export const DialogRises: Story = {
+  parameters: { stage: 'viewport' },
+  render: () => (
+    <div data-testid="frame" style={{ ...slow, display: 'flex', gap: 8 }}>
+      {(['Plain', 'Movable'] as const).map((name) => (
+        <Dialog key={name}>
+          <DialogTrigger variant="secondary">{name}</DialogTrigger>
+          <DialogContent movable={name === 'Movable'}>
+            <DialogHeader>
+              <DialogTitle>{name} dialog</DialogTitle>
+            </DialogHeader>
+          </DialogContent>
+        </Dialog>
+      ))}
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    const frame = canvas.getByTestId('frame');
+    const check = async () => {
+      for (const level of ['soft', 'lively'] as const) {
+        frame.setAttribute('data-flg-motion', level);
+        const lively = level === 'lively';
+        for (const name of ['Plain', 'Movable']) {
+          await userEvent.click(canvas.getByRole('button', { name }));
+          const dialog = canvas.getByRole<HTMLDialogElement>('dialog', { name: `${name} dialog` });
+          const panel = dialog.querySelector('.flg-dialog-panel')!;
+          const animations = await transitionsOf(panel, 2);
+          holdAt(animations, 0);
+          // Nothing moves `translate` or `scale`, which a movable panel needs for itself.
+          await expect(propertiesOf(animations)).toEqual(['opacity', 'transform']);
+          const style = getComputedStyle(panel);
+          await expect(style.transform).toBe(
+            lively ? 'matrix(0.8, 0, 0, 0.8, 0, 45)' : 'matrix(0.92, 0, 0, 0.92, 0, 21)',
+          );
+          await expect(style.opacity).toBe('0');
+          if (lively) {
+            // Part of the way, the spring has passed the panel's own size; the fade has no spring.
+            holdAt(animations, 4000);
+            await expect(scaleIn(style.transform)).toBeGreaterThan(1);
+            await expect(Number(style.opacity)).toBeLessThanOrEqual(1);
+          }
+          // The end is the panel's own style: nothing of the opening stays on it.
+          for (const animation of animations) animation.finish();
+          await waitFor(() => expect(panel.getAnimations()).toHaveLength(0));
+          await expect(style.transform).toBe('none');
+          await expect(style.opacity).toBe('1');
+          dialog.close();
+          await waitFor(() => expect(dialog.querySelector('.flg-dialog-panel')).toBeNull());
+        }
+      }
+    };
+    // Below 640px nothing is movable. The Storybook UI has no way to set the width from here.
+    const ran = await withViewport(async (viewport) => {
+      await viewport.set(1280, 720);
+      await check();
+      return true;
+    });
+    if (ran !== true) await check();
+  },
+};
+
+/**
+ * A movable Dialog that is dragged while it still rises goes where it would have at rest: what the
+ * opening does to it is no part of where it is.
+ */
+export const DraggedWhileItRises: Story = {
+  parameters: { stage: 'viewport' },
+  render: () => (
+    <div data-flg-motion="lively" style={slow}>
+      {(['Short', 'Tall'] as const).map((name) => (
+        <Dialog key={name}>
+          <DialogTrigger variant="secondary">{name}</DialogTrigger>
+          <DialogContent movable>
+            <DialogHeader>
+              <DialogTitle>{name} dialog</DialogTitle>
+            </DialogHeader>
+            <div style={{ height: name === 'Tall' ? 2000 : 40 }} />
+          </DialogContent>
+        </Dialog>
+      ))}
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    await withViewport(async (viewport) => {
+      await viewport.set(1280, 720);
+      const open = async (name: string) => {
+        await userEvent.click(canvas.getByRole('button', { name }));
+        const dialog = canvas.getByRole<HTMLDialogElement>('dialog', { name: `${name} dialog` });
+        const panel = dialog.querySelector<HTMLElement>('.flg-dialog-panel')!;
+        const animations = await transitionsOf(panel, 2);
+        holdAt(animations, 0);
+        // The observer of the sizes has looked by now, at a panel that is still rising: a later first
+        // look, at the panel at rest, would put a wrong place right and hide it.
+        await afterLayout();
+        return { dialog, panel, animations };
+      };
+      const finish = async (panel: HTMLElement, animations: Animation[]) => {
+        for (const animation of animations) animation.finish();
+        await settled(panel);
+      };
+      // The padding of the frame is as high as a panel can go.
+      const atTheTop = (panel: HTMLElement) =>
+        expect(Math.abs(panel.getBoundingClientRect().top - 16)).toBeLessThanOrEqual(1);
+
+      const short = await open('Short');
+      const title = within(short.dialog).getByRole('heading');
+      const at = title.getBoundingClientRect();
+      // Dispatched, as a pointer the browser does not know: far past the top of the window.
+      const send = (target: EventTarget, type: string, dy: number) =>
+        target.dispatchEvent(
+          new PointerEvent(type, {
+            bubbles: true,
+            pointerId: 21,
+            isPrimary: true,
+            pointerType: 'mouse',
+            button: 0,
+            buttons: type === 'pointerup' ? 0 : 1,
+            clientX: at.left + 10,
+            clientY: at.top + 5 + dy,
+          }),
+        );
+      send(title, 'pointerdown', 0);
+      send(document, 'pointermove', -2000);
+      send(document, 'pointerup', -2000);
+      await finish(short.panel, short.animations);
+      await atTheTop(short.panel);
+      short.dialog.close();
+      await waitFor(() => expect(short.dialog.querySelector('.flg-dialog-panel')).toBeNull());
+
+      // A panel as high as the frame has nowhere to go: opening it must leave it where it is.
+      const tall = await open('Tall');
+      await finish(tall.panel, tall.animations);
+      await expect(tall.panel.style.getPropertyValue('--flg-dialog-y')).toBe('');
+      await atTheTop(tall.panel);
+    });
+  },
+};
+
+/** A Drawer comes from the edge of the window: an overshoot would show a gap there. */
+export const DrawerDoesNotBounce: Story = {
+  parameters: { stage: 'viewport' },
+  render: () => (
+    <div data-flg-motion="lively" style={slow}>
+      <Drawer>
+        <DrawerTrigger variant="secondary">Details</DrawerTrigger>
+        <DrawerContent>
+          <DrawerTitle>Invoice details</DrawerTitle>
+        </DrawerContent>
+      </Drawer>
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Details' }));
+    const panel = canvas.getByRole('dialog').querySelector('.flg-drawer-panel')!;
+    const [slide] = await transitionsOf(panel, 1);
+    holdAt([slide!], 0);
+    await expect(slide!.transitionProperty).toBe('transform');
+    await expect(slide!.effect!.getTiming().easing).toBe('cubic-bezier(0.2, 0, 0, 1)');
+  },
+};
+
+const corners = ['bottom-right', 'top-center'] as const;
+
+/** One Toaster that moves to the corner of the button that asks for a toast. */
+function TwoCorners() {
+  const [position, setPosition] = useState<(typeof corners)[number]>('bottom-right');
+  return (
+    <>
+      <Toaster position={position} />
+      <div style={{ display: 'flex', gap: 8, placeSelf: 'center' }}>
+        {corners.map((corner) => (
+          <Button
+            key={corner}
+            variant="secondary"
+            onClick={() => {
+              setPosition(corner);
+              toast.success({ title: `Saved ${corner}`, duration: Infinity });
+            }}
+          >
+            {corner}
+          </Button>
+        ))}
+      </div>
+    </>
+  );
+}
+
+/** A toast grows from `motion-scale` as it slides twice `motion-shift` in from the nearest edge. */
+export const ToastSlidesFromItsEdge: Story = {
+  parameters: { stage: 'viewport' },
+  beforeEach: () => {
+    toast.dismiss();
+    return () => toast.dismiss();
+  },
+  render: () => (
+    <div data-testid="frame" style={{ ...slow, display: 'grid' }}>
+      <TwoCorners />
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    const frame = canvas.getByTestId('frame');
+    for (const level of ['soft', 'lively'] as const) {
+      frame.setAttribute('data-flg-motion', level);
+      const lively = level === 'lively';
+      const shift = lively ? 60 : 28;
+      for (const [corner, translate] of [
+        ['bottom-right', `0px ${shift}px`],
+        ['top-center', `0px -${shift}px`],
+      ] as const) {
+        await userEvent.click(canvas.getByRole('button', { name: corner }));
+        const item = (await canvas.findByText(`Saved ${corner}`)).closest('.flg-toast')!;
+        const animations = await transitionsOf(item, 3);
+        holdAt(animations, 0);
+        await expect(propertiesOf(animations)).toEqual(['opacity', 'scale', 'translate']);
+        const style = getComputedStyle(item);
+        await expect(style.translate).toBe(translate);
+        await expect(style.scale).toBe(lively ? '0.8' : '0.92');
+        await expect(style.opacity).toBe('0');
+        if (lively) {
+          holdAt(animations, 4000);
+          await expect(Number(style.scale)).toBeGreaterThan(1);
+          await expect(Number(style.opacity)).toBeLessThanOrEqual(1);
+        }
+        for (const animation of animations) animation.finish();
+        await waitFor(() => expect(item.getAnimations()).toHaveLength(0));
+        await expect(style.translate).toBe('none');
+        await expect(style.scale).toBe('none');
+        toast.dismiss();
+        await waitFor(() => expect(item.isConnected).toBe(false));
+      }
+    }
   },
 };

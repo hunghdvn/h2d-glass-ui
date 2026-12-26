@@ -104,10 +104,15 @@ export function useMovable({
     if (!dialog || !panel) return;
     // The size is the layout size, which the `scale` of a lifted panel does not touch; the middle of
     // the rectangle does not move with a scale either, so together they say where the panel would be
-    // without the offset, lifted or not.
+    // without the offset, lifted or not. While it opens, its `transform` holds it lower than that
+    // (dialog.css), which is no part of where it is. What an engine then says of the rectangle can be
+    // a hair off, and a panel with no room to move would be given that hair as its offset: round it.
     const rect = panel.getBoundingClientRect();
+    const { transform } = getComputedStyle(panel);
+    const rising = transform && transform !== 'none' ? new DOMMatrixReadOnly(transform).m42 : 0;
     const left = rect.left + rect.width / 2 - offset.current.x - panel.offsetWidth / 2;
-    const top = rect.top + rect.height / 2 - offset.current.y - panel.offsetHeight / 2;
+    const seen = rect.top + rect.height / 2 - offset.current.y - panel.offsetHeight / 2;
+    const top = rising ? Math.round((seen - rising) * 100) / 100 : seen;
     // The margin is the frame's padding (dialog.css), read on each side, so a theme that changes it
     // moves the clamp with it.
     const frame = getComputedStyle(dialog);

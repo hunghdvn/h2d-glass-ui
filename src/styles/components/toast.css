@@ -62,7 +62,8 @@
     outline: none;
     transition:
       opacity var(--flg-duration-normal) var(--flg-ease),
-      translate var(--flg-duration-normal) var(--flg-ease);
+      translate var(--flg-duration-normal) var(--flg-ease-spring),
+      scale var(--flg-duration-normal) var(--flg-ease-spring);
   }
   /* A toast that moved with the region is not new: it must not slide in again. */
   .flg-toast[data-moved] {
@@ -83,14 +84,15 @@
   .flg-toast[data-status='error'] {
     --flg-toast-color: var(--flg-danger);
   }
-  /* It slides in from the edge it sits at (spec §3.5). */
+  /* It grows as it slides in from the edge it sits at (spec §3.5, phase 10 §3.3). */
   @starting-style {
     .flg-toast {
       opacity: 0;
-      translate: 0 16px;
+      translate: 0 calc(2 * var(--flg-motion-shift));
+      scale: var(--flg-motion-scale);
     }
     .flg-toaster[data-position^='top'] .flg-toast {
-      translate: 0 -16px;
+      translate: 0 calc(-2 * var(--flg-motion-shift));
     }
   }
   .flg-toast::before {

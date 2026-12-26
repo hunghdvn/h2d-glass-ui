@@ -132,7 +132,7 @@ export const Bottom: Story = {
 const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
 
 // A slide that lasts long enough for the check to see it running even on a slow CI machine, where
-// the 200ms default can be over before the play function looks.
+// the 300ms default can be over before the play function looks.
 const slowSlide = { display: 'flex', gap: 8, '--flg-duration-normal': '10s' } as CSSProperties;
 
 export const SlidesIn: Story = {

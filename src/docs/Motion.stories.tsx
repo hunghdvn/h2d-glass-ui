@@ -8,7 +8,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from '../components/dropdown-menu/DropdownMenu';
-import { MenuItem } from '../components/menu/Menu';
+import { MenuItem, MenuSub, MenuSubContent, MenuSubTrigger } from '../components/menu/Menu';
 import { Popover, PopoverContent, PopoverTrigger } from '../components/popover/Popover';
 import { Progress } from '../components/progress/Progress';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../components/tooltip/Tooltip';
@@ -200,6 +200,60 @@ export const OpensFromItsTrigger: Story = {
 };
 
 /**
+ * A submenu is inside its menu in the DOM, and takes nothing from it: this one slides from the left
+ * only, though the menu around it slid from above. A menu lined up with the end of its trigger
+ * scales about its right corner.
+ */
+export const EveryPanelForItself: Story = {
+  parameters: { stage: 'viewport' },
+  render: () => (
+    <div style={slow}>
+      <div style={{ position: 'fixed', top: 8, left: 8 }}>
+        <DropdownMenu>
+          <DropdownMenuTrigger variant="secondary">Project</DropdownMenuTrigger>
+          <DropdownMenuContent>
+            <MenuSub>
+              <MenuSubTrigger>Move to</MenuSubTrigger>
+              <MenuSubContent>
+                <MenuItem>Design</MenuItem>
+              </MenuSubContent>
+            </MenuSub>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+      <div style={{ position: 'fixed', top: 180, right: 8 }}>
+        <DropdownMenu>
+          <DropdownMenuTrigger variant="secondary">Lined up with the end</DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <MenuItem>Rename</MenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Project' }));
+    const menu = canvas.getByRole('menu', { name: 'Project' });
+    // At rest, so that the submenu is placed against an item that does not move.
+    for (const animation of await freeze(menu, 0)) animation.finish();
+    await userEvent.click(canvas.getByRole('menuitem', { name: 'Move to' }));
+    const inner = canvas.getByRole('menu', { name: 'Move to' });
+    await freeze(inner, 0);
+    await expect(inner).toHaveAttribute('data-side', 'right');
+    await expect(getComputedStyle(inner).translate).toBe('-7px');
+    await expect(originOf(inner)).toBe('0 0');
+
+    await userEvent.click(canvas.getByRole('button', { name: 'Lined up with the end' }));
+    const end = canvas.getByRole('menu', { name: 'Lined up with the end' });
+    await freeze(end, 0);
+    await expect(end).toHaveAttribute('data-side', 'bottom');
+    await expect(end).toHaveAttribute('data-align', 'end');
+    await expect(getComputedStyle(end).translate).toBe('0px -7px');
+    await expect(originOf(end)).toBe('1 0');
+  },
+};
+
+/**
  * A tooltip only fades and moves 4px, at every level: it does not grow. It sets all of this on
  * itself, so one inside a popover takes nothing from the popover around it.
  */
@@ -228,7 +282,14 @@ export const TooltipOnlyFades: Story = {
     await userEvent.hover(canvas.getByRole('button', { name: 'Copy link' }));
     const tip = canvas.getByRole('tooltip', { hidden: true });
     await waitFor(() => expect(tip.matches(':popover-open')).toBe(true));
-    await freeze(tip, 0);
+    const animations = await freeze(tip, 0);
+    // The slide has the curve of the fade, without the bounce that the panels have.
+    const curveOf = (name: string) => {
+      const found = animations.find((it) => (it as CSSAnimation).animationName === name)!;
+      return (found.effect as KeyframeEffect).getKeyframes()[0]!.easing;
+    };
+    await expect(curveOf('flg-float-in')).toMatch(/^cubic-bezier/);
+    await expect(curveOf('flg-float-in')).toBe(curveOf('flg-float-fade'));
     await expect(tip).toHaveAttribute('data-side', 'top');
     await expect(tip).toHaveAttribute('data-align', 'center');
     const style = getComputedStyle(tip);

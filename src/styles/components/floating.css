@@ -15,6 +15,8 @@
     --flg-float-y: 0;
     --flg-float-shift: calc(0.5 * var(--flg-motion-shift));
     --flg-float-scale: var(--flg-motion-scale);
+    /* The curve of the slide and the growth. */
+    --flg-float-ease: var(--flg-ease-spring);
     --flg-float-origin-x: center;
     --flg-float-origin-y: center;
     transform-origin: var(--flg-float-origin-x) var(--flg-float-origin-y);
@@ -22,6 +24,7 @@
   .flg-tooltip {
     --flg-float-shift: 4px;
     --flg-float-scale: 1;
+    --flg-float-ease: var(--flg-ease);
   }
 
   /* The side of the trigger it landed on: it starts towards the trigger, and the edge that faces
@@ -69,11 +72,11 @@
     --flg-float-origin-y: bottom;
   }
 
-  /* The fade does not bounce; the slide and the growth do, by the level of motion. */
+  /* The fade does not bounce; the slide and the growth of a panel do, by the level of motion. */
   :is(.flg-popover, .flg-tooltip, .flg-menu, .flg-date-picker-popup):popover-open {
     animation:
       flg-float-fade var(--flg-duration-normal) var(--flg-ease) backwards,
-      flg-float-in var(--flg-duration-normal) var(--flg-ease-spring) backwards;
+      flg-float-in var(--flg-duration-normal) var(--flg-float-ease) backwards;
   }
   @keyframes flg-float-fade {
     from {

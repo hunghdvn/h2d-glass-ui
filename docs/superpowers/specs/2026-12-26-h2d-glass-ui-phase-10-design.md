@@ -62,14 +62,14 @@ Khai trong `src/styles/theme/values.ts`, sinh ra `theme.css`. Giá trị lấy t
 | `--flg-duration-count` | 550ms | 1100ms | 0ms | Số chạy |
 | `--flg-stagger` | 26ms | 65ms | 0ms | Độ lệch giữa hai dòng vào liền nhau |
 | `--flg-ease` | `cubic-bezier(.2, 0, 0, 1)` (giữ) | như Mềm | giữ | Màu, bóng, chiều cao mở gập, Drawer |
-| `--flg-ease-spring` | lò xo, độ tắt .76 | lò xo, độ tắt .48 | giữ | Vị trí và tỉ lệ |
+| `--flg-ease-spring` | lò xo, độ tắt .76 | lò xo, độ tắt .48 | giữ | Vị trí, tỉ lệ, và độ mờ của khung đang mở |
 | `--flg-ease-exit` | `cubic-bezier(.4, 0, 1, 1)` | như Mềm | giữ | Vật biến mất |
 | `--flg-motion-shift` | 14px | 30px | 0px | Quãng dịch khi vào và ra |
 | `--flg-motion-scale` | .92 | .8 | 1 | Tỉ lệ lúc bắt đầu của overlay |
 | `--flg-press-scale` | .965 | .92 | 1 | Nút khi nhấn |
 
 - `--flg-ease-spring` là một hàm `linear(…)` 33 điểm. `src/styles/theme/spring.ts` tính nó từ độ tắt bằng công thức `spring()` của mockup, có test ghim điểm đầu, điểm cuối và độ vượt. Mọi engine của mốc Safari 17.4 đều có `linear()`.
-- **Nơi không nảy:** Drawer (nảy sẽ hở khe ở mép màn hình), chiều cao mở gập, màu và độ mờ.
+- **Nơi không nảy:** Drawer (nảy sẽ hở khe ở mép màn hình), chiều cao mở gập, màu, nền mờ của Dialog và Tooltip. Độ mờ của một khung đang mở (menu, ô nổi, Dialog, Toast) đi cùng lò xo với vị trí, như trang mẫu: khung đục hẳn khi chạm đỉnh nảy.
 - `spinner-duration` không đổi.
 
 ### 3.2 Hai thuộc tính
@@ -152,7 +152,7 @@ Một công cụ nội bộ `src/internal/list-motion.tsx`, dùng chung cho List
 
 ### 3.7 Phần còn lại
 
-- **Button, IconButton:** `scale: var(--flg-press-scale)` khi `:active`, trừ lúc bị vô hiệu hay đang tải. Nút co lại thì cú bấm sát mép rơi ra ngoài và **mất click** (đã tái hiện ở cả ba engine), nên khi `:active` một `::before` trong suốt nằm trên nút và **phóng to ngược lại** (`scale: calc(1 / var(--flg-press-scale))`, cùng thời lượng và nhịp), giữ vùng bấm đúng bằng nút lúc đứng yên. Phủ rộng cố định 5% cũng giữ được click nhưng làm khung cuộn quanh nút lóe thanh cuộn 15px trong Chromium (đã đo), nên không dùng. `asChild` với `<input>` không có `::before`, nên không co.
+- **Button, IconButton:** `scale: var(--flg-press-scale)` khi `:active`, trừ lúc bị vô hiệu hay đang tải. Nút co lại thì cú bấm sát mép rơi ra ngoài và **mất click** (đã tái hiện ở Chromium và Firefox; WebKit của Playwright không mất), nên khi `:active` một `::before` trong suốt nằm trên nút và **phóng to ngược lại** (`scale: calc(1 / var(--flg-press-scale))`, cùng thời lượng và nhịp), giữ vùng bấm đúng bằng nút lúc đứng yên. Phủ rộng cố định 5% cũng giữ được click nhưng làm khung cuộn quanh nút lóe thanh cuộn 15px trong Chromium (đã đo), nên không dùng. `asChild` với `<input>` không có `::before`, nên không co.
 - **Vị trí của menu mở từ một nút:** lúc click, nút đang co, nên hình chữ nhật đo được nhỏ hơn thật. `useFloating` đặt theo hình của nút lúc đứng yên, để menu không nhích đi khi nút phồng lại.
 - **Checkbox:** dấu ✓ vẽ ra bằng `stroke-dashoffset` trong `duration-normal`, `ease-out`; vạch của trạng thái lưng chừng dài ra từ giữa. **Radio:** chấm lớn dần. Đều bằng transition, nên không chạy lại khi trang tải hay khi khung chứa hiện lại.
 - **Nhịp nảy khi người dùng vừa chọn** (Web Animations, không phải keyframe CSS: Checkbox và Rating gọi từ sự kiện, Nav khi `aria-current` đổi sau lần hiện đầu): ô Checkbox và ngôi sao Rating phóng tới `1 + 5 × (1 − press-scale)` rồi về; mục Nav vừa thành trang hiện tại nở từ `press-scale` và đổi màu trong `duration-fast`.
@@ -177,7 +177,7 @@ Ngày 2026-12-26, trên Chromium 153, Firefox 155, WebKit 26.6; mã ở `.superp
 | `overlay` | Chỉ Chromium |
 | Bấm ra ngoài và Esc có để lại khung hình trống? | Hiện bản sao trong `requestAnimationFrame`: 0/8 ở mọi engine. Trong `beforetoggle`: bị từ chối. Chờ `toggle`: 8/8 trống ở Chromium |
 | Radio được sao lấy dấu chọn của radio thật? | Có, ở cả ba, khi còn `name` |
-| Nút co lại 8% có mất click ở mép? | Có, ở cả ba; `::before` phủ rộng 5% sửa được nhưng gây thanh cuộn lóe lên; `::before` phóng ngược giữ click và không gây thanh cuộn |
+| Nút co lại 8% có mất click ở mép? | Có, ở Chromium và Firefox; WebKit của Playwright không mất; `::before` phủ rộng 5% sửa được nhưng gây thanh cuộn lóe lên; `::before` phóng ngược giữ click và không gây thanh cuộn |
 | Menu bị Floating UI lật có trượt đúng hướng? | `@starting-style`: ngược hướng ở cả ba. Keyframe với biến: đúng |
 | Dấu ✓ vẽ bằng `stroke-dasharray` lúc đứng yên | Giống hệt từng điểm ảnh với dấu ✓ hôm nay, ở 1x và 2x |
 | Web Animations trên `::before`, `::backdrop` | Chạy ở cả ba |

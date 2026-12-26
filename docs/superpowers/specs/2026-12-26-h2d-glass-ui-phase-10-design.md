@@ -68,7 +68,7 @@ Khai trong `src/styles/theme/values.ts`, sinh ra `theme.css`. Giá trị lấy t
 | `--flg-motion-scale` | .92 | .8 | 1 | Tỉ lệ lúc bắt đầu của overlay |
 | `--flg-press-scale` | .965 | .92 | 1 | Nút khi nhấn |
 
-- `--flg-ease-spring` là một hàm `linear(…)` 33 điểm. `scripts/lib/theme-css.ts` tính nó từ độ tắt bằng công thức `spring()` của mockup, có test ghim điểm đầu, điểm cuối và độ vượt. Mọi engine của mốc Safari 17.4 đều có `linear()`.
+- `--flg-ease-spring` là một hàm `linear(…)` 33 điểm. `src/styles/theme/spring.ts` tính nó từ độ tắt bằng công thức `spring()` của mockup, có test ghim điểm đầu, điểm cuối và độ vượt. Mọi engine của mốc Safari 17.4 đều có `linear()`.
 - **Nơi không nảy:** Drawer (nảy sẽ hở khe ở mép màn hình), chiều cao mở gập, màu và độ mờ.
 - `spinner-duration` không đổi.
 
@@ -112,7 +112,8 @@ Khai trong `src/styles/theme/values.ts`, sinh ra `theme.css`. Giá trị lấy t
 | Tooltip | Mờ dần, dịch 4px như hôm nay | Chỉ mờ, trong `duration-fast` |
 | Toast | Mờ dần, `motion-scale`, trượt vào 2 × `motion-shift` từ mép gần nhất | Trượt ngang 3 × `motion-shift` và mờ; các toast còn lại trượt về chỗ mới (§3.6). Chỉ toast đã rời store mới có bản sao: vùng toast dời vào hay ra khỏi Dialog không làm toast nào bay |
 
-- **Mục trong menu** vào lần lượt, lệch 0.7 × `--flg-stagger`, tối đa 8 mục đầu, chỉ ở lần mở: danh sách của Combobox đang lọc theo chữ gõ thì không chạy lại.
+- **Mục trong menu** vào lần lượt, lệch 0.7 × `--flg-stagger`, tối đa 8 mục đầu **đang thấy** (một Select mở ra ở giữa danh sách dài thì là 8 mục đó), chỉ ở lần mở: danh sách của Combobox đang lọc theo chữ gõ thì không chạy lại. Mục trượt từ dưới lên làm menu dài ra tạm thời, nên trong lúc chạy menu không hiện thanh cuộn (đã đo: thanh cuộn 15px lóe lên trong Chromium).
+- **Hướng bung theo chỗ đã đặt.** `@starting-style` chốt hướng trước khi Floating UI lật menu lên trên, nên menu bị lật sẽ trượt ngược chiều (đã đo ở cả ba engine; với 4px hôm nay thì không ai thấy). Phần mở của các ô nổi dùng keyframe đọc biến theo `data-side`, đổi hướng kịp trong cùng khung hình.
 - **Sidebar trượt của AppShell** không phải dialog hay popover: nó là chính sidebar, không bao giờ bị gỡ. Nó không cần bản sao: `data-closing` giữ sidebar và lớp phủ hiển thị (và `inert`) cho tới khi trượt về mép xong. Cửa sổ vừa rộng ra thì bỏ qua bước này.
 
 ### 3.4 Dấu chọn trượt
@@ -151,9 +152,10 @@ Một công cụ nội bộ `src/internal/list-motion.tsx`, dùng chung cho List
 
 ### 3.7 Phần còn lại
 
-- **Button, IconButton:** `scale: var(--flg-press-scale)` khi `:active`, trừ lúc bị vô hiệu hay đang tải. Nút co lại thì cú bấm sát mép rơi ra ngoài và **mất click** (đã tái hiện ở cả ba engine), nên khi `:active` một `::before` trong suốt phủ rộng thêm 5% mỗi phía giữ nguyên vùng bấm.
+- **Button, IconButton:** `scale: var(--flg-press-scale)` khi `:active`, trừ lúc bị vô hiệu hay đang tải. Nút co lại thì cú bấm sát mép rơi ra ngoài và **mất click** (đã tái hiện ở cả ba engine), nên khi `:active` một `::before` trong suốt nằm trên nút và **phóng to ngược lại** (`scale: calc(1 / var(--flg-press-scale))`, cùng thời lượng và nhịp), giữ vùng bấm đúng bằng nút lúc đứng yên. Phủ rộng cố định 5% cũng giữ được click nhưng làm khung cuộn quanh nút lóe thanh cuộn 15px trong Chromium (đã đo), nên không dùng. `asChild` với `<input>` không có `::before`, nên không co.
+- **Vị trí của menu mở từ một nút:** lúc click, nút đang co, nên hình chữ nhật đo được nhỏ hơn thật. `useFloating` đặt theo hình của nút lúc đứng yên, để menu không nhích đi khi nút phồng lại.
 - **Checkbox:** dấu ✓ vẽ ra bằng `stroke-dashoffset` trong `duration-normal`, `ease-out`; vạch của trạng thái lưng chừng dài ra từ giữa. **Radio:** chấm lớn dần. Đều bằng transition, nên không chạy lại khi trang tải hay khi khung chứa hiện lại.
-- **Nhịp nảy khi người dùng vừa chọn** (Web Animations, gọi từ sự kiện, không phải keyframe CSS): ô Checkbox và ngôi sao Rating phóng tới `1 + 5 × (1 − press-scale)` rồi về; mục Nav vừa thành trang hiện tại nở từ `press-scale` và đổi màu trong `duration-fast`.
+- **Nhịp nảy khi người dùng vừa chọn** (Web Animations, không phải keyframe CSS: Checkbox và Rating gọi từ sự kiện, Nav khi `aria-current` đổi sau lần hiện đầu): ô Checkbox và ngôi sao Rating phóng tới `1 + 5 × (1 − press-scale)` rồi về; mục Nav vừa thành trang hiện tại nở từ `press-scale` và đổi màu trong `duration-fast`.
 - **Switch, Progress:** dùng lò xo. Phần đầy của Progress có `max-width: 100%`, vì kiểu `glow` không cắt phần tràn.
 - **Số chạy trong `Stat`:** khi `value` là số và nó đổi, số chạy từ giá trị đang hiện, chậm dần (`1 − (1 − p)⁴`), trong `--flg-duration-count`, viết bằng chính `format` và `locale` của Stat; mỗi khung hình làm tròn tới số chữ số thập phân của giá trị cuối. HTML từ server và lần hiện đầu là số cuối cùng, không chạy từ 0. Trình đọc màn hình chỉ thấy số cuối: phần chạy là `aria-hidden`, số thật ở chữ ẩn. `value` là chữ hay ReactNode thì hiện như hôm nay. `Stat` vẫn viết được trong Server Component; con số do một component client nội bộ vẽ.
 - **`flg-motion-enter`** (lớp CSS công khai): phần tử vừa vào trang mờ dần và đi lên `motion-shift`; `style={{ '--flg-motion-index': 2 }}` làm nó vào sau. Dùng cho nội dung thay Skeleton và cho các khối của một trang. DataGrid và cột Kanban tự làm vậy khi `loading` tắt.
@@ -175,7 +177,9 @@ Ngày 2026-12-26, trên Chromium 153, Firefox 155, WebKit 26.6; mã ở `.superp
 | `overlay` | Chỉ Chromium |
 | Bấm ra ngoài và Esc có để lại khung hình trống? | Hiện bản sao trong `requestAnimationFrame`: 0/8 ở mọi engine. Trong `beforetoggle`: bị từ chối. Chờ `toggle`: 8/8 trống ở Chromium |
 | Radio được sao lấy dấu chọn của radio thật? | Có, ở cả ba, khi còn `name` |
-| Nút co lại 8% có mất click ở mép? | Có, ở cả ba; `::before` phủ rộng 5% sửa được |
+| Nút co lại 8% có mất click ở mép? | Có, ở cả ba; `::before` phủ rộng 5% sửa được nhưng gây thanh cuộn lóe lên; `::before` phóng ngược giữ click và không gây thanh cuộn |
+| Menu bị Floating UI lật có trượt đúng hướng? | `@starting-style`: ngược hướng ở cả ba. Keyframe với biến: đúng |
+| Dấu ✓ vẽ bằng `stroke-dasharray` lúc đứng yên | Giống hệt từng điểm ảnh với dấu ✓ hôm nay, ở 1x và 2x |
 | Web Animations trên `::before`, `::backdrop` | Chạy ở cả ba |
 | Chiều cao Accordion bằng biến CSS đo được | Mở, gập và tự lớn theo nội dung đúng ở cả ba. Web Animations trên `::details-content`: Firefox từ chối |
 

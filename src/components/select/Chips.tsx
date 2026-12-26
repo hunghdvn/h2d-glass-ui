@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { scaleOfPanel } from '../../internal/layout-scale';
 import { useIsoLayoutEffect } from '../../internal/use-iso-layout-effect';
 import { Badge } from '../badge/Badge';
 import type { Option } from '../../internal/list-rows';
@@ -21,7 +22,12 @@ export function Chips({ chosen }: { chosen: Option[] }) {
     const ruler = rulerRef.current;
     if (!box || !ruler) return;
     const measure = () => {
-      const widths = Array.from(ruler.children, (chip) => chip.getBoundingClientRect().width);
+      // In layout pixels, as the room is: a panel that is still opening draws the chips smaller.
+      const scale = scaleOfPanel(box);
+      const widths = Array.from(
+        ruler.children,
+        (chip) => chip.getBoundingClientRect().width * scale,
+      );
       const plus = widths.pop() ?? 0;
       const room = box.clientWidth;
       let used = 0;

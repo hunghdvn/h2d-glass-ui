@@ -1,6 +1,7 @@
 import type { FocusEvent, KeyboardEvent, MouseEvent } from 'react';
 import { POPUP_SELECTOR } from '../../internal/controls';
 import { getFocusables } from '../../internal/focus';
+import { layoutScale } from '../../internal/layout-scale';
 import { isApplePlatform } from '../../internal/platform';
 import type { ActivePlace } from './hooks/grid-place';
 
@@ -367,9 +368,7 @@ const lengthOf = (value: string): number => Number.parseFloat(value) || 0;
 function widthOfCell(cell: HTMLTableCellElement): number {
   const range = document.createRange();
   range.selectNodeContents(cell);
-  const drawn = cell.getBoundingClientRect().width;
-  const scale = drawn > 0 && cell.offsetWidth > 0 ? cell.offsetWidth / drawn : 1;
-  const content = range.getBoundingClientRect().width * scale;
+  const content = range.getBoundingClientRect().width * layoutScale(cell);
   const style = getComputedStyle(cell);
   const beyond =
     lengthOf(style.paddingLeft) +
@@ -440,7 +439,7 @@ export function placeLine(
   const main = line.parentElement;
   if (!main) return false;
   const box = main.getBoundingClientRect();
-  const scale = box.width > 0 ? main.offsetWidth / box.width : 1;
+  const scale = layoutScale(main, box.width);
   const area = frame.getBoundingClientRect();
   const left = area.left + frame.clientLeft;
   const top = area.top + frame.clientTop;

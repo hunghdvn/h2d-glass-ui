@@ -31,6 +31,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '../components/popover/Popover';
 import { Progress } from '../components/progress/Progress';
 import { Select, SelectItem } from '../components/select/Select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/tabs/Tabs';
 import { toast } from '../components/toast/toast';
 import { Toaster } from '../components/toast/Toaster';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../components/tooltip/Tooltip';
@@ -819,5 +820,141 @@ export const ToastSlidesFromItsEdge: Story = {
         await waitFor(() => expect(item.isConnected).toBe(false));
       }
     }
+  },
+};
+
+const teams = ['Design', 'Marketing', 'Engineering', 'Support', 'Sales', 'Finance'];
+// Widths at which a measure that takes the scale of an opening panel for layout shows other chips.
+const chipWidths = [260, 320, 360, 400];
+const months = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+/** What measures itself when it shows: a multiple Select at several widths, and Tabs that scroll. */
+function SelfMeasuring() {
+  return (
+    <div style={{ display: 'grid', gap: 4 }}>
+      {chipWidths.map((width) => (
+        <div key={width} style={{ width }}>
+          <Select multiple aria-label={`Teams at ${width}`} defaultValue={teams}>
+            {teams.map((team) => (
+              <SelectItem key={team} value={team}>
+                {team}
+              </SelectItem>
+            ))}
+          </Select>
+        </div>
+      ))}
+      <div style={{ width: 320 }}>
+        <Tabs defaultValue="October">
+          <TabsList aria-label="Month">
+            {months.map((month) => (
+              <TabsTrigger key={month} value={month}>
+                {month}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          {months.map((month) => (
+            <TabsContent key={month} value={month}>
+              {month}
+            </TabsContent>
+          ))}
+        </Tabs>
+      </div>
+    </div>
+  );
+}
+
+const chipsIn = (root: Element) =>
+  [...root.querySelectorAll('.flg-select-chips')].map((box) =>
+    [...box.querySelectorAll(':scope > .flg-badge')].map((chip) => chip.textContent),
+  );
+
+/**
+ * A Popover or Dialog is scaled down on its first frame, and what measures itself then (the chips of
+ * a multiple Select, Tabs that scroll) must come out as it does on the page: nothing measures again,
+ * since no layout size changes.
+ */
+export const MeasuresWhileItOpens: Story = {
+  parameters: { stage: 'viewport' },
+  render: () => (
+    <div>
+      <div data-testid="page">
+        <SelfMeasuring />
+      </div>
+      {(['soft', 'lively'] as const).map((level) => (
+        <div key={level} data-flg-motion={level} style={{ display: 'flex', gap: 8 }}>
+          <Popover>
+            <PopoverTrigger variant="secondary">{`Popover, ${level}`}</PopoverTrigger>
+            <PopoverContent aria-label={`Popover, ${level}`}>
+              <SelfMeasuring />
+            </PopoverContent>
+          </Popover>
+          <Dialog>
+            <DialogTrigger variant="secondary">{`Dialog, ${level}`}</DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>{`Dialog, ${level}`}</DialogTitle>
+              </DialogHeader>
+              <SelfMeasuring />
+            </DialogContent>
+          </Dialog>
+        </div>
+      ))}
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    await withViewport(async (viewport) => {
+      await viewport.set(1280, 720);
+      const page = canvas.getByTestId('page');
+      await settled(page);
+      const chips = chipsIn(page);
+      const list = within(page).getByRole('tablist');
+      // The list on the page has its chosen tab in view, scrolled well away from the start.
+      await waitFor(() => expect(list.scrollLeft).toBeGreaterThan(200));
+      const { scrollLeft } = list;
+
+      // Every case is read before any is judged, so a failure shows all of them.
+      const found: Record<string, unknown> = {};
+      const wanted: Record<string, unknown> = {};
+      for (const level of ['soft', 'lively']) {
+        for (const kind of ['Popover', 'Dialog']) {
+          const name = `${kind}, ${level}`;
+          const trigger = canvas.getByRole('button', { name });
+          await userEvent.click(trigger);
+          const panel = canvas.getByRole<HTMLElement>('dialog', { name });
+          await settled(panel);
+          await afterLayout();
+          const tabs = within(panel).getByRole('tablist');
+          const view = tabs.getBoundingClientRect();
+          const chosen = within(tabs).getByRole('tab', { selected: true }).getBoundingClientRect();
+          found[name] = {
+            chips: chipsIn(panel),
+            tabInView: chosen.left >= view.left - 0.5 && chosen.right <= view.right + 0.5,
+            scrolledAsOnThePage: Math.abs(tabs.scrollLeft - scrollLeft) <= 1,
+          };
+          wanted[name] = { chips, tabInView: true, scrolledAsOnThePage: true };
+          if (panel instanceof HTMLDialogElement) {
+            panel.close();
+            await waitFor(() => expect(panel.querySelector('.flg-dialog-panel')).toBeNull());
+          } else {
+            await userEvent.click(trigger);
+            await waitFor(() => expect(panel.matches(':popover-open')).toBe(false));
+          }
+        }
+      }
+      await expect(found).toEqual(wanted);
+    });
   },
 };

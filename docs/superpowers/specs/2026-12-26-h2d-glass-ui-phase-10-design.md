@@ -1,7 +1,7 @@
 # h2d-glass-ui — Thiết kế giai đoạn 10 (Chuyển động)
 
 - **Ngày:** 2026-12-26
-- **Trạng thái:** Chờ chủ dự án duyệt
+- **Trạng thái:** Chủ dự án đã duyệt ngày 2026-12-26
 - **Phạm vi:** chuyển động cho các component có sẵn, hai mức **Mềm** và **Sống động**, một công tắc luôn bật, một lớp CSS công khai `flg-motion-enter`; không component mới, không prop mới; bản phát hành `0.9.0`.
 - **Mockup đã duyệt:** [`mockups/phase-10-motion.html`](mockups/phase-10-motion.html). Hai mức được chọn là `soft` và `lively` trong `STYLES`; mức `light` (Nhẹ) đã bị bỏ, `still` (Đứng yên) là hình của chế độ giảm chuyển động.
 - **Spec trước:** giai đoạn 2 (§3.4, §3.5 overlay), giai đoạn 4 (§3.3 giảm chuyển động), giai đoạn 9 (§3.10). Mọi ràng buộc chung của giai đoạn 1–9 giữ nguyên.

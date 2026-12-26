@@ -29,6 +29,30 @@ const withStage: Decorator = (Story, context) => {
   );
 };
 
+// The level of motion that was last written to <html>. It goes there and not on the stage, because
+// `data-flg-motion-always` has a meaning on <html> alone.
+let appliedMotion = 'system';
+
+/**
+ * Writes the two attributes of motion when the toolbar changes, and only then: a story that sets one
+ * on <html> itself keeps it from one render to the next.
+ */
+const withMotion: Decorator = (Story, context) => {
+  const motion = String(context.globals.motion ?? 'system');
+  if (motion !== appliedMotion) {
+    appliedMotion = motion;
+    const page = document.documentElement;
+    if (motion === 'system') {
+      page.removeAttribute('data-flg-motion');
+      page.removeAttribute('data-flg-motion-always');
+    } else {
+      page.setAttribute('data-flg-motion', motion);
+      page.setAttribute('data-flg-motion-always', '');
+    }
+  }
+  return <Story />;
+};
+
 const backdropItems = [
   { value: 'mockup', title: 'Mockup backdrop' },
   ...(['light', 'dark'] as const).flatMap((theme) =>
@@ -40,7 +64,7 @@ const backdropItems = [
 ];
 
 const preview: Preview = {
-  decorators: [withStage],
+  decorators: [withStage, withMotion],
   tags: ['autodocs'],
   globalTypes: {
     theme: {
@@ -72,8 +96,21 @@ const preview: Preview = {
         dynamicTitle: true,
       },
     },
+    motion: {
+      description: 'Level of motion, also for a device that asks for less of it',
+      toolbar: {
+        title: 'Motion',
+        icon: 'lightning',
+        items: [
+          { value: 'system', title: 'As the device asks' },
+          { value: 'soft', title: 'Always on: soft' },
+          { value: 'lively', title: 'Always on: lively' },
+        ],
+        dynamicTitle: true,
+      },
+    },
   },
-  initialGlobals: { theme: 'light', backdrop: 'mockup', simulate: 'none' },
+  initialGlobals: { theme: 'light', backdrop: 'mockup', simulate: 'none', motion: 'system' },
   parameters: {
     layout: 'fullscreen',
     a11y: {

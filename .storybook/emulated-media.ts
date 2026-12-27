@@ -7,7 +7,9 @@ import type { cdp } from 'vitest/browser';
  * `features: []` is not enough: it also drops the `no-preference` that Playwright emulates for
  * `prefers-reduced-motion`, which leaves the preference of the operating system. Where that is
  * `reduce` (Windows with animations off, as over Remote Desktop), every later story in the same page
- * would run without motion. It returns once the page reads the preference as off again.
+ * would run without motion. The runs start Chromium with motion on for that reason too
+ * (vitest.config.ts), which covers the time of the emulation itself. It returns once the page reads
+ * the preference as off again.
  */
 export async function restoreEmulatedMedia(session: Pick<ReturnType<typeof cdp>, 'send'>) {
   await session.send('Emulation.setEmulatedMedia', {

@@ -957,6 +957,8 @@ export const RailDotOnTheCurrentItem: Story = {
       const emulate = async (features: Array<{ name: string; value: string }>, query: string) => {
         await session.send('Emulation.setEmulatedMedia', { features });
         await waitFor(() => expect(matchMedia(query).matches).toBe(true));
+        // The colours of a row change over a transition.
+        await settled(current);
       };
 
       await expect(dotOf(current).backgroundColor).toBe(colorOf('var(--flg-accent-solid)'));

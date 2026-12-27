@@ -23,7 +23,16 @@ const storybookProject = (theme: 'light' | 'dark') => ({
       headless: true,
       provider: playwright(),
       instances: [
-        { browser: 'chromium' as const },
+        {
+          browser: 'chromium' as const,
+          // A story that emulates another media feature drops the `no-preference` that Playwright
+          // emulates for `prefers-reduced-motion`, and would then follow the machine: with motion on
+          // CI, without it on a Windows with animations off (as over Remote Desktop), where a check
+          // that comes too early for a transition passes.
+          provider: playwright({
+            launchOptions: { args: ['--force-prefers-no-reduced-motion'] },
+          }),
+        },
         { browser: 'firefox' as const },
         { browser: 'webkit' as const },
       ],

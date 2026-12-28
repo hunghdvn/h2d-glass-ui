@@ -54,6 +54,15 @@ function removeOffset(panel: HTMLElement | null) {
   panel?.style.removeProperty(OFFSET_Y);
 }
 
+/** Whether the panel is still on its way up as it opens: a transition of its `transform` runs. */
+function isRising(panel: HTMLElement): boolean {
+  // jsdom has no `getAnimations`.
+  if (typeof panel.getAnimations !== 'function') return false;
+  return panel
+    .getAnimations()
+    .some((animation) => (animation as CSSTransition).transitionProperty === 'transform');
+}
+
 /**
  * The state machine of a movable dialog: a press on the header, filtered, becomes a drag past 3px; the
  * panel follows the pointer and is kept inside the frame, also when the frame or the panel changes
@@ -104,10 +113,19 @@ export function useMovable({
     if (!dialog || !panel) return;
     // The size is the layout size, which the `scale` of a lifted panel does not touch; the middle of
     // the rectangle does not move with a scale either, so together they say where the panel would be
-    // without the offset, lifted or not.
+    // without the offset, lifted or not. While it opens, its `transform` holds it lower than that
+    // (dialog.css), which is no part of where it is; one that the app itself puts on the panel is,
+    // so it is taken off only while it runs. The `scale` enlarges that translation too. What an
+    // engine then says of the rectangle can be a hair off, and a panel with no room to move would be
+    // given that hair as its offset: round it.
     const rect = panel.getBoundingClientRect();
+    const { transform, scale } = getComputedStyle(panel);
+    // `none` reads as 1.
+    const lift = parseFloat(scale) || 1;
+    const rising = isRising(panel) ? new DOMMatrixReadOnly(transform).m42 * lift : 0;
     const left = rect.left + rect.width / 2 - offset.current.x - panel.offsetWidth / 2;
-    const top = rect.top + rect.height / 2 - offset.current.y - panel.offsetHeight / 2;
+    const seen = rect.top + rect.height / 2 - offset.current.y - panel.offsetHeight / 2;
+    const top = rising ? Math.round((seen - rising) * 100) / 100 : seen;
     // The margin is the frame's padding (dialog.css), read on each side, so a theme that changes it
     // moves the clamp with it.
     const frame = getComputedStyle(dialog);

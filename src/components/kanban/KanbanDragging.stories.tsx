@@ -24,6 +24,7 @@ import {
   vi,
 } from '../../../.storybook/kanban-deals';
 import type { Deal } from '../../../.storybook/kanban-deals';
+import { restoreEmulatedMedia } from '../../../.storybook/emulated-media';
 import {
   TILT,
   ZONE,
@@ -1380,7 +1381,7 @@ export const KanbanReducedMotion: Story = {
         );
         await expect(alphaOf(getComputedStyle(moved, '::before').backgroundColor)).toBe(0);
       } finally {
-        await session.send('Emulation.setEmulatedMedia', { features: [] });
+        await restoreEmulatedMedia(session);
       }
     });
   },

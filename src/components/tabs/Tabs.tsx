@@ -13,6 +13,7 @@ import {
 } from 'react';
 import type { ButtonHTMLAttributes, HTMLAttributes, KeyboardEvent } from 'react';
 import { composeEventHandlers } from '../../internal/compose-event-handlers';
+import { scaleOfPanel } from '../../internal/layout-scale';
 import { mergeRefs } from '../../internal/merge-refs';
 import { px } from '../../internal/number';
 import { focusNext } from '../../internal/roving';
@@ -123,10 +124,11 @@ function overflows(list: HTMLElement): boolean {
   if (list.hasAttribute('data-overflow')) {
     return list.scrollWidth - px(style.paddingLeft) - px(style.paddingRight) > list.clientWidth;
   }
-  const end =
-    list.getBoundingClientRect().right - px(style.borderRightWidth) - px(style.paddingRight);
+  const box = list.getBoundingClientRect();
   const reach = Math.max(...Array.from(list.children, (el) => el.getBoundingClientRect().right));
-  return reach > end + 1;
+  // In layout pixels, as the border and the padding are.
+  const past = (reach - box.right) * scaleOfPanel(list, box.width);
+  return past + px(style.borderRightWidth) + px(style.paddingRight) > 1;
 }
 
 /**
@@ -138,12 +140,16 @@ function revealSelected(list: HTMLElement) {
   const tab = tabsOf(list).find((item) => item.getAttribute('aria-selected') === 'true');
   if (!tab) return;
   const style = getComputedStyle(list);
-  const left = list.getBoundingClientRect().left + list.clientLeft;
-  const start = left + px(style.scrollPaddingLeft);
-  const end = left + list.clientWidth - px(style.scrollPaddingRight);
+  const start = list.clientLeft + px(style.scrollPaddingLeft);
+  const end = list.clientLeft + list.clientWidth - px(style.scrollPaddingRight);
+  // Where the tab is from the left edge of the list, in layout pixels, as the scroll position is.
+  const box = list.getBoundingClientRect();
+  const scale = scaleOfPanel(list, box.width);
   const rect = tab.getBoundingClientRect();
-  if (rect.left < start) list.scrollLeft -= start - rect.left;
-  else if (rect.right > end) list.scrollLeft += Math.min(rect.right - end, rect.left - start);
+  const left = (rect.left - box.left) * scale;
+  const right = (rect.right - box.left) * scale;
+  if (left < start) list.scrollLeft -= start - left;
+  else if (right > end) list.scrollLeft += Math.min(right - end, left - start);
 }
 
 /**

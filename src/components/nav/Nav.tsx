@@ -8,6 +8,7 @@ import {
   Fragment,
   isValidElement,
   useContext,
+  useEffect,
   useId,
   useMemo,
   useRef,
@@ -30,6 +31,7 @@ import { firstLetter } from '../../internal/first-letter';
 import { hasContent } from '../../internal/has-content';
 import { ChevronIcon } from '../../internal/icons';
 import { mergeRefs } from '../../internal/merge-refs';
+import { growIn } from '../../internal/motion';
 import { resolveLazy } from '../../internal/react-lazy';
 import { Slot } from '../../internal/slot';
 import { useControllableState } from '../../internal/use-controllable-state';
@@ -299,6 +301,29 @@ export const NavItem = markPart(
     if (!nav) devWarn('<NavItem> must be rendered inside <Nav>, <NavSection> or <NavGroup>.');
     const look = nav?.variant ?? 'pill';
 
+    // A link that becomes the current page grows into it. The attribute is watched in the DOM, so
+    // that a router's link which sets it itself (`asChild`) counts too, with no render of this item
+    // and no ref of its child. What the link has when it shows is no change. One observer for the life
+    // of the <li>: one made again at each render would be gone before it is told of the change.
+    const item = useRef<HTMLLIElement>(null);
+    useEffect(() => {
+      const li = item.current;
+      if (!li) return;
+      const observer = new MutationObserver((records) => {
+        for (const { target, oldValue } of records) {
+          const link = target as Element;
+          if (oldValue !== 'page' && link.getAttribute('aria-current') === 'page') growIn(link);
+        }
+      });
+      observer.observe(li, {
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['aria-current'],
+        attributeOldValue: true,
+      });
+      return () => observer.disconnect();
+    }, []);
+
     // Only a plain click takes the person to the page here (internal/click.ts): the sheet and the
     // flyout close after it, and stay for one that opens the page elsewhere or that a handler took. It
     // runs from the link's own handler, which a router's link calls before it navigates. Neither
@@ -377,9 +402,9 @@ export const NavItem = markPart(
     }
     // A link that is disabled cannot be reached, which the Tooltip asks of its trigger, and its label
     // is not worth a tooltip to a person who cannot use it.
-    if (!railable || disabled) return <li>{link}</li>;
+    if (!railable || disabled) return <li ref={item}>{link}</li>;
     return (
-      <li>
+      <li ref={item}>
         <RailTooltip rail={rail} label={label}>
           {link}
         </RailTooltip>

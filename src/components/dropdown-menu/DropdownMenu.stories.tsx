@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
+import type { CSSProperties } from 'react';
 import { expect, fn, spyOn, userEvent, waitFor, within } from 'storybook/test';
 import {
   CopyIcon,
@@ -9,7 +10,7 @@ import {
   MoreIcon,
   TrashIcon,
 } from '../../../.storybook/icons';
-import { realUserEvent, settled } from '../../../.storybook/real-input';
+import { realUserEvent, realUserEventFor, settled } from '../../../.storybook/real-input';
 import { TYPEAHEAD_TIMEOUT } from '../../internal/use-typeahead';
 import { Button } from '../button/Button';
 import { Checkbox } from '../checkbox/Checkbox';
@@ -533,6 +534,176 @@ export const Submenu: Story = {
   },
 };
 
+/**
+ * A submenu that is still opening is drawn smaller and nearer the trigger than where it will rest. The
+ * pointer that heads for it is let through all the same, also over a strip that the submenu covers at
+ * first and then draws back from.
+ */
+export const SubmenuStaysWhileItOpens: Story = {
+  tags: ['no-visual'],
+  render: (args) => (
+    <div style={corner}>
+      {(['soft', 'lively'] as const).map((level) => (
+        <div
+          key={level}
+          data-flg-motion={level}
+          style={{ '--flg-duration-normal': '10s' } as CSSProperties}
+        >
+          <DropdownMenu {...args}>
+            <DropdownMenuTrigger variant="secondary">{level}</DropdownMenuTrigger>
+            <ProjectMenu />
+          </DropdownMenu>
+        </div>
+      ))}
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    const real = await realUserEventFor('SubmenuStaysWhileItOpens: the moves of a real mouse');
+    if (!real) return;
+    for (const level of ['soft', 'lively']) {
+      const trigger = canvas.getByRole('button', { name: level });
+      await userEvent.click(trigger);
+      const menu = canvas.getByRole('menu', { name: level });
+      await waitFor(() => expect(menu).toHaveAttribute('data-side'));
+      const finish = (animations: Animation[]) => animations.forEach((one) => one.finish());
+      finish(menu.getAnimations({ subtree: true }));
+      const moveTo = within(menu).getByRole('menuitem', { name: 'Move to' });
+      await real.hover(moveTo);
+      const panel = await waitFor(() => {
+        const open = menu.querySelector<HTMLElement>('.flg-menu:popover-open');
+        expect(open).toHaveAttribute('data-side');
+        return open!;
+      });
+      const opening = panel.getAnimations();
+      const hold = () => {
+        for (const animation of opening) {
+          animation.pause();
+          animation.currentTime = 0;
+        }
+      };
+      hold();
+      const box = menu.getBoundingClientRect();
+      const row = moveTo.getBoundingClientRect();
+      // A strip that is covered at first and is the menu's again once the submenu rests.
+      const strip = panel.offsetLeft - 4;
+      await expect(panel.getBoundingClientRect().left).toBeLessThan(strip);
+      await expect(strip).toBeLessThan(box.right);
+      const grid = within(menu).getByRole('menuitemcheckbox', { name: 'Show grid' });
+      const across = grid.getBoundingClientRect().top + 10;
+      const to = (x: number, y: number) =>
+        real.hover(menu, { force: true, position: { x: x - box.left, y: y - box.top } });
+      const isOpen = () => expect(panel.matches(':popover-open')).toBe(true);
+      // See `Submenu`: the clock of the triangle stands still, so this tests where, not how fast.
+      const clock = spyOn(performance, 'now').mockReturnValue(performance.now());
+      try {
+        // Aimed at the submenu where it will rest: it gets there before the pointer does.
+        await to(row.right - 30, row.bottom + 4);
+        finish(opening);
+        await to(strip, across);
+        await expect(document.elementFromPoint(strip, across)).toBe(grid);
+        await expect(moveTo).toHaveFocus();
+        await isOpen();
+        // Into the submenu as it is drawn, which then draws back from under the pointer.
+        await real.hover(moveTo);
+        hold();
+        await to(row.right - 30, row.bottom + 4);
+        await to(strip, across);
+        await expect(panel.contains(document.elementFromPoint(strip, across))).toBe(true);
+        finish(opening);
+        await to(strip, across + 4);
+        await expect(document.elementFromPoint(strip, across + 4)).toBe(grid);
+        await expect(grid).not.toHaveFocus();
+        await isOpen();
+      } finally {
+        clock.mockRestore();
+      }
+      await userEvent.click(trigger);
+      await waitFor(() => expect(menu.matches(':popover-open')).toBe(false));
+    }
+  },
+};
+
+/** A submenu with no room on the right opens on the left, and a move towards it is let through too. */
+export const SubmenuOnTheLeftStays: Story = {
+  tags: ['no-visual'],
+  render: (args) => (
+    <div style={{ position: 'fixed', top: 8, right: 8 }}>
+      <DropdownMenu {...args}>
+        <DropdownMenuTrigger variant="secondary">Project</DropdownMenuTrigger>
+        <ProjectMenu />
+      </DropdownMenu>
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    const real = await realUserEventFor('SubmenuOnTheLeftStays: the moves of a real mouse');
+    if (!real) return;
+    await userEvent.click(canvas.getByRole('button', { name: 'Project' }));
+    const menu = canvas.getByRole('menu', { name: 'Project' });
+    await settled(menu);
+    const moveTo = within(menu).getByRole('menuitem', { name: 'Move to' });
+    await real.hover(moveTo);
+    const panel = await waitFor(() => {
+      const open = menu.querySelector<HTMLElement>('.flg-menu:popover-open');
+      expect(open).toHaveAttribute('data-side', 'left');
+      return open!;
+    });
+    await settled(panel);
+    const box = menu.getBoundingClientRect();
+    const row = moveTo.getBoundingClientRect();
+    const grid = within(menu).getByRole('menuitemcheckbox', { name: 'Show grid' });
+    // See `Submenu`: the clock of the triangle stands still, so this tests where, not how fast.
+    const clock = spyOn(performance, 'now').mockReturnValue(performance.now());
+    try {
+      // The first point outside the item is the tip of the triangle itself.
+      for (const point of [
+        { x: row.left + 60, y: grid.getBoundingClientRect().top + 4 },
+        { x: row.left + 20, y: grid.getBoundingClientRect().top + 8 },
+      ]) {
+        await expect(grid.contains(document.elementFromPoint(point.x, point.y))).toBe(true);
+        await real.hover(menu, {
+          force: true,
+          position: { x: point.x - box.left, y: point.y - box.top },
+        });
+        await expect(panel.matches(':popover-open')).toBe(true);
+        await expect(moveTo).toHaveFocus();
+      }
+    } finally {
+      clock.mockRestore();
+    }
+  },
+};
+
+/** The light of an item goes when the pointer leaves the menu, also where the page is drawn larger. */
+export const LightLeavesUnderZoom: Story = {
+  tags: ['no-visual'],
+  render: (args) => (
+    <div style={{ ...corner, zoom: 1.25 }}>
+      <DropdownMenu {...args}>
+        <DropdownMenuTrigger variant="secondary">Project</DropdownMenuTrigger>
+        <ProjectMenu />
+      </DropdownMenu>
+    </div>
+  ),
+  play: async ({ canvas, canvasElement }) => {
+    const real = await realUserEventFor('LightLeavesUnderZoom: the moves of a real mouse');
+    if (!real) return;
+    await userEvent.click(canvas.getByRole('button', { name: 'Project' }));
+    const menu = canvas.getByRole('menu', { name: 'Project' });
+    await settled(menu);
+    const last = within(menu).getByRole('menuitem', { name: 'Delete project' });
+    await real.hover(last);
+    await expect(last).toHaveFocus();
+    const { right, bottom } = menu.getBoundingClientRect();
+    const page = canvasElement.ownerDocument.body;
+    const origin = page.getBoundingClientRect();
+    await real.hover(page, {
+      force: true,
+      position: { x: right + 12 - origin.left, y: bottom - 20 - origin.top },
+    });
+    await expect(menu).toHaveFocus();
+  },
+};
+
 const onSubOpenChange = fn();
 
 export const SubmenuOpenByDefault: Story = {
@@ -907,5 +1078,50 @@ export const TallMenu: Story = {
       expect(item.top).toBeGreaterThanOrEqual(box.top - 1);
       expect(item.bottom).toBeLessThanOrEqual(box.bottom + 1);
     });
+  },
+};
+
+/**
+ * The press that opens the menu shrinks its button. The menu is placed against the button at rest,
+ * so it does not move as the button comes back.
+ */
+export const StaysPutAsItsButtonRises: Story = {
+  tags: ['no-visual'],
+  // Away from the edge of the viewport, where the margin kept to it would hide a move.
+  render: (args) => (
+    <div data-flg-motion="lively" style={{ ...corner, margin: 40 }}>
+      <DropdownMenu {...args}>
+        <DropdownMenuTrigger variant="secondary">Project</DropdownMenuTrigger>
+        <ProjectMenu />
+      </DropdownMenu>
+    </div>
+  ),
+  play: async ({ canvas, canvasElement }) => {
+    const real = await realUserEventFor('the press that opens a menu');
+    if (!real) return;
+    const trigger = canvas.getByRole('button', { name: 'Project' });
+    const places: { left: number; top: number }[] = [];
+    let since: number | undefined;
+    const watched = new Promise<void>((resolve) => {
+      const look = (now: number) => {
+        const menu = rootMenu(canvasElement);
+        if (menu?.style.left) {
+          since ??= now;
+          places.push({ left: parseFloat(menu.style.left), top: parseFloat(menu.style.top) });
+        }
+        if (since !== undefined && now - since >= 600) resolve();
+        else requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+    await real.click(trigger, { delay: 350 });
+    await watched;
+    // Where it is once the button is at rest. The engines measure a scaled box to within a few
+    // hundredths of a pixel; a menu placed against the shrunk button is pixels off.
+    const last = places.at(-1)!;
+    const moved = places.filter(
+      ({ left, top }) => Math.abs(left - last.left) > 0.1 || Math.abs(top - last.top) > 0.1,
+    );
+    await expect(moved).toEqual([]);
   },
 };

@@ -46,6 +46,16 @@ export const Default: Story = {
   },
 };
 
+/** The dot is there at no size in every radio, so that it grows in the one that is chosen. */
+export const DotOfTheChosen: Story = {
+  tags: ['no-visual'],
+  play: async ({ canvas }) => {
+    const dot = (name: string) => canvas.getByRole('radio', { name }).nextElementSibling!;
+    await expect(getComputedStyle(dot('Daily'), '::after').scale).toBe('none');
+    await expect(getComputedStyle(dot('Weekly'), '::after').scale).toBe('0');
+  },
+};
+
 export const Horizontal: Story = {
   args: {
     'aria-label': 'Size',

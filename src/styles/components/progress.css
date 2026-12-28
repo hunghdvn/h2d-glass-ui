@@ -98,9 +98,12 @@
     bottom: 0;
     left: 0;
     width: var(--flg-progress-value, 0%);
+    /* The spring goes past the value and back; at the end of the track it stops, since the track of
+       `glow` clips nothing. */
+    max-width: 100%;
     border-radius: inherit;
     background: var(--flg-progress-color);
-    transition: width var(--flg-duration-normal) var(--flg-ease);
+    transition: width var(--flg-duration-normal) var(--flg-ease-spring);
   }
   .flg-progress[data-size='sm'] > .flg-progress-line > .flg-progress-track {
     height: 2px;

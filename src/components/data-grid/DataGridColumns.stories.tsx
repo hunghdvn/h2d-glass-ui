@@ -1915,6 +1915,7 @@ export const ColumnChooserToggles: Story = {
     await expect(order).toHaveAccessibleDescription('Always shown');
     const row = order.closest<HTMLElement>('.flg-data-grid-chooser-row')!;
     const lock = row.querySelector<HTMLElement>('.flg-data-grid-chooser-lock')!;
+    await settled(popover);
     near(lock.getBoundingClientRect().width, 13, 0.5, 'the lock is 13px wide');
     near(
       lock.getBoundingClientRect().right,

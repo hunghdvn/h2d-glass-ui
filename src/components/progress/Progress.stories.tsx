@@ -1,6 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
+import type { CSSProperties } from 'react';
 import { expect, userEvent, waitFor } from 'storybook/test';
+import { restoreEmulatedMedia } from '../../../.storybook/emulated-media';
 import { FillFrames, checkFillFrames } from '../../../.storybook/fill-frames';
 import { CloseIcon, FileIcon } from '../../internal/icons';
 import { Button } from '../button/Button';
@@ -187,13 +189,7 @@ export const IndeterminateStatusStill: Story = {
         await spansTrack(bar);
       }
     } finally {
-      await session.send('Emulation.setEmulatedMedia', {
-        features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }],
-      });
-      // The next story must not start while the preference is still on.
-      await waitFor(() =>
-        expect(matchMedia('(prefers-reduced-motion: reduce)').matches).toBe(false),
-      );
+      await restoreEmulatedMedia(session);
     }
   },
 };
@@ -283,6 +279,43 @@ export const ValueChange: Story = {
   },
 };
 
+function Filling() {
+  const [value, setValue] = useState(40);
+  return (
+    <div
+      data-flg-motion="lively"
+      style={{ width: 400, '--flg-duration-normal': '10s' } as CSSProperties}
+    >
+      <Progress variant="glow" label="Uploading" value={value} />
+      <Button onClick={() => setValue(100)}>Finish</Button>
+    </div>
+  );
+}
+
+/** The spring goes past a full bar; the fill stops at the end of the track, which clips nothing. */
+export const StaysInItsTrack: Story = {
+  tags: ['no-visual'],
+  render: () => <Filling />,
+  play: async ({ canvas, canvasElement }) => {
+    const track = canvasElement.querySelector<HTMLElement>('.flg-progress-track')!;
+    const fill = canvasElement.querySelector<HTMLElement>('.flg-progress-fill')!;
+    await userEvent.click(canvas.getByRole('button', { name: 'Finish' }));
+    const grows = () =>
+      fill
+        .getAnimations()
+        .find((one) => one instanceof CSSTransition && one.transitionProperty === 'width');
+    await waitFor(() => expect(grows()).toBeDefined());
+    const grow = grows()!;
+    grow.pause();
+    // Past the value on the way: without the limit the fill would be wider than the track here.
+    grow.currentTime = 4000;
+    await expect(fill.getBoundingClientRect().width).toBeCloseTo(
+      track.getBoundingClientRect().width,
+      1,
+    );
+  },
+};
+
 /**
  * The frames of the indeterminate animation, which the reference screenshots cannot show: they are
  * taken with animations cancelled, so the segment is always at its start (spec §3.3). It is 35% of
@@ -349,10 +382,7 @@ export const ReducedMotion: Story = {
         0,
       );
     } finally {
-      // `features: []` does not switch it off again; the next story would still see it on.
-      await session.send('Emulation.setEmulatedMedia', {
-        features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }],
-      });
+      await restoreEmulatedMedia(session);
     }
   },
 };

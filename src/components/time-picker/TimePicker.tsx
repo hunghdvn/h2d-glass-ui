@@ -13,6 +13,7 @@ import { composeEventHandlers } from '../../internal/compose-event-handlers';
 import { checkedLimits, checkedTime, checkedTimeOptions } from '../../internal/date-props';
 import { markAsFieldControl } from '../../internal/field-context';
 import { ClockIcon } from '../../internal/icons';
+import { staggerIn } from '../../internal/motion';
 import { PickerFrame } from '../../internal/picker-frame';
 import { hasModifier, isComposing } from '../../internal/roving';
 import {
@@ -286,6 +287,7 @@ export const TimePicker = markAsFieldControl(
           current ?? (value === null ? null : (slots[nearestSlot(slots, value)] ?? null));
         if (slot === null) list.scrollTop = 0;
         else centerRow(list, slot);
+        staggerIn(list);
       },
     });
 

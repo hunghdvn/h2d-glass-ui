@@ -33,7 +33,7 @@
     height: calc(var(--flg-rating-size) + 6px);
     border-radius: var(--flg-radius-md);
     cursor: pointer;
-    transition: transform var(--flg-duration-fast) var(--flg-ease);
+    transition: transform var(--flg-duration-fast) var(--flg-ease-spring);
   }
   .flg-rating-star[data-hovered] {
     transform: scale(1.15);
@@ -42,6 +42,11 @@
     filter: drop-shadow(0 2px 4px color-mix(in srgb, var(--flg-accent-solid) 45%, transparent));
   }
 
+  /* What is drawn takes no pointer: it swells past its star when that is chosen, over the radio of
+     the next one. */
+  .flg-rating-shape {
+    pointer-events: none;
+  }
   /* The outline of a star: the glass of a control inside, and the muted line. */
   svg.flg-rating-shape {
     width: var(--flg-rating-size);

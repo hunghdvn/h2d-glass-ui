@@ -28,6 +28,7 @@ import { composeEventHandlers } from '../../internal/compose-event-handlers';
 import { dataAttr } from '../../internal/data-attr';
 import { hasContent } from '../../internal/has-content';
 import { CheckIcon, ChevronIcon } from '../../internal/icons';
+import { isOverRestingBox, restingBox } from '../../internal/layout-scale';
 import { mergeRefs } from '../../internal/merge-refs';
 import { resolveLazy } from '../../internal/react-lazy';
 import { hasKeys, hasNoKey } from '../../internal/shortcut-format';
@@ -629,11 +630,14 @@ export const MenuSubTrigger = forwardRef<HTMLDivElement, MenuSubTriggerProps>(
             const content = sub?.open ? document.getElementById(sub.contentId) : null;
             if (event.pointerType !== 'mouse' || !content) return;
             // The pointer heads for the submenu: other items it crosses on the way stay unlit.
-            const box = content.getBoundingClientRect();
-            const edge = content.dataset.side === 'left' ? box.right : box.left;
+            // Aimed at where the submenu will rest: it may be opening, smaller and closer to here.
+            const box = restingBox(content);
+            const left = content.dataset.side === 'left';
+            const edge = left ? box.right : box.left;
             level.pointerGrace.current = {
               polygon: [
-                [event.clientX, event.clientY],
+                // One pixel back: the next move starts at this very point, which must be inside.
+                [event.clientX + (left ? 1 : -1), event.clientY],
                 [edge, box.top],
                 [edge, box.bottom],
               ],
@@ -675,9 +679,15 @@ export const MenuSubContent = forwardRef<HTMLDivElement, MenuSubContentProps>(
         // The panel's 4px padding and 1px border: its first item lines up with the trigger.
         alignOffset={-5}
         onCloseSub={close}
-        onPointerEnter={composeEventHandlers(onPointerEnter, () => {
-          if (sub) sub.parent.pointerGrace.current = null;
-        })}
+        onPointerEnter={composeEventHandlers(
+          onPointerEnter,
+          (event: PointerEvent<HTMLDivElement>) => {
+            // Not when the submenu, still opening, has only reached over the pointer.
+            if (sub && isOverRestingBox(event.currentTarget, event)) {
+              sub.parent.pointerGrace.current = null;
+            }
+          },
+        )}
       />
     );
   },

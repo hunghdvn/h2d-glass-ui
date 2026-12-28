@@ -106,6 +106,24 @@ describe('Checkbox', () => {
     expect(checkbox.indeterminate).toBe(true);
   });
 
+  it('pops the box that the user checks, and not the one they clear', async () => {
+    // jsdom has no Web Animations, and no theme: both are put on for this test.
+    const animate = vi.fn(() => ({}));
+    Element.prototype.animate = animate as unknown as Element['animate'];
+    document.documentElement.style.setProperty('--flg-duration-normal', '300ms');
+    try {
+      const user = userEvent.setup();
+      const { container } = render(<Checkbox>Email me</Checkbox>);
+      await user.click(screen.getByRole('checkbox', { name: 'Email me' }));
+      expect(animate.mock.contexts).toEqual([container.querySelector('.flg-checkbox-box')]);
+      await user.click(screen.getByRole('checkbox', { name: 'Email me' }));
+      expect(animate).toHaveBeenCalledTimes(1);
+    } finally {
+      delete (Element.prototype as { animate?: unknown }).animate;
+      document.documentElement.style.removeProperty('--flg-duration-normal');
+    }
+  });
+
   it('does not report a change that onChange prevented', async () => {
     const onCheckedChange = vi.fn();
     const user = userEvent.setup();

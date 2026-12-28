@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import type { ReactNode } from 'react';
 import { expect, waitFor } from 'storybook/test';
 import { holdTimeouts, movableClock, onClock } from '../../../.storybook/clock';
+import { restoreEmulatedMedia } from '../../../.storybook/emulated-media';
 import { realUserEvent, realUserEventFor } from '../../../.storybook/real-input';
 import { afterLayout } from '../../../.storybook/viewport';
 import {
@@ -1045,7 +1046,7 @@ export const TimelineGutterHover: Story = {
       await expect(call.matches(':hover')).toBe(true);
       await expect(css(call, '::before').display).toBe('none');
     } finally {
-      await session.send('Emulation.setEmulatedMedia', { features: [] });
+      await restoreEmulatedMedia(session);
     }
   },
 };

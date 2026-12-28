@@ -1,6 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
+import { restoreEmulatedMedia } from '../../../.storybook/emulated-media';
 import { paintedPixels } from '../../../.storybook/painted-pixel';
 import { realUserEvent, settled } from '../../../.storybook/real-input';
 import { afterLayout, withViewport } from '../../../.storybook/viewport';
@@ -239,6 +241,53 @@ export const GroupToggles: Story = {
   },
 };
 
+function TwoPages() {
+  const [page, setPage] = useState('a');
+  return (
+    <div style={{ width: 240, '--flg-duration-normal': '10s' } as CSSProperties}>
+      <Nav>
+        {['a', 'b'].map((one) => (
+          <NavItem
+            key={one}
+            href={`#${one}`}
+            active={page === one}
+            // As a router's link does: the page of the test stays where it is.
+            onClick={(event) => {
+              event.preventDefault();
+              setPage(one);
+            }}
+          >
+            Page {one}
+          </NavItem>
+        ))}
+      </Nav>
+    </div>
+  );
+}
+
+/** The link that becomes the current page grows from the size of a pressed button, once. */
+export const CurrentPageGrows: Story = {
+  tags: ['no-visual'],
+  render: () => <TwoPages />,
+  play: async ({ canvas }) => {
+    const link = (name: string) => canvas.getByRole('link', { name });
+    // The colours of a row change over a transition of their own.
+    const grows = (name: string) =>
+      link(name)
+        .getAnimations()
+        .filter((animation) => !(animation instanceof CSSTransition));
+    await expect(grows('Page a')).toHaveLength(0);
+    await userEvent.click(link('Page b'));
+    await expect(grows('Page a')).toHaveLength(0);
+    const [grow, ...others] = grows('Page b');
+    await expect(others).toHaveLength(0);
+    grow!.pause();
+    grow!.currentTime = 0;
+    await expect(Number(getComputedStyle(link('Page b')).scale)).toBeCloseTo(0.965, 3);
+    grow!.cancel();
+  },
+};
+
 /**
  * Tab goes through the links and the buttons of the groups in the order they are drawn: a disabled
  * item is skipped, and the links of a closed group are not reached until it is open.
@@ -471,7 +520,7 @@ export const FocusRings: Story = {
             link.blur();
           }
         } finally {
-          await session.send('Emulation.setEmulatedMedia', { features: [] });
+          await restoreEmulatedMedia(session);
         }
       }
     });
@@ -515,7 +564,7 @@ export const PillCurrentItemKeepsItsFocusRing: Story = {
       await expect(focused.outlineOffset).toBe('2px');
       await expect(focused.outlineColor).toBe(colorOf('CanvasText'));
     } finally {
-      await session.send('Emulation.setEmulatedMedia', { features: [] });
+      await restoreEmulatedMedia(session);
     }
   },
 };
@@ -908,6 +957,8 @@ export const RailDotOnTheCurrentItem: Story = {
       const emulate = async (features: Array<{ name: string; value: string }>, query: string) => {
         await session.send('Emulation.setEmulatedMedia', { features });
         await waitFor(() => expect(matchMedia(query).matches).toBe(true));
+        // The colours of a row change over a transition.
+        await settled(current);
       };
 
       await expect(dotOf(current).backgroundColor).toBe(colorOf('var(--flg-accent-solid)'));
@@ -931,7 +982,7 @@ export const RailDotOnTheCurrentItem: Story = {
         );
         await expect(dotOf(current).backgroundColor).toBe(colorOf('Highlight'));
       } finally {
-        await session.send('Emulation.setEmulatedMedia', { features: [] });
+        await restoreEmulatedMedia(session);
       }
     });
   },

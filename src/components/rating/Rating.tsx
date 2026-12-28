@@ -13,6 +13,7 @@ import {
 import { hasContent } from '../../internal/has-content';
 import { StarIcon } from '../../internal/icons';
 import { mergeRefs } from '../../internal/merge-refs';
+import { pop } from '../../internal/motion';
 import { useControllableState } from '../../internal/use-controllable-state';
 import { useFormReset } from '../../internal/use-form-reset';
 import { useRequireName } from '../../internal/use-require-name';
@@ -33,6 +34,16 @@ export interface RatingLabels {
   readOnly: (value: number, max: number) => string;
   /** The name of a read-only Rating that has no value. */
   noValue: string;
+}
+
+/**
+ * The star just chosen swells: what is drawn of it, and not the star itself, whose radio would lie
+ * over the edge of the star before it for a moment and take a press meant for that one.
+ */
+function swell(star: Element | null) {
+  star?.querySelectorAll('.flg-rating-shape').forEach((shape) => pop(shape));
+  // The fill of a star is its `::after` (rating.css); an icon of the caller's has none.
+  if (!star?.hasAttribute('data-icon')) pop(star, '::after');
 }
 
 export type RatingProps = Omit<HTMLAttributes<HTMLDivElement>, 'defaultValue' | 'onChange'> & {
@@ -310,7 +321,10 @@ export const Rating = markAsFieldGroup(
                   checked={current === step}
                   data-half={perStar === 2 ? (part === 0 ? 'start' : 'end') : undefined}
                   aria-label={words.value(step, max, wordOf(step))}
-                  onChange={() => choose(step)}
+                  onChange={(event) => {
+                    choose(step);
+                    swell(event.currentTarget.closest('.flg-rating-star'));
+                  }}
                   onClick={() => {
                     if (!arrowing.current) clear(step);
                   }}

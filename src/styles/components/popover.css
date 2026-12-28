@@ -12,9 +12,6 @@
     background-color: transparent;
     overflow: visible;
     outline: none;
-    transition:
-      opacity var(--flg-duration-normal) var(--flg-ease),
-      translate var(--flg-duration-normal) var(--flg-ease);
   }
   .flg-popover:popover-open {
     display: flex;

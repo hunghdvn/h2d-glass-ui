@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Fragment, StrictMode, createElement, createRef } from 'react';
+import { Fragment, StrictMode, createElement, createRef, useState } from 'react';
 import type { ComponentProps, MouseEvent, ReactNode } from 'react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -1383,5 +1383,90 @@ describe('inside an AppShell', () => {
     expect(screen.getAllByText(/Brand 2/).length).toBeGreaterThan(0);
     expect(screen.getByRole('link', { name: 'Skip 2' })).toBeInTheDocument();
     expect(renders).toHaveBeenCalledTimes(mounted);
+  });
+});
+
+describe('NavItem that becomes the current page', () => {
+  let animate: ReturnType<typeof vi.fn>;
+
+  // jsdom has no Web Animations, and no theme: both are put on for these tests.
+  beforeEach(() => {
+    animate = vi.fn(() => ({}));
+    Element.prototype.animate = animate as unknown as Element['animate'];
+    document.documentElement.style.setProperty('--flg-duration-normal', '300ms');
+  });
+  afterEach(() => {
+    delete (Element.prototype as { animate?: unknown }).animate;
+    document.documentElement.style.removeProperty('--flg-duration-normal');
+  });
+
+  const Two = ({ page }: { page: 'a' | 'b' }) => (
+    <Nav>
+      <NavItem href="/a" active={page === 'a'}>
+        A
+      </NavItem>
+      <NavItem href="/b" active={page === 'b'}>
+        B
+      </NavItem>
+    </Nav>
+  );
+  // A MutationObserver tells of a change after the task that made it.
+  const told = () => act(async () => {});
+
+  it.each([
+    ['', Fragment],
+    [' under StrictMode', StrictMode],
+  ])('does not grow on the first show%s', async (_, Mode) => {
+    render(
+      <Mode>
+        <Two page="a" />
+      </Mode>,
+    );
+    await told();
+    expect(animate).not.toHaveBeenCalled();
+  });
+
+  it('grows the link that becomes the page once, and not the one that stops being it', async () => {
+    const { rerender } = render(<Two page="a" />, { wrapper: StrictMode });
+    rerender(<Two page="b" />);
+    await told();
+    expect(animate.mock.contexts).toEqual([screen.getByRole('link', { name: 'B' })]);
+    rerender(<Two page="b" />);
+    await told();
+    expect(animate).toHaveBeenCalledTimes(1);
+    rerender(<Two page="a" />);
+    await told();
+    expect(animate.mock.contexts.at(-1)).toBe(screen.getByRole('link', { name: 'A' }));
+    expect(animate).toHaveBeenCalledTimes(2);
+  });
+
+  it('grows a link that sets aria-current itself, at once, and asks nothing of it', async () => {
+    const error = vi.spyOn(console, 'error');
+    let go = () => {};
+    // As a router's link: it knows by itself where the person is. A plain function component, which
+    // React 18 can give no ref.
+    function RouterLink({ children, ...props }: ComponentProps<'a'>) {
+      const [current, setCurrent] = useState(false);
+      go = () => setCurrent(true);
+      return (
+        <a {...props} aria-current={current ? 'page' : undefined}>
+          {children}
+        </a>
+      );
+    }
+    const Page = () => (
+      <Nav>
+        <NavItem asChild>
+          <RouterLink href="/a">A</RouterLink>
+        </NavItem>
+      </Nav>
+    );
+    const { rerender } = render(<Page />, { wrapper: StrictMode });
+    await act(async () => go());
+    expect(animate.mock.contexts).toEqual([screen.getByRole('link', { name: 'A' })]);
+    rerender(<Page />);
+    await told();
+    expect(animate).toHaveBeenCalledTimes(1);
+    expect(error).not.toHaveBeenCalled();
   });
 });

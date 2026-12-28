@@ -41,7 +41,7 @@ describe('placesOf', () => {
   it('measures no row that will not move, as with reduced motion', () => {
     const still = row(100, 40, '0ms');
     const places = placesOf([still]);
-    glide(still, places);
+    glide(places);
     expect(places.size).toBe(0);
     expect(measure).not.toHaveBeenCalled();
     expect(play).not.toHaveBeenCalled();
@@ -53,7 +53,7 @@ describe('glide', () => {
     const el = row(100, 40);
     const places = placesOf([el]);
     move(el, 100, 91);
-    glide(el, places);
+    glide(places);
     expect(play).toHaveBeenCalledExactlyOnceWith(
       el,
       [{ translate: '0px -51px' }, { translate: '0 0' }],
@@ -65,7 +65,7 @@ describe('glide', () => {
     const el = row(100, 40);
     const places = placesOf([el]);
     move(el, 100, 91);
-    glide(el, places, 180);
+    glide(places, 180);
     expect(play).toHaveBeenCalledExactlyOnceWith(
       el,
       [{ translate: '0px -51px' }, { translate: '0 0' }],
@@ -79,13 +79,13 @@ describe('glide', () => {
     const el = row(100, 40);
     let places = placesOf([el]);
     move(el, 100, 91);
-    glide(el, places, 180);
+    glide(places, 180);
     places = placesOf([el]);
-    glide(el, places);
+    glide(places);
     // It has not moved: the first one goes on.
     expect(cancel).not.toHaveBeenCalled();
     move(el, 100, 40);
-    glide(el, places);
+    glide(places);
     expect(play).toHaveBeenCalledTimes(2);
     expect(cancel).toHaveBeenCalledOnce();
   });
@@ -95,7 +95,7 @@ describe('glide', () => {
     el.style.translate = '0px 14px';
     const places = placesOf([el]);
     move(el, 100, 91);
-    glide(el, places);
+    glide(places);
     expect(from()).toEqual(['0px -37px']);
   });
 
@@ -104,7 +104,7 @@ describe('glide', () => {
     el.style.translate = '6px';
     const places = placesOf([el]);
     move(el, 90, 40);
-    glide(el, places);
+    glide(places);
     expect(from()).toEqual(['16px 0px']);
   });
 
@@ -113,7 +113,7 @@ describe('glide', () => {
     move(el, 100, 40, 80, 32);
     const places = placesOf([el]);
     move(el, 100, 40);
-    glide(el, places);
+    glide(places);
     expect(play).not.toHaveBeenCalled();
   });
 
@@ -121,7 +121,7 @@ describe('glide', () => {
     const el = row(100, 40);
     const places = placesOf([el]);
     move(el, 100.4, 39.6);
-    glide(el, places);
+    glide(places);
     expect(play).not.toHaveBeenCalled();
   });
 
@@ -131,15 +131,41 @@ describe('glide', () => {
     try {
       const places = placesOf([el]);
       move(el, 100, 90);
-      glide(el, places);
+      glide(places);
       expect(from()).toEqual(['0px -40px']);
     } finally {
       document.body.style.zoom = '';
     }
   });
 
-  it('leaves a row alone that was not there', () => {
-    glide(row(100, 40), new Map());
-    expect(play).not.toHaveBeenCalled();
+  it('measures every row before the first one moves', () => {
+    const rows = [row(100, 40), row(100, 91), row(100, 142)];
+    const places = placesOf(rows);
+    const order: string[] = [];
+    const style = getComputedStyle;
+    const spy = vi.spyOn(window, 'getComputedStyle').mockImplementation((el) => {
+      order.push('read');
+      return style(el);
+    });
+    for (const [index, el] of rows.entries()) {
+      vi.mocked(el.getBoundingClientRect).mockImplementation(() => {
+        order.push('read');
+        return new DOMRect(50, 71 + 51 * index, 100, 40);
+      });
+    }
+    vi.mocked(play).mockImplementation(() => {
+      order.push('play');
+      return null;
+    });
+    try {
+      glide(places);
+      expect(from()).toEqual(['0px -51px', '0px -51px', '0px -51px']);
+      // A read after one has begun to move makes the browser work the whole list out again.
+      expect(order.indexOf('play')).toBeGreaterThanOrEqual(6);
+      expect(order.slice(order.indexOf('play'))).toEqual(['play', 'play', 'play']);
+    } finally {
+      spy.mockRestore();
+      vi.mocked(play).mockReset();
+    }
   });
 });

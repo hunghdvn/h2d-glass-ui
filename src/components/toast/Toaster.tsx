@@ -197,8 +197,9 @@ class ToastMotion extends Component<ToastMotionProps, unknown, ToastMoves | null
       // One that only waits for room again has not closed: a smaller `max` does that.
       else if (!has(toasts, id) && takeCopy(item, region.current)) closed.push(item);
     }
-    // Until the copies are out, which would lie over what comes in their place. Not when another
-    // toast comes in as well: it would slide in over one that has not moved yet.
+    // The others wait until the copies are out, since a copy would lie over what comes in its
+    // place. They do not wait when another toast comes in as well: it would slide in over one that
+    // has not moved yet.
     const waits = closed.length > 0 && visible.every(({ id }) => has(before, id));
     const exit = getComputedStyle(region.current).getPropertyValue('--flg-duration-exit');
     return { closed, places: placesOf(staying), delay: waits ? msOf(exit) : 0 };
@@ -207,7 +208,7 @@ class ToastMotion extends Component<ToastMotionProps, unknown, ToastMoves | null
   componentDidUpdate(_previous: ToastMotionProps, _state: unknown, moves: ToastMoves | null): void {
     if (!moves) return;
     for (const item of moves.closed) showCopy(item);
-    for (const item of moves.places.keys()) glide(item, moves.places, moves.delay);
+    glide(moves.places, moves.delay);
   }
 
   render(): ReactNode {

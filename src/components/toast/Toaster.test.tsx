@@ -1239,9 +1239,9 @@ describe('Toaster', () => {
         calls.push(`measure ${toasts.map(title).join(' ')}: ${shown()}`);
         return new Map(toasts.map((el) => [el, { x: 0, y: 0 }]));
       });
-      vi.mocked(glide).mockImplementation((row, places, delay) => {
+      vi.mocked(glide).mockImplementation((places, delay) => {
         const wait = delay ? ` after ${delay}` : '';
-        calls.push(`glide ${title(row)}${places.has(row) ? '' : '?'}${wait}: ${shown()}`);
+        calls.push(`glide ${[...places.keys()].map(title).join(' ')}${wait}: ${shown()}`);
       });
     });
     afterEach(() => {
@@ -1257,8 +1257,7 @@ describe('Toaster', () => {
         'take Two of the region: One Two Three',
         'measure One Three: One Two Three',
         'show Two: One Three',
-        'glide One: One Three',
-        'glide Three: One Three',
+        'glide One Three: One Three',
       ]);
     });
 
@@ -1273,6 +1272,7 @@ describe('Toaster', () => {
         'measure : One Two',
         'show One: ',
         'show Two: ',
+        'glide : ',
       ]);
     });
 
@@ -1310,10 +1310,7 @@ describe('Toaster', () => {
         show(() => add('One', 'Two', 'Three'));
         calls = [];
         show(() => toast.dismiss('Two'));
-        expect(glides()).toEqual([
-          'glide One after 180: One Three',
-          'glide Three after 180: One Three',
-        ]);
+        expect(glides()).toEqual(['glide One Three after 180: One Three']);
       });
 
       it('moves them at once when another comes in as one closes', () => {
@@ -1336,7 +1333,7 @@ describe('Toaster', () => {
         show(() => add('One', 'Two', 'Three'));
         calls = [];
         rerender(<Toaster style={style} max={2} />);
-        expect(glides()).toEqual(['glide One: One Two', 'glide Two: One Two']);
+        expect(glides()).toEqual(['glide One Two: One Two']);
         // Too much is in it to be copied, say.
         vi.mocked(takeCopy).mockReturnValue(false);
         show(() => toast.dismiss('Three'));
@@ -1362,11 +1359,7 @@ describe('Toaster', () => {
         toast.dismiss('One');
         add('One');
       });
-      expect(calls).toEqual([
-        'measure One Two: One Two',
-        'glide One: Two One',
-        'glide Two: Two One',
-      ]);
+      expect(calls).toEqual(['measure One Two: One Two', 'glide One Two: Two One']);
     });
 
     it('measures nothing when a toast is updated, nor when the Toaster changes', () => {
@@ -1395,7 +1388,7 @@ describe('Toaster', () => {
 
       // Inside it, a toast closes as it does on the page.
       show(() => toast.dismiss('One'));
-      expect(calls).toHaveLength(5);
+      expect(calls).toHaveLength(4);
       expect(calls[0]).toBe('take One of the region: One Two Three');
 
       // One that closes as the region moves is gone at once.

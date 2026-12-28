@@ -114,6 +114,14 @@ const expectSamePlace = async (at: DOMRect, before: DOMRect, what: string, limit
   }
 };
 
+/** For `beforeEach`: no toast of another story is there, and none is left to the next. */
+const onlyMyToasts = () => {
+  toast.dismiss();
+  return () => {
+    toast.dismiss();
+  };
+};
+
 const isShown = (panel: Element) => panel.matches(':popover-open');
 /**
  * Waits until Floating UI has put a panel in its place, which it writes in `left`. A `data-side`
@@ -771,13 +779,15 @@ export const ReopenedTakesTheCopyOff: Story = {
 };
 
 /**
- * With `prefers-reduced-motion: reduce` a menu and a Tooltip are gone at once, and no copy is ever
- * on the page. With `data-flg-motion-always` on `<html>` there is one again.
+ * With `prefers-reduced-motion: reduce` a menu, a Tooltip and a toast are gone at once, and no copy
+ * is ever on the page. With `data-flg-motion-always` on `<html>` there is one again.
  */
 export const ReducedMotionLeavesNothing: Story = {
   tags: ['reduced-motion'],
+  beforeEach: onlyMyToasts,
   render: () => (
     <div style={{ display: 'flex', gap: 8 }}>
+      <Toaster />
       <DropdownMenu>
         <DropdownMenuTrigger variant="secondary">Project</DropdownMenuTrigger>
         <DropdownMenuContent>
@@ -815,6 +825,10 @@ export const ReducedMotionLeavesNothing: Story = {
       await atRest(tip);
       await userEvent.unhover(link);
       await eventually(() => expect(isShown(tip)).toBe(false));
+      toast({ title: 'Address copied', duration: Infinity });
+      await settled(await canvas.findByRole('listitem'));
+      toast.dismiss();
+      await eventually(() => expect(canvas.queryByRole('listitem')).toBeNull());
       await afterLayout();
     };
 
@@ -843,7 +857,7 @@ export const ReducedMotionLeavesNothing: Story = {
 
       page.setAttribute('data-flg-motion-always', '');
       await closeAll();
-      await expect(copies).toBe(real ? 3 : 2);
+      await expect(copies).toBe(real ? 4 : 3);
     } finally {
       observer.disconnect();
       if (found === null) page.removeAttribute('data-flg-motion-always');
@@ -1419,10 +1433,7 @@ export const NestedDialogsLeaveAsOne: Story = {
  * last, and is above.
  */
 export const ToastsStayAboveTheCopy: Story = {
-  beforeEach: () => {
-    toast.dismiss();
-    return () => toast.dismiss();
-  },
+  beforeEach: onlyMyToasts,
   render: () => (
     <div style={slowly}>
       <Toaster />
@@ -1532,12 +1543,6 @@ const holdGlide = async (one: Element, time: number) => {
 };
 
 const slowToasts = { ...slowly, '--flg-duration-normal': '10s' } as CSSProperties;
-const onlyMyToasts = () => {
-  toast.dismiss();
-  return () => {
-    toast.dismiss();
-  };
-};
 
 /**
  * A toast closes at once, and a copy of it slides out over the side it is next to, three times

@@ -129,6 +129,10 @@ export function staggerIn(panel: HTMLElement | null): void {
   // the wrong row. So a press ends the motion as well, the panel's own included, and goes to the item
   // that is under it then; and the last move is told again to the item under it once all are in
   // place. An event made by a script (`click()`, a test) names its item itself.
+  const isIn = (event: Event) => {
+    const [at] = event.composedPath();
+    return event.isTrusted && at instanceof Element && at.closest('.flg-menu') === panel;
+  };
   let moved: PointerEvent | undefined;
   const move = (event: PointerEvent) => {
     if (event.isTrusted) moved = event;
@@ -143,28 +147,58 @@ export function staggerIn(panel: HTMLElement | null): void {
     moved = undefined;
     running.forEach((animation) => animation.finish());
   };
+  // Where a press began and where it was lifted. The `click` that follows does not tell: for a tap,
+  // the browser moves its point onto the item that is drawn nearby. One without a press before it
+  // comes from a screen reader, which names its item as well.
+  let began: PointerEvent | undefined;
+  let lifted: PointerEvent | undefined;
+  let over = false;
+  const motion = new AbortController();
+  const presses = new AbortController();
+  const start = (event: PointerEvent) => {
+    if (over) presses.abort();
+    began = event.type === 'pointerdown' && isIn(event) ? event : undefined;
+  };
+  const lift = (event: PointerEvent) => {
+    lifted = event;
+  };
   const press = (event: MouseEvent) => {
-    const pressed = event.composedPath()[0];
-    if (!event.isTrusted || !(pressed instanceof Element)) return;
-    if (pressed.closest('.flg-menu') !== panel) return;
+    if (!event.isTrusted) return;
+    const from = began;
+    began = undefined;
+    if (over) presses.abort();
+    if (!from || !lifted || !isIn(event)) return;
     end();
-    panel.getAnimations().forEach((animation) => animation.finish());
-    const item = itemAt(event);
+    for (const animation of panel.getAnimations()) {
+      // One that an app runs on the panel without an end has none to go to, and throws.
+      if (animation.effect?.getComputedTiming().endTime !== Infinity) animation.finish();
+    }
+    const item = itemAt(lifted);
+    const pressed = event.composedPath()[0] as Element;
     if (item === (pressed.closest('.flg-menu-item') ?? undefined)) return;
     event.preventDefault();
     event.stopPropagation();
+    // Slid from one item to another, it chooses neither, as ever.
+    if (!item || item !== itemAt(from)) return;
     // The event is its own init: the keys held with it and its `detail` go along.
-    item?.dispatchEvent(new PointerEvent('pointermove', event));
-    item?.dispatchEvent(new MouseEvent('click', event));
+    item.dispatchEvent(new PointerEvent('pointermove', event));
+    item.dispatchEvent(new MouseEvent('click', event));
   };
-  doc.addEventListener('keydown', end, true);
-  doc.addEventListener('pointermove', move, true);
-  doc.addEventListener('click', press, true);
+  const whileMoving = { capture: true, signal: motion.signal };
+  doc.addEventListener('keydown', end, whileMoving);
+  doc.addEventListener('pointermove', move, whileMoving);
+  const whilePressed = { capture: true, signal: presses.signal };
+  doc.addEventListener('pointerdown', start, whilePressed);
+  doc.addEventListener('pointercancel', start, whilePressed);
+  doc.addEventListener('pointerup', lift, whilePressed);
+  doc.addEventListener('click', press, whilePressed);
   // A cancelled one counts as ended. A later opening has its own animations and its own attribute.
   void Promise.all(running.map((one) => one.finished.catch(() => undefined))).then(() => {
-    doc.removeEventListener('keydown', end, true);
-    doc.removeEventListener('pointermove', move, true);
-    doc.removeEventListener('click', press, true);
+    motion.abort();
+    // A press held until now went down on an item on its way and comes up on the one that belongs
+    // there, so the browser gives its `click` to the panel: it is heard to its end.
+    over = true;
+    if (!began) presses.abort();
     if (moved) itemAt(moved)?.dispatchEvent(new PointerEvent('pointermove', moved));
     if (staggered.get(panel) === running) panel.removeAttribute('data-staggering');
   });

@@ -264,12 +264,11 @@ describe('staggerIn', () => {
     for (const { finish } of ends) expect(finish).toHaveBeenCalledOnce();
   });
 
-  // Where a real press and a real move go is in the story `EarlyPressesFindTheirRows`: jsdom has no
+  // Where a real press, a tap and a real move go is in the stories of Foundation/Motion: jsdom has no
   // layout and no trusted event.
   it('leaves a click made by a script to the item it names, and stops listening at the end', async () => {
     const { panel, items } = menu(3);
     const on = vi.spyOn(document, 'addEventListener');
-    const off = vi.spyOn(document, 'removeEventListener');
     const clicked = vi.fn();
     items[1]!.addEventListener('click', clicked);
     staggerIn(panel);
@@ -278,8 +277,17 @@ describe('staggerIn', () => {
     for (const { finish } of ends) expect(finish).not.toHaveBeenCalled();
     ends.forEach(({ finish }) => finish());
     await settle();
-    expect(on.mock.calls.map(([type]) => type)).toEqual(['keydown', 'pointermove', 'click']);
-    expect(off.mock.calls).toEqual(on.mock.calls);
+    expect(on.mock.calls.map(([type]) => type)).toEqual([
+      'keydown',
+      'pointermove',
+      'pointerdown',
+      'pointercancel',
+      'pointerup',
+      'click',
+    ]);
+    for (const [, , options] of on.mock.calls) {
+      expect((options as AddEventListenerOptions).signal?.aborted).toBe(true);
+    }
     vi.restoreAllMocks();
   });
 

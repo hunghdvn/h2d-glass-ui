@@ -3,7 +3,7 @@ import { useState } from 'react';
 import type { CSSProperties } from 'react';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import { restoreEmulatedMedia } from '../../.storybook/emulated-media';
-import { realUserEventFor, settled } from '../../.storybook/real-input';
+import { realFinger, realUserEventFor, settled } from '../../.storybook/real-input';
 import { afterLayout, withViewport } from '../../.storybook/viewport';
 import { Button } from '../components/button/Button';
 import { Combobox, ComboboxItem } from '../components/combobox/Combobox';
@@ -453,14 +453,14 @@ function RowLists({ level }: { level: 'soft' | 'lively' }) {
           ))}
         </DropdownMenuContent>
       </DropdownMenu>
-      <Select aria-label={`Select ${level}`} onValueChange={onRow}>
+      <Select aria-label={`Select ${level}`} defaultValue={cities.at(-1)} onValueChange={onRow}>
         {cities.map((city) => (
           <SelectItem key={city} value={city}>
             {city}
           </SelectItem>
         ))}
       </Select>
-      <Combobox aria-label={`Combobox ${level}`} onValueChange={onRow}>
+      <Combobox aria-label={`Combobox ${level}`} defaultValue={cities.at(-1)} onValueChange={onRow}>
         {cities.map((city) => (
           <ComboboxItem key={city} value={city}>
             {city}
@@ -473,56 +473,83 @@ function RowLists({ level }: { level: 'soft' | 'lively' }) {
 }
 
 /**
+ * Opens a list and stops it part of the way: the panel is there and its rows are still low (`rows`),
+ * or all but the first are (`gap`), or the rows are there and the panel is still small (`panel`).
+ * Gives the second row, or the third, since a list says nothing when its value is chosen again; and a
+ * point of its place, with what is drawn there meanwhile: another row, or the panel between two rows
+ * or past its last one.
+ */
+async function openHeld(
+  canvasElement: HTMLElement,
+  opener: HTMLElement,
+  late: 'rows' | 'gap' | 'panel',
+) {
+  await userEvent.click(opener);
+  // A press on the text of a time is for typing: its list opens with a key.
+  if (opener.closest('.flg-time-picker')) await userEvent.keyboard('{Alt>}{ArrowDown}{/Alt}');
+  const panel = await waitFor(() => {
+    const open = canvasElement.querySelector<HTMLElement>('.flg-menu:popover-open');
+    expect(open).toHaveAttribute('data-side');
+    expect(itemsOf(open!)[2]!.getAnimations()).toHaveLength(1);
+    return open!;
+  });
+  const rows = itemsOf(panel).flatMap((item) => item.getAnimations());
+  const own = panel.getAnimations();
+  // The last row stays on its way: once they all are there, the opening is over.
+  const held = { rows, gap: rows.slice(1), panel: [...own, rows.at(-1)!] }[late];
+  for (const animation of [...own, ...rows]) {
+    animation.pause();
+    if (held.includes(animation)) animation.currentTime = 0;
+    else animation.finish();
+  }
+  const row = itemsOf(panel)[late === 'panel' ? 2 : 1]!;
+  const x = panel.offsetLeft + 40;
+  const part = { rows: 0.2, gap: 0.1, panel: 0.8 }[late];
+  const y = panel.offsetTop + panel.clientTop + row.offsetTop + row.offsetHeight * part;
+  const drawn = drawnAt(x, y);
+  // Without that, this would test nothing.
+  await expect(drawn).not.toBe(row);
+  const finish = () => [...own, ...rows].forEach((animation) => animation.finish());
+  return { panel, row, point: { x, y }, ...aim(x, y), finish };
+}
+
+const drawnAt = (x: number, y: number) => {
+  const at = document.elementFromPoint(x, y)!;
+  return at.closest('.flg-menu-item') ?? at;
+};
+/** What is drawn at a point, and the options with which Playwright aims at that point of it. */
+const aim = (x: number, y: number) => {
+  const drawn = drawnAt(x, y);
+  const box = drawn.getBoundingClientRect();
+  return { drawn, at: { force: true, position: { x: x - box.x, y: y - box.y } } };
+};
+
+const isShut = (panel: HTMLElement) =>
+  waitFor(() => expect(panel.matches(':popover-open')).toBe(false));
+/** The row that was run, and it alone. */
+const ran = (row: HTMLElement) =>
+  expect(onRow.mock.calls.map(([value]) => value as string)).toEqual([
+    row.dataset.time ?? row.textContent,
+  ]);
+
+const BothLists = () => (
+  <div style={{ position: 'fixed', top: 8, left: 8, display: 'flex', gap: 24 }}>
+    <RowLists level="soft" />
+    <RowLists level="lively" />
+  </div>
+);
+
+/**
  * A press on a menu or a list that has only just begun to open is aimed at where a row always is. The
  * panel and its rows are still drawn elsewhere, so another row lies there, and yet the one whose place
  * it is runs. A pointer that came to rest there early lights that row once all are in place.
  */
 export const EarlyPressesFindTheirRows: Story = {
   parameters: { stage: 'viewport' },
-  render: () => (
-    <div style={{ position: 'fixed', top: 8, left: 8, display: 'flex', gap: 24 }}>
-      <RowLists level="soft" />
-      <RowLists level="lively" />
-    </div>
-  ),
+  render: () => <BothLists />,
   play: async ({ canvasElement, canvas }) => {
     const real = await realUserEventFor('EarlyPressesFindTheirRows: the presses of a real mouse');
     if (!real) return;
-    /**
-     * Opens a list and stops it part of the way: the panel is there and its rows are still low
-     * (`rows`), or the rows are there and the panel is still small (`panel`). Gives the second row, or
-     * the third, since a list says nothing when its value is chosen again; and the row that is drawn
-     * over its place meanwhile, or the panel past its last row.
-     */
-    const openHeld = async (opener: HTMLElement, late: 'rows' | 'panel') => {
-      await userEvent.click(opener);
-      // A press on the text of a time is for typing: its list opens with a key.
-      if (opener.closest('.flg-time-picker')) await userEvent.keyboard('{Alt>}{ArrowDown}{/Alt}');
-      const panel = await waitFor(() => {
-        const open = canvasElement.querySelector<HTMLElement>('.flg-menu:popover-open');
-        expect(open).toHaveAttribute('data-side');
-        expect(itemsOf(open!)[2]!.getAnimations()).toHaveLength(1);
-        return open!;
-      });
-      const rows = itemsOf(panel).flatMap((item) => item.getAnimations());
-      const own = panel.getAnimations();
-      // The last row stays on its way: once they all are there, the opening is over.
-      const held = late === 'rows' ? rows : [...own, rows.at(-1)!];
-      for (const animation of [...own, ...rows]) {
-        animation.pause();
-        if (held.includes(animation)) animation.currentTime = 0;
-        else animation.finish();
-      }
-      const row = itemsOf(panel)[late === 'rows' ? 1 : 2]!;
-      const x = panel.offsetLeft + 40;
-      const part = late === 'rows' ? 0.2 : 0.8;
-      const y = panel.offsetTop + panel.clientTop + row.offsetTop + row.offsetHeight * part;
-      const drawn = document.elementFromPoint(x, y)!.closest('.flg-menu-item') ?? panel;
-      // Without that, this would test nothing.
-      await expect(drawn).not.toBe(row);
-      const box = drawn.getBoundingClientRect();
-      return { panel, row, drawn, at: { force: true, position: { x: x - box.x, y: y - box.y } } };
-    };
     for (const level of ['soft', 'lively']) {
       const menuButton = canvas.getByRole('button', { name: `Menu ${level}` });
       const openers = [
@@ -534,21 +561,95 @@ export const EarlyPressesFindTheirRows: Story = {
       for (const opener of openers) {
         for (const late of ['rows', 'panel'] as const) {
           onRow.mockClear();
-          const { row, drawn, at, panel } = await openHeld(opener, late);
+          const { row, drawn, at, panel } = await openHeld(canvasElement, opener, late);
+          // What an app runs on the panel without an end has none to be brought to.
+          const endless =
+            opener === menuButton
+              ? panel.animate([{}, { outlineColor: 'red' }], {
+                  duration: 500,
+                  iterations: Infinity,
+                })
+              : undefined;
           await real.click(drawn, at);
-          await expect(onRow.mock.calls.map(([value]) => value as string)).toEqual([
-            row.dataset.time ?? row.textContent,
-          ]);
-          await waitFor(() => expect(panel.matches(':popover-open')).toBe(false));
+          await ran(row);
+          if (endless) await expect(endless.playState).toBe('running');
+          endless?.cancel();
+          await isShut(panel);
         }
       }
-      const { panel, row, drawn, at } = await openHeld(menuButton, 'rows');
+      const { panel, row, drawn, at, finish } = await openHeld(canvasElement, menuButton, 'rows');
       await real.hover(drawn, at);
       await expect(row).not.toHaveFocus();
-      for (const animation of panel.getAnimations({ subtree: true })) animation.finish();
+      finish();
       await waitFor(() => expect(row).toHaveFocus());
       await userEvent.click(menuButton);
-      await waitFor(() => expect(panel.matches(':popover-open')).toBe(false));
+      await isShut(panel);
+    }
+  },
+};
+
+/**
+ * A button held down while the opening ends goes down on the row that is drawn there and comes up on
+ * the one that belongs there. The browser gives that press to neither; the second one runs.
+ */
+export const HeldPressesFindTheirRows: Story = {
+  parameters: { stage: 'viewport' },
+  render: () => <BothLists />,
+  play: async ({ canvasElement, canvas }) => {
+    const real = await realUserEventFor('HeldPressesFindTheirRows: the presses of a real mouse');
+    if (!real) return;
+    for (const level of ['soft', 'lively']) {
+      for (const opener of [
+        canvas.getByRole('button', { name: `Menu ${level}` }),
+        canvas.getByRole('combobox', { name: `Select ${level}` }),
+      ]) {
+        onRow.mockClear();
+        const { row, drawn, at, panel, finish } = await openHeld(canvasElement, opener, 'rows');
+        const order: string[] = [];
+        const down = () =>
+          setTimeout(() => {
+            finish();
+            order.push('over');
+          });
+        const up = () => order.push('up');
+        document.addEventListener('pointerdown', down, { once: true });
+        document.addEventListener('pointerup', up, { once: true });
+        await real.click(drawn, { ...at, delay: 120 });
+        await expect(order).toEqual(['over', 'up']);
+        await ran(row);
+        await isShut(panel);
+      }
+    }
+  },
+};
+
+/**
+ * For a tap, the browser moves the point of the `click` onto something clickable that is drawn
+ * nearby: here the row above, since the one that was aimed at is still on its way.
+ */
+export const EarlyTapsFindTheirRows: Story = {
+  parameters: { stage: 'viewport' },
+  render: () => <BothLists />,
+  play: async ({ canvasElement, canvas }) => {
+    const finger = await realFinger();
+    if (!finger) return;
+    for (const level of ['soft', 'lively']) {
+      onRow.mockClear();
+      const opener = canvas.getByRole('button', { name: `Menu ${level}` });
+      const { row, drawn, point, panel } = await openHeld(canvasElement, opener, 'gap');
+      await expect(drawn).toBe(panel);
+      const top = panel.offsetTop + panel.clientTop + row.offsetTop;
+      let clicked: number | undefined;
+      const click = (event: MouseEvent) => (clicked ??= event.clientY);
+      window.addEventListener('click', click, { capture: true });
+      await finger.down(point);
+      await finger.up();
+      await waitFor(() => expect(clicked).toBeDefined());
+      window.removeEventListener('click', click, { capture: true });
+      // Without that, this would test nothing.
+      await expect(clicked).toBeLessThan(top);
+      await ran(row);
+      await isShut(panel);
     }
   },
 };

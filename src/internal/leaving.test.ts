@@ -1,0 +1,601 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { dropCopy, showCopy, takeCopy } from './leaving';
+
+/** What the tests need of an animation: its name, its target, and when it ends. */
+interface FakeAnimation {
+  animationName: string;
+  effect: { target: Element; pseudoElement: string | null } | null;
+  finished: Promise<unknown>;
+  end: () => void;
+  cancel: () => void;
+}
+
+function animation(name: string, target?: Element, pseudoElement: string | null = null) {
+  let end!: () => void;
+  let cancel!: () => void;
+  const finished = new Promise<unknown>((resolve, reject) => {
+    end = () => resolve(undefined);
+    cancel = () => reject(new DOMException('', 'AbortError'));
+  });
+  const effect = target ? { target, pseudoElement } : null;
+  return { animationName: name, effect, finished, end, cancel } satisfies FakeAnimation;
+}
+
+/** The animations of a panel that is still opening, and those of a copy that is on the page. */
+let opening: FakeAnimation[];
+let leaving: FakeAnimation[];
+let showPopover: ReturnType<typeof vi.fn>;
+let sheet: HTMLStyleElement;
+
+// jsdom has no popover, no Web Animations and no `scrollTo`, so they are put on for each test and
+// taken off again. A box that the browser has just made is not scrolled: `showPopover` says so.
+beforeEach(() => {
+  opening = [];
+  leaving = [animation('flg-leave-fade')];
+  showPopover = vi.fn(function (this: HTMLElement) {
+    for (const element of [this, ...this.querySelectorAll('*')]) {
+      element.scrollTop = 0;
+      element.scrollLeft = 0;
+    }
+  });
+  HTMLElement.prototype.showPopover = showPopover as unknown as HTMLElement['showPopover'];
+  Element.prototype.getAnimations = function (this: Element) {
+    const running = this.hasAttribute('data-flg-leaving') ? leaving : opening;
+    return running as unknown as Animation[];
+  };
+  Element.prototype.scrollTo = function (this: Element, to?: ScrollToOptions | number) {
+    if (typeof to !== 'object') return;
+    this.scrollTop = to.top ?? this.scrollTop;
+    this.scrollLeft = to.left ?? this.scrollLeft;
+  };
+  sheet = document.head.appendChild(document.createElement('style'));
+});
+
+const opened: HTMLElement[] = [];
+afterEach(() => {
+  // What a test took and did not show would still be there for the next one.
+  opened.splice(0).forEach(dropCopy);
+  delete (HTMLElement.prototype as Partial<HTMLElement>).showPopover;
+  delete (Element.prototype as Partial<Element>).getAnimations;
+  delete (Element.prototype as { scrollTo?: unknown }).scrollTo;
+  sheet.remove();
+  document.body.replaceChildren();
+});
+
+/** Says that `panel` is an open popover. */
+function showing(panel: HTMLElement): HTMLElement {
+  vi.spyOn(panel, 'matches').mockImplementation(
+    (selector) => selector === ':popover-open' || Element.prototype.matches.call(panel, selector),
+  );
+  opened.push(panel);
+  return panel;
+}
+
+/** An open popover on the page, which a theme gives 180ms to close. */
+function popover(html = '', parent: Element = document.body): HTMLElement {
+  const panel = parent.appendChild(document.createElement('div'));
+  panel.setAttribute('popover', 'auto');
+  panel.style.setProperty('--flg-duration-exit', '180ms');
+  panel.innerHTML = html;
+  return showing(panel);
+}
+
+const copies = () => [...document.querySelectorAll<HTMLElement>('[data-flg-leaving]')];
+
+/** Takes the copy of `real`, shows it, and returns it. */
+function copyOf(real: HTMLElement, frame?: HTMLElement): HTMLElement {
+  expect(takeCopy(real, frame)).toBe(true);
+  showCopy(real);
+  expect(copies()).toHaveLength(1);
+  return copies()[0]!;
+}
+
+/** Once every promise that is settled now has been heard. */
+const settled = () => new Promise((resolve) => setTimeout(resolve));
+
+describe('the copy', () => {
+  it('is a manual popover that nobody can reach', () => {
+    const copy = copyOf(popover('text'));
+    expect(copy).toHaveAttribute('popover', 'manual');
+    expect(copy).toHaveAttribute('data-flg-leaving');
+    expect(copy).toHaveAttribute('inert');
+    expect(copy).toHaveAttribute('aria-hidden', 'true');
+    expect(copy).toHaveTextContent('text');
+    expect(showPopover.mock.contexts).toEqual([copy]);
+  });
+
+  it('is a <div> for a <dialog>, and not an open one', () => {
+    const dialog = document.body.appendChild(document.createElement('dialog'));
+    dialog.className = 'flg-dialog';
+    dialog.setAttribute('open', '');
+    dialog.style.setProperty('--flg-duration-exit', '180ms');
+    dialog.innerHTML = '<div class="flg-dialog-panel">text</div>';
+    const copy = copyOf(dialog);
+    expect(copy.localName).toBe('div');
+    expect(copy).not.toHaveAttribute('open');
+    expect(copy).toHaveClass('flg-dialog');
+    expect(copy.innerHTML).toBe('<div class="flg-dialog-panel">text</div>');
+  });
+
+  it('keeps the classes, the data attributes and the inline style', () => {
+    const real = popover('<b class="inner" data-open="" style="color: red">text</b>');
+    real.className = 'flg-surface flg-popover';
+    real.dataset.side = 'bottom';
+    real.style.left = '20.3px';
+    const copy = copyOf(real);
+    expect(copy).toHaveClass('flg-surface', 'flg-popover', { exact: true });
+    expect(copy).toHaveAttribute('data-side', 'bottom');
+    expect(copy.style.left).toBe('20.3px');
+    expect(copy.innerHTML).toBe(real.innerHTML);
+  });
+
+  it('is as wide and as high as the panel, to the fraction', () => {
+    sheet.textContent = '.sized { width: 232.77px; height: 40.5px; }';
+    const real = popover();
+    real.className = 'sized';
+    const copy = copyOf(real);
+    expect(copy.style.width).toBe('232.77px');
+    expect(copy.style.height).toBe('40.5px');
+  });
+
+  it('names nothing on the page, and is named by nothing', () => {
+    const names = [
+      ...['id', 'name', 'form', 'for', 'list', 'autofocus', 'tabindex', 'aria-live'],
+      ...['aria-labelledby', 'aria-describedby', 'aria-controls', 'aria-owns'],
+      ...['aria-activedescendant', 'aria-details', 'aria-errormessage', 'aria-flowto'],
+    ];
+    const real = popover('<p><b></b></p>');
+    for (const element of [real, ...real.querySelectorAll('*')]) {
+      for (const name of names) element.setAttribute(name, 'x');
+      element.setAttribute('role', 'menu');
+    }
+    const copy = copyOf(real);
+    for (const element of [copy, ...copy.querySelectorAll('*')]) {
+      expect(element.getAttributeNames().filter((name) => names.includes(name))).toEqual([]);
+      // `menuItems()` tells the items of a submenu by the role of what they are in.
+      expect(element).toHaveAttribute('role', 'menu');
+    }
+  });
+
+  it('keeps the ids inside an <svg>, which its own shapes point to', () => {
+    const real = popover(
+      '<svg id="chart"><linearGradient id="fill"></linearGradient><path fill="url(#fill)"/></svg>',
+    );
+    const copy = copyOf(real);
+    expect(copy.querySelector('linearGradient')).toHaveAttribute('id', 'fill');
+    expect(copy.querySelector('svg')).not.toHaveAttribute('id');
+  });
+
+  it('leaves a radio of the page checked', () => {
+    const real = popover(
+      '<input type="radio" name="plan"><input type="radio" name="plan" checked>',
+    );
+    const [, chosen] = real.querySelectorAll('input');
+    const copy = copyOf(real);
+    expect(chosen!.checked).toBe(true);
+    expect([...copy.querySelectorAll('input')].map((radio) => radio.checked)).toEqual([
+      false,
+      true,
+    ]);
+  });
+
+  it('keeps what was typed, chosen and scrolled', () => {
+    const real = popover(
+      `<input><textarea></textarea><input type="checkbox">
+      <select><option>1</option><option>2</option></select>
+      <select multiple><option>1</option><option>2</option><option>3</option></select>
+      <select><option>1</option></select><div class="list"><p>text</p></div>`,
+    );
+    const [text, box] = real.querySelectorAll('input');
+    const [one, many, none] = real.querySelectorAll('select');
+    text!.value = 'typed';
+    real.querySelector('textarea')!.value = 'lines';
+    box!.indeterminate = true;
+    one!.selectedIndex = 1;
+    many!.options[0]!.selected = true;
+    many!.options[2]!.selected = true;
+    none!.selectedIndex = -1;
+    real.scrollTop = 7;
+    real.querySelector('.list')!.scrollTop = 123;
+    real.querySelector('.list')!.scrollLeft = 45;
+
+    const copy = copyOf(real);
+    const inputs = copy.querySelectorAll('input');
+    expect(inputs[0]!.value).toBe('typed');
+    expect(copy.querySelector('textarea')!.value).toBe('lines');
+    expect(inputs[1]!.indeterminate).toBe(true);
+    const chosen = [...copy.querySelectorAll('select')].map((select) =>
+      [...select.options].map((option) => option.selected),
+    );
+    expect(chosen).toEqual([[false, true], [true, false, true], [false]]);
+    expect(copy.scrollTop).toBe(7);
+    expect(copy.querySelector('.list')!.scrollTop).toBe(123);
+    expect(copy.querySelector('.list')!.scrollLeft).toBe(45);
+  });
+
+  it('draws again what is on a <canvas>', () => {
+    const drawImage = vi.fn();
+    const getContext = vi
+      .spyOn(HTMLCanvasElement.prototype, 'getContext')
+      .mockReturnValue({ drawImage } as unknown as null);
+    const real = popover('<canvas width="4" height="3"></canvas><canvas width="0"></canvas>');
+    const copy = copyOf(real);
+    // One without an area has nothing to draw, and the browser throws on it.
+    expect(drawImage.mock.calls).toEqual([[real.querySelector('canvas'), 0, 0]]);
+    expect(getContext.mock.contexts).toEqual([copy.querySelector('canvas')]);
+    getContext.mockRestore();
+  });
+
+  it('has an empty shell for a popover and for the host of the toasts', () => {
+    const real = popover(
+      `<p>before</p><ul popover="auto" class="flg-menu"><li>item</li></ul><p>between</p>
+      <section><div class="flg-toast-host"><ol popover="manual"><li>toast</li></ol></div></section>`,
+    );
+    // Also for one that is open: its copy could not be open.
+    showing(real.querySelector<HTMLElement>('ul')!);
+    const copy = copyOf(real);
+    expect(copy.querySelector('ul')!.outerHTML).toBe('<ul popover="auto" class="flg-menu"></ul>');
+    expect(copy.querySelector('section')!.innerHTML).toBe('<div class="flg-toast-host"></div>');
+    expect([...copy.querySelectorAll('p')].map((p) => p.textContent)).toEqual([
+      'before',
+      'between',
+    ]);
+    expect(real.querySelectorAll('li')).toHaveLength(2);
+  });
+
+  it('has no copy in it, and what follows one is still its own', () => {
+    const real = popover('<div data-flg-leaving="" popover="manual">old</div><p>a</p><input>');
+    real.querySelector('p')!.scrollTop = 9;
+    expect(takeCopy(real)).toBe(true);
+    showCopy(real);
+    const copy = real.nextElementSibling!;
+    expect([...copy.children].map((child) => child.localName)).toEqual(['p', 'input']);
+    expect(copy.querySelector('p')!.scrollTop).toBe(9);
+  });
+
+  it('lights the item of a menu that has the focus', () => {
+    const real = popover(
+      '<div class="flg-menu-item" tabindex="-1">a</div><div class="flg-menu-item" tabindex="-1">b</div>',
+    );
+    real.querySelectorAll<HTMLElement>('.flg-menu-item')[1]!.focus();
+    const items = copyOf(real).querySelectorAll('.flg-menu-item');
+    expect(items[0]).not.toHaveAttribute('data-highlighted');
+    expect(items[1]).toHaveAttribute('data-highlighted');
+  });
+
+  it('goes on from where an opening has come', () => {
+    const real = popover('<p>a</p><p>b</p><ul popover="auto"><li>closed</li></ul>');
+    const [, moving] = real.querySelectorAll('p');
+    sheet.textContent = 'p { opacity: 0.4; translate: 0px 3px; scale: 0.95; }';
+    const inShell = real.querySelector('li')!;
+    opening = [
+      animation('flg-float-in', moving),
+      animation('flg-float-in', inShell),
+      animation('flg-float-in', real.querySelector('p')!, '::before'),
+      animation('flg-float-in'),
+    ];
+    const [still, moved] = copyOf(real).querySelectorAll('p');
+    expect(moved!.style).toMatchObject({ opacity: '0.4', translate: '0px 3px', scale: '0.95' });
+    expect(still).not.toHaveAttribute('style');
+  });
+});
+
+describe('the backdrop of a <dialog>', () => {
+  // jsdom does not compute the style of a pseudo-element.
+  function dialogWith(animations: (dialog: Element) => FakeAnimation[]) {
+    const dialog = document.body.appendChild(document.createElement('dialog'));
+    dialog.setAttribute('open', '');
+    dialog.style.setProperty('--flg-duration-exit', '180ms');
+    opening = animations(dialog);
+    const compute = window.getComputedStyle;
+    const spy = vi
+      .spyOn(window, 'getComputedStyle')
+      .mockImplementation((element, pseudo) =>
+        pseudo === '::backdrop'
+          ? ({ opacity: '0.3' } as CSSStyleDeclaration)
+          : compute(element, pseudo),
+      );
+    const copy = copyOf(dialog);
+    spy.mockRestore();
+    return copy;
+  }
+
+  it('goes on from where an opening has come', () => {
+    const copy = dialogWith((dialog) => [animation('', dialog, '::backdrop')]);
+    expect(copy.style.getPropertyValue('--flg-leaving-backdrop')).toBe('0.3');
+  });
+
+  it('is left alone once the dialog is open', () => {
+    const copy = dialogWith(() => []);
+    expect(copy.style.getPropertyValue('--flg-leaving-backdrop')).toBe('');
+  });
+});
+
+describe('a copy in a frame', () => {
+  it('is the frame with nothing in it but the row, at its place', () => {
+    sheet.textContent = `.region { width: 360px; height: 200.5px; } .row { width: 340.25px; height: 60px; }
+      .list { position: relative; }`;
+    const region = document.body.appendChild(document.createElement('div'));
+    region.className = 'region';
+    region.id = 'region';
+    region.innerHTML = `<h2>title</h2><ol class="list"><li class="row">a</li><li class="row"><b>b</b></li><li>c</li></ol>`;
+    const list = region.querySelector('ol')!;
+    const row = region.querySelectorAll('li')[1]!;
+    row.style.setProperty('--flg-duration-exit', '180ms');
+    row.style.margin = '5px';
+    opened.push(row);
+    // jsdom has no layout: the list is a positioned box in the region, and the row is in the list.
+    const place = (element: HTMLElement, parent: Element, left: number, top: number) => {
+      Object.defineProperty(element, 'offsetParent', { value: parent });
+      Object.defineProperty(element, 'offsetLeft', { value: left });
+      Object.defineProperty(element, 'offsetTop', { value: top });
+    };
+    place(row, list, 10, 68);
+    place(list, region, 2, 30);
+
+    const copy = copyOf(row, region);
+    expect(copy).toHaveClass('region');
+    expect(copy).toHaveAttribute('popover', 'manual');
+    expect(copy).not.toHaveAttribute('id');
+    expect(copy.style.width).toBe('360px');
+    expect(copy.style.height).toBe('200.5px');
+    expect(copy.previousSibling).toBe(region);
+    expect(copy.children).toHaveLength(1);
+    const inner = copy.firstElementChild!;
+    expect(inner).toHaveClass('list');
+    expect(inner.childNodes).toHaveLength(1);
+    // The place of the row is counted from the frame.
+    expect(getComputedStyle(inner).position).toBe('static');
+    const copied = inner.firstElementChild as HTMLElement;
+    expect(copied.innerHTML).toBe('<b>b</b>');
+    expect(copied.style).toMatchObject({
+      position: 'absolute',
+      left: '12px',
+      top: '98px',
+      width: '340.25px',
+      height: '60px',
+    });
+    expect(copied.style.margin).toBe('0px');
+  });
+});
+
+describe('takeCopy says false', () => {
+  function refuses(real: HTMLElement) {
+    expect(takeCopy(real)).toBe(false);
+    showCopy(real);
+    expect(copies()).toHaveLength(0);
+  }
+
+  it('when closing takes no time', () => {
+    const real = popover();
+    real.style.setProperty('--flg-duration-exit', '0ms');
+    refuses(real);
+  });
+
+  it('in a browser without popover', () => {
+    delete (HTMLElement.prototype as Partial<HTMLElement>).showPopover;
+    refuses(popover());
+  });
+
+  it('in a browser without Web Animations', () => {
+    delete (Element.prototype as Partial<Element>).getAnimations;
+    refuses(popover());
+  });
+
+  it('for a panel that is not on the page', () => {
+    const real = popover();
+    real.remove();
+    refuses(real);
+  });
+
+  it('for a popover or a <dialog> that is not open', () => {
+    const closed = popover();
+    vi.mocked(closed.matches).mockRestore();
+    refuses(closed);
+    const dialog = document.body.appendChild(document.createElement('dialog'));
+    dialog.style.setProperty('--flg-duration-exit', '180ms');
+    refuses(dialog);
+  });
+
+  it('on a page that nobody sees', () => {
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    refuses(popover());
+    visibility.mockRestore();
+  });
+
+  it('for more than 1500 elements, without those of a closed popover', () => {
+    const closed = `<ul popover="auto">${'<li></li>'.repeat(2000)}</ul>`;
+    const most = popover(closed + '<i></i>'.repeat(1499));
+    expect(takeCopy(most)).toBe(true);
+    refuses(popover(closed + '<i></i>'.repeat(1500)));
+  });
+
+  it.each([
+    '<iframe></iframe>',
+    '<video></video>',
+    '<audio></audio>',
+    '<object></object>',
+    '<embed>',
+    '<my-chart></my-chart>',
+    '<button is="my-button"></button>',
+  ])('for a panel with %s in it, which would load or run again', (html) => {
+    refuses(popover(`<p>${html}</p>`));
+  });
+
+  it('but not for a name with a dash in an <svg>, or for what a closed popover has in it', () => {
+    const real = popover(
+      '<svg><font-face></font-face></svg><div popover="auto"><video></video></div>',
+    );
+    expect(takeCopy(real)).toBe(true);
+  });
+
+  it('while there is a copy of it, taken or shown', () => {
+    const real = popover();
+    expect(takeCopy(real)).toBe(true);
+    expect(takeCopy(real)).toBe(false);
+    showCopy(real);
+    expect(takeCopy(real)).toBe(false);
+    expect(copies()).toHaveLength(1);
+  });
+
+  it('for a panel inside one that has a copy: only the outermost fades', () => {
+    const outer = popover('<p></p>');
+    const inner = popover('', outer.querySelector('p')!);
+    expect(takeCopy(outer)).toBe(true);
+    expect(takeCopy(inner)).toBe(false);
+    showCopy(outer);
+    expect(takeCopy(inner)).toBe(false);
+  });
+});
+
+describe('several panels that close at once', () => {
+  it('drops the copy of an inner one that is not on the page yet', () => {
+    const outer = popover('<p></p>');
+    const inner = popover('inner', outer.querySelector('p')!);
+    expect(takeCopy(inner)).toBe(true);
+    expect(takeCopy(outer)).toBe(true);
+    showCopy(inner);
+    expect(copies()).toHaveLength(0);
+    showCopy(outer);
+    expect(copies()).toEqual([outer.nextSibling]);
+  });
+
+  it('leaves the copy of one beside it alone', () => {
+    const first = popover('first');
+    const second = popover('second');
+    expect(takeCopy(first)).toBe(true);
+    expect(takeCopy(second)).toBe(true);
+    showCopy(first);
+    showCopy(second);
+    expect(copies().map((copy) => copy.textContent)).toEqual(['first', 'second']);
+  });
+});
+
+describe('where the copy goes', () => {
+  it('right after the panel', () => {
+    const wrapper = document.body.appendChild(document.createElement('div'));
+    const real = popover('', wrapper);
+    wrapper.append('text');
+    expect(takeCopy(real)).toBe(true);
+    showCopy(real);
+    expect(real.nextSibling).toBe(copies()[0]);
+  });
+
+  it('at the end of the nearest ancestor that is still drawn', () => {
+    document.body.innerHTML = '<main><section><div></div></section><p></p></main>';
+    const [main, section, wrapper] = ['main', 'section', 'div'].map((name) =>
+      document.querySelector<HTMLElement>(name),
+    );
+    const real = popover('', wrapper!);
+    // The panel has gone with what was around it.
+    expect(takeCopy(real)).toBe(true);
+    wrapper!.remove();
+    showCopy(real);
+    expect(section!.lastChild).toBe(copies()[0]);
+    dropCopy(real);
+    // What was around it is on the page, and is not drawn.
+    section!.append(wrapper!);
+    expect(takeCopy(real)).toBe(true);
+    section!.style.display = 'none';
+    showCopy(real);
+    expect(main!.lastChild).toBe(copies()[0]);
+    dropCopy(real);
+    // The panel alone has gone.
+    section!.style.display = '';
+    expect(takeCopy(real)).toBe(true);
+    real.remove();
+    showCopy(real);
+    expect(wrapper!.lastChild).toBe(copies()[0]);
+  });
+
+  it('in the shadow root the panel was in', () => {
+    const host = document.body.appendChild(document.createElement('div'));
+    const root = host.attachShadow({ mode: 'open' });
+    const real = showing(document.createElement('div'));
+    real.style.setProperty('--flg-duration-exit', '180ms');
+    root.append(real);
+    expect(takeCopy(real)).toBe(true);
+    real.remove();
+    showCopy(real);
+    expect(root.lastElementChild).toHaveAttribute('data-flg-leaving');
+    dropCopy(real);
+    root.append(real);
+    expect(takeCopy(real)).toBe(true);
+    // Nothing of what it was in is left on the page.
+    host.remove();
+    showCopy(real);
+    expect(root.querySelector('[data-flg-leaving]')).toBeNull();
+  });
+});
+
+describe('how long the copy stays', () => {
+  it('is shown once', () => {
+    const real = popover();
+    expect(takeCopy(real)).toBe(true);
+    showCopy(real);
+    showCopy(real);
+    expect(copies()).toHaveLength(1);
+    expect(showPopover).toHaveBeenCalledOnce();
+  });
+
+  it('leaves nothing on the page when the browser refuses to show it', () => {
+    showPopover.mockImplementation(() => {
+      throw new DOMException('', 'InvalidStateError');
+    });
+    const real = popover();
+    expect(takeCopy(real)).toBe(true);
+    expect(() => showCopy(real)).not.toThrow();
+    expect(copies()).toHaveLength(0);
+    expect(takeCopy(real)).toBe(true);
+  });
+
+  it('goes at once when nothing makes it leave', () => {
+    leaving = [animation('flg-spin')];
+    const real = popover();
+    expect(takeCopy(real)).toBe(true);
+    showCopy(real);
+    expect(showPopover).toHaveBeenCalledOnce();
+    expect(copies()).toHaveLength(0);
+  });
+
+  it('goes when each animation that makes it leave has ended or was cancelled', async () => {
+    const endless = animation('flg-spin');
+    const [fade, backdrop] = [animation('flg-leave-dialog'), animation('flg-leave-fade')];
+    leaving = [endless, fade, backdrop];
+    const real = popover();
+    copyOf(real);
+    fade.end();
+    await settled();
+    expect(copies()).toHaveLength(1);
+    backdrop.cancel();
+    await settled();
+    expect(copies()).toHaveLength(0);
+    expect(takeCopy(real)).toBe(true);
+  });
+
+  it('is taken off at once by dropCopy, shown or not', () => {
+    const real = popover();
+    copyOf(real);
+    dropCopy(real);
+    expect(copies()).toHaveLength(0);
+    expect(takeCopy(real)).toBe(true);
+    dropCopy(real);
+    showCopy(real);
+    expect(copies()).toHaveLength(0);
+    expect(() => dropCopy(real)).not.toThrow();
+  });
+
+  it('does not end the copy of a later closing', async () => {
+    const [first] = leaving;
+    const real = popover();
+    copyOf(real);
+    dropCopy(real);
+    leaving = [animation('flg-leave-fade')];
+    copyOf(real);
+    first!.cancel();
+    await settled();
+    expect(copies()).toHaveLength(1);
+    dropCopy(real);
+    expect(copies()).toHaveLength(0);
+  });
+});

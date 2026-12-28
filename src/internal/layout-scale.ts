@@ -3,7 +3,7 @@
 // layout, which it does not change. Whatever compares the two needs one of them scaled.
 
 /** The CSS `zoom` that `el` is drawn at. WebKit does not tell it, so there it is worked out. */
-function zoomOf(el: Element): number {
+export function zoomOf(el: Element): number {
   if (el.currentCSSZoom !== undefined) return el.currentCSSZoom;
   let zoom = 1;
   for (let node: Element | null = el; node; node = node.parentElement) {

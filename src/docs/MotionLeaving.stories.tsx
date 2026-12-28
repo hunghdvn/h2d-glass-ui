@@ -105,12 +105,12 @@ const holdLeaving = async (copy: Element, time: number): Promise<Animation[]> =>
   return animations;
 };
 
-const expectSamePlace = async (at: DOMRect, before: DOMRect, what: string) => {
+const expectSamePlace = async (at: DOMRect, before: DOMRect, what: string, limit = 0.1) => {
   for (const part of ['left', 'top', 'width', 'height'] as const) {
     await expect(
       Math.abs(at[part] - before[part]),
       `${what}: ${part} is ${at[part]}, was ${before[part]}`,
-    ).toBeLessThanOrEqual(0.1);
+    ).toBeLessThanOrEqual(limit);
   }
 };
 
@@ -1464,5 +1464,265 @@ export const ToastsStayAboveTheCopy: Story = {
       await expect(document.elementFromPoint(left + 5, top + 5), close).toBe(text);
       await letGo(copy);
     }
+  },
+};
+
+const toastCorners = ['bottom-right', 'bottom-left', 'top-center'] as const;
+
+/** One Toaster that moves to the corner of the button that is pressed, and shows three toasts. */
+function ThreeToasts() {
+  const [position, setPosition] = useState<(typeof toastCorners)[number]>('bottom-right');
+  return (
+    <>
+      <Toaster position={position} />
+      {toastCorners.map((corner) => (
+        <Button
+          key={corner}
+          variant="secondary"
+          onClick={() => {
+            setPosition(corner);
+            toast({ id: 'one', title: 'Report sent', duration: Infinity });
+            toast.error({
+              id: 'two',
+              title: 'Could not send the invoice',
+              description: 'Check the connection, then try again.',
+              duration: Infinity,
+            });
+            toast.success({ id: 'three', title: 'Order saved', duration: Infinity });
+          }}
+        >
+          {corner}
+        </Button>
+      ))}
+    </>
+  );
+}
+
+/** Presses the button of a corner, and waits for its toasts: in the order of the screen. */
+const showToasts = async (page: HTMLElement, corner: string) => {
+  await userEvent.click(within(page).getByRole('button', { name: corner }));
+  return eventually(() => {
+    const toasts = within(page).getAllByRole('listitem');
+    expect(toasts).toHaveLength(3);
+    // They have begun to slide in: each fades, moves and grows.
+    for (const one of toasts) expect(one.getAnimations()).toHaveLength(3);
+    return toasts;
+  });
+};
+/** The copy of each toast that leaves, by its title. */
+const leavingToast = (title: string) => {
+  const copies = copiesOf('flg-toaster').filter(
+    (copy) => copy.querySelector('.flg-toast-title')!.textContent === title,
+  );
+  expect(copies, `the copies of ${title}`).toHaveLength(1);
+  return { copy: copies[0]!, row: copies[0]!.querySelector('.flg-toast')! };
+};
+/** What moves a toast to another place: not what slides it in, which is a transition. */
+const glidesOf = (one: Element) =>
+  one.getAnimations().filter((animation) => !('transitionProperty' in animation));
+/** Stops the newest of them at `time` ms: it is the one that is seen. */
+const holdGlide = (one: Element, time: number) => {
+  const glide = glidesOf(one).at(-1)!;
+  glide.pause();
+  glide.currentTime = time;
+};
+
+const slowToasts = { ...slowly, '--flg-duration-normal': '10s' } as CSSProperties;
+const onlyMyToasts = () => {
+  toast.dismiss();
+  return () => {
+    toast.dismiss();
+  };
+};
+
+/**
+ * A toast closes at once, and a copy of it slides out over the side it is next to, three times
+ * `motion-shift` far: to the left from a corner on the left, else to the right. The others slide
+ * from where they were to where they are now, and the focus goes on to the next one.
+ */
+export const ToastLeavesSideways: Story = {
+  beforeEach: onlyMyToasts,
+  render: () => (
+    <div data-testid="frame" style={slowToasts}>
+      <ThreeToasts />
+    </div>
+  ),
+  play: async ({ canvas, canvasElement }) => {
+    const frame = canvas.getByTestId('frame');
+    for (const level of ['soft', 'lively'] as const) {
+      frame.setAttribute('data-flg-motion', level);
+      const shift = level === 'lively' ? 90 : 42;
+      for (const corner of toastCorners) {
+        const toasts = await showToasts(canvasElement, corner);
+        for (const one of toasts) for (const move of one.getAnimations()) move.finish();
+        const [first, middle, last] = toasts.map((one) => one.getBoundingClientRect());
+
+        const dismiss = { name: 'Dismiss notification' };
+        await userEvent.click(within(toasts[1]!).getByRole('button', dismiss));
+        await eventually(() => expect(toasts[1]!.isConnected).toBe(false));
+        await expect(toasts[2]).toHaveFocus();
+
+        const { copy, row } = leavingToast('Could not send the invoice');
+        await holdLeaving(copy, 0);
+        await expectSamePlace(row.getBoundingClientRect(), middle!, corner, 0.5);
+
+        // At the bottom the one above comes down, and at the top the one below comes up.
+        const top = corner.startsWith('top');
+        const [moved, was, still, stood] = top
+          ? [toasts[2]!, last!, toasts[0]!, first!]
+          : [toasts[0]!, first!, toasts[2]!, last!];
+        await expect(glidesOf(still)).toHaveLength(0);
+        await expectSamePlace(still.getBoundingClientRect(), stood, `${corner}, the other`);
+        const gap = (top ? -1 : 1) * (middle!.height + 8);
+        holdGlide(moved, 0);
+        await expectSamePlace(moved.getBoundingClientRect(), was, `${corner}, at first`);
+        holdGlide(moved, 500);
+        const part = (moved.getBoundingClientRect().top - was.top) / gap;
+        await expect(part).toBeGreaterThan(0);
+        await expect(part).toBeLessThan(1);
+        for (const glide of glidesOf(moved)) glide.finish();
+        const there = new DOMRect(was.left, was.top + gap, was.width, was.height);
+        await expectSamePlace(moved.getBoundingClientRect(), there, `${corner}, at last`);
+
+        await holdLeaving(copy, END);
+        const { opacity, translate } = getComputedStyle(row);
+        await expect({ corner, opacity, translate }).toEqual({
+          corner,
+          opacity: '0',
+          translate: `${corner.endsWith('left') ? -shift : shift}px`,
+        });
+        await letGo(copy);
+
+        toast.dismiss();
+        await eventually(() => expect(copiesOf('flg-toaster')).toHaveLength(2));
+        for (const other of copiesOf('flg-toaster')) await letGo(other);
+      }
+    }
+  },
+};
+
+/**
+ * Toasts that close, or stay, while they still move: a copy starts from where its toast is drawn,
+ * and so does a toast that has to go elsewhere. One closes, one comes, and then all close at once.
+ */
+export const ToastsMoveOnFromWhereTheyAre: Story = {
+  beforeEach: onlyMyToasts,
+  render: () => (
+    <div style={slowToasts}>
+      <ThreeToasts />
+    </div>
+  ),
+  play: async ({ canvas, canvasElement }) => {
+    const drawn = (item: Element) => {
+      const { opacity, scale } = getComputedStyle(item);
+      return { at: item.getBoundingClientRect(), look: { opacity, scale } };
+    };
+    /** Stops all that moves a toast, early on its way, and says how it is drawn there. */
+    const hold = (item: Element) => {
+      for (const animation of item.getAnimations()) {
+        animation.pause();
+        animation.currentTime = 500;
+      }
+      return drawn(item);
+    };
+    const expectSame = async (item: Element, was: ReturnType<typeof drawn>, what: string) => {
+      const { at, look } = drawn(item);
+      await expectSamePlace(at, was.at, what, 0.5);
+      await expect({ what, ...look }).toEqual({ what, ...was.look });
+    };
+    const closed = (count: number) =>
+      eventually(() => expect(canvas.queryAllByRole('listitem')).toHaveLength(count));
+
+    const [one, two, three] = await showToasts(canvasElement, 'bottom-right');
+    const slidingIn = [one!, two!, three!].map(hold);
+    // Without that, this would test nothing.
+    for (const { look } of slidingIn) await expect(Number(look.opacity)).toBeLessThan(1);
+    toast.dismiss('three');
+    await closed(2);
+    let { copy, row } = leavingToast('Order saved');
+    await holdLeaving(copy, 0);
+    await expectSame(row, slidingIn[2]!, 'the third');
+    for (const [index, item] of [one!, two!].entries()) {
+      holdGlide(item, 0);
+      await expectSame(item, slidingIn[index]!, `number ${index + 1}, as the third closes`);
+    }
+
+    const comingDown = [one!, two!].map(hold);
+    toast.dismiss('two');
+    await closed(1);
+    ({ copy, row } = leavingToast('Could not send the invoice'));
+    await holdLeaving(copy, 0);
+    await expectSame(row, comingDown[1]!, 'the second');
+    holdGlide(one!, 0);
+    await expectSame(one!, comingDown[0]!, 'the first, as the second closes');
+
+    const furtherDown = hold(one!);
+    toast({ id: 'four', title: 'Mail sent', duration: Infinity });
+    const four = (await canvas.findByText('Mail sent')).closest('.flg-toast')!;
+    holdGlide(one!, 0);
+    await expectSame(one!, furtherDown, 'the first, as another comes');
+
+    const last = [one!, four].map(hold);
+    for (const other of copiesOf('flg-toaster')) await letGo(other);
+    toast.dismiss();
+    await closed(0);
+    for (const [index, title] of ['Report sent', 'Mail sent'].entries()) {
+      ({ copy, row } = leavingToast(title));
+      await holdLeaving(copy, 0);
+      await expectSame(row, last[index]!, title);
+    }
+  },
+};
+
+/** The toasts go into a Dialog that opens, and back to the page: none of them leaves, or moves. */
+export const ToastsStayWhenTheRegionMoves: Story = {
+  beforeEach: onlyMyToasts,
+  render: () => (
+    <div style={slowToasts}>
+      <Toaster />
+      <Dialog>
+        <DialogTrigger variant="secondary">Rename</DialogTrigger>
+        <DialogContent>
+          <DialogTitle>Rename the order</DialogTitle>
+          <DialogClose>Cancel</DialogClose>
+        </DialogContent>
+      </Dialog>
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    toast.success({ id: 'saved', title: 'Saved', duration: Infinity });
+    toast({ id: 'sent', title: 'Sent', duration: Infinity });
+    const shown = () =>
+      eventually(() => {
+        const toasts = canvas.getAllByRole('listitem');
+        expect(toasts).toHaveLength(2);
+        return toasts;
+      });
+    for (const one of await shown()) for (const move of one.getAnimations()) move.finish();
+
+    const expectNoneMoves = async (inside: Element | null) => {
+      const toasts = await shown();
+      for (const one of toasts) {
+        await expect(one.closest('.flg-dialog')).toBe(inside);
+        await expect(one.getAnimations()).toEqual([]);
+      }
+      await expect(copiesOf('flg-toaster')).toHaveLength(0);
+    };
+    await userEvent.click(canvas.getByRole('button', { name: 'Rename' }));
+    const dialog = await canvas.findByRole('dialog', { name: 'Rename the order' });
+    await expectNoneMoves(dialog);
+    await afterLayout();
+    await expectNoneMoves(dialog);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    const { copy } = await leavingDialog();
+    await expectNoneMoves(null);
+    await afterLayout();
+    await expectNoneMoves(null);
+    await expect(copy.querySelector('.flg-toast')).toBeNull();
+
+    // Without that, this would test nothing.
+    toast.dismiss('sent');
+    await eventually(() => expect(copiesOf('flg-toaster')).toHaveLength(1));
+    await expect(glidesOf(await canvas.findByRole('listitem'))).toHaveLength(1);
   },
 };

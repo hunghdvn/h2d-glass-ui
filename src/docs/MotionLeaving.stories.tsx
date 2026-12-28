@@ -1520,11 +1520,15 @@ const leavingToast = (title: string) => {
 /** What moves a toast to another place: not what slides it in, which is a transition. */
 const glidesOf = (one: Element) =>
   one.getAnimations().filter((animation) => !('transitionProperty' in animation));
-/** Stops the newest of them at `time` ms: it is the one that is seen. */
-const holdGlide = (one: Element, time: number) => {
-  const glide = glidesOf(one).at(-1)!;
-  glide.pause();
-  glide.currentTime = time;
+/**
+ * Stops it `time` ms after the toast was left. Only the last one is there: an earlier one that
+ * went on would show again after it.
+ */
+const holdGlide = async (one: Element, time: number) => {
+  const glides = glidesOf(one);
+  await expect(glides).toHaveLength(1);
+  glides[0]!.pause();
+  glides[0]!.currentTime = time;
 };
 
 const slowToasts = { ...slowly, '--flg-duration-normal': '10s' } as CSSProperties;
@@ -1537,8 +1541,9 @@ const onlyMyToasts = () => {
 
 /**
  * A toast closes at once, and a copy of it slides out over the side it is next to, three times
- * `motion-shift` far: to the left from a corner on the left, else to the right. The others slide
- * from where they were to where they are now, and the focus goes on to the next one.
+ * `motion-shift` far: to the left from a corner on the left, else to the right. The focus goes on
+ * to the next one at once. The others stay where they were until the copy is out, and then slide
+ * to where they are now: until then, a press there is for them.
  */
 export const ToastLeavesSideways: Story = {
   beforeEach: onlyMyToasts,
@@ -1574,9 +1579,13 @@ export const ToastLeavesSideways: Story = {
         await expect(glidesOf(still)).toHaveLength(0);
         await expectSamePlace(still.getBoundingClientRect(), stood, `${corner}, the other`);
         const gap = (top ? -1 : 1) * (middle!.height + 8);
-        holdGlide(moved, 0);
-        await expectSamePlace(moved.getBoundingClientRect(), was, `${corner}, at first`);
-        holdGlide(moved, 500);
+        for (const time of [0, END]) {
+          await holdGlide(moved, time);
+          await expectSamePlace(moved.getBoundingClientRect(), was, `${corner}, at ${time}`);
+        }
+        const drawnThere = document.elementFromPoint(was.left + 20, was.top + was.height / 2);
+        await expect(moved.contains(drawnThere)).toBe(true);
+        await holdGlide(moved, END + 500);
         const part = (moved.getBoundingClientRect().top - was.top) / gap;
         await expect(part).toBeGreaterThan(0);
         await expect(part).toBeLessThan(1);
@@ -1602,8 +1611,8 @@ export const ToastLeavesSideways: Story = {
 };
 
 /**
- * Toasts that close, or stay, while they still move: a copy starts from where its toast is drawn,
- * and so does a toast that has to go elsewhere. One closes, one comes, and then all close at once.
+ * Toasts that close, or stay, while they still move or wait: a copy starts from where its toast is
+ * drawn, and so does a toast that has to go elsewhere. Two close, one comes, and then all close.
  */
 export const ToastsMoveOnFromWhereTheyAre: Story = {
   beforeEach: onlyMyToasts,
@@ -1643,24 +1652,32 @@ export const ToastsMoveOnFromWhereTheyAre: Story = {
     await holdLeaving(copy, 0);
     await expectSame(row, slidingIn[2]!, 'the third');
     for (const [index, item] of [one!, two!].entries()) {
-      holdGlide(item, 0);
+      await holdGlide(item, 0);
       await expectSame(item, slidingIn[index]!, `number ${index + 1}, as the third closes`);
     }
 
-    const comingDown = [one!, two!].map(hold);
+    // They come down by now, and wait where they are for the second.
+    for (const item of [one!, two!]) await holdGlide(item, END + 500);
+    const comingDown = [one!, two!].map(drawn);
+    await expect(comingDown[0]!.at.top).toBeGreaterThan(slidingIn[0]!.at.top);
     toast.dismiss('two');
     await closed(1);
     ({ copy, row } = leavingToast('Could not send the invoice'));
     await holdLeaving(copy, 0);
     await expectSame(row, comingDown[1]!, 'the second');
-    holdGlide(one!, 0);
-    await expectSame(one!, comingDown[0]!, 'the first, as the second closes');
+    for (const time of [0, END]) {
+      await holdGlide(one!, time);
+      await expectSame(one!, comingDown[0]!, 'the first, as the second closes');
+    }
 
-    const furtherDown = hold(one!);
+    // It still waits, and does not wait on for one that comes.
+    await holdGlide(one!, 500);
     toast({ id: 'four', title: 'Mail sent', duration: Infinity });
     const four = (await canvas.findByText('Mail sent')).closest('.flg-toast')!;
-    holdGlide(one!, 0);
-    await expectSame(one!, furtherDown, 'the first, as another comes');
+    await holdGlide(one!, 0);
+    await expectSame(one!, comingDown[0]!, 'the first, as another comes');
+    await holdGlide(one!, 500);
+    await expect(drawn(one!).at.top).not.toBe(comingDown[0]!.at.top);
 
     const last = [one!, four].map(hold);
     for (const other of copiesOf('flg-toaster')) await letGo(other);

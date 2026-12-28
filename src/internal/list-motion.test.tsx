@@ -57,8 +57,37 @@ describe('glide', () => {
     expect(play).toHaveBeenCalledExactlyOnceWith(
       el,
       [{ translate: '0px -51px' }, { translate: '0 0' }],
-      { easing: 'spring' },
+      { easing: 'spring', delay: 0 },
     );
+  });
+
+  it('lets the row wait where it was drawn', () => {
+    const el = row(100, 40);
+    const places = placesOf([el]);
+    move(el, 100, 91);
+    glide(el, places, 180);
+    expect(play).toHaveBeenCalledExactlyOnceWith(
+      el,
+      [{ translate: '0px -51px' }, { translate: '0 0' }],
+      { easing: 'spring', delay: 180 },
+    );
+  });
+
+  it('ends the last move of the row, which may wait and so end after this one', () => {
+    const cancel = vi.fn();
+    vi.mocked(play).mockReturnValueOnce({ cancel } as unknown as Animation);
+    const el = row(100, 40);
+    let places = placesOf([el]);
+    move(el, 100, 91);
+    glide(el, places, 180);
+    places = placesOf([el]);
+    glide(el, places);
+    // It has not moved: the first one goes on.
+    expect(cancel).not.toHaveBeenCalled();
+    move(el, 100, 40);
+    glide(el, places);
+    expect(play).toHaveBeenCalledTimes(2);
+    expect(cancel).toHaveBeenCalledOnce();
   });
 
   it('adds how far the row is moved already, whose place this takes', () => {

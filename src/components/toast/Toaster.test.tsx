@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { StrictMode, useState } from 'react';
+import type { CSSProperties } from 'react';
 import { renderToString } from 'react-dom/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { showCopy, takeCopy } from '../../internal/leaving';
@@ -1238,8 +1239,9 @@ describe('Toaster', () => {
         calls.push(`measure ${toasts.map(title).join(' ')}: ${shown()}`);
         return new Map(toasts.map((el) => [el, { x: 0, y: 0 }]));
       });
-      vi.mocked(glide).mockImplementation((row, places) => {
-        calls.push(`glide ${title(row)}${places.has(row) ? '' : '?'}: ${shown()}`);
+      vi.mocked(glide).mockImplementation((row, places, delay) => {
+        const wait = delay ? ` after ${delay}` : '';
+        calls.push(`glide ${title(row)}${places.has(row) ? '' : '?'}${wait}: ${shown()}`);
       });
     });
     afterEach(() => {
@@ -1297,6 +1299,51 @@ describe('Toaster', () => {
         'show One: Two Three',
         'glide Two: Two Three',
       ]);
+    });
+
+    describe('and a toast takes 180ms to slide out', () => {
+      const style = { '--flg-duration-exit': '180ms' } as CSSProperties;
+      const glides = () => calls.filter((call) => call.startsWith('glide'));
+
+      it('lets the others wait for one that closes', () => {
+        mount({ style });
+        show(() => add('One', 'Two', 'Three'));
+        calls = [];
+        show(() => toast.dismiss('Two'));
+        expect(glides()).toEqual([
+          'glide One after 180: One Three',
+          'glide Three after 180: One Three',
+        ]);
+      });
+
+      it('moves them at once when another comes in as one closes', () => {
+        mount({ style, max: 2 });
+        show(() => add('One', 'Two', 'Three'));
+        calls = [];
+        // Three has waited for room.
+        show(() => toast.dismiss('One'));
+        expect(glides()).toEqual(['glide Two: Two Three']);
+        calls = [];
+        show(() => {
+          toast.dismiss('Two');
+          add('Four');
+        });
+        expect(glides()).toEqual(['glide Three: Three Four']);
+      });
+
+      it('moves them at once when nothing slides out', () => {
+        const { rerender } = mount({ style });
+        show(() => add('One', 'Two', 'Three'));
+        calls = [];
+        rerender(<Toaster style={style} max={2} />);
+        expect(glides()).toEqual(['glide One: One Two', 'glide Two: One Two']);
+        // Too much is in it to be copied, say.
+        vi.mocked(takeCopy).mockReturnValue(false);
+        show(() => toast.dismiss('Three'));
+        calls = [];
+        show(() => toast.dismiss('One'));
+        expect(glides()).toEqual(['glide Two: Two']);
+      });
     });
 
     it('copies none that only waits again', () => {

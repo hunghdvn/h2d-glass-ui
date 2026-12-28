@@ -26,22 +26,30 @@ export function placesOf(rows: Iterable<HTMLElement>): Places {
   return places;
 }
 
-/** Slides a row that is elsewhere now from where it was drawn; under half a pixel it stays. */
-export function glide(row: HTMLElement, places: Places): void {
+/** The last move of each row. */
+const moves = new WeakMap<HTMLElement, Animation>();
+
+/**
+ * Slides a row that is elsewhere now from where it was drawn; under half a pixel it stays. With a
+ * `delay`, in milliseconds, it waits there first: a press on it still finds it where it is seen.
+ */
+export function glide(row: HTMLElement, places: Places, delay = 0): void {
   const was = places.get(row);
   if (!was) return;
   const now = middleOf(row);
   const x = was.x - now.x;
   const y = was.y - now.y;
   if (Math.abs(x) < 0.5 && Math.abs(y) < 0.5) return;
-  // A row may be moving already: a toast that still slides in, or closes the gap before this one.
-  // This animation replaces that `translate` and does not add to it, so it starts with it.
+  // A row may be moving already, or wait to: a toast that still slides in, or closes the gap before
+  // this one. This animation starts with that `translate`, since it takes its place.
   const [byX = 0, byY = 0] = getComputedStyle(row)
     .translate.split(' ')
     .map((length) => Number.parseFloat(length) || 0);
   // A rectangle is measured in the window, a length of a style in the pixels of a zoomed page.
   const zoom = zoomOf(row);
-  play(row, [{ translate: `${x / zoom + byX}px ${y / zoom + byY}px` }, { translate: '0 0' }], {
-    easing: 'spring',
-  });
+  const from = `${x / zoom + byX}px ${y / zoom + byY}px`;
+  const move = play(row, [{ translate: from }, { translate: '0 0' }], { easing: 'spring', delay });
+  // One that waited can end after this one, and the row would jump back to where that one is.
+  moves.get(row)?.cancel();
+  if (move) moves.set(row, move);
 }

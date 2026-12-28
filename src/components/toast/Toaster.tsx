@@ -23,6 +23,7 @@ import { glide, placesOf } from '../../internal/list-motion';
 import type { Places } from '../../internal/list-motion';
 import { mergeRefs } from '../../internal/merge-refs';
 import { getTopModal, subscribeModals } from '../../internal/modal-stack';
+import { msOf } from '../../internal/motion';
 import { hasModifier } from '../../internal/roving';
 import { useIsoLayoutEffect } from '../../internal/use-iso-layout-effect';
 import { devWarn } from '../../internal/warn';
@@ -166,13 +167,15 @@ interface ToastMoves {
   closed: HTMLElement[];
   /** Where those that stay were drawn. */
   places: Places;
+  /** How long they wait there, in ms. */
+  delay: number;
 }
 
 /**
- * Goes around the toasts. A copy of one that closes slides out, and the others slide to their new
- * places (spec phase 10 §3.3). A class, since only `getSnapshotBeforeUpdate` runs while the closed
- * toast is still there. It is inside the region, which is a new element each time it goes into a
- * Dialog or comes back: this is a new one too by then, so no toast leaves or moves for that.
+ * Goes around the toasts. A copy of one that closes slides out, and then the others slide to their
+ * new places (spec phase 10 §3.3). A class, since only `getSnapshotBeforeUpdate` runs while the
+ * closed toast is still there. It is inside the region, which is a new element each time it goes
+ * into a Dialog or comes back: this is a new one too by then, so no toast leaves or moves for that.
  */
 class ToastMotion extends Component<ToastMotionProps, unknown, ToastMoves | null> {
   getSnapshotBeforeUpdate(previous: ToastMotionProps): ToastMoves | null {
@@ -194,13 +197,17 @@ class ToastMotion extends Component<ToastMotionProps, unknown, ToastMoves | null
       // One that only waits for room again has not closed: a smaller `max` does that.
       else if (!has(toasts, id) && takeCopy(item, region.current)) closed.push(item);
     }
-    return { closed, places: placesOf(staying) };
+    // Until the copies are out, which would lie over what comes in their place. Not when another
+    // toast comes in as well: it would slide in over one that has not moved yet.
+    const waits = closed.length > 0 && visible.every(({ id }) => has(before, id));
+    const exit = getComputedStyle(region.current).getPropertyValue('--flg-duration-exit');
+    return { closed, places: placesOf(staying), delay: waits ? msOf(exit) : 0 };
   }
 
   componentDidUpdate(_previous: ToastMotionProps, _state: unknown, moves: ToastMoves | null): void {
     if (!moves) return;
     for (const item of moves.closed) showCopy(item);
-    for (const item of moves.places.keys()) glide(item, moves.places);
+    for (const item of moves.places.keys()) glide(item, moves.places, moves.delay);
   }
 
   render(): ReactNode {

@@ -584,6 +584,15 @@ export const EarlyPressesFindTheirRows: Story = {
       await waitFor(() => expect(row).toHaveFocus());
       await userEvent.click(menuButton);
       await isShut(panel);
+
+      // A key brings the rows to their places at once, and the panel is still small.
+      onRow.mockClear();
+      const held = await openHeld(canvasElement, menuButton, 'panel');
+      await userEvent.keyboard('{Shift}');
+      await waitFor(() => expect(held.panel).not.toHaveAttribute('data-staggering'));
+      await real.click(held.drawn, held.at);
+      await ran(held.row);
+      await isShut(held.panel);
     }
   },
 };

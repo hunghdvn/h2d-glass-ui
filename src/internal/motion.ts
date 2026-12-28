@@ -66,6 +66,10 @@ const STAGGERED = 8;
 /** The animations of the last opening of each panel. */
 const staggered = new WeakMap<Element, Animation[]>();
 
+/** Once each of them has ended. A cancelled one counts as ended. */
+const ended = (animations: Animation[]) =>
+  Promise.all(animations.map((one) => one.finished.catch(() => undefined)));
+
 /** Where an item is in its panel, past any positioned wrapper between them. Layout, not paint. */
 function topWithin(item: HTMLElement, panel: HTMLElement): number {
   let top = 0;
@@ -152,6 +156,11 @@ export function staggerIn(panel: HTMLElement | null): void {
     moved = undefined;
     running.forEach((animation) => animation.finish());
   };
+  // The panel grows on after a key, so a press is still passed on: Ctrl may be held for it. What an
+  // app runs on the panel without an end is left alone, since finishing that throws.
+  const own = (typeof panel.getAnimations === 'function' ? panel.getAnimations() : []).filter(
+    (animation) => animation.effect?.getComputedTiming().endTime !== Infinity,
+  );
   // Where a press began and where it was lifted. The `click` that follows does not tell: for a tap,
   // the browser moves its point onto the item that is drawn nearby. One without a press before it
   // comes from a screen reader, which names its item as well.
@@ -174,10 +183,7 @@ export function staggerIn(panel: HTMLElement | null): void {
     if (over) presses.abort();
     if (!from || !lifted || !isIn(event)) return;
     end();
-    for (const animation of panel.getAnimations()) {
-      // One that an app runs on the panel without an end has none to go to, and throws.
-      if (animation.effect?.getComputedTiming().endTime !== Infinity) animation.finish();
-    }
+    own.forEach((animation) => animation.finish());
     const item = itemAt(lifted);
     const pressed = event.composedPath()[0] as Element;
     if (item === (pressed.closest('.flg-menu-item') ?? undefined)) return;
@@ -197,14 +203,16 @@ export function staggerIn(panel: HTMLElement | null): void {
   doc.addEventListener('pointercancel', start, whilePressed);
   doc.addEventListener('pointerup', lift, whilePressed);
   doc.addEventListener('click', press, whilePressed);
-  // A cancelled one counts as ended. A later opening has its own animations and its own attribute.
-  void Promise.all(running.map((one) => one.finished.catch(() => undefined))).then(() => {
+  void ended([...running, ...own]).then(() => {
     motion.abort();
     // A press held until now went down on an item on its way and comes up on the one that belongs
     // there, so the browser gives its `click` to the panel: it is heard to its end.
     over = true;
     if (!began) presses.abort();
     if (moved) itemAt(moved)?.dispatchEvent(new PointerEvent('pointermove', moved));
+  });
+  // A later opening has its own animations and its own attribute.
+  void ended(running).then(() => {
     if (staggered.get(panel) === running) panel.removeAttribute('data-staggering');
   });
 }

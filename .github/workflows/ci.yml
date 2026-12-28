@@ -31,15 +31,29 @@ jobs:
 
   # The stories of each engine on a runner of their own: two browsers at a time (the light and the
   # dark project), not six. With all six on one runner, WebKit's page ran out of memory twice in six
-  # runs after Plan G of phase 6, and the load made stories that wait on real input time out.
-  stories-engine:
-    name: stories (${{ matrix.browser }})
+  # runs after Plan G of phase 6, and the load made stories that wait on real input time out. WebKit has
+  # a runner for each project: its page keeps growing over the story files of a run, and with the two
+  # projects side by side it crashed once more, on a slow runner, in phase 10.
+  stories-part:
+    name: stories (${{ matrix.part }})
     runs-on: ubuntu-latest
     strategy:
-      # Every engine runs to the end, so one failure does not hide another's.
+      # Every part runs to the end, so one failure does not hide another's.
       fail-fast: false
       matrix:
-        browser: [chromium, firefox, webkit]
+        include:
+          - part: chromium
+            browser: chromium
+            projects: --project storybook-light --project storybook-dark
+          - part: firefox
+            browser: firefox
+            projects: --project storybook-light --project storybook-dark
+          - part: webkit light
+            browser: webkit
+            projects: --project storybook-light
+          - part: webkit dark
+            browser: webkit
+            projects: --project storybook-dark
     # The whole suite took about 22 minutes on one runner after Plan F of phase 6. A browser that
     # stops answering would otherwise hold the job for GitHub's default of 6 hours.
     timeout-minutes: 35
@@ -58,15 +72,17 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm test:stories --browser=${{ matrix.browser }}
+      # `pnpm test:stories` in its two steps, since it names both projects itself.
+      - run: pnpm gen:theme
+      - run: pnpm vitest run ${{ matrix.projects }} --browser=${{ matrix.browser }}
 
-  # The check the protection of main asks for by this name: green only when every engine is.
+  # The check the protection of main asks for by this name: green only when every part is.
   stories:
-    needs: stories-engine
+    needs: stories-part
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - run: test "${{ needs.stories-engine.result }}" = success
+      - run: test "${{ needs.stories-part.result }}" = success
 
   # The tests of tests/visual on two runners: the looks (the screenshots and the width of the docs), and
   # the check that core.css with data-grid.css computes like styles.css, tagged @css-split, which reads

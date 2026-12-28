@@ -1,0 +1,192 @@
+// How the mark of the selected tab or segment goes from the item that had it to the one that has it
+// (spec phase 10 §3.4). At rest the mark is a part of the item, drawn by CSS alone. While it
+// slides, a bar is still the `::after` of its item, and a background is an element of its own that
+// is there for that long only.
+import { scaleOfPanel } from './layout-scale';
+import { ended, msOf, play } from './motion';
+import { px } from './number';
+
+export interface SlidingMark {
+  /**
+   * Slides the mark from the item that had it to the one that has it now. `bar`: the `::after` of
+   * the item; `fill`: its background, on an element put first in the track meanwhile. Null when it
+   * does not slide.
+   */
+  slide(from: HTMLElement, to: HTMLElement, look: 'bar' | 'fill'): Animation | null;
+  /** Ends it at once and takes off what it added. */
+  end(): void;
+}
+
+const SIDES = ['left', 'top', 'width', 'height'] as const;
+type Side = (typeof SIDES)[number];
+type Box = Record<Side, number>;
+
+const boxWith = (side: (name: Side) => number): Box => ({
+  left: side('left'),
+  top: side('top'),
+  width: side('width'),
+  height: side('height'),
+});
+
+/** Where the browser draws an edge that does not move: on a whole pixel of the screen. */
+const onScreen = (edge: number) => Math.round(edge * devicePixelRatio) / devicePixelRatio;
+
+/**
+ * Where an item is in its track, counted as an absolute position is: from inside the border,
+ * scrolled along with the track, and in the pixels of the layout, which a Dialog that still opens
+ * draws smaller. Its edges are those that are seen, so that the mark does not jump by a part of a
+ * pixel as it sets off and as it lands; `offsetLeft` and its kin are whole numbers and leave that
+ * part out. Null for an item that is not drawn.
+ */
+function boxOf(item: HTMLElement, track: HTMLElement): Box | null {
+  const drawn = item.getBoundingClientRect();
+  if (drawn.width === 0) return null;
+  const around = track.getBoundingClientRect();
+  const scale = scaleOfPanel(track, around.width);
+  const left = onScreen(drawn.left);
+  const top = onScreen(drawn.top);
+  return {
+    left: (left - around.left) * scale - track.clientLeft + track.scrollLeft,
+    top: (top - around.top) * scale - track.clientTop + track.scrollTop,
+    width: (onScreen(drawn.right) - left) * scale,
+    height: (onScreen(drawn.bottom) - top) * scale,
+  };
+}
+
+/** Puts the element that a background slides on in the track. It looks like the item `to`. */
+function addFill(track: HTMLElement, to: HTMLElement) {
+  const { backgroundColor, backgroundImage, borderRadius, boxShadow, opacity } =
+    getComputedStyle(to);
+  // The focus ring is a shadow too. It belongs to the item that has the focus, and stays there.
+  const focused = to.matches(':focus-visible') || to.querySelector(':focus-visible') !== null;
+  const mark = track.ownerDocument.createElement('span');
+  mark.className = 'flg-sliding-mark';
+  mark.setAttribute('aria-hidden', 'true');
+  const fill = mark.appendChild(track.ownerDocument.createElement('span'));
+  Object.assign(fill.style, {
+    position: 'absolute',
+    backgroundColor,
+    backgroundImage,
+    borderRadius,
+    boxShadow: focused ? '' : boxShadow,
+    opacity,
+  });
+  // The first, so that it is under the text of every item, focused and disabled ones too.
+  track.prepend(mark);
+  track.setAttribute('data-sliding', '');
+  return {
+    fill,
+    /** Puts it where its item is. It is seen as far as the items reach. */
+    place: (at: Box) => {
+      for (const side of SIDES) fill.style[side] = `${at[side]}px`;
+      // The spring carries it past its place. Cut off there, it gives neither the row nor the page
+      // more to scroll. Items that do not fit in the track reach further than the track does.
+      Object.assign(mark.style, { width: '', height: '' });
+      const { scrollWidth, scrollHeight } = track;
+      if (scrollWidth > track.clientWidth) mark.style.width = `${scrollWidth}px`;
+      if (scrollHeight > track.clientHeight) mark.style.height = `${scrollHeight}px`;
+    },
+    remove: () => {
+      mark.remove();
+      track.removeAttribute('data-sliding');
+    },
+  };
+}
+
+export function createSlidingMark(track: HTMLElement): SlidingMark {
+  /** The slide that runs: where it goes, where the mark is drawn now, and what takes it off. */
+  let current: { to: HTMLElement; drawn: () => Box; stop: () => void } | undefined;
+
+  const end = () => {
+    current?.stop();
+    current = undefined;
+  };
+
+  const slide: SlidingMark['slide'] = (from, to, look) => {
+    // One that still slides goes on from where it is seen.
+    const seen = current?.to === from ? current.drawn() : undefined;
+    end();
+    // Reduced motion: nothing is measured, and nothing is added.
+    if (msOf(getComputedStyle(to).getPropertyValue('--flg-duration-normal')) === 0) return null;
+    if (!track.contains(from) || !track.contains(to)) return null;
+    const was = boxOf(from, track);
+    const now = boxOf(to, track);
+    if (!was || !now) return null;
+
+    // What a bar leaves free of its tab, which is the same on each. A background leaves nothing.
+    const bar = look === 'bar' ? getComputedStyle(to, '::after') : undefined;
+    const freeWidth = bar ? now.width - px(bar.width) : 0;
+    const freeHeight = bar ? now.height - px(bar.height) : 0;
+    const markOn = (item: Box): Box => ({
+      ...item,
+      width: Math.max(0, item.width - freeWidth),
+      height: Math.max(0, item.height - freeHeight),
+    });
+    const vertical = track.getAttribute('aria-orientation') === 'vertical';
+    const sizes = bar ? [vertical ? 'height' : 'width'] : ['width', 'height'];
+
+    let goal = markOn(now);
+    const start = seen ?? markOn(was);
+    // Kept as the way it still has to go, so that it ends on its item when that moves meanwhile.
+    const way = boxWith((side) => start[side] - goal[side]);
+    const frames = (): Keyframe[] => {
+      const first: Keyframe = { translate: `${way.left}px ${way.top}px` };
+      const last: Keyframe = { translate: '0 0' };
+      for (const size of sizes as ('width' | 'height')[]) {
+        first[size] = `${Math.max(0, goal[size] + way[size])}px`;
+        last[size] = `${goal[size]}px`;
+      }
+      return [first, last];
+    };
+
+    const added = bar ? undefined : addFill(track, to);
+    added?.place(goal);
+    const animation = added
+      ? play(added.fill, frames(), { easing: 'spring' })
+      : play(to, frames(), { easing: 'spring', pseudoElement: '::after' });
+    if (!animation) {
+      added?.remove();
+      return null;
+    }
+
+    // Looked at in each frame, because much can move an item: a longer label, a new item beside it,
+    // a font that arrives, a window that is resized.
+    let frame = 0;
+    const follow = () => {
+      const box = boxOf(to, track);
+      if (!box) {
+        end();
+        return;
+      }
+      const next = markOn(box);
+      // A page that scrolls changes the last digits of a rectangle.
+      if (SIDES.some((side) => Math.abs(next[side] - goal[side]) > 0.1)) {
+        goal = next;
+        added?.place(goal);
+        (animation.effect as KeyframeEffect).setKeyframes(frames());
+      }
+      frame = requestAnimationFrame(follow);
+    };
+    frame = requestAnimationFrame(follow);
+
+    const running = {
+      to,
+      drawn: () => {
+        const left = 1 - (animation.effect?.getComputedTiming().progress ?? 1);
+        return boxWith((side) => goal[side] + way[side] * left);
+      },
+      stop: () => {
+        cancelAnimationFrame(frame);
+        animation.cancel();
+        added?.remove();
+      },
+    };
+    current = running;
+    void ended([animation]).then(() => {
+      if (current === running) end();
+    });
+    return animation;
+  };
+
+  return { slide, end };
+}

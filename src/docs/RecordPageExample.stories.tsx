@@ -217,7 +217,8 @@ export const RecordPageCrmFlows: Story = {
     // The documents.
     await userEvent.click(page.getByRole('tab', { name: 'Tài liệu' }));
     const empty = await page.findByRole('heading', { name: 'Chưa có tài liệu', level: 2 });
-    await expect(empty).toBeVisible();
+    // The panel of a tab fades in from nothing.
+    await waitFor(() => expect(empty).toBeVisible(), WAIT);
     await expect(page.getByRole('button', { name: 'Tải lên tài liệu' })).toBeVisible();
     await checkHeadings(canvasElement);
 

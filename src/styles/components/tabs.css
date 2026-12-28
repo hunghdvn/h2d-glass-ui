@@ -13,6 +13,15 @@
     flex-direction: row;
     align-items: flex-start;
   }
+  /* While the value changes, the panel comes in from the side of its tab and the bar goes past its
+     place on the spring. Tabs.tsx sets this for that long: neither may give the page, or a Dialog
+     around the tabs, a scrollbar for a moment. */
+  .flg-tabs[data-sliding] {
+    overflow-x: clip;
+  }
+  .flg-tabs[data-sliding][data-orientation='vertical'] {
+    overflow: visible clip;
+  }
   .flg-tabs-list {
     display: flex;
     gap: 4px;
@@ -36,6 +45,7 @@
     font: var(--flg-weight-medium) var(--flg-text-sm) var(--flg-font-sans);
     white-space: nowrap;
     cursor: pointer;
+    transition: color var(--flg-duration-fast) var(--flg-ease);
   }
   .flg-tabs-trigger[aria-selected='true'] {
     color: var(--flg-text);
@@ -128,6 +138,36 @@
   .flg-tabs-list[data-variant='pill'] .flg-tabs-trigger[aria-selected='true'] {
     background: var(--flg-selected-bg);
     color: var(--flg-selected-text);
+  }
+
+  /* The background of the selected tab slides there on an element of its own, the first in the
+     list, which is there for that long only (internal/sliding-mark.ts, spec phase 10 §3.4). The
+     same goes for the segments of a SegmentedControl. The element copies the tab, which then has no
+     background itself. That is `!important` because more contrast, or the app, may give it one from
+     a later layer. A focused tab keeps its shadow, which is its ring. */
+  .flg-sliding-mark {
+    position: absolute;
+    inset: 0;
+    overflow: clip;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+  .flg-tabs-list[data-sliding] {
+    position: relative;
+  }
+  @media (forced-colors: none) {
+    .flg-tabs-list[data-sliding] .flg-tabs-trigger[aria-selected='true'] {
+      background: none !important;
+    }
+    .flg-tabs-list[data-sliding] .flg-tabs-trigger[aria-selected='true']:not(:focus-visible) {
+      box-shadow: none !important;
+    }
+  }
+  /* Forced colours draw no background: the edge of the selected tab is its mark, and stays. */
+  @media (forced-colors: active) {
+    .flg-sliding-mark {
+      display: none;
+    }
   }
 
   /* A horizontal row of tabs that does not fit scrolls (outside the mockup). TabsList marks it with

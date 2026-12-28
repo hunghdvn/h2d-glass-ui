@@ -83,6 +83,7 @@ const SHIPPED_CLASSES = [
   'flg-tabs-list',
   'flg-tabs-trigger',
   'flg-tabs-content',
+  'flg-sliding-mark',
   'flg-segmented',
   'flg-segmented-item',
   'flg-segmented-input',

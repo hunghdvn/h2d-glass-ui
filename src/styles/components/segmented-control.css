@@ -36,6 +36,7 @@
     font: var(--flg-weight-medium) var(--flg-text-sm) var(--flg-font-sans);
     white-space: nowrap;
     cursor: pointer;
+    transition: color var(--flg-duration-fast) var(--flg-ease);
   }
   .flg-segmented[data-full-width] .flg-segmented-item {
     flex: 1 1 0;
@@ -82,5 +83,18 @@
   .flg-segmented-item:has(> input:disabled) {
     opacity: 0.45;
     cursor: not-allowed;
+  }
+  /* While the background of the selected segment slides there on an element of its own, the segment
+     has none, as a tab of Tabs `segmented` (tabs.css). */
+  .flg-segmented[data-sliding] {
+    position: relative;
+  }
+  @media (forced-colors: none) {
+    .flg-segmented[data-sliding] .flg-segmented-item:has(> input:checked) {
+      background: none !important;
+    }
+    .flg-segmented[data-sliding] .flg-segmented-item:has(> input:checked:not(:focus-visible)) {
+      box-shadow: none !important;
+    }
   }
 }

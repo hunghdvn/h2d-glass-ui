@@ -2,7 +2,9 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { readFileSync } from 'node:fs';
 import { createRef, useState } from 'react';
+import type { CSSProperties } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterFrames, fakeAnimations, put } from '../../../tests/fake-animations';
 import { WARN_PREFIX, resetDevWarnings } from '../../internal/warn';
 import { Field } from '../field/Field';
 import { SegmentedControl } from './SegmentedControl';
@@ -319,5 +321,119 @@ describe('SegmentedControl', () => {
     render(<Counter />);
     await user.click(screen.getByRole('button', { name: 'More 0' }));
     expect(warn).not.toHaveBeenCalled();
+  });
+});
+
+describe('SegmentedControl that moves', () => {
+  let motion: ReturnType<typeof fakeAnimations>;
+  beforeEach(() => {
+    motion = fakeAnimations();
+  });
+  afterEach(() => motion.remove());
+
+  const theme = {
+    '--flg-duration-normal': '300ms',
+    '--flg-ease-spring': 'linear(0, 1)',
+  } as CSSProperties;
+  /** Puts the segments side by side, 60px each, in a track with 3px around them. */
+  function layOut() {
+    const group = screen.getByRole('radiogroup');
+    put(group, 0, 0, 186);
+    screen
+      .getAllByRole('radio')
+      .forEach((input, index) => put(input.parentElement!, 3 + index * 60, 3, 60));
+    return group;
+  }
+  const markIn = (group: HTMLElement) => group.querySelector<HTMLElement>('.flg-sliding-mark');
+  /** How far left of its place each background began, and what it goes to. */
+  const moves = () =>
+    motion.animate.mock.calls.map(([frames], index) => {
+      const fill = motion.animate.mock.contexts[index] as HTMLElement;
+      return [frames[0]!.translate, fill.style.left];
+    });
+
+  it('slides the background to the segment that the user picks', async () => {
+    const user = userEvent.setup();
+    render(
+      <div style={theme}>
+        <Views defaultValue="grid" />
+      </div>,
+    );
+    const group = layOut();
+    const before = group.innerHTML;
+    // The first time there is nothing to come from.
+    expect(moves()).toEqual([]);
+    await user.click(radio('Table'));
+    expect(moves()).toEqual([['-120px 0px', '123px']]);
+    expect(group.firstElementChild).toBe(markIn(group));
+    await user.click(radio('Grid'));
+    motion.animations.forEach((animation) => animation.finish());
+    await afterFrames();
+    expect(group.innerHTML).toBe(before);
+  });
+
+  it('slides to where a controlled value goes, and nowhere when the parent keeps it', async () => {
+    const user = userEvent.setup();
+    const view = (value: string | null) => (
+      <div style={theme}>
+        <Views value={value} onValueChange={() => {}} />
+      </div>
+    );
+    const { rerender } = render(view('grid'));
+    const group = layOut();
+    await user.click(radio('Table'));
+    expect(radio('Grid')).toBeChecked();
+    expect(moves()).toEqual([]);
+    rerender(view('list'));
+    expect(moves()).toEqual([['-60px 0px', '63px']]);
+    // With nothing selected there is no background, and then nothing for the next one to come from.
+    rerender(view(null));
+    expect(markIn(group)).toBeNull();
+    rerender(view('table'));
+    expect(moves()).toHaveLength(1);
+  });
+
+  it('slides back when its form is reset', async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <form style={theme}>
+        <Views name="view" defaultValue="grid" />
+      </form>,
+    );
+    layOut();
+    await user.click(radio('Table'));
+    motion.animations[0]!.finish();
+    await afterFrames();
+    act(() => container.querySelector('form')!.reset());
+    await waitFor(() =>
+      expect(moves()).toEqual([
+        ['-120px 0px', '123px'],
+        ['120px 0px', '3px'],
+      ]),
+    );
+  });
+
+  it('has nothing to come from when the last segment is gone, and leaves nothing behind', () => {
+    const view = (values: string[], value: string) => (
+      <div style={theme}>
+        <SegmentedControl aria-label="View" value={value}>
+          {values.map((item) => (
+            <SegmentedControlItem key={item} value={item}>
+              {item}
+            </SegmentedControlItem>
+          ))}
+        </SegmentedControl>
+      </div>
+    );
+    const { rerender, unmount } = render(view(['a', 'b', 'c'], 'a'));
+    const group = layOut();
+    rerender(view(['b', 'c'], 'b'));
+    expect(moves()).toEqual([]);
+    rerender(view(['c', 'b'], 'c'));
+    expect(moves()).toHaveLength(1);
+    expect(Array.from(group.children, (el) => el.textContent)).toEqual(['', 'c', 'b']);
+    unmount();
+    expect(markIn(group)).toBeNull();
+    expect(motion.animations[0]!.cancel).toHaveBeenCalled();
   });
 });

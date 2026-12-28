@@ -15,9 +15,12 @@ import type { ButtonHTMLAttributes, HTMLAttributes, KeyboardEvent } from 'react'
 import { composeEventHandlers } from '../../internal/compose-event-handlers';
 import { scaleOfPanel } from '../../internal/layout-scale';
 import { mergeRefs } from '../../internal/merge-refs';
+import { ended, play } from '../../internal/motion';
 import { px } from '../../internal/number';
 import { focusNext } from '../../internal/roving';
 import type { Orientation } from '../../internal/roving';
+import { createSlidingMark } from '../../internal/sliding-mark';
+import type { SlidingMark } from '../../internal/sliding-mark';
 import { useControllableState } from '../../internal/use-controllable-state';
 import { useIsoLayoutEffect } from '../../internal/use-iso-layout-effect';
 import { devWarn } from '../../internal/warn';
@@ -113,6 +116,42 @@ function tabsOf(list: HTMLElement): HTMLButtonElement[] {
 const values = new WeakMap<HTMLElement, string>();
 
 /**
+ * Lets the panel of a tab come in from the side that the tab is on: from the right, or from below,
+ * when it comes after the one that was selected. Null when it does not move.
+ */
+function slideIn(tab: HTMLElement, after: boolean, vertical: boolean): Animation | null {
+  // A document or a shadow root; what is not on the page has no such method.
+  const root = tab.getRootNode() as Partial<Document>;
+  const panel = root.getElementById?.(tab.getAttribute('aria-controls') ?? '');
+  if (!panel) return null;
+  const shift = `calc(${after ? 1.6 : -1.6} * var(--flg-motion-shift))`;
+  // No end: that is the panel's own place and opacity, which the app may have set. The start has to
+  // say that it is one, as a keyframe that is alone is taken for the end.
+  const start = { offset: 0, opacity: 0, translate: vertical ? `0 ${shift}` : `${shift} 0` };
+  return play(panel, [start], { easing: 'spring' });
+}
+
+/**
+ * What is in a list, without the background that slides under its tabs (internal/sliding-mark.ts).
+ */
+const itemsIn = (list: HTMLElement): Element[] =>
+  Array.from(list.children).filter((el) => !el.matches('.flg-sliding-mark'));
+
+/**
+ * How far the tabs of a list that scrolls reach. The background that slides under them is as wide
+ * as they were when it was put there, and they may have become narrower.
+ */
+function scrollWidthOf(list: HTMLElement): number {
+  const mark = list.querySelector<HTMLElement>(':scope > .flg-sliding-mark');
+  if (!mark) return list.scrollWidth;
+  const { width } = mark.style;
+  mark.style.width = '';
+  const { scrollWidth } = list;
+  mark.style.width = width;
+  return scrollWidth;
+}
+
+/**
  * Whether a horizontal list needs to scroll. While it does not, the test is whether a child reaches
  * past its content box by more than a pixel; while it does, whether anything is left to scroll, not
  * counting the padding that only this state has (room for the focus ring), so that a row leaves the
@@ -122,10 +161,10 @@ const values = new WeakMap<HTMLElement, string>();
 function overflows(list: HTMLElement): boolean {
   const style = getComputedStyle(list);
   if (list.hasAttribute('data-overflow')) {
-    return list.scrollWidth - px(style.paddingLeft) - px(style.paddingRight) > list.clientWidth;
+    return scrollWidthOf(list) - px(style.paddingLeft) - px(style.paddingRight) > list.clientWidth;
   }
   const box = list.getBoundingClientRect();
-  const reach = Math.max(...Array.from(list.children, (el) => el.getBoundingClientRect().right));
+  const reach = Math.max(...itemsIn(list).map((el) => el.getBoundingClientRect().right));
   // In layout pixels, as the border and the padding are.
   const past = (reach - box.right) * scaleOfPanel(list, box.width);
   return past + px(style.borderRightWidth) + px(style.paddingRight) > 1;
@@ -301,9 +340,41 @@ export const TabsList = forwardRef<HTMLDivElement, TabsListProps>(function TabsL
       revealAfterPress.current = false;
     };
   }, [horizontal]);
+  const markRef = useRef<SlidingMark | null>(null);
+  // The mark is made for one look, and goes with it, as it goes with the list.
+  useIsoLayoutEffect(() => () => markRef.current?.end(), [ctx.variant, ctx.orientation]);
+  /** What slides since the value changed last: the mark, and the panel. */
+  const sliding = useRef<Animation[]>([]);
+  const slide = (before: string | null | undefined) => {
+    const list = listRef.current;
+    if (!list) return;
+    const tabs = tabsOf(list);
+    const from = tabs.findIndex((tab) => values.get(tab) === before);
+    const to = tabs.findIndex((tab) => values.get(tab) === ctx.value);
+    const mark = (markRef.current ??= createSlidingMark(list));
+    // The first tab to be selected has nothing to come from.
+    if (from < 0 || to < 0) {
+      mark.end();
+      return;
+    }
+    const moving = [
+      mark.slide(tabs[from]!, tabs[to]!, ctx.variant === 'underline' ? 'bar' : 'fill'),
+      slideIn(tabs[to]!, to > from, !horizontal),
+    ].filter((animation) => animation !== null);
+    const root = list.closest('.flg-tabs');
+    if (moving.length === 0 || !root) return;
+    // Both go past their places on the spring, which must not give the page more to scroll
+    // (tabs.css).
+    root.setAttribute('data-sliding', '');
+    sliding.current = moving;
+    void ended(moving).then(() => {
+      if (sliding.current === moving) root.removeAttribute('data-sliding');
+    });
+  };
   const looked = useRef(ctx.value);
   useIsoLayoutEffect(() => {
     if (looked.current === ctx.value) return;
+    const before = looked.current;
     looked.current = ctx.value;
     if (pressing.current) {
       revealAfterPress.current = true;
@@ -311,6 +382,7 @@ export const TabsList = forwardRef<HTMLDivElement, TabsListProps>(function TabsL
     } else {
       look(true);
     }
+    slide(before);
   }, [ctx.value, look]);
   // A horizontal list whose tabs do not fit scrolls (see tabs.css). It carries `data-overflow` while
   // it does, and `data-at-start` or `data-at-end` while scrolled to that edge, which turns the fade
@@ -327,7 +399,7 @@ export const TabsList = forwardRef<HTMLDivElement, TabsListProps>(function TabsL
     let observer: ResizeObserver | undefined;
     const watched = new WeakSet<Element>();
     const update = (reveal: boolean) => {
-      for (const el of [list, ...Array.from(list.children)]) {
+      for (const el of [list, ...itemsIn(list)]) {
         if (watched.has(el)) continue;
         watched.add(el);
         observer?.observe(el);

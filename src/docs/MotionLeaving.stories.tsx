@@ -1,9 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
 import type { CSSProperties } from 'react';
-import { expect, fn, spyOn, userEvent, waitFor, within } from 'storybook/test';
+import { expect, fn, spyOn, userEvent, within } from 'storybook/test';
 import { restoreEmulatedMedia } from '../../.storybook/emulated-media';
 import { CopyIcon } from '../../.storybook/icons';
+import { eventually, expectSamePlace } from '../../.storybook/motion';
 import { realUserEventFor, settled } from '../../.storybook/real-input';
 import { afterLayout, withViewport } from '../../.storybook/viewport';
 import {
@@ -81,9 +82,6 @@ type Story = StoryObj<typeof meta>;
 const slowly = { '--flg-duration-exit': '10s' } as CSSProperties;
 const END = 10_000;
 
-/** Waits for a state, however slow the runner: on CI, one frame of WebKit can take seconds. */
-const eventually = <T,>(check: () => T) => waitFor(check, { timeout: 8000 });
-
 /** The copies on the page, of the elements with this class: `flg-menu`, say. */
 const copiesOf = (kind: string) => [
   // On this stage: the story before this one may have been unmounted with something open.
@@ -103,15 +101,6 @@ const holdLeaving = async (copy: Element, time: number): Promise<Animation[]> =>
     animation.currentTime = time;
   }
   return animations;
-};
-
-const expectSamePlace = async (at: DOMRect, before: DOMRect, what: string, limit = 0.1) => {
-  for (const part of ['left', 'top', 'width', 'height'] as const) {
-    await expect(
-      Math.abs(at[part] - before[part]),
-      `${what}: ${part} is ${at[part]}, was ${before[part]}`,
-    ).toBeLessThanOrEqual(limit);
-  }
 };
 
 /** For `beforeEach`: no toast of another story is there, and none is left to the next. */

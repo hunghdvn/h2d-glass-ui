@@ -348,7 +348,9 @@ export const Keyboard: Story = {
     await userEvent.keyboard('{ArrowRight}');
     await expect(tab('Members')).toHaveFocus();
     await expect(tab('Members')).toHaveAttribute('aria-selected', 'true');
-    await expect(canvas.getByRole('tabpanel', { name: /^Members/ })).toBeVisible();
+    // A panel fades in from nothing.
+    const members = canvas.getByRole('tabpanel', { name: /^Members/ });
+    await waitFor(() => expect(members).toBeVisible());
     await userEvent.keyboard('{ArrowRight}{ArrowRight}');
     await expect(tab('Overview')).toHaveFocus();
     await userEvent.keyboard('{ArrowLeft}');
@@ -432,9 +434,8 @@ export const Controlled: Story = {
     // The parent can select any tab itself.
     await userEvent.click(canvas.getByRole('button', { name: 'Open settings' }));
     await expect(tab('Settings')).toHaveAttribute('aria-selected', 'true');
-    await expect(
-      within(canvas.getByRole('tabpanel', { name: 'Settings' })).getByText(/Name/),
-    ).toBeVisible();
+    const settings = within(canvas.getByRole('tabpanel', { name: 'Settings' })).getByText(/Name/);
+    await waitFor(() => expect(settings).toBeVisible());
   },
 };
 

@@ -488,7 +488,10 @@ async function openHeld(
   // A press on the text of a time is for typing: its list opens with a key.
   if (opener.closest('.flg-time-picker')) await userEvent.keyboard('{Alt>}{ArrowDown}{/Alt}');
   const panel = await waitFor(() => {
-    const open = canvasElement.querySelector<HTMLElement>('.flg-menu:popover-open');
+    // Not the copy of the list before this one, which may still fade.
+    const open = canvasElement.querySelector<HTMLElement>(
+      '.flg-menu:popover-open:not([data-flg-leaving])',
+    );
     expect(open).toHaveAttribute('data-side');
     expect(itemsOf(open!)[2]!.getAnimations()).toHaveLength(1);
     return open!;

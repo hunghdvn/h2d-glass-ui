@@ -15,6 +15,7 @@ import { dataAttr } from '../../internal/data-attr';
 import { focusInput } from '../../internal/focus-input';
 import { markAsFieldControl, useFieldContext, useFieldProps } from '../../internal/field-context';
 import { CheckIcon, ChevronIcon } from '../../internal/icons';
+import { Leaving } from '../../internal/leaving-frame';
 import { readRows } from '../../internal/list-rows';
 import type { ListParts, Option, Row } from '../../internal/list-rows';
 import { mergeRefs } from '../../internal/merge-refs';
@@ -792,26 +793,28 @@ export const Combobox = markAsFieldControl(
             </option>
           ) : null}
         </select>
-        {/* No focus here either: the input keeps it (see the options). */}
-        <div
-          ref={contentRef}
-          popover="auto"
-          role={isListbox ? 'listbox' : undefined}
-          id={listboxId}
-          className="flg-surface flg-menu flg-select-listbox"
-          data-filtering={dataAttr(highlightsMatch)}
-          aria-label={isListbox ? label : undefined}
-          aria-labelledby={isListbox ? labelledBy : undefined}
-          // Focus stays on the input: a press in the listbox must not take it.
-          onMouseDown={(event) => event.preventDefault()}
-        >
-          {open ? renderRows(shown) : null}
-          {open && (loading || visible.length === 0) ? (
-            <div role="presentation" className="flg-combobox-status">
-              {loading ? loadingLabel : noResults}
-            </div>
-          ) : null}
-        </div>
+        <Leaving of={contentRef} open={open}>
+          {/* No focus here either: the input keeps it (see the options). */}
+          <div
+            ref={contentRef}
+            popover="auto"
+            role={isListbox ? 'listbox' : undefined}
+            id={listboxId}
+            className="flg-surface flg-menu flg-select-listbox"
+            data-filtering={dataAttr(highlightsMatch)}
+            aria-label={isListbox ? label : undefined}
+            aria-labelledby={isListbox ? labelledBy : undefined}
+            // Focus stays on the input: a press in the listbox must not take it.
+            onMouseDown={(event) => event.preventDefault()}
+          >
+            {open ? renderRows(shown) : null}
+            {open && (loading || visible.length === 0) ? (
+              <div role="presentation" className="flg-combobox-status">
+                {loading ? loadingLabel : noResults}
+              </div>
+            ) : null}
+          </div>
+        </Leaving>
         {region}
       </div>
     );

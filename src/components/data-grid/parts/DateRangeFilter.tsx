@@ -12,6 +12,7 @@ import {
 import { getFocusables } from '../../../internal/focus';
 import { focusInput } from '../../../internal/focus-input';
 import { CalendarIcon } from '../../../internal/icons';
+import { Leaving } from '../../../internal/leaving-frame';
 import { isComposing } from '../../../internal/roving';
 import { useAnnounce } from '../../../internal/use-announce';
 import { useIsoLayoutEffect } from '../../../internal/use-iso-layout-effect';
@@ -416,54 +417,56 @@ export function DateRangeFilter<TRow>({ column }: { column: ResolvedColumn<TRow>
           {CALENDAR}
         </button>
       </div>
-      <div
-        {...dialog.popup}
-        aria-label={labels.filterCell(caption)}
-        className="flg-surface flg-date-picker-popup flg-date-range-popup flg-data-grid-range-popup"
-        {...popupProps}
-      >
-        {open ? (
-          <RangePopupBody
-            popup={popup}
-            presetsId={presetsId}
-            presetsLabel={words.presets}
-            chipsRef={chipsRef}
-            onChoosePreset={applyPreset}
-          >
-            <div className="flg-data-grid-range-main">
-              <RangeFrame
-                className="flg-data-grid-range-ends"
-                size="sm"
-                invalid={message !== null}
-                disabled={false}
-                frameRef={null}
-                nextEnd={null}
-                start={input(0)}
-                end={input(1)}
-              />
-              {message === null ? null : (
-                <p id={errorId} className="flg-field-error">
-                  {message}
-                </p>
-              )}
-              <CalendarView
-                mode="range"
-                value={value}
-                pending={pending}
-                onPendingChange={setPending}
-                onComplete={chooseRange}
-                defaultMonth={from === null ? undefined : isoMonthOf(from)}
-                defaultFocus={from ?? to ?? undefined}
-                numberOfMonths={popup.months}
-                weekStartsOn={weekStartsOn}
-                locale={locale}
-                today={dialog.today ?? undefined}
-                labels={words}
-              />
-            </div>
-          </RangePopupBody>
-        ) : null}
-      </div>
+      <Leaving of={contentRef} open={open}>
+        <div
+          {...dialog.popup}
+          aria-label={labels.filterCell(caption)}
+          className="flg-surface flg-date-picker-popup flg-date-range-popup flg-data-grid-range-popup"
+          {...popupProps}
+        >
+          {open ? (
+            <RangePopupBody
+              popup={popup}
+              presetsId={presetsId}
+              presetsLabel={words.presets}
+              chipsRef={chipsRef}
+              onChoosePreset={applyPreset}
+            >
+              <div className="flg-data-grid-range-main">
+                <RangeFrame
+                  className="flg-data-grid-range-ends"
+                  size="sm"
+                  invalid={message !== null}
+                  disabled={false}
+                  frameRef={null}
+                  nextEnd={null}
+                  start={input(0)}
+                  end={input(1)}
+                />
+                {message === null ? null : (
+                  <p id={errorId} className="flg-field-error">
+                    {message}
+                  </p>
+                )}
+                <CalendarView
+                  mode="range"
+                  value={value}
+                  pending={pending}
+                  onPendingChange={setPending}
+                  onComplete={chooseRange}
+                  defaultMonth={from === null ? undefined : isoMonthOf(from)}
+                  defaultFocus={from ?? to ?? undefined}
+                  numberOfMonths={popup.months}
+                  weekStartsOn={weekStartsOn}
+                  locale={locale}
+                  today={dialog.today ?? undefined}
+                  labels={words}
+                />
+              </div>
+            </RangePopupBody>
+          ) : null}
+        </div>
+      </Leaving>
       {region}
     </div>
   );

@@ -2,9 +2,13 @@ import { act, render } from '@testing-library/react';
 import { useRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { renderDiscardable } from '../../tests/discarded-render';
+import { dropCopy, showCopy, takeCopy } from './leaving';
 import { usePopover } from './use-popover';
 import type { UsePopoverOptions } from './use-popover';
 import { resetDevWarnings } from './warn';
+
+// jsdom has no top layer, so nothing would be copied: what is asked for, and when, is tested here.
+vi.mock('./leaving', () => ({ takeCopy: vi.fn(), showCopy: vi.fn(), dropCopy: vi.fn() }));
 
 function Harness(options: UsePopoverOptions) {
   const ref = useRef<HTMLDivElement>(null);
@@ -353,6 +357,97 @@ describe('usePopover', () => {
     expect(popover.showing).toBe(true);
     expect(warn).toHaveBeenCalledOnce();
     expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  describe('the copy that fades when the browser closes it', () => {
+    /** Every call, in order. */
+    let calls: string[];
+    beforeEach(() => {
+      calls = [];
+      vi.mocked(takeCopy).mockImplementation(() => {
+        calls.push('take');
+        return true;
+      });
+      vi.mocked(showCopy).mockImplementation(() => void calls.push('show the copy'));
+      vi.mocked(dropCopy).mockImplementation(() => void calls.push('drop'));
+    });
+    afterEach(() => {
+      vi.mocked(takeCopy).mockReset();
+      vi.mocked(showCopy).mockReset();
+      vi.mocked(dropCopy).mockReset();
+    });
+    const nextFrame = () =>
+      act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+
+    /** An open popover that writes down when it is shown and when it asks where focus goes. */
+    const openOne = () => {
+      const options = {
+        onOpenChange: () => {},
+        restoreFocusTo: () => {
+          calls.push('focus');
+          return null;
+        },
+      };
+      const { getByTestId, rerender } = render(<Harness open={false} {...options} />);
+      const el = getByTestId('popover');
+      const popover = stubPopover(el);
+      const { showPopover } = el;
+      el.showPopover = () => {
+        calls.push('show');
+        showPopover.call(el);
+      };
+      const setOpen = (open: boolean) => rerender(<Harness open={open} {...options} />);
+      setOpen(true);
+      return { el, popover, setOpen };
+    };
+
+    it('is taken before focus leaves, and shown in the next frame', async () => {
+      const { el } = openOne();
+      calls = [];
+      beforeToggle(el, 'closed');
+      // Not sooner: the browser shows no popover while it hides another.
+      expect(calls).toEqual(['take', 'focus']);
+      expect(takeCopy).toHaveBeenCalledWith(el);
+      await nextFrame();
+      expect(calls).toEqual(['take', 'focus', 'show the copy']);
+      expect(showCopy).toHaveBeenCalledWith(el);
+    });
+
+    it('is not shown when none was taken', async () => {
+      const { el } = openOne();
+      vi.mocked(takeCopy).mockReturnValue(false);
+      beforeToggle(el, 'closed');
+      await nextFrame();
+      expect(showCopy).not.toHaveBeenCalled();
+    });
+
+    it('is not taken as it opens, nor for a hide that the hook makes itself', async () => {
+      const { el, setOpen } = openOne();
+      beforeToggle(el, 'open');
+      setOpen(false);
+      beforeToggle(el, 'closed');
+      await nextFrame();
+      expect(takeCopy).not.toHaveBeenCalled();
+      expect(showCopy).not.toHaveBeenCalled();
+    });
+
+    it('is dropped before every show', () => {
+      const { el, popover, setOpen } = openOne();
+      expect(calls).toEqual(['drop', 'show']);
+      expect(dropCopy).toHaveBeenCalledWith(el);
+      setOpen(false);
+      calls = [];
+      setOpen(true);
+      expect(calls).toEqual(['drop', 'show']);
+      // Shown again for a parent that keeps `open` true.
+      beforeToggle(el, 'closed');
+      popover.showing = false;
+      calls = [];
+      act(() => {
+        el.dispatchEvent(Object.assign(new Event('toggle'), { newState: 'closed' }));
+      });
+      expect(calls).toEqual(['focus', 'drop', 'show']);
+    });
   });
 
   describe('when React throws a render away', () => {

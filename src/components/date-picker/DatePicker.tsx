@@ -13,6 +13,7 @@ import { datePattern, formatDate, isUnavailable, parseDate, todayIso } from '../
 import { checkedIso, checkedLimits } from '../../internal/date-props';
 import { markAsFieldControl } from '../../internal/field-context';
 import { CalendarIcon } from '../../internal/icons';
+import { Leaving } from '../../internal/leaving-frame';
 import { PickerFrame } from '../../internal/picker-frame';
 import { isComposing } from '../../internal/roving';
 import { pressedCell, usePickerDialog } from '../../internal/use-picker-dialog';
@@ -274,29 +275,31 @@ export const DatePicker = markAsFieldControl(
         error={ownError}
         region={region}
       >
-        {/* The click is a day's, a button of the Calendar inside; its keys are the Calendar's. */}
-        {/* The rule does not see the role in `dialog.popup`, which is a dialog's. */}
-        {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
-        <div
-          {...dialog.popup}
-          aria-label={labels?.dialog ?? 'Choose date'}
-          className="flg-surface flg-date-picker-popup"
-          onClick={handlePopupClick}
-          onBlur={popupBlur}
-        >
-          {open ? (
-            <Calendar
-              value={value}
-              min={min}
-              max={max}
-              isDateUnavailable={isDateUnavailable}
-              weekStartsOn={weekStartsOn}
-              locale={locale}
-              today={dialog.today ?? undefined}
-              labels={labels}
-            />
-          ) : null}
-        </div>
+        <Leaving of={contentRef} open={open}>
+          {/* The click is a day's, a button of the Calendar inside; its keys are the Calendar's.
+              The rule does not see the role in `dialog.popup`, which is a dialog's. */}
+          {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
+          <div
+            {...dialog.popup}
+            aria-label={labels?.dialog ?? 'Choose date'}
+            className="flg-surface flg-date-picker-popup"
+            onClick={handlePopupClick}
+            onBlur={popupBlur}
+          >
+            {open ? (
+              <Calendar
+                value={value}
+                min={min}
+                max={max}
+                isDateUnavailable={isDateUnavailable}
+                weekStartsOn={weekStartsOn}
+                locale={locale}
+                today={dialog.today ?? undefined}
+                labels={labels}
+              />
+            ) : null}
+          </div>
+        </Leaving>
       </PickerFrame>
     );
   }),

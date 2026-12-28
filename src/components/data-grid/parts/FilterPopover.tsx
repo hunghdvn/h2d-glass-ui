@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 import type { KeyboardEvent, MutableRefObject } from 'react';
 import { POPUP_SELECTOR } from '../../../internal/controls';
 import { focusFirst, getFocusables } from '../../../internal/focus';
+import { Leaving } from '../../../internal/leaving-frame';
 import { hasModifier, isComposing } from '../../../internal/roving';
 import { useFloating } from '../../../internal/use-floating';
 import { usePopover } from '../../../internal/use-popover';
@@ -136,47 +137,50 @@ export function FilterPopover<TRow>() {
   };
 
   return (
-    // The keys are those of the controls inside it, which have their own; the popover only reads Enter and Tab.
-    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
-    <div
-      ref={contentRef}
-      popover="auto"
-      role="dialog"
-      tabIndex={-1}
-      id={popover.contentId}
-      aria-label={
-        column
-          ? values
-            ? labels.filterColumn(column.caption, false)
-            : labels.filterCell(column.caption)
-          : undefined
-      }
-      data-side="bottom"
-      data-align={values ? 'center' : 'start'}
-      className={clsx(
-        'flg-surface flg-popover flg-data-grid-filter-popover',
-        values && 'flg-data-grid-header-filter',
-      )}
-      onKeyDown={onKeyDown}
-    >
-      {open && column ? (
-        <>
-          <span ref={arrowRef} className="flg-popover-arrow" aria-hidden="true" />
-          {values ? (
-            <HeaderFilter key={column.id} column={column} applyRef={applyRef} />
-          ) : (
-            <BetweenEditor column={column} applyRef={applyRef} />
-          )}
-          <div className="flg-data-grid-filter-popover-footer">
-            <Button variant="secondary" size="sm" onClick={cancel}>
-              {labels.cancel}
-            </Button>
-            <Button variant="primary" size="sm" onClick={ok}>
-              {labels.ok}
-            </Button>
-          </div>
-        </>
-      ) : null}
-    </div>
+    <Leaving of={contentRef} open={open}>
+      {/* The keys are those of the controls inside it, which have their own; the popover only reads
+          Enter and Tab. */}
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
+      <div
+        ref={contentRef}
+        popover="auto"
+        role="dialog"
+        tabIndex={-1}
+        id={popover.contentId}
+        aria-label={
+          column
+            ? values
+              ? labels.filterColumn(column.caption, false)
+              : labels.filterCell(column.caption)
+            : undefined
+        }
+        data-side="bottom"
+        data-align={values ? 'center' : 'start'}
+        className={clsx(
+          'flg-surface flg-popover flg-data-grid-filter-popover',
+          values && 'flg-data-grid-header-filter',
+        )}
+        onKeyDown={onKeyDown}
+      >
+        {open && column ? (
+          <>
+            <span ref={arrowRef} className="flg-popover-arrow" aria-hidden="true" />
+            {values ? (
+              <HeaderFilter key={column.id} column={column} applyRef={applyRef} />
+            ) : (
+              <BetweenEditor column={column} applyRef={applyRef} />
+            )}
+            <div className="flg-data-grid-filter-popover-footer">
+              <Button variant="secondary" size="sm" onClick={cancel}>
+                {labels.cancel}
+              </Button>
+              <Button variant="primary" size="sm" onClick={ok}>
+                {labels.ok}
+              </Button>
+            </div>
+          </>
+        ) : null}
+      </div>
+    </Leaving>
   );
 }

@@ -18,6 +18,7 @@ import {
 } from '../../internal/date-props';
 import { markAsFieldControl } from '../../internal/field-context';
 import { CalendarIcon } from '../../internal/icons';
+import { Leaving } from '../../internal/leaving-frame';
 import { PickerFrame } from '../../internal/picker-frame';
 import { hasModifier, isComposing } from '../../internal/roving';
 import { hourCycleOf, nearestSlot, secondsToTime, timeToSeconds } from '../../internal/time';
@@ -522,59 +523,61 @@ export const DateTimePicker = markAsFieldControl(
         error={ownError}
         region={region}
       >
-        {/* The click is a day's, a button of the Calendar inside; its keys are the Calendar's. */}
-        {/* The rule does not see the role in `dialog.popup`, which is a dialog's. */}
-        {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
-        <div
-          {...dialog.popup}
-          aria-label={labels?.dialog ?? 'Choose date and time'}
-          className="flg-surface flg-date-picker-popup flg-date-time-picker-popup"
-          onClick={handlePopupClick}
-          onBlur={popupBlur}
-        >
-          {open && zone !== undefined ? (
-            <>
-              <Calendar
-                value={wall?.date ?? null}
-                min={minMs === undefined ? undefined : (dayInZone(minMs, zone) ?? undefined)}
-                max={maxMs === undefined ? undefined : (dayInZone(maxMs, zone) ?? undefined)}
-                isDateUnavailable={isDateUnavailable}
-                weekStartsOn={weekStartsOn}
-                locale={locale}
-                today={dialog.today ?? undefined}
-                labels={labels}
-              />
-              <div className="flg-divider" data-orientation="vertical" aria-hidden="true" />
-              <div className="flg-time-column">
-                <div className="flg-time-column-title" id={titleId}>
-                  {labels?.time ?? 'Time'}
-                </div>
-                <TimeList
-                  ref={listRef}
-                  id={listId}
-                  variant="column"
-                  // The column is a Tab stop after the grid, and keeps the focus: its keys move the
-                  // keyboard row, which it points at.
-                  tabIndex={0}
-                  aria-labelledby={titleId}
-                  aria-activedescendant={
-                    current === null ? undefined : timeOptionId(listId, current)
-                  }
-                  slots={slots}
-                  value={heldTime}
-                  active={current}
+        <Leaving of={contentRef} open={open}>
+          {/* The click is a day's, a button of the Calendar inside; its keys are the Calendar's.
+              The rule does not see the role in `dialog.popup`, which is a dialog's. */}
+          {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
+          <div
+            {...dialog.popup}
+            aria-label={labels?.dialog ?? 'Choose date and time'}
+            className="flg-surface flg-date-picker-popup flg-date-time-picker-popup"
+            onClick={handlePopupClick}
+            onBlur={popupBlur}
+          >
+            {open && zone !== undefined ? (
+              <>
+                <Calendar
+                  value={wall?.date ?? null}
+                  min={minMs === undefined ? undefined : (dayInZone(minMs, zone) ?? undefined)}
+                  max={maxMs === undefined ? undefined : (dayInZone(maxMs, zone) ?? undefined)}
+                  isDateUnavailable={isDateUnavailable}
+                  weekStartsOn={weekStartsOn}
                   locale={locale}
-                  hourCycle={hourCycle}
-                  isUnavailable={NEVER}
-                  onChoose={chooseTime}
-                  onFocus={() => setActive((row) => row ?? rowFor(slots, heldTime))}
-                  onBlur={() => setActive(null)}
-                  onKeyDown={handleListKeyDown}
+                  today={dialog.today ?? undefined}
+                  labels={labels}
                 />
-              </div>
-            </>
-          ) : null}
-        </div>
+                <div className="flg-divider" data-orientation="vertical" aria-hidden="true" />
+                <div className="flg-time-column">
+                  <div className="flg-time-column-title" id={titleId}>
+                    {labels?.time ?? 'Time'}
+                  </div>
+                  <TimeList
+                    ref={listRef}
+                    id={listId}
+                    variant="column"
+                    // The column is a Tab stop after the grid, and keeps the focus: its keys move
+                    // the keyboard row, which it points at.
+                    tabIndex={0}
+                    aria-labelledby={titleId}
+                    aria-activedescendant={
+                      current === null ? undefined : timeOptionId(listId, current)
+                    }
+                    slots={slots}
+                    value={heldTime}
+                    active={current}
+                    locale={locale}
+                    hourCycle={hourCycle}
+                    isUnavailable={NEVER}
+                    onChoose={chooseTime}
+                    onFocus={() => setActive((row) => row ?? rowFor(slots, heldTime))}
+                    onBlur={() => setActive(null)}
+                    onKeyDown={handleListKeyDown}
+                  />
+                </div>
+              </>
+            ) : null}
+          </div>
+        </Leaving>
       </PickerFrame>
     );
   }),

@@ -30,6 +30,7 @@ import { dataAttr } from '../../internal/data-attr';
 import { firstLetter } from '../../internal/first-letter';
 import { hasContent } from '../../internal/has-content';
 import { ChevronIcon } from '../../internal/icons';
+import { Leaving } from '../../internal/leaving-frame';
 import { mergeRefs } from '../../internal/merge-refs';
 import { growIn } from '../../internal/motion';
 import { resolveLazy } from '../../internal/react-lazy';
@@ -495,27 +496,29 @@ export const NavGroup = forwardRef<HTMLLIElement, NavGroupProps>(function NavGro
         ) : (
           button
         )}
-        <div
-          ref={flyout.contentRef}
-          id={listId}
-          className={clsx('flg-nav-sub', rail && 'flg-surface flg-popover')}
-          popover={rail ? 'auto' : undefined}
-          data-side={rail ? 'right' : undefined}
-          data-align={rail ? 'start' : undefined}
-          hidden={rail ? !flyout.open : !open}
-        >
-          {flyout.open ? (
-            <span ref={flyout.arrowRef} className="flg-popover-arrow" aria-hidden="true" />
-          ) : null}
-          <div className="flg-nav-flyout-title" aria-hidden="true">
-            {label}
+        <Leaving of={flyout.contentRef} open={flyout.open}>
+          <div
+            ref={flyout.contentRef}
+            id={listId}
+            className={clsx('flg-nav-sub', rail && 'flg-surface flg-popover')}
+            popover={rail ? 'auto' : undefined}
+            data-side={rail ? 'right' : undefined}
+            data-align={rail ? 'start' : undefined}
+            hidden={rail ? !flyout.open : !open}
+          >
+            {flyout.open ? (
+              <span ref={flyout.arrowRef} className="flg-popover-arrow" aria-hidden="true" />
+            ) : null}
+            <div className="flg-nav-flyout-title" aria-hidden="true">
+              {label}
+            </div>
+            <NavList aria-labelledby={buttonId}>
+              {items.map(({ key, node }) => (
+                <Fragment key={key}>{node}</Fragment>
+              ))}
+            </NavList>
           </div>
-          <NavList aria-labelledby={buttonId}>
-            {items.map(({ key, node }) => (
-              <Fragment key={key}>{node}</Fragment>
-            ))}
-          </NavList>
-        </div>
+        </Leaving>
       </li>
     </NavContext.Provider>
   );

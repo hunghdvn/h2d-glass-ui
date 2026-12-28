@@ -24,6 +24,7 @@ import type {
 } from 'react';
 import { composeEventHandlers } from '../../internal/compose-event-handlers';
 import { isFocusableKind } from '../../internal/focus';
+import { Leaving } from '../../internal/leaving-frame';
 import { mergeRefs } from '../../internal/merge-refs';
 import { isCoveredByModal, subscribeModals } from '../../internal/modal-stack';
 import { OPEN_POPOVER_CLOSES_ON_ESC } from '../../internal/popover';
@@ -458,18 +459,20 @@ export const TooltipContent = forwardRef<HTMLDivElement, TooltipContentProps>(
       offset: sideOffset,
     });
     return (
-      <div
-        ref={mergedRef}
-        popover="manual"
-        role="tooltip"
-        data-side={side}
-        data-align={align}
-        {...props}
-        id={ctx?.contentId}
-        className={clsx('flg-tooltip', className)}
-        onPointerEnter={composeEventHandlers(onPointerEnter, () => ctx?.openNow())}
-        onPointerLeave={composeEventHandlers(onPointerLeave, () => ctx?.closeSoon())}
-      />
+      <Leaving of={contentRef} open={open}>
+        <div
+          ref={mergedRef}
+          popover="manual"
+          role="tooltip"
+          data-side={side}
+          data-align={align}
+          {...props}
+          id={ctx?.contentId}
+          className={clsx('flg-tooltip', className)}
+          onPointerEnter={composeEventHandlers(onPointerEnter, () => ctx?.openNow())}
+          onPointerLeave={composeEventHandlers(onPointerLeave, () => ctx?.closeSoon())}
+        />
+      </Leaving>
     );
   },
 );

@@ -21,6 +21,7 @@ import {
 import { checkedIso, checkedLimits } from '../../internal/date-props';
 import { markAsFieldControl } from '../../internal/field-context';
 import { CalendarIcon } from '../../internal/icons';
+import { Leaving } from '../../internal/leaving-frame';
 import { PickerFrame } from '../../internal/picker-frame';
 import { isComposing } from '../../internal/roving';
 import { pressedCell, usePickerDialog } from '../../internal/use-picker-dialog';
@@ -290,31 +291,33 @@ export const MonthPicker = markAsFieldControl(
         error={ownError}
         region={region}
       >
-        {/* The click is a month's, a button of the grid inside; its keys are the grid's. */}
-        {/* jsx-a11y cannot see role="dialog" through the dialog.popup spread. */}
-        {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
-        <div
-          {...dialog.popup}
-          aria-label={labels?.dialog ?? 'Choose month'}
-          className="flg-surface flg-date-picker-popup"
-          onClick={handlePopupClick}
-          onBlur={popupBlur}
-        >
-          {open ? (
-            <MonthGrid
-              value={value}
-              todayMonth={dialog.today && isoMonthOf(dialog.today)}
-              min={min}
-              max={max}
-              isMonthUnavailable={isMonthUnavailable}
-              locale={locale}
-              labels={{
-                previousYear: labels?.previousYear ?? 'Previous year',
-                nextYear: labels?.nextYear ?? 'Next year',
-              }}
-            />
-          ) : null}
-        </div>
+        <Leaving of={contentRef} open={open}>
+          {/* The click is a month's, a button of the grid inside; its keys are the grid's. */}
+          {/* jsx-a11y cannot see role="dialog" through the dialog.popup spread. */}
+          {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
+          <div
+            {...dialog.popup}
+            aria-label={labels?.dialog ?? 'Choose month'}
+            className="flg-surface flg-date-picker-popup"
+            onClick={handlePopupClick}
+            onBlur={popupBlur}
+          >
+            {open ? (
+              <MonthGrid
+                value={value}
+                todayMonth={dialog.today && isoMonthOf(dialog.today)}
+                min={min}
+                max={max}
+                isMonthUnavailable={isMonthUnavailable}
+                locale={locale}
+                labels={{
+                  previousYear: labels?.previousYear ?? 'Previous year',
+                  nextYear: labels?.nextYear ?? 'Next year',
+                }}
+              />
+            ) : null}
+          </div>
+        </Leaving>
       </PickerFrame>
     );
   }),

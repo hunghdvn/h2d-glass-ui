@@ -152,7 +152,7 @@ describe('the copy', () => {
     const copy = copyOf(real);
     for (const element of [copy, ...copy.querySelectorAll('*')]) {
       const left = element.getAttributeNames().filter((name) => names.includes(name));
-      // A control says that it is in no form; left without the attribute, it joins the one around it.
+      // A control says that it is in no form: without the attribute, it joins the one around it.
       expect(left).toEqual(element.localName === 'input' ? ['form'] : []);
       // `menuItems()` tells the items of a submenu by the role of what they are in.
       expect(element).toHaveAttribute('role', 'menu');
@@ -267,6 +267,26 @@ describe('the copy', () => {
     expect(real.querySelectorAll('li')).toHaveLength(2);
   });
 
+  it('has an empty shell, which is not open, for a modal <dialog> inside', () => {
+    const real = popover(
+      `<p>a</p><dialog open="" class="flg-dialog">${'<i></i>'.repeat(1500)}</dialog><p>b</p>`,
+    );
+    const dialog = real.querySelector('dialog')!;
+    // jsdom has no modal dialogs: for this one, an open one is modal.
+    vi.spyOn(dialog, 'matches').mockImplementation((selector) =>
+      Element.prototype.matches.call(dialog, selector.replaceAll(':modal', '[open]')),
+    );
+    const copy = copyOf(real);
+    expect(copy.innerHTML).toBe('<p>a</p><dialog class="flg-dialog"></dialog><p>b</p>');
+    expect(dialog).toHaveAttribute('open');
+    expect(dialog.children).toHaveLength(1500);
+  });
+
+  it('keeps a <dialog> that the app shows in the flow of the page', () => {
+    const real = popover('<dialog open=""><b>text</b></dialog><dialog>closed</dialog>');
+    expect(copyOf(real).innerHTML).toBe(real.innerHTML);
+  });
+
   it('has no copy in it, and what follows one is still its own', () => {
     const real = popover('<div data-flg-leaving="" popover="manual">old</div><p>a</p><input>');
     real.querySelector('p')!.scrollTop = 9;
@@ -336,6 +356,17 @@ describe('the backdrop of a <dialog>', () => {
 });
 
 describe('a copy in a frame', () => {
+  /** jsdom has no layout: says where `element` is in `parent`, and how wide its own border is. */
+  function place(element: HTMLElement, parent: Element, at: [number, number], border = [0, 0]) {
+    Object.defineProperties(element, {
+      offsetParent: { value: parent },
+      offsetLeft: { value: at[0] },
+      offsetTop: { value: at[1] },
+      clientLeft: { value: border[0] },
+      clientTop: { value: border[1] },
+    });
+  }
+
   it('is the frame with nothing in it but the row, at its place', () => {
     sheet.textContent = `.region { width: 360px; height: 200.5px; } .row { width: 340.25px; height: 60px; }
       .list { position: relative; }`;
@@ -348,14 +379,9 @@ describe('a copy in a frame', () => {
     row.style.setProperty('--flg-duration-exit', '180ms');
     row.style.margin = '5px';
     opened.push(row);
-    // jsdom has no layout: the list is a positioned box in the region, and the row is in the list.
-    const place = (element: HTMLElement, parent: Element, left: number, top: number) => {
-      Object.defineProperty(element, 'offsetParent', { value: parent });
-      Object.defineProperty(element, 'offsetLeft', { value: left });
-      Object.defineProperty(element, 'offsetTop', { value: top });
-    };
-    place(row, list, 10, 68);
-    place(list, region, 2, 30);
+    // The list is a positioned box in the region, and the row is in the list.
+    place(row, list, [10, 68]);
+    place(list, region, [2, 30]);
 
     const copy = copyOf(row, region);
     expect(copy).toHaveClass('region');
@@ -380,6 +406,21 @@ describe('a copy in a frame', () => {
       height: '60px',
     });
     expect(copied.style.margin).toBe('0px');
+  });
+
+  it('counts the borders between the frame and the row, and not their own', () => {
+    const frame = document.body.appendChild(document.createElement('div'));
+    frame.innerHTML = '<ol><li></li></ol>';
+    const [list, row] = [frame.querySelector('ol')!, frame.querySelector('li')!];
+    row.style.setProperty('--flg-duration-exit', '180ms');
+    opened.push(row);
+    place(row, list, [10, 68], [100, 100]);
+    place(list, frame, [2, 30], [3, 4]);
+    place(frame, document.body, [500, 500], [100, 100]);
+    expect(copyOf(row, frame).querySelector('li')!.style).toMatchObject({
+      left: '15px',
+      top: '102px',
+    });
   });
 });
 

@@ -26,10 +26,12 @@ const UNFIT = 'iframe, video, audio, object, embed, [is]';
 
 /**
  * What is copied without anything in it. A closed menu or tooltip stays in the DOM, and may hold a
- * thousand options; the copy of an open one would not be open. The tag stays, so that `:last-child`
- * and its like still match the same elements.
+ * thousand options. An open one, and a modal `<dialog>` such as a confirmation, is in the top
+ * layer, where its copy would not be: that of the dialog would be drawn inside this panel. The tag
+ * stays, so that `:last-child` and its like still match the same elements. A `<dialog open>` that
+ * is not modal is part of the panel, and is copied with it.
  */
-const SHELL = '[popover], .flg-toast-host';
+const SHELL = '[popover], .flg-toast-host, dialog:modal';
 
 /**
  * What no element of a copy keeps, beside its `id`: what the page knows it by, and what it points
@@ -86,7 +88,13 @@ function contentOf(real: HTMLElement): Content | null {
 
 /** Copies `node`. What has no shell in it is copied by the browser as a whole, which is faster. */
 function clone(node: Node, content: Content): Node {
-  if (!content.withShells.has(node)) return node.cloneNode(!content.shells.has(node));
+  if (content.shells.has(node)) {
+    const shell = node.cloneNode() as Element;
+    // Of a dialog: an open one takes up its whole frame, also with nothing in it.
+    shell.removeAttribute('open');
+    return shell;
+  }
+  if (!content.withShells.has(node)) return node.cloneNode(true);
   const copy = node.cloneNode();
   for (const child of node.childNodes) copy.appendChild(clone(child, content));
   return copy;
@@ -147,12 +155,13 @@ function pin(copy: HTMLElement, real: HTMLElement): void {
 
 /** A copy of `frame` with nothing in it but `copy`, at the place of `real`. */
 function inFrame(copy: HTMLElement, real: HTMLElement, frame: HTMLElement): HTMLElement {
-  let left = 0;
-  let top = 0;
-  let node: HTMLElement | null = real;
+  let left = real.offsetLeft;
+  let top = real.offsetTop;
+  let node = real.offsetParent as HTMLElement | null;
   while (node && node !== frame) {
-    left += node.offsetLeft;
-    top += node.offsetTop;
+    // An offset starts inside the border of the parent, and so does the place in the frame.
+    left += node.clientLeft + node.offsetLeft;
+    top += node.clientTop + node.offsetTop;
     node = node.offsetParent as HTMLElement | null;
   }
   pin(copy, real);

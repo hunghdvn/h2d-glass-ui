@@ -2,13 +2,23 @@
 // is still opening is scaled down. `offsetWidth`, `clientWidth` and the lengths of a style are of the
 // layout, which it does not change. Whatever compares the two needs one of them scaled.
 
+/** The CSS `zoom` that `el` is drawn at. WebKit does not tell it, so there it is worked out. */
+function zoomOf(el: Element): number {
+  if (el.currentCSSZoom !== undefined) return el.currentCSSZoom;
+  let zoom = 1;
+  for (let node: Element | null = el; node; node = node.parentElement) {
+    zoom *= Number.parseFloat(getComputedStyle(node).zoom) || 1;
+  }
+  return zoom;
+}
+
 /**
  * Where a `position: fixed` panel rests in the window, also while it is still opening: `offsetLeft`
  * and its kin leave out the shift and the scale of the opening. They leave out the `zoom` of the page
- * too, which an older engine does not tell.
+ * too.
  */
 export function restingBox(panel: HTMLElement) {
-  const zoom = panel.currentCSSZoom ?? 1;
+  const zoom = zoomOf(panel);
   const left = panel.offsetLeft * zoom;
   const top = panel.offsetTop * zoom;
   return {

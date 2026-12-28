@@ -623,6 +623,37 @@ export const SubmenuStaysWhileItOpens: Story = {
   },
 };
 
+/** The light of an item goes when the pointer leaves the menu, also where the page is drawn larger. */
+export const LightLeavesUnderZoom: Story = {
+  tags: ['no-visual'],
+  render: (args) => (
+    <div style={{ ...corner, zoom: 1.25 }}>
+      <DropdownMenu {...args}>
+        <DropdownMenuTrigger variant="secondary">Project</DropdownMenuTrigger>
+        <ProjectMenu />
+      </DropdownMenu>
+    </div>
+  ),
+  play: async ({ canvas, canvasElement }) => {
+    const real = await realUserEventFor('LightLeavesUnderZoom: the moves of a real mouse');
+    if (!real) return;
+    await userEvent.click(canvas.getByRole('button', { name: 'Project' }));
+    const menu = canvas.getByRole('menu', { name: 'Project' });
+    await settled(menu);
+    const last = within(menu).getByRole('menuitem', { name: 'Delete project' });
+    await real.hover(last);
+    await expect(last).toHaveFocus();
+    const { right, bottom } = menu.getBoundingClientRect();
+    const page = canvasElement.ownerDocument.body;
+    const origin = page.getBoundingClientRect();
+    await real.hover(page, {
+      force: true,
+      position: { x: right + 12 - origin.left, y: bottom - 20 - origin.top },
+    });
+    await expect(menu).toHaveFocus();
+  },
+};
+
 const onSubOpenChange = fn();
 
 export const SubmenuOpenByDefault: Story = {

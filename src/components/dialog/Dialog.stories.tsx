@@ -1,8 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useEffect, useRef, useState } from 'react';
-import type { ComponentProps, ReactNode } from 'react';
+import type { ComponentProps, CSSProperties, ReactNode } from 'react';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
-import { realFinger, realUserEvent, settled } from '../../../.storybook/real-input';
+import {
+  realFinger,
+  realUserEvent,
+  realUserEventFor,
+  settled,
+} from '../../../.storybook/real-input';
 import { withViewport } from '../../../.storybook/viewport';
 import { Avatar } from '../avatar/Avatar';
 import { Button } from '../button/Button';
@@ -549,10 +554,12 @@ function OrderDialog({
   header,
   help = false,
   tag,
+  style,
 }: {
   header?: ComponentProps<typeof DialogHeader> & Record<`data-${string}`, string>;
   help?: boolean;
   tag?: ReactNode;
+  style?: CSSProperties;
 }) {
   // The mockup draws no focus ring, so the focus starts on the title, which draws none either.
   const title = useRef<HTMLHeadingElement>(null);
@@ -560,7 +567,7 @@ function OrderDialog({
     <>
       <OrdersPage />
       <Dialog defaultOpen>
-        <DialogContent movable size="sm" initialFocus={title}>
+        <DialogContent movable size="sm" initialFocus={title} style={style}>
           <DialogHeader {...header}>
             <DialogTitle ref={title} tabIndex={-1} style={{ outline: 'none' }}>
               Edit order DH-1028
@@ -714,6 +721,28 @@ export const MovableStopsAtEveryEdge: Story = {
       await dragTo(real, dialog, title, 2, WIDE.height - 2);
       await settled(panel);
       same(boxOf(panel).left, 16);
+      same(boxOf(panel).bottom, WIDE.height - 16);
+    });
+  },
+};
+
+/** An app that places the panel with a `transform` of its own gets the same margins. */
+export const MovableWithATransform: Story = {
+  tags: ['no-visual'],
+  render: () => <OrderDialog style={{ transform: 'translateY(-120px)' }} />,
+  play: async ({ canvasElement }) => {
+    const real = await realUserEventFor('MovableWithATransform: the drags of a real mouse');
+    if (!real) return;
+    await withViewport(async (viewport) => {
+      await viewport.set(WIDE.width, WIDE.height);
+      const dialog = dialogIn(canvasElement);
+      const panel = await panelOf(dialog);
+      const title = titleOf(dialog);
+      await dragTo(real, dialog, title, WIDE.width / 2, 2);
+      await settled(panel);
+      same(boxOf(panel).top, 16);
+      await dragTo(real, dialog, title, WIDE.width / 2, WIDE.height - 2);
+      await settled(panel);
       same(boxOf(panel).bottom, WIDE.height - 16);
     });
   },

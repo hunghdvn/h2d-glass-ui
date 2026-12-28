@@ -53,6 +53,9 @@ const STRIPPED = [
   'aria-flowto',
 ];
 
+/** What joins the `<form>` around it, unless its `form` attribute says otherwise. */
+const CONTROL = 'button, fieldset, input, output, select, textarea';
+
 interface Content {
   /** Every element in the panel, without what is inside a shell. */
   elements: Element[];
@@ -214,6 +217,9 @@ export function takeCopy(real: HTMLElement, frame?: HTMLElement): boolean {
   pin(root, source);
   for (const element of [root, ...root.querySelectorAll('*')]) {
     for (const name of STRIPPED) element.removeAttribute(name);
+    // In a form of the page, a required field of the copy that is empty would hold back the submit
+    // until the fade ends. An empty `form` keeps it out.
+    if (element.matches(CONTROL)) element.setAttribute('form', '');
     // The shapes inside an <svg> point to its gradients and clips by their ids.
     if (element.id && !element.parentElement?.closest('svg')) element.removeAttribute('id');
   }

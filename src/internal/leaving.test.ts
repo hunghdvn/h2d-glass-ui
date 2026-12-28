@@ -144,17 +144,41 @@ describe('the copy', () => {
       ...['aria-labelledby', 'aria-describedby', 'aria-controls', 'aria-owns'],
       ...['aria-activedescendant', 'aria-details', 'aria-errormessage', 'aria-flowto'],
     ];
-    const real = popover('<p><b></b></p>');
+    const real = popover('<p><b></b></p><input>');
     for (const element of [real, ...real.querySelectorAll('*')]) {
       for (const name of names) element.setAttribute(name, 'x');
       element.setAttribute('role', 'menu');
     }
     const copy = copyOf(real);
     for (const element of [copy, ...copy.querySelectorAll('*')]) {
-      expect(element.getAttributeNames().filter((name) => names.includes(name))).toEqual([]);
+      const left = element.getAttributeNames().filter((name) => names.includes(name));
+      // A control says that it is in no form; left without the attribute, it joins the one around it.
+      expect(left).toEqual(element.localName === 'input' ? ['form'] : []);
       // `menuItems()` tells the items of a submenu by the role of what they are in.
       expect(element).toHaveAttribute('role', 'menu');
     }
+    expect(copy.querySelector('input')).toHaveAttribute('form', '');
+  });
+
+  it('joins no form of the page', () => {
+    const form = document.body.appendChild(document.createElement('form'));
+    form.innerHTML = '<input required value="x">';
+    const own = form.querySelector('input')!;
+    const real = popover(
+      `<input required><input required form="other"><textarea required></textarea>
+      <select required></select><button>ok</button><output></output><fieldset></fieldset>`,
+      form,
+    );
+    expect(takeCopy(real)).toBe(true);
+    // As it closes, React takes its content out.
+    real.replaceChildren();
+    showCopy(real);
+    expect(form.contains(copies()[0]!)).toBe(true);
+    expect(copies()[0]!.children).toHaveLength(7);
+    expect([...form.elements]).toEqual([own]);
+    expect(form.checkValidity()).toBe(true);
+    own.value = '';
+    expect(form.checkValidity()).toBe(false);
   });
 
   it('keeps the ids inside an <svg>, which its own shapes point to', () => {

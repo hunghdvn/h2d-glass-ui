@@ -623,6 +623,56 @@ export const SubmenuStaysWhileItOpens: Story = {
   },
 };
 
+/** A submenu with no room on the right opens on the left, and a move towards it is let through too. */
+export const SubmenuOnTheLeftStays: Story = {
+  tags: ['no-visual'],
+  render: (args) => (
+    <div style={{ position: 'fixed', top: 8, right: 8 }}>
+      <DropdownMenu {...args}>
+        <DropdownMenuTrigger variant="secondary">Project</DropdownMenuTrigger>
+        <ProjectMenu />
+      </DropdownMenu>
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    const real = await realUserEventFor('SubmenuOnTheLeftStays: the moves of a real mouse');
+    if (!real) return;
+    await userEvent.click(canvas.getByRole('button', { name: 'Project' }));
+    const menu = canvas.getByRole('menu', { name: 'Project' });
+    await settled(menu);
+    const moveTo = within(menu).getByRole('menuitem', { name: 'Move to' });
+    await real.hover(moveTo);
+    const panel = await waitFor(() => {
+      const open = menu.querySelector<HTMLElement>('.flg-menu:popover-open');
+      expect(open).toHaveAttribute('data-side', 'left');
+      return open!;
+    });
+    await settled(panel);
+    const box = menu.getBoundingClientRect();
+    const row = moveTo.getBoundingClientRect();
+    const grid = within(menu).getByRole('menuitemcheckbox', { name: 'Show grid' });
+    // See `Submenu`: the clock of the triangle stands still, so this tests where, not how fast.
+    const clock = spyOn(performance, 'now').mockReturnValue(performance.now());
+    try {
+      // The first point outside the item is the tip of the triangle itself.
+      for (const point of [
+        { x: row.left + 60, y: grid.getBoundingClientRect().top + 4 },
+        { x: row.left + 20, y: grid.getBoundingClientRect().top + 8 },
+      ]) {
+        await expect(grid.contains(document.elementFromPoint(point.x, point.y))).toBe(true);
+        await real.hover(menu, {
+          force: true,
+          position: { x: point.x - box.left, y: point.y - box.top },
+        });
+        await expect(panel.matches(':popover-open')).toBe(true);
+        await expect(moveTo).toHaveFocus();
+      }
+    } finally {
+      clock.mockRestore();
+    }
+  },
+};
+
 /** The light of an item goes when the pointer leaves the menu, also where the page is drawn larger. */
 export const LightLeavesUnderZoom: Story = {
   tags: ['no-visual'],

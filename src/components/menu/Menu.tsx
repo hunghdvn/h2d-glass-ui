@@ -632,10 +632,12 @@ export const MenuSubTrigger = forwardRef<HTMLDivElement, MenuSubTriggerProps>(
             // The pointer heads for the submenu: other items it crosses on the way stay unlit.
             // Aimed at where the submenu will rest: it may be opening, smaller and closer to here.
             const box = restingBox(content);
-            const edge = content.dataset.side === 'left' ? box.right : box.left;
+            const left = content.dataset.side === 'left';
+            const edge = left ? box.right : box.left;
             level.pointerGrace.current = {
               polygon: [
-                [event.clientX, event.clientY],
+                // One pixel back: the next move starts at this very point, which must be inside.
+                [event.clientX + (left ? 1 : -1), event.clientY],
                 [edge, box.top],
                 [edge, box.bottom],
               ],

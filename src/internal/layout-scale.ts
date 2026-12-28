@@ -19,6 +19,18 @@ export function restingBox(panel: HTMLElement) {
   };
 }
 
+/**
+ * Whether the pointer is where such a panel will rest. While it opens, the panel reaches past that on
+ * one side and then draws back: a pointer there is over it for a moment without having gone into it.
+ */
+export function isOverRestingBox(
+  panel: HTMLElement,
+  { clientX, clientY }: { clientX: number; clientY: number },
+): boolean {
+  const { left, top, right, bottom } = restingBox(panel);
+  return clientX >= left && clientX <= right && clientY >= top && clientY <= bottom;
+}
+
 /** The layout pixels in one drawn pixel of `el`: 1 when it is not drawn. */
 export function layoutScale(el: HTMLElement, drawn = el.getBoundingClientRect().width): number {
   return drawn > 0 && el.offsetWidth > 0 ? el.offsetWidth / drawn : 1;

@@ -795,6 +795,7 @@ describe('the move menu closing by itself', () => {
     const controls = createRef<MovingBoardControls>();
     render(<MovingBoard controls={controls} />);
     press(handle(N1));
+    fireEvent.pointerEnter(menuOf(), { pointerType: 'mouse' });
     fireEvent.pointerLeave(menuOf(), { pointerType: 'mouse' });
     expect(document.activeElement).toBe(menuOf());
     act(() => controls.current!.removeCard('n1'));

@@ -1,7 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import type { CSSProperties } from 'react';
 import { expect, fn, spyOn, userEvent, waitFor, within } from 'storybook/test';
 import { CopyIcon, EditIcon, FileIcon, TrashIcon } from '../../../.storybook/icons';
-import { realUserEvent, settled } from '../../../.storybook/real-input';
+import { realUserEvent, realUserEventFor, settled } from '../../../.storybook/real-input';
 import { Button } from '../button/Button';
 import { MenuItem, MenuSeparator, MenuShortcut } from '../menu/Menu';
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from './ContextMenu';
@@ -142,6 +143,65 @@ export const Default: Story = {
     await waitFor(() => expect(menu.matches(':popover-open')).toBe(false));
     await expect(before).toHaveFocus();
     await expect(args.onOpenChange).toHaveBeenLastCalledWith(false);
+  },
+};
+
+/**
+ * A context menu opens right beside the pointer. While it opens it is drawn over the pointer and then
+ * draws back from under it, which is not the pointer leaving it: its first item stays lit.
+ */
+export const StaysLitWhileItOpens: Story = {
+  render: (args) => (
+    <>
+      {(['soft', 'lively'] as const).map((level) => (
+        <div
+          key={level}
+          data-testid={level}
+          data-flg-motion={level}
+          style={{ '--flg-duration-normal': '10s' } as CSSProperties}
+        >
+          <Scene {...args} />
+        </div>
+      ))}
+    </>
+  ),
+  play: async ({ canvas }) => {
+    const real = await realUserEventFor('StaysLitWhileItOpens: the moves of a real mouse');
+    if (!real) return;
+    for (const level of ['soft', 'lively']) {
+      const scene = within(canvas.getByTestId(level));
+      const zone = scene.getByTestId('area');
+      const menu = scene.getByRole('menu', { hidden: true });
+      const z = zone.getBoundingClientRect();
+      // Below the point of the press, so level with the menu, which has its top there.
+      const at = (x: number) => ({ force: true, position: { x, y: 50 } });
+      await real.click(zone, { button: 'right', position: { x: 60, y: 40 } });
+      await waitFor(() => expect(menu).toHaveAttribute('data-side'));
+      const first = scene.getByRole('menuitem', { name: 'Open' });
+      await expect(first).toHaveFocus();
+      const opening = menu.getAnimations({ subtree: true });
+      for (const animation of opening) {
+        animation.pause();
+        animation.currentTime = 0;
+      }
+      const under = () =>
+        document.elementFromPoint(z.left + zone.clientLeft + 60, z.top + zone.clientTop + 50);
+      await expect(menu.contains(under())).toBe(true);
+      await real.hover(zone, at(60));
+      for (const animation of opening) animation.finish();
+      await expect(menu.contains(under())).toBe(false);
+      await real.hover(zone, at(59));
+      await expect(first).toHaveFocus();
+
+      // A pointer that has been in the menu takes the light with it as ever.
+      const second = scene.getByRole('menuitem', { name: 'Rename F2' });
+      await real.hover(second);
+      await expect(second).toHaveFocus();
+      await real.hover(zone, at(20));
+      await expect(menu).toHaveFocus();
+      await real.keyboard('{Escape}');
+      await waitFor(() => expect(menu.matches(':popover-open')).toBe(false));
+    }
   },
 };
 

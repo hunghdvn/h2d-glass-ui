@@ -28,7 +28,7 @@ import { composeEventHandlers } from '../../internal/compose-event-handlers';
 import { dataAttr } from '../../internal/data-attr';
 import { hasContent } from '../../internal/has-content';
 import { CheckIcon, ChevronIcon } from '../../internal/icons';
-import { restingBox } from '../../internal/layout-scale';
+import { isOverRestingBox, restingBox } from '../../internal/layout-scale';
 import { mergeRefs } from '../../internal/merge-refs';
 import { resolveLazy } from '../../internal/react-lazy';
 import { hasKeys, hasNoKey } from '../../internal/shortcut-format';
@@ -680,10 +680,8 @@ export const MenuSubContent = forwardRef<HTMLDivElement, MenuSubContentProps>(
         onPointerEnter={composeEventHandlers(
           onPointerEnter,
           (event: PointerEvent<HTMLDivElement>) => {
-            // On its way in, the submenu reaches past the edge where it will rest and draws back: a
-            // pointer there is not in it yet.
-            const { left, right } = restingBox(event.currentTarget);
-            if (sub && event.clientX >= left && event.clientX <= right) {
+            // Not when the submenu, still opening, has only reached over the pointer.
+            if (sub && isOverRestingBox(event.currentTarget, event)) {
               sub.parent.pointerGrace.current = null;
             }
           },

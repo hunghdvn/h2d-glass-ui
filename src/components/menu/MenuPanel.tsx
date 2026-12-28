@@ -9,6 +9,7 @@ import type {
   PointerEvent,
 } from 'react';
 import { composeEventHandlers } from '../../internal/compose-event-handlers';
+import { isOverRestingBox } from '../../internal/layout-scale';
 import { mergeRefs } from '../../internal/merge-refs';
 import { staggerIn } from '../../internal/motion';
 import { focusNext, hasModifier } from '../../internal/roving';
@@ -74,6 +75,8 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
     children,
     onKeyDown,
     onKeyDownCapture,
+    onPointerEnter,
+    onPointerMove,
     onPointerLeave,
     onBlur,
     ...props
@@ -172,10 +175,23 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
     if (isOwnKey(event) && !isEditable(event.target)) typeahead(event);
   };
 
+  // Whether the pointer has been in the panel since it came over it. A panel that is opening can reach
+  // over a pointer beside it, as a context menu does, and draw back from under it.
+  const pointerIn = useRef(false);
+  const handlePointerEnter = (event: PointerEvent<HTMLDivElement>) => {
+    // Afresh: a menu that closes under the pointer may never hear it leave.
+    pointerIn.current = isOverRestingBox(event.currentTarget, event);
+  };
+  const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    pointerIn.current ||= isOverRestingBox(event.currentTarget, event);
+  };
+
   // The pointer leaving the panel takes the highlight with it, unless a submenu is open from here.
   const handlePointerLeave = (event: PointerEvent<HTMLDivElement>) => {
     const content = contentRef.current;
-    if (event.pointerType !== 'mouse' || !content || openSub.current) return;
+    const wasIn = pointerIn.current;
+    pointerIn.current = false;
+    if (event.pointerType !== 'mouse' || !content || !wasIn || openSub.current) return;
     if (content.contains(document.activeElement) && document.activeElement !== content) {
       content.focus({ preventScroll: true });
     }
@@ -205,6 +221,8 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
         className={clsx('flg-surface flg-menu', className)}
         onKeyDown={composeEventHandlers(onKeyDown, handleKeyDown)}
         onKeyDownCapture={composeEventHandlers(onKeyDownCapture, handleKeyDownCapture)}
+        onPointerEnter={composeEventHandlers(onPointerEnter, handlePointerEnter)}
+        onPointerMove={composeEventHandlers(onPointerMove, handlePointerMove)}
         onPointerLeave={composeEventHandlers(onPointerLeave, handlePointerLeave)}
         onBlur={composeEventHandlers(onBlur, handleBlur)}
       >

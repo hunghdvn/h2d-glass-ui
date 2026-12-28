@@ -67,7 +67,7 @@ const STAGGERED = 8;
 const staggered = new WeakMap<Element, Animation[]>();
 
 /** Once each of them has ended. A cancelled one counts as ended. */
-const ended = (animations: Animation[]) =>
+export const ended = (animations: Animation[]) =>
   Promise.all(animations.map((one) => one.finished.catch(() => undefined)));
 
 /** Where an item is in its panel, past any positioned wrapper between them. Layout, not paint. */

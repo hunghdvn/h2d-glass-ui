@@ -816,7 +816,9 @@ const Activity = React.Activity;
 describe('the sheet on its way out', () => {
   /**
    * jsdom has no `getAnimations`: the sidebar gets one that returns a slide, which ends when the test
-   * says so. `cancel` is the browser dropping the transition.
+   * says so. `cancel` is the browser dropping the transition. It has to be there before the sheet
+   * opens. Asked for what is inside the sidebar too, it names one more, which never ends. jsdom takes
+   * no notice of `inert`, so React gives the focus back into the sheet: the stories check the focus.
    */
   function slide(element: HTMLElement, endTime = 180) {
     let finish!: () => void;
@@ -826,7 +828,9 @@ describe('the sheet on its way out', () => {
       cancel = () => reject(new DOMException('cancelled', 'AbortError'));
     });
     const animation = { finished, effect: { getComputedTiming: () => ({ endTime }) } };
-    element.getAnimations = () => [animation as unknown as Animation];
+    const inside = { ...animation, finished: new Promise<never>(() => {}) };
+    element.getAnimations = (options) =>
+      (options?.subtree ? [animation, inside] : [animation]) as unknown as Animation[];
     return {
       finish: () => act(async () => finish()),
       cancel: () => act(async () => cancel()),
@@ -846,8 +850,8 @@ describe('the sheet on its way out', () => {
 
   it('is closed at once, and keeps the sheet drawn and inert until the slide has ended', async () => {
     const { container } = render(<Shell />);
-    fireEvent.click(trigger());
     const { finish } = slide(sidebar(container));
+    fireEvent.click(trigger());
     fireEvent.click(closeButton());
 
     expect(root(container)).not.toHaveAttribute('data-open');
@@ -859,15 +863,15 @@ describe('the sheet on its way out', () => {
     expect(scrim(container)).not.toBeNull();
     expect(inertParts(container)).toEqual([sidebar(container)]);
     expect(document.documentElement.style.overflow).toBe('');
-    expect(trigger()).toHaveFocus();
 
     await finish();
     expectGone(container);
   });
 
   it('ends when the browser cancels the slide, too', async () => {
-    const { container, rerender } = render(<Shell open />);
+    const { container, rerender } = render(<Shell open={false} />);
     const { cancel } = slide(sidebar(container));
+    rerender(<Shell open />);
     rerender(<Shell open={false} />);
     expect(root(container)).toHaveAttribute('data-closing');
     await cancel();
@@ -875,8 +879,9 @@ describe('the sheet on its way out', () => {
   });
 
   it('waits for nothing that never ends', () => {
-    const { container, rerender } = render(<Shell open />);
+    const { container, rerender } = render(<Shell open={false} />);
     slide(sidebar(container), Number.POSITIVE_INFINITY);
+    rerender(<Shell open />);
     rerender(<Shell open={false} />);
     expectGone(container);
   });
@@ -899,8 +904,9 @@ describe('the sheet on its way out', () => {
         <Probe />
       </Shell>
     );
-    const { container, rerender } = render(shell(true));
+    const { container, rerender } = render(shell(false));
     const { finish } = slide(sidebar(container));
+    rerender(shell(true));
     expect(said.at(-1)).toEqual([true, false]);
     rerender(shell(false));
     expect(said.at(-1)).toEqual([false, true]);
@@ -909,8 +915,9 @@ describe('the sheet on its way out', () => {
   });
 
   it('opens again half way, and the slide that was left behind changes nothing', async () => {
-    const { container, rerender } = render(<Shell open />);
+    const { container, rerender } = render(<Shell open={false} />);
     const first = slide(sidebar(container));
+    rerender(<Shell open />);
     rerender(<Shell open={false} />);
     rerender(<Shell open />);
     expect(root(container)).not.toHaveAttribute('data-closing');
@@ -927,8 +934,9 @@ describe('the sheet on its way out', () => {
   });
 
   it('is over at once when the window grows wide, and stays over when it narrows again', () => {
-    const { container, rerender } = render(<Shell open />);
+    const { container, rerender } = render(<Shell open={false} />);
     slide(sidebar(container));
+    rerender(<Shell open />);
     rerender(<Shell open={false} />);
     resize(true);
     expectGone(container);
@@ -939,8 +947,8 @@ describe('the sheet on its way out', () => {
   it('leaves a sidebar that the caller made inert as it was', async () => {
     const { container, rerender } = render(<Shell open={false} />);
     sidebar(container).inert = true;
-    rerender(<Shell open />);
     const { finish } = slide(sidebar(container));
+    rerender(<Shell open />);
     rerender(<Shell open={false} />);
     await finish();
     expect(sidebar(container).inert).toBe(true);
@@ -948,9 +956,10 @@ describe('the sheet on its way out', () => {
 
   it('gives the sidebar back when the shell goes away half way, and says nothing after', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { container, rerender, unmount } = render(<Shell open />);
+    const { container, rerender, unmount } = render(<Shell open={false} />);
     const element = sidebar(container);
     const { finish } = slide(element);
+    rerender(<Shell open />);
     rerender(<Shell open={false} />);
     unmount();
     expect(element.inert).toBeFalsy();
@@ -964,8 +973,9 @@ describe('the sheet on its way out', () => {
         <Shell open={open} />
       </StrictMode>
     );
-    const { container, rerender } = render(shell(true));
+    const { container, rerender } = render(shell(false));
     const first = slide(sidebar(container));
+    rerender(shell(true));
     rerender(shell(false));
     rerender(shell(true));
     rerender(shell(false));
@@ -991,7 +1001,9 @@ describe('the sheet on its way out', () => {
         removeEventListener: () => {},
       })),
     );
-    const { container, rerender } = render(<Shell open breakpoint="lg" />);
+    const { container, rerender } = render(<Shell open={false} breakpoint="lg" />);
+    slide(sidebar(container));
+    rerender(<Shell open breakpoint="lg" />);
     expect(screen.getByRole('dialog')).toBe(sidebar(container));
     rerender(<Shell open breakpoint="md" />);
     expectGone(container);
@@ -1009,10 +1021,14 @@ describe('the sheet on its way out', () => {
         <AppShellMain>Main</AppShellMain>
       </AppShell>
     );
-    const { container, rerender } = render(shell(true));
+    const { container, rerender } = render(shell(false));
     slide(sidebar(container));
+    rerender(shell(true));
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
     rerender(shell(false));
-    expect(container.querySelector('header button')).toHaveFocus();
+    expect(focus.mock.contexts).toContain(container.querySelector('header button'));
+    const inSheet = sidebar(container).querySelector('.flg-app-shell-trigger');
+    expect(focus.mock.contexts).not.toContain(inSheet);
   });
 
   // `<Activity>` came with React 19.2; the run against React 18 has none.
@@ -1022,9 +1038,10 @@ describe('the sheet on its way out', () => {
         <Shell open={open} />
       </Activity>
     );
-    const { container, rerender } = render(shell(true, 'visible'));
+    const { container, rerender } = render(shell(false, 'visible'));
     const element = sidebar(container);
     const { finish } = slide(element);
+    rerender(shell(true, 'visible'));
     rerender(shell(false, 'visible'));
     rerender(shell(false, 'hidden'));
     expect(element.inert).toBeFalsy();

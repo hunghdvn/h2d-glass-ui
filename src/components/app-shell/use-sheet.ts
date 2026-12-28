@@ -4,8 +4,10 @@ import { focusFirst, isVisible, returnFocus } from '../../internal/focus';
 import { lockScroll } from '../../internal/lock-scroll';
 import { getTopModal } from '../../internal/modal-stack';
 import { hasOpenPopover } from '../../internal/popover';
+import { ended } from '../../internal/motion';
 import { isComposing } from '../../internal/roving';
 import { useIsoLayoutEffect } from '../../internal/use-iso-layout-effect';
+import { useWriteOnCommit } from '../../internal/use-write-on-commit';
 import { devWarn } from '../../internal/warn';
 import type { AppShellSetOpenOptions } from './app-shell-context';
 
@@ -80,9 +82,8 @@ export function useSheet({
   // back in the grid instead.
   const [drawn, setDrawn] = useState(false);
   const closing = drawn && !modal && !isWide;
-  // The sidebar while the shell holds it inert, on its way out, and where the close left the focus.
+  // The sidebar while the shell holds it inert, on its way out.
   const leaving = useRef<HTMLElement | null>(null);
-  const landed = useRef<Element | null>(null);
   const shutLeaving = useCallback((element: HTMLElement) => {
     if (element.inert) return;
     element.inert = true;
@@ -92,14 +93,16 @@ export function useSheet({
     if (leaving.current) leaving.current.inert = false;
     leaving.current = null;
   }, []);
-  // A window that is wide has no way out to wait for. The release is for the sheet's cleanup of the
-  // same commit: a new `breakpoint` can widen the window while the cleanup, which has the old query,
-  // still takes it for a narrow one.
+  // A window that is wide has no way out to wait for.
   useIsoLayoutEffect(() => {
-    if (!isWide) return;
-    releaseLeaving();
-    setDrawn(false);
-  }, [isWide, releaseLeaving]);
+    if (isWide) setDrawn(false);
+  }, [isWide]);
+  // The query of this commit, for the sheet's cleanup: its own is that of the commit that showed the
+  // sheet, and a new `breakpoint` can be what makes the window a wide one.
+  const queryNow = useRef(wideQuery);
+  useWriteOnCommit(() => {
+    queryNow.current = wideQuery;
+  });
   // What the shell made inert, so it releases that and nothing the caller made inert.
   const inerted = useRef(new Set<HTMLElement>());
   const modalRef = useRef(false);
@@ -222,7 +225,9 @@ export function useSheet({
     }
     const release = lockScroll();
     if (sidebar) focusFirst(sidebar);
-    setDrawn(true);
+    // Where nothing says what is moving (jsdom), there is no way out to draw, and a close does all
+    // there is to do in its own commit. A sidebar that is not there yet goes by the shell.
+    if (typeof (sidebar ?? shell)?.getAnimations === 'function') setDrawn(true);
 
     const onKeyDown = (event: KeyboardEvent) => {
       // While text is being composed, Esc is the input method's: it cancels the candidates.
@@ -252,7 +257,7 @@ export function useSheet({
       // shows (the close button, gone with the sheet; the head of an S2 sidebar, brand link and
       // all, which is `display: none` there) is lost, and an engine may keep it on the hidden
       // element rather than drop it to the body: either way it is taken to the trigger.
-      if (window.matchMedia?.(wideQuery).matches) {
+      if (window.matchMedia?.(queryNow.current).matches) {
         if (keep) return;
         const active = document.activeElement;
         if (active === null || active === document.body || !isVisible(active)) {
@@ -261,17 +266,20 @@ export function useSheet({
         return;
       }
       const gone = root.current?.querySelector<HTMLElement>(':scope > .flg-app-shell-sidebar');
-      // A trigger in the sidebar is still shown at this moment, and is about to go with it.
-      const visible = firstVisible([...triggers.current].filter((one) => !gone?.contains(one)));
+      // Whether the sidebar stays drawn for a way out, as the setup decided.
+      const slides = typeof gone?.getAnimations === 'function';
+      // A trigger in such a sidebar is still shown at this moment, and is about to go with it.
+      const visible = firstVisible(
+        [...triggers.current].filter((one) => !(slides && gone.contains(one))),
+      );
       if (!keep) returnFocus(from?.isConnected ? from : visible, sidebar, visible);
-      // The sidebar stays drawn while it slides out, and has to be shut before React, later in this
+      // A sidebar that stays drawn while it slides out has to be shut before React, later in this
       // commit, gives the focus back to the element that had it: it would take it from the trigger.
       // Focus still in it is let go, as it is when the sidebar leaves the layout at once.
-      if (!gone) return;
+      if (!gone || !slides) return;
       shutLeaving(gone);
       const held = document.activeElement;
       if (held instanceof HTMLElement && gone.contains(held)) held.blur();
-      landed.current = document.activeElement;
     };
   }, [modal, setOpen, wideQuery, root, skipLink, triggers, shutLeaving, releaseLeaving]);
 
@@ -283,23 +291,13 @@ export function useSheet({
     if (!closing) return undefined;
     const sidebar = root.current?.querySelector<HTMLElement>(':scope > .flg-app-shell-sidebar');
     if (sidebar) shutLeaving(sidebar);
-    // Where `inert` is not known (jsdom), React has just given the focus back to what had it in the
-    // sidebar, which was still there to take it: it goes where the close had left it.
-    const held = document.activeElement;
-    if (held instanceof HTMLElement && sidebar?.contains(held)) {
-      const to = landed.current;
-      if (to instanceof HTMLElement && to !== document.body) to.focus({ preventScroll: true });
-      else held.blur();
-    }
-    landed.current = null;
     const running = (sidebar?.getAnimations?.() ?? []).filter(
       (animation) => animation.effect?.getComputedTiming().endTime !== Number.POSITIVE_INFINITY,
     );
     let current = true;
     if (running.length === 0) setDrawn(false);
     else {
-      // A transition that is cancelled rejects: it has ended too.
-      void Promise.allSettled(running.map((animation) => animation.finished)).then(() => {
+      void ended(running).then(() => {
         if (current) setDrawn(false);
       });
     }

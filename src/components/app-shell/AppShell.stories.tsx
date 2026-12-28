@@ -974,6 +974,46 @@ export const SheetSlidesOutWithoutTheFocus: Story = {
   },
 };
 
+// The event a story sends to the parent that owns `breakpoint` to lower it.
+const WIDEN = 'demo-widen-by-breakpoint';
+
+/** A parent that gives the shell another breakpoint, from `lg` to `md`. */
+function LowersItsBreakpoint() {
+  const [breakpoint, setBreakpoint] = useState<'lg' | 'md'>('lg');
+  useEffect(() => {
+    const widen = () => setBreakpoint('md');
+    window.addEventListener(WIDEN, widen);
+    return () => window.removeEventListener(WIDEN, widen);
+  }, []);
+  return <DemoPage layout="sidebar" breakpoint={breakpoint} />;
+}
+
+/**
+ * A new `breakpoint` can make the window a wide one while the sheet is open, with no change of its
+ * size. That closes the sheet as a window that grew wide does: the focus stays on what the wide
+ * frame still shows. Skipped without trusted input.
+ */
+export const SheetKeepsTheFocusAsItsBreakpointWidensTheWindow: Story = {
+  tags: ['no-visual'],
+  render: () => <LowersItsBreakpoint />,
+  play: async () => {
+    const real = await realUserEvent();
+    if (!real) return;
+    await withViewport(async (viewport) => {
+      // Narrow for `lg` (1024px), wide for `md` (768px).
+      await viewport.set(900, 800);
+      await openSheet(real);
+      const link = firstLink();
+      link.focus();
+      await expect(link).toHaveFocus();
+      window.dispatchEvent(new Event(WIDEN));
+      await expectClosed();
+      await expect(getComputedStyle(cell()).position).not.toBe('fixed');
+      await expect(link).toHaveFocus();
+    });
+  },
+};
+
 /**
  * What a caller draws as a rail follows `data-rail`, which the root has only while the rail is in
  * effect. A shell that keeps `collapsed`, as one restored from a cookie does: on a wide screen the

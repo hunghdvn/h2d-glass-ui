@@ -42,6 +42,11 @@
     filter: drop-shadow(0 2px 4px color-mix(in srgb, var(--flg-accent-solid) 45%, transparent));
   }
 
+  /* What is drawn takes no pointer: it swells past its star when that is chosen, over the radio of
+     the next one. */
+  .flg-rating-shape {
+    pointer-events: none;
+  }
   /* The outline of a star: the glass of a control inside, and the muted line. */
   svg.flg-rating-shape {
     width: var(--flg-rating-size);

@@ -36,6 +36,16 @@ export interface RatingLabels {
   noValue: string;
 }
 
+/**
+ * The star just chosen swells: what is drawn of it, and not the star itself, whose radio would lie
+ * over the edge of the star before it for a moment and take a press meant for that one.
+ */
+function swell(star: Element | null) {
+  star?.querySelectorAll('.flg-rating-shape').forEach((shape) => pop(shape));
+  // The fill of a star is its `::after` (rating.css); an icon of the caller's has none.
+  if (!star?.hasAttribute('data-icon')) pop(star, '::after');
+}
+
 export type RatingProps = Omit<HTMLAttributes<HTMLDivElement>, 'defaultValue' | 'onChange'> & {
   /** The level, for a controlled Rating. `null` is not rated; leave it `undefined` for an uncontrolled one. */
   value?: number | null;
@@ -313,7 +323,7 @@ export const Rating = markAsFieldGroup(
                   aria-label={words.value(step, max, wordOf(step))}
                   onChange={(event) => {
                     choose(step);
-                    pop(event.currentTarget.closest('.flg-rating-star'));
+                    swell(event.currentTarget.closest('.flg-rating-star'));
                   }}
                   onClick={() => {
                     if (!arrowing.current) clear(step);

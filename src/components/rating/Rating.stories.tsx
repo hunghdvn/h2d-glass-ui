@@ -56,6 +56,12 @@ const radiosOf = (root: Element) =>
 const checkedOf = (root: Element) => radiosOf(root).find((radio) => radio.checked) ?? null;
 const labelOf = (root: Element) => root.querySelector('.flg-rating-label')?.textContent ?? null;
 
+const HEART = (
+  <svg viewBox="0 0 24 24" fill="currentColor">
+    <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+  </svg>
+);
+
 /**
  * S2 (a) to (h), in the card of the mockup: not rated, a value with words, the pointer over the
  * second star (the harness hovers it, through `data-visual-hover`), the keyboard focus, half a star,
@@ -198,17 +204,7 @@ export const RatingSizes: Story = {
       <Rating {...vi} size="sm" defaultValue={4} aria-label="Nhỏ" />
       <Rating {...vi} size="md" defaultValue={4} aria-label="Vừa" />
       <Rating {...vi} size="lg" defaultValue={4} aria-label="Lớn" />
-      <Rating
-        {...vi}
-        size="md"
-        defaultValue={3}
-        aria-label="Tim"
-        icon={
-          <svg viewBox="0 0 24 24" fill="currentColor">
-            <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
-          </svg>
-        }
-      />
+      <Rating {...vi} size="md" defaultValue={3} aria-label="Tim" icon={HEART} />
     </div>
   ),
   play: async ({ canvas }) => {
@@ -230,12 +226,19 @@ export const RatingSizes: Story = {
 
 const onPointerChange = fn();
 
-/** Choosing a star swells it once. Nothing swells when the page shows or when a level is cleared. */
+/**
+ * Choosing a star swells it once: what is drawn of it, and not its radio, which would lie over the
+ * edge of the star before it. Nothing swells when the page shows or when a level is cleared.
+ */
 export const RatingPop: Story = {
   tags: ['no-visual'],
   render: () => (
     <div style={{ '--flg-duration-normal': '10s' } as CSSProperties}>
       <Rating {...vi} aria-label="Điểm" defaultValue={2} />
+      <div data-flg-motion="lively" style={{ '--flg-duration-normal': '10s' } as CSSProperties}>
+        <Rating {...vi} aria-label="Sao" defaultValue={2} />
+        <Rating {...vi} aria-label="Tim" defaultValue={2} icon={HEART} />
+      </div>
     </div>
   ),
   play: async ({ canvas }) => {
@@ -248,14 +251,41 @@ export const RatingPop: Story = {
         .filter((animation) => !(animation instanceof CSSTransition));
     await expect(pops()).toHaveLength(0);
     await userEvent.click(radiosOf(root)[3]!);
-    const [swell, ...others] = pops();
-    await expect(others).toHaveLength(0);
-    await expect((swell!.effect as KeyframeEffect).target).toBe(star);
-    swell!.pause();
-    swell!.effect!.updateTiming({ easing: 'linear' });
-    swell!.currentTime = 5000;
-    await expect(Number(getComputedStyle(star).scale)).toBeCloseTo(1.175, 2);
-    swell!.cancel();
+    const shape = star.querySelector('.flg-rating-shape')!;
+    const parts = pops().map((animation) => animation.effect as KeyframeEffect);
+    await expect(parts.map((part) => [part.target, part.pseudoElement])).toEqual([
+      [shape, null],
+      [star, '::after'],
+    ]);
+    const hold = (animations: Animation[]) => {
+      for (const animation of animations) {
+        animation.pause();
+        animation.effect!.updateTiming({ easing: 'linear' });
+        animation.currentTime = 5000;
+      }
+    };
+    const swells = pops();
+    hold(swells);
+    await expect(Number(getComputedStyle(shape).scale)).toBeCloseTo(1.175, 2);
+    await expect(Number(getComputedStyle(star, '::after').scale)).toBeCloseTo(1.175, 2);
+    await expect(getComputedStyle(star).scale).toBe('none');
+    for (const animation of swells) animation.cancel();
+
+    // At its largest, in lively too, a star leaves the edges of its neighbours to them.
+    for (const name of ['Sao', 'Tim']) {
+      const group = canvas.getByRole('radiogroup', { name });
+      await userEvent.click(radiosOf(group)[3]!);
+      const both = group
+        .getAnimations({ subtree: true })
+        .filter((animation) => !(animation instanceof CSSTransition));
+      await expect(both).toHaveLength(2);
+      hold(both);
+      const { left, right, top, height } = starsOf(group)[3]!.getBoundingClientRect();
+      const under = (x: number) => document.elementFromPoint(x, top + height / 2);
+      await expect(under(left - 1)).toBe(radiosOf(group)[2]);
+      await expect(under(left + 1)).toBe(radiosOf(group)[3]);
+      await expect(under(right + 1)).toBe(radiosOf(group)[4]);
+    }
 
     await userEvent.click(radiosOf(root)[3]!);
     await expect(checkedOf(root)).toBeNull();

@@ -27,7 +27,15 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from '../components/dropdown-menu/DropdownMenu';
-import { MenuItem, MenuSub, MenuSubContent, MenuSubTrigger } from '../components/menu/Menu';
+import {
+  MenuItem,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuShortcut,
+  MenuSub,
+  MenuSubContent,
+  MenuSubTrigger,
+} from '../components/menu/Menu';
 import { MonthPicker } from '../components/month-picker/MonthPicker';
 import { Nav, NavGroup, NavItem } from '../components/nav/Nav';
 import { Popover, PopoverContent, PopoverTrigger } from '../components/popover/Popover';
@@ -76,12 +84,19 @@ const holdLeaving = async (copy: Element, time: number): Promise<Animation[]> =>
 };
 
 const isShown = (panel: Element) => panel.matches(':popover-open');
-/** Waits for a panel to be placed, and brings all that moves in it to its end. */
-const atRest = async (panel: Element) => {
-  await eventually(() => {
+/**
+ * Waits until Floating UI has put a panel in its place, which it writes in `left`. A `data-side`
+ * does not say so: most kinds of panel have one in their markup. A panel that opens again still has
+ * the `left` of the last time.
+ */
+const placed = (panel: HTMLElement) =>
+  eventually(() => {
     expect(isShown(panel)).toBe(true);
-    expect(panel).toHaveAttribute('data-side');
+    expect(panel.style.left).not.toBe('');
   });
+/** Waits for a panel to be placed, and brings all that moves in it to its end. */
+const atRest = async (panel: HTMLElement) => {
+  await placed(panel);
   for (const animation of panel.getAnimations({ subtree: true })) animation.finish();
 };
 
@@ -585,7 +600,7 @@ export const ClosedWhileItOpens: Story = {
     const project = canvas.getByRole('button', { name: 'Project' });
     await userEvent.click(project);
     const menu = canvas.getByRole('menu', { name: 'Project' });
-    await eventually(() => expect(menu).toHaveAttribute('data-side'));
+    await placed(menu);
     for (const animation of menu.getAnimations()) {
       animation.pause();
       // A fifth of the way: 60ms of the 300ms that it takes.
@@ -607,6 +622,98 @@ export const ClosedWhileItOpens: Story = {
     await expect(read(copy)).toEqual(drawn);
     await holdLeaving(copy, END);
     await expect(read(copy)).toEqual({ opacity: '0', scale: '0.92', translate: '0px -7px' });
+  },
+};
+
+/** The colours of an item of a menu, and of all that is in it. */
+const coloursOf = (menu: Element, index: number) => {
+  const item = menu.querySelectorAll('.flg-menu-item')[index]!;
+  return [item, ...item.querySelectorAll('*')].map((element) => {
+    // The wash of a normal item is a gradient, that of a danger item a colour.
+    const { backgroundColor, backgroundImage, borderTopColor, color } = getComputedStyle(element);
+    const name = element.getAttribute('class') ?? element.localName;
+    return `${name}: ${color} on ${backgroundColor} ${backgroundImage}, edge ${borderTopColor}`;
+  });
+};
+
+/**
+ * The item that is lit as a menu closes stays lit the same way in the copy, which never has the
+ * focus: a danger item with the danger wash, and its icon, shortcut and key in its own colour. The
+ * same with more contrast and in forced colours, which only Chromium can emulate.
+ */
+export const LitItemKeepsItsColours: Story = {
+  render: () => (
+    <div style={{ ...slowly, position: 'fixed', top: 8, left: 8 }}>
+      <DropdownMenu>
+        <DropdownMenuTrigger variant="secondary">File</DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <MenuItem icon={<CopyIcon />}>
+            Copy <MenuShortcut keys="mod+c" />
+          </MenuItem>
+          <MenuRadioGroup defaultValue="list">
+            <MenuRadioItem value="list">As a list</MenuRadioItem>
+          </MenuRadioGroup>
+          <MenuItem variant="danger" icon={<CopyIcon />}>
+            Delete <MenuShortcut>Del</MenuShortcut>
+          </MenuItem>
+          <MenuItem variant="danger" icon={<CopyIcon />}>
+            Erase <MenuShortcut keys="mod+backspace" />
+          </MenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    const real = await realUserEventFor('LitItemKeepsItsColours: Esc');
+    const opener = canvas.getByRole('button', { name: 'File' });
+    // Pressed from code, which moves no focus: the item still has it as the menu closes.
+    const press = () => opener.click();
+    const check = async (mode: string) => {
+      for (const close of real ? [press, () => real.keyboard('{Escape}')] : [press]) {
+        for (const name of ['Copy', 'As a list', 'Delete', 'Erase']) {
+          press();
+          const menu = await eventually(() => canvas.getByRole('menu', { name: 'File' }));
+          await atRest(menu);
+          const items = [...menu.querySelectorAll<HTMLElement>('.flg-menu-item')];
+          const item = items.find((one) => one.textContent.startsWith(name))!;
+          const index = items.indexOf(item);
+          items.at(index - 1)!.focus();
+          const unlit = coloursOf(menu, index);
+          item.focus();
+          const lit = coloursOf(menu, index);
+          // Without that, this would test nothing.
+          await expect(lit, `${mode}: ${name} is lit`).not.toEqual(unlit);
+
+          await close();
+          await eventually(() => expect(leavingOf('flg-menu')).not.toBeNull());
+          await expect(coloursOf(leavingOf('flg-menu')!, index), `${mode}: ${name}`).toEqual(lit);
+        }
+      }
+    };
+    await check('as it is');
+
+    // The Storybook UI has no `vitest/browser`, nor Esc.
+    if (!real) return;
+    const { cdp, server } = await import('vitest/browser');
+    if (server.browser !== 'chromium') return;
+    const session = cdp();
+    try {
+      for (const [name, value] of [
+        ['prefers-contrast', 'more'],
+        ['forced-colors', 'active'],
+      ] as const) {
+        await session.send('Emulation.setEmulatedMedia', {
+          features: [
+            { name: 'prefers-reduced-motion', value: 'no-preference' },
+            { name, value },
+          ],
+        });
+        await eventually(() => expect(matchMedia(`(${name}: ${value})`).matches).toBe(true));
+        await check(name);
+      }
+    } finally {
+      await restoreEmulatedMedia(session);
+    }
   },
 };
 

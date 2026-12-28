@@ -885,7 +885,7 @@ export const DateRangePicker = markAsFieldControl(
         {endHidden}
         <Leaving of={contentRef} open={open}>
           {/* The keys and presses are the calendar's and the presets'; the popup (a dialog, by
-            `dialog.popup`) sees the focus come and go, and an Esc that drops a start. */}
+              `dialog.popup`) sees the focus come and go, and an Esc that drops a start. */}
           <div
             {...dialog.popup}
             aria-label={labels?.dialog ?? 'Choose dates'}

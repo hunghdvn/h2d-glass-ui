@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
+import type { CSSProperties } from 'react';
 import { expect, fn, spyOn, userEvent, waitFor, within } from 'storybook/test';
 import {
   CopyIcon,
@@ -530,6 +531,95 @@ export const Submenu: Story = {
     }
     await waitFor(() => expect(sub.matches(':popover-open')).toBe(false));
     await expect(moveTo).toHaveAttribute('aria-expanded', 'false');
+  },
+};
+
+/**
+ * A submenu that is still opening is drawn smaller and nearer the trigger than where it will rest. The
+ * pointer that heads for it is let through all the same, also over a strip that the submenu covers at
+ * first and then draws back from.
+ */
+export const SubmenuStaysWhileItOpens: Story = {
+  tags: ['no-visual'],
+  render: (args) => (
+    <div style={corner}>
+      {(['soft', 'lively'] as const).map((level) => (
+        <div
+          key={level}
+          data-flg-motion={level}
+          style={{ '--flg-duration-normal': '10s' } as CSSProperties}
+        >
+          <DropdownMenu {...args}>
+            <DropdownMenuTrigger variant="secondary">{level}</DropdownMenuTrigger>
+            <ProjectMenu />
+          </DropdownMenu>
+        </div>
+      ))}
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    const real = await realUserEventFor('SubmenuStaysWhileItOpens: the moves of a real mouse');
+    if (!real) return;
+    for (const level of ['soft', 'lively']) {
+      const trigger = canvas.getByRole('button', { name: level });
+      await userEvent.click(trigger);
+      const menu = canvas.getByRole('menu', { name: level });
+      await waitFor(() => expect(menu).toHaveAttribute('data-side'));
+      const finish = (animations: Animation[]) => animations.forEach((one) => one.finish());
+      finish(menu.getAnimations({ subtree: true }));
+      const moveTo = within(menu).getByRole('menuitem', { name: 'Move to' });
+      await real.hover(moveTo);
+      const panel = await waitFor(() => {
+        const open = menu.querySelector<HTMLElement>('.flg-menu:popover-open');
+        expect(open).toHaveAttribute('data-side');
+        return open!;
+      });
+      const opening = panel.getAnimations();
+      const hold = () => {
+        for (const animation of opening) {
+          animation.pause();
+          animation.currentTime = 0;
+        }
+      };
+      hold();
+      const box = menu.getBoundingClientRect();
+      const row = moveTo.getBoundingClientRect();
+      // A strip that is covered at first and is the menu's again once the submenu rests.
+      const strip = panel.offsetLeft - 4;
+      await expect(panel.getBoundingClientRect().left).toBeLessThan(strip);
+      await expect(strip).toBeLessThan(box.right);
+      const grid = within(menu).getByRole('menuitemcheckbox', { name: 'Show grid' });
+      const across = grid.getBoundingClientRect().top + 10;
+      const to = (x: number, y: number) =>
+        real.hover(menu, { force: true, position: { x: x - box.left, y: y - box.top } });
+      const isOpen = () => expect(panel.matches(':popover-open')).toBe(true);
+      // See `Submenu`: the clock of the triangle stands still, so this tests where, not how fast.
+      const clock = spyOn(performance, 'now').mockReturnValue(performance.now());
+      try {
+        // Aimed at the submenu where it will rest: it gets there before the pointer does.
+        await to(row.right - 30, row.bottom + 4);
+        finish(opening);
+        await to(strip, across);
+        await expect(document.elementFromPoint(strip, across)).toBe(grid);
+        await expect(moveTo).toHaveFocus();
+        await isOpen();
+        // Into the submenu as it is drawn, which then draws back from under the pointer.
+        await real.hover(moveTo);
+        hold();
+        await to(row.right - 30, row.bottom + 4);
+        await to(strip, across);
+        await expect(panel.contains(document.elementFromPoint(strip, across))).toBe(true);
+        finish(opening);
+        await to(strip, across + 4);
+        await expect(document.elementFromPoint(strip, across + 4)).toBe(grid);
+        await expect(grid).not.toHaveFocus();
+        await isOpen();
+      } finally {
+        clock.mockRestore();
+      }
+      await userEvent.click(trigger);
+      await waitFor(() => expect(menu.matches(':popover-open')).toBe(false));
+    }
   },
 };
 

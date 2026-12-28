@@ -2,6 +2,23 @@
 // is still opening is scaled down. `offsetWidth`, `clientWidth` and the lengths of a style are of the
 // layout, which it does not change. Whatever compares the two needs one of them scaled.
 
+/**
+ * Where a `position: fixed` panel rests in the window, also while it is still opening: `offsetLeft`
+ * and its kin leave out the shift and the scale of the opening. They leave out the `zoom` of the page
+ * too, which an older engine does not tell.
+ */
+export function restingBox(panel: HTMLElement) {
+  const zoom = panel.currentCSSZoom ?? 1;
+  const left = panel.offsetLeft * zoom;
+  const top = panel.offsetTop * zoom;
+  return {
+    left,
+    top,
+    right: left + panel.offsetWidth * zoom,
+    bottom: top + panel.offsetHeight * zoom,
+  };
+}
+
 /** The layout pixels in one drawn pixel of `el`: 1 when it is not drawn. */
 export function layoutScale(el: HTMLElement, drawn = el.getBoundingClientRect().width): number {
   return drawn > 0 && el.offsetWidth > 0 ? el.offsetWidth / drawn : 1;

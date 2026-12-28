@@ -267,6 +267,14 @@ describe('the copy', () => {
     expect(real.querySelectorAll('li')).toHaveLength(2);
   });
 
+  it('has an empty shell for the hidden <select> of a Select, which has every option too', () => {
+    const options = '<option selected>one</option>'.repeat(1500);
+    const real = popover(`<select class="flg-select-native" multiple>${options}</select><p>b</p>`);
+    const copy = copyOf(real);
+    expect(copy.querySelector('select')).toBeEmptyDOMElement();
+    expect(copy.querySelector('p')).toHaveTextContent('b');
+  });
+
   it('has an empty shell, which is not open, for a modal <dialog> inside', () => {
     const real = popover(
       `<p>a</p><dialog open="" class="flg-dialog">${'<i></i>'.repeat(1500)}</dialog><p>b</p>`,

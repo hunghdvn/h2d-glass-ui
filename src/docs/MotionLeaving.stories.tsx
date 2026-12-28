@@ -1,9 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { useState } from 'react';
 import type { CSSProperties } from 'react';
-import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
+import { expect, fn, spyOn, userEvent, waitFor, within } from 'storybook/test';
 import { restoreEmulatedMedia } from '../../.storybook/emulated-media';
 import { CopyIcon } from '../../.storybook/icons';
-import { realUserEventFor } from '../../.storybook/real-input';
+import { realUserEventFor, settled } from '../../.storybook/real-input';
 import { afterLayout, withViewport } from '../../.storybook/viewport';
 import {
   AppShell,
@@ -12,6 +13,7 @@ import {
   AppShellSidebar,
 } from '../components/app-shell/AppShell';
 import { Button } from '../components/button/Button';
+import { Checkbox } from '../components/checkbox/Checkbox';
 import { Combobox, ComboboxItem } from '../components/combobox/Combobox';
 import {
   ContextMenu,
@@ -23,10 +25,26 @@ import { DatePicker } from '../components/date-picker/DatePicker';
 import { DateRangePicker } from '../components/date-range-picker/DateRangePicker';
 import { DateTimePicker } from '../components/date-time-picker/DateTimePicker';
 import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '../components/dialog/Dialog';
+import {
+  Drawer,
+  DrawerClose,
+  DrawerContent,
+  DrawerTitle,
+  DrawerTrigger,
+} from '../components/drawer/Drawer';
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from '../components/dropdown-menu/DropdownMenu';
+import { Input } from '../components/input/Input';
 import {
   MenuItem,
   MenuRadioGroup,
@@ -39,8 +57,12 @@ import {
 import { MonthPicker } from '../components/month-picker/MonthPicker';
 import { Nav, NavGroup, NavItem } from '../components/nav/Nav';
 import { Popover, PopoverContent, PopoverTrigger } from '../components/popover/Popover';
+import { Radio } from '../components/radio-group/Radio';
+import { RadioGroup } from '../components/radio-group/RadioGroup';
 import { Select, SelectItem } from '../components/select/Select';
 import { TimePicker } from '../components/time-picker/TimePicker';
+import { toast } from '../components/toast/toast';
+import { Toaster } from '../components/toast/Toaster';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../components/tooltip/Tooltip';
 
 // How things leave (spec phase 10 §3.3): the real one closes at once, and a copy of it fades. No
@@ -81,6 +103,15 @@ const holdLeaving = async (copy: Element, time: number): Promise<Animation[]> =>
     animation.currentTime = time;
   }
   return animations;
+};
+
+const expectSamePlace = async (at: DOMRect, before: DOMRect, what: string) => {
+  for (const part of ['left', 'top', 'width', 'height'] as const) {
+    await expect(
+      Math.abs(at[part] - before[part]),
+      `${what}: ${part} is ${at[part]}, was ${before[part]}`,
+    ).toBeLessThanOrEqual(0.1);
+  }
 };
 
 const isShown = (panel: Element) => panel.matches(':popover-open');
@@ -232,13 +263,7 @@ export const PanelsLeaveTowardsTheirTrigger: Story = {
           await expect(copy.getAnimations()[0]!.playState).toBe('running');
 
           await holdLeaving(copy, 0);
-          const at = copy.getBoundingClientRect();
-          for (const part of ['left', 'top', 'width', 'height'] as const) {
-            await expect(
-              Math.abs(at[part] - before[part]),
-              `${name}: ${part} is ${at[part]}, was ${before[part]}`,
-            ).toBeLessThanOrEqual(0.1);
-          }
+          await expectSamePlace(copy.getBoundingClientRect(), before, name);
 
           const animations = await holdLeaving(copy, END);
           const { opacity, scale, translate } = getComputedStyle(copy);
@@ -824,6 +849,544 @@ export const ReducedMotionLeavesNothing: Story = {
       if (found === null) page.removeAttribute('data-flg-motion-always');
       else page.setAttribute('data-flg-motion-always', found);
       await restoreEmulatedMedia(session);
+    }
+  },
+};
+
+/** Opens a dialog that is somewhere in `page` with its trigger, and waits until it is at rest. */
+const openDialog = async (page: HTMLElement, trigger: string, name: string) => {
+  await userEvent.click(within(page).getByRole('button', { name: trigger }));
+  const dialog = await within(page).findByRole<HTMLDialogElement>('dialog', { name });
+  await settled(dialog);
+  return dialog;
+};
+/** The copy of a dialog, and the copy of its panel in it. */
+const leavingDialog = async () => {
+  const copy = await eventually(() => {
+    const leaving = leavingOf('flg-dialog');
+    expect(leaving, 'the dialog leaves a copy').not.toBeNull();
+    return leaving!;
+  });
+  return { copy, panel: copy.firstElementChild as HTMLElement };
+};
+/** Lets a copy that is held go on to its end, and waits until it is gone. */
+const letGo = async (copy: HTMLElement) => {
+  for (const animation of await holdLeaving(copy, END)) animation.finish();
+  await eventually(() => expect(copy.isConnected).toBe(false));
+};
+/** Drags a movable dialog by its title. Dispatched, as a pointer that the browser does not know. */
+const dragBy = (title: Element, x: number, y: number) => {
+  const { left, top } = title.getBoundingClientRect();
+  const send = (target: EventTarget, type: string, dx: number, dy: number) =>
+    target.dispatchEvent(
+      new PointerEvent(type, {
+        bubbles: true,
+        pointerId: 21,
+        isPrimary: true,
+        pointerType: 'mouse',
+        button: 0,
+        buttons: type === 'pointerup' ? 0 : 1,
+        clientX: left + 10 + dx,
+        clientY: top + 5 + dy,
+      }),
+    );
+  send(title, 'pointerdown', 0, 0);
+  send(document, 'pointermove', x, y);
+  send(document, 'pointerup', x, y);
+};
+
+/** A Dialog, and one that can be moved. Below 640px nothing can. */
+const TwoDialogs = () => (
+  <>
+    {(['Plain', 'Movable'] as const).map((name) => (
+      <Dialog key={name}>
+        <DialogTrigger variant="secondary">{name}</DialogTrigger>
+        <DialogContent movable={name === 'Movable'}>
+          <DialogHeader>
+            <DialogTitle>{name} dialog</DialogTitle>
+          </DialogHeader>
+          <DialogClose>Done</DialogClose>
+        </DialogContent>
+      </Dialog>
+    ))}
+  </>
+);
+
+/**
+ * A Dialog closes at once, and a copy of it leaves the way it came: it fades, sinks one and a half
+ * `motion-shift` and shrinks to `motion-scale`, while what is behind it clears. A movable one
+ * leaves from where it was dragged to. By then the page is the user's again: it scrolls, the focus is
+ * on the trigger, and what is under the copy can be pressed.
+ */
+export const DialogLeaves: Story = {
+  parameters: { stage: 'page' },
+  render: () => (
+    // A page that scrolls: its scrollbar is back as soon as the dialog is closed.
+    <div data-testid="frame" style={{ ...slowly, height: 3000 }}>
+      <TwoDialogs />
+    </div>
+  ),
+  play: async ({ canvas, canvasElement }) => {
+    const frame = canvas.getByTestId('frame');
+    const check = async (names: string[]) => {
+      for (const level of ['soft', 'lively'] as const) {
+        frame.setAttribute('data-flg-motion', level);
+        for (const name of names) {
+          const dialog = await openDialog(canvasElement, name, `${name} dialog`);
+          const real = dialog.querySelector('.flg-dialog-panel')!;
+          const dragged = name === 'Movable' ? '40px 30px' : 'none';
+          if (name === 'Movable') {
+            dragBy(within(dialog).getByRole('heading'), 40, 30);
+            await settled(dialog);
+          }
+          await expect(getComputedStyle(real).translate).toBe(dragged);
+          const before = real.getBoundingClientRect();
+
+          await userEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
+          const { copy, panel } = await leavingDialog();
+          const animations = await holdLeaving(copy, 0);
+          await expect(animations).toHaveLength(2);
+          await expect(dialog.open).toBe(false);
+          await expect(document.documentElement.style.overflow).toBe('');
+          const trigger = canvas.getByRole('button', { name });
+          await expect(trigger).toHaveFocus();
+          const { left, top, width, height } = trigger.getBoundingClientRect();
+          await expect(
+            trigger.contains(document.elementFromPoint(left + width / 2, top + height / 2)),
+          ).toBe(true);
+
+          const style = getComputedStyle(panel);
+          const behind = getComputedStyle(copy, '::backdrop');
+          await expectSamePlace(panel.getBoundingClientRect(), before, name);
+          await expect([style.opacity, behind.opacity]).toEqual(['1', '1']);
+          await holdLeaving(copy, END);
+          await expect(style.transform).toBe(
+            level === 'lively'
+              ? 'matrix(0.8, 0, 0, 0.8, 0, 45)'
+              : 'matrix(0.92, 0, 0, 0.92, 0, 21)',
+          );
+          await expect([style.opacity, behind.opacity]).toEqual(['0', '0']);
+          await expect([style.translate, style.scale]).toEqual([dragged, 'none']);
+          await letGo(copy);
+        }
+      }
+    };
+    // The Storybook UI has no way to set the width from here.
+    const ran = await withViewport(async (viewport) => {
+      await viewport.set(1280, 720);
+      await check(['Plain', 'Movable']);
+      return true;
+    });
+    if (ran !== true) await check(['Plain']);
+  },
+};
+
+const sides = ['right', 'left', 'top', 'bottom'] as const;
+
+/** A Drawer slides out over the edge it came from, and does not fade: only what is behind it does. */
+export const DrawerLeavesByItsEdge: Story = {
+  render: () => (
+    <div data-testid="frame" style={slowly}>
+      {sides.map((side) => (
+        <Drawer key={side}>
+          <DrawerTrigger variant="secondary">{side}</DrawerTrigger>
+          <DrawerContent side={side}>
+            <DrawerTitle>Invoice details</DrawerTitle>
+            <DrawerClose>Done</DrawerClose>
+          </DrawerContent>
+        </Drawer>
+      ))}
+    </div>
+  ),
+  play: async ({ canvas, canvasElement }) => {
+    for (const level of ['soft', 'lively'] as const) {
+      canvas.getByTestId('frame').setAttribute('data-flg-motion', level);
+      for (const side of sides) {
+        const dialog = await openDialog(canvasElement, side, 'Invoice details');
+        const before = dialog.querySelector('.flg-drawer-panel')!.getBoundingClientRect();
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
+        const { copy, panel } = await leavingDialog();
+        await expect(dialog.open).toBe(false);
+
+        await holdLeaving(copy, 0);
+        const style = getComputedStyle(panel);
+        const behind = getComputedStyle(copy, '::backdrop');
+        await expectSamePlace(panel.getBoundingClientRect(), before, side);
+        await expect([style.opacity, behind.opacity]).toEqual(['1', '1']);
+        await holdLeaving(copy, END / 2);
+        await expect(style.opacity).toBe('1');
+        await holdLeaving(copy, END);
+        // All of it is past the edge, and 16px more, for its shadow.
+        const { m41, m42 } = new DOMMatrixReadOnly(style.transform);
+        const x = { right: 1, left: -1, top: 0, bottom: 0 }[side] * (before.width + 16);
+        const y = { right: 0, left: 0, top: -1, bottom: 1 }[side] * (before.height + 16);
+        await expect(Math.abs(m41 - x), `${side}: x is ${m41}`).toBeLessThanOrEqual(0.1);
+        await expect(Math.abs(m42 - y), `${side}: y is ${m42}`).toBeLessThanOrEqual(0.1);
+        await expect([style.opacity, behind.opacity]).toEqual(['1', '0']);
+        await letGo(copy);
+      }
+    }
+  },
+};
+
+/** Closed on its way in, a Dialog and a Drawer go back from where they are drawn. */
+export const DialogClosedWhileItOpens: Story = {
+  render: () => (
+    <div style={{ ...slowly, '--flg-duration-normal': '10s' } as CSSProperties}>
+      <TwoDialogs />
+      <Drawer>
+        <DrawerTrigger variant="secondary">Drawer</DrawerTrigger>
+        <DrawerContent>
+          <DrawerTitle>Drawer dialog</DrawerTitle>
+          <DrawerClose>Done</DrawerClose>
+        </DrawerContent>
+      </Drawer>
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    const read = (dialog: Element) => {
+      const { opacity, transform, translate, scale } = getComputedStyle(dialog.firstElementChild!);
+      const behind = getComputedStyle(dialog, '::backdrop').opacity;
+      return { opacity, transform, translate, scale, behind };
+    };
+    const check = async (names: string[]) => {
+      for (const name of names) {
+        await userEvent.click(canvas.getByRole('button', { name }));
+        const dialog = canvas.getByRole<HTMLDialogElement>('dialog', { name: `${name} dialog` });
+        // Its backdrop, and what moves of its panel.
+        const count = name === 'Drawer' ? 2 : 3;
+        await eventually(() => expect(dialog.getAnimations({ subtree: true })).toHaveLength(count));
+        if (name === 'Movable') dragBy(within(dialog).getByRole('heading'), 40, 30);
+        for (const animation of dialog.getAnimations({ subtree: true })) {
+          animation.pause();
+          animation.currentTime = 1000;
+        }
+        const drawn = read(dialog);
+        // Without that, this would test nothing.
+        await expect(drawn.transform).not.toBe('none');
+        await expect(drawn.translate).toBe(name === 'Movable' ? '40px 30px' : 'none');
+        await expect(Number(drawn.behind)).toBeGreaterThan(0);
+        await expect(Number(drawn.behind)).toBeLessThan(1);
+
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
+        const { copy } = await leavingDialog();
+        await holdLeaving(copy, 0);
+        await expect({ name, ...read(copy) }).toEqual({ name, ...drawn });
+        await holdLeaving(copy, END);
+        await expect(read(copy).translate).toBe(drawn.translate);
+        await expect(read(copy).behind).toBe('0');
+        await letGo(copy);
+      }
+    };
+    const ran = await withViewport(async (viewport) => {
+      await viewport.set(1280, 720);
+      await check(['Plain', 'Movable', 'Drawer']);
+      return true;
+    });
+    if (ran !== true) await check(['Plain', 'Drawer']);
+  },
+};
+
+/**
+ * What was typed, chosen and scrolled in a Dialog is in its copy, whether the app closes it or a
+ * `<form method="dialog">`, which the browser closes by itself. The radio of the page that has the
+ * same name keeps its mark.
+ */
+export const CopyKeepsWhatWasTyped: Story = {
+  render: () => (
+    <div style={slowly}>
+      <RadioGroup aria-label="Plan of the page" name="plan" defaultValue="page">
+        <Radio value="page">As it is</Radio>
+      </RadioGroup>
+      <Dialog>
+        <DialogTrigger variant="secondary">Edit</DialogTrigger>
+        <DialogContent>
+          <DialogTitle>Edit the plan</DialogTitle>
+          <form method="dialog">
+            <Input aria-label="Name" />
+            <RadioGroup aria-label="Plan" name="plan" defaultValue="month">
+              <Radio value="month">By month</Radio>
+              <Radio value="year">By year</Radio>
+            </RadioGroup>
+            <Checkbox indeterminate>All the seats</Checkbox>
+            <div data-testid="terms" style={{ height: 60, overflow: 'auto' }}>
+              <div style={{ height: 400 }}>Terms</div>
+            </div>
+            <Button type="submit">Save</Button>
+          </form>
+          <DialogClose>Cancel</DialogClose>
+        </DialogContent>
+      </Dialog>
+    </div>
+  ),
+  play: async ({ canvas, canvasElement }) => {
+    for (const close of ['Cancel', 'Save']) {
+      const dialog = await openDialog(canvasElement, 'Edit', 'Edit the plan');
+      const inside = within(dialog);
+      await userEvent.type(inside.getByRole('textbox', { name: 'Name' }), 'Half a na');
+      await userEvent.click(inside.getByRole('radio', { name: 'By year' }));
+      inside.getByTestId('terms').scrollTop = 120;
+      await userEvent.click(inside.getByRole('button', { name: close }));
+      const { copy } = await leavingDialog();
+      await expect(dialog.open).toBe(false);
+
+      const of = <T extends Element>(selector: string) => copy.querySelector<T>(selector)!;
+      await expect(of<HTMLInputElement>('.flg-input input').value).toBe('Half a na');
+      await expect(of<HTMLInputElement>('[value="year"]').checked).toBe(true);
+      await expect(of<HTMLInputElement>('[value="month"]').checked).toBe(false);
+      await expect(of<HTMLInputElement>('[type="checkbox"]').indeterminate).toBe(true);
+      await expect(of('[data-testid="terms"]').scrollTop).toBe(120);
+      await expect(canvas.getByRole('radio', { name: 'As it is' })).toBeChecked();
+      await expect(copiesOf('flg-dialog')).toHaveLength(1);
+      await letGo(copy);
+    }
+  },
+};
+
+/**
+ * A menu, a tooltip and a list that are closed in a Dialog are in its DOM all the same. None of them
+ * comes up in the copy, and the 1500 options of the list do not stand in its way.
+ */
+export const ClosedMenusStayClosed: Story = {
+  render: () => (
+    <div style={slowly}>
+      <Dialog>
+        <DialogTrigger variant="secondary">Edit</DialogTrigger>
+        <DialogContent>
+          <DialogTitle>Edit the order</DialogTitle>
+          <DropdownMenu>
+            <DropdownMenuTrigger variant="secondary">More</DropdownMenuTrigger>
+            <DropdownMenuContent>
+              <MenuItem>Archive</MenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <Tooltip>
+            <TooltipTrigger>
+              <Button variant="ghost">Copy link</Button>
+            </TooltipTrigger>
+            <TooltipContent>Copies the address of this order</TooltipContent>
+          </Tooltip>
+          <Select aria-label="Customer" defaultValue="1">
+            {Array.from({ length: 1500 }, (_, index) => (
+              <SelectItem key={index} value={String(index)}>
+                Customer {index}
+              </SelectItem>
+            ))}
+          </Select>
+          <DialogClose>Done</DialogClose>
+        </DialogContent>
+      </Dialog>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const dialog = await openDialog(canvasElement, 'Edit', 'Edit the order');
+    // Without that, this would test nothing.
+    await expect(dialog.querySelectorAll('.flg-menu-item').length).toBeGreaterThan(1500);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
+    const { copy } = await leavingDialog();
+    const popups = [...copy.querySelectorAll('[popover], .flg-menu-item')];
+    await expect(popups).not.toHaveLength(0);
+    await expect(popups.filter((one) => one.getClientRects().length > 0)).toEqual([]);
+  },
+};
+
+/** A Dialog that opens again in the frame in which it closed is there alone, and is a new one. */
+export const ReopenedAtOnce: Story = {
+  render: () => (
+    <div style={slowly}>
+      <Dialog>
+        <DialogTrigger variant="secondary">Edit</DialogTrigger>
+        <DialogContent>
+          <DialogTitle>Edit the name</DialogTitle>
+          <Input aria-label="Name" />
+          <DialogClose>Cancel</DialogClose>
+        </DialogContent>
+      </Dialog>
+    </div>
+  ),
+  play: async ({ canvas, canvasElement }) => {
+    const trigger = canvas.getByRole('button', { name: 'Edit' });
+    const dialog = await openDialog(canvasElement, 'Edit', 'Edit the name');
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Half a na');
+    // Pressed from code. React renders in a microtask, which each `await` lets go first, so both
+    // presses are in one task, and no frame is drawn between them.
+    within(dialog).getByRole('button', { name: 'Cancel' }).click();
+    await Promise.resolve();
+    const closed = { open: dialog.open, copies: copiesOf('flg-dialog').length };
+    trigger.click();
+    await Promise.resolve();
+    const again = { open: dialog.open, copies: copiesOf('flg-dialog').length };
+    await expect(closed).toEqual({ open: false, copies: 1 });
+    await expect(again).toEqual({ open: true, copies: 0 });
+    await expect(within(dialog).getByRole('textbox', { name: 'Name' })).toHaveValue('');
+    // Nor does one come later.
+    await afterLayout();
+    await expect(copiesOf('flg-dialog')).toHaveLength(0);
+  },
+};
+
+/** A Dialog that is on the page only while it is open, with an element around it. */
+function EditedInPlace() {
+  const [editing, setEditing] = useState(false);
+  return (
+    <div data-testid="frame" style={slowly}>
+      <Button onClick={() => setEditing(true)}>Edit</Button>
+      {editing ? (
+        <div>
+          <Dialog open onOpenChange={setEditing}>
+            <DialogContent>
+              <DialogTitle>Edit the name</DialogTitle>
+              <DialogClose>Done</DialogClose>
+            </DialogContent>
+          </Dialog>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * A Dialog that the app takes out while it is open, with all that is around it, leaves a copy as
+ * well: at the end of the nearest element around it that is still on the page.
+ */
+export const UnmountedWhileOpen: Story = {
+  render: () => <EditedInPlace />,
+  play: async ({ canvas, canvasElement }) => {
+    const error = spyOn(console, 'error');
+    try {
+      const dialog = await openDialog(canvasElement, 'Edit', 'Edit the name');
+      const before = dialog.querySelector('.flg-dialog-panel')!.getBoundingClientRect();
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
+      const { copy, panel } = await leavingDialog();
+      await expect(dialog.isConnected).toBe(false);
+      await expect(copy.parentElement).toBe(canvas.getByTestId('frame'));
+      await expect(copiesOf('flg-dialog')).toHaveLength(1);
+      await expect(canvas.getByRole('button', { name: 'Edit' })).toHaveFocus();
+      await holdLeaving(copy, 0);
+      await expectSamePlace(panel.getBoundingClientRect(), before, 'the panel');
+      await letGo(copy);
+      await expect(copiesOf('flg-dialog')).toHaveLength(0);
+      await expect(error).not.toHaveBeenCalled();
+    } finally {
+      error.mockRestore();
+    }
+  },
+};
+
+/** An order that asks before it is deleted. To delete it closes the question and the order. */
+function AskedInside({ kind }: { kind: 'Dialog' | 'Drawer' }) {
+  const [open, setOpen] = useState(false);
+  const question = (
+    <Dialog>
+      <DialogTrigger variant="danger">Delete</DialogTrigger>
+      <DialogContent size="sm">
+        <DialogTitle>Delete the order?</DialogTitle>
+        <DialogClose onClick={() => setOpen(false)}>Delete it</DialogClose>
+      </DialogContent>
+    </Dialog>
+  );
+  if (kind === 'Drawer') {
+    return (
+      <Drawer open={open} onOpenChange={setOpen}>
+        <DrawerTrigger variant="secondary">Drawer</DrawerTrigger>
+        <DrawerContent>
+          <DrawerTitle>Order</DrawerTitle>
+          {question}
+        </DrawerContent>
+      </Drawer>
+    );
+  }
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger variant="secondary">Dialog</DialogTrigger>
+      <DialogContent>
+        <DialogTitle>Order</DialogTitle>
+        {question}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * A question inside a Dialog, or a Drawer, that closes together with it is gone at once. One copy
+ * fades, that of the one around it, and nothing of the question is drawn in it.
+ */
+export const NestedDialogsLeaveAsOne: Story = {
+  render: () => (
+    <div style={slowly}>
+      <AskedInside kind="Dialog" />
+      <AskedInside kind="Drawer" />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    for (const kind of ['Dialog', 'Drawer'] as const) {
+      const outer = await openDialog(canvasElement, kind, 'Order');
+      const inner = await openDialog(outer, 'Delete', 'Delete the order?');
+      await userEvent.click(within(inner).getByRole('button', { name: 'Delete it' }));
+      const { copy } = await leavingDialog();
+      await expect(outer.open || inner.open).toBe(false);
+      // One that came later would be here by now.
+      await afterLayout();
+      await expect(copiesOf('flg-dialog')).toEqual([copy]);
+      await expect(outer.nextElementSibling).toBe(copy);
+      // The place of the question is still there, for the CSS that counts elements.
+      const nested = [...copy.querySelectorAll(':scope .flg-dialog, :scope .flg-dialog *')];
+      await expect(nested).not.toHaveLength(0);
+      await expect(nested.filter((one) => one.getClientRects().length > 0)).toEqual([]);
+      await letGo(copy);
+    }
+  },
+};
+
+/**
+ * A toast that shows as a Dialog closes goes back to the page, above the copy: under it, it would be
+ * blurred until the copy is gone. Closed by the app, by the browser, and taken out while it is open.
+ */
+export const ToastsStayAboveTheCopy: Story = {
+  beforeEach: () => {
+    toast.dismiss();
+    return () => toast.dismiss();
+  },
+  render: () => (
+    <div style={slowly}>
+      <Toaster />
+      <Dialog>
+        <DialogTrigger variant="secondary">Rename</DialogTrigger>
+        <DialogContent>
+          <DialogTitle>Rename the order</DialogTitle>
+          <form method="dialog">
+            <Button type="submit">Save</Button>
+          </form>
+          <DialogClose>Cancel</DialogClose>
+        </DialogContent>
+      </Dialog>
+      <EditedInPlace />
+    </div>
+  ),
+  play: async ({ canvas, canvasElement }) => {
+    toast.success({ title: 'Saved', duration: Infinity });
+    for (const [trigger, name, close] of [
+      ['Rename', 'Rename the order', 'Cancel'],
+      ['Rename', 'Rename the order', 'Save'],
+      ['Edit', 'Edit the name', 'Done'],
+    ] as const) {
+      const dialog = await openDialog(canvasElement, trigger, name);
+      await eventually(() => expect(within(dialog).getByText('Saved')).toBeVisible());
+      await userEvent.click(within(dialog).getByRole('button', { name: close }));
+      const { copy } = await leavingDialog();
+      const text = await eventually(() => {
+        const found = canvas.getByText('Saved');
+        expect(found.closest('.flg-toaster')!.matches(':popover-open')).toBe(true);
+        return found;
+      });
+      // The copy covers the window, so were it above the toast, it would be found there.
+      copy.inert = false;
+      copy.style.pointerEvents = 'auto';
+      const { left, top } = text.getBoundingClientRect();
+      const { x, y } = canvas.getByRole('button', { name: trigger }).getBoundingClientRect();
+      await expect(copy.contains(document.elementFromPoint(x + 5, y + 5))).toBe(true);
+      await expect(document.elementFromPoint(left + 5, top + 5), close).toBe(text);
+      await letGo(copy);
     }
   },
 };

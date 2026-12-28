@@ -19,8 +19,9 @@
        panel that starts off-screen would scroll the frame to it and cancel the drawer's slide-in. */
     overflow: clip;
   }
-  /* Only while open: the closed <dialog> keeps the browser's display: none. */
-  .flg-dialog[open] {
+  /* Only while open: the closed <dialog> keeps the browser's display: none. The copy that fades as it
+     closes (leaving.css) is a <div>, with no `open`. */
+  .flg-dialog:is([open], [data-flg-leaving]) {
     display: grid;
     place-items: center;
   }
@@ -58,14 +59,32 @@
     width: 640px;
   }
 
-  /* Enter animations (spec §3.5, phase 10 §3.3); there is no exit animation yet. The panel rises
-     and grows with `transform` alone: `translate` and `scale` are a movable panel's, below. Its fade
-     is on the spring of that rise, so it is opaque when it passes its size; the backdrop's is not. */
+  /* Enter animations (spec §3.5, phase 10 §3.3). The panel rises and grows with `transform` alone:
+     `translate` and `scale` are a movable panel's, below. Its fade is on the spring of that rise, so
+     it is opaque when it passes its size; the backdrop's is not. */
   @starting-style {
     .flg-dialog[open]::backdrop {
       opacity: 0;
     }
     .flg-dialog[open] .flg-dialog-panel {
+      opacity: 0;
+      transform: translateY(calc(1.5 * var(--flg-motion-shift))) scale(var(--flg-motion-scale));
+    }
+  }
+  /* What leaves is a copy, and it goes back the same way, also with `transform` alone. It starts from
+     where the dialog was drawn, which can be on its way in: `--flg-leaving-backdrop` is how far the
+     backdrop had come (src/internal/leaving.ts). */
+  .flg-dialog[data-flg-leaving]::backdrop {
+    opacity: var(--flg-leaving-backdrop, 1);
+    transition: none;
+    animation: flg-leave-fade var(--flg-duration-exit) var(--flg-ease-exit) forwards;
+  }
+  .flg-dialog[data-flg-leaving] > .flg-dialog-panel {
+    transition: none;
+    animation: flg-leave-dialog var(--flg-duration-exit) var(--flg-ease-exit) forwards;
+  }
+  @keyframes flg-leave-dialog {
+    to {
       opacity: 0;
       transform: translateY(calc(1.5 * var(--flg-motion-shift))) scale(var(--flg-motion-scale));
     }
@@ -214,7 +233,7 @@
   .flg-dialog[data-kind='drawer'] {
     padding: 0;
   }
-  .flg-dialog[data-kind='drawer'][open] {
+  .flg-dialog[data-kind='drawer']:is([open], [data-flg-leaving]) {
     display: flex;
   }
   .flg-dialog[data-kind='drawer'][data-variant='floating'] {
@@ -278,6 +297,40 @@
       transform: translateY(calc(-100% - 16px));
     }
     .flg-dialog[open][data-side='bottom'] .flg-drawer-panel {
+      transform: translateY(calc(100% + 16px));
+    }
+  }
+  /* The copy slides out over the same edge, and does not fade. */
+  .flg-dialog[data-flg-leaving] > .flg-drawer-panel {
+    transition: none;
+    animation: flg-leave-right var(--flg-duration-exit) var(--flg-ease-exit) forwards;
+  }
+  .flg-dialog[data-flg-leaving][data-side='left'] > .flg-drawer-panel {
+    animation-name: flg-leave-left;
+  }
+  .flg-dialog[data-flg-leaving][data-side='top'] > .flg-drawer-panel {
+    animation-name: flg-leave-top;
+  }
+  .flg-dialog[data-flg-leaving][data-side='bottom'] > .flg-drawer-panel {
+    animation-name: flg-leave-bottom;
+  }
+  @keyframes flg-leave-right {
+    to {
+      transform: translateX(calc(100% + 16px));
+    }
+  }
+  @keyframes flg-leave-left {
+    to {
+      transform: translateX(calc(-100% - 16px));
+    }
+  }
+  @keyframes flg-leave-top {
+    to {
+      transform: translateY(calc(-100% - 16px));
+    }
+  }
+  @keyframes flg-leave-bottom {
+    to {
       transform: translateY(calc(100% + 16px));
     }
   }

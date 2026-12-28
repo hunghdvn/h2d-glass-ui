@@ -29,9 +29,10 @@ const UNFIT = 'iframe, video, audio, object, embed, [is]';
  * thousand options. An open one, and a modal `<dialog>` such as a confirmation, is in the top
  * layer, where its copy would not be: that of the dialog would be drawn inside this panel. The tag
  * stays, so that `:last-child` and its like still match the same elements. A `<dialog open>` that
- * is not modal is part of the panel, and is copied with it.
+ * is not modal is part of the panel, and is copied with it. The hidden `<select>` behind a Select has
+ * an option for each of its items as well, and is never drawn.
  */
-const SHELL = '[popover], .flg-toast-host, dialog:modal';
+const SHELL = '[popover], .flg-toast-host, dialog:modal, .flg-select-native';
 
 /**
  * What no element of a copy keeps, beside its `id`: what the page knows it by, and what it points
@@ -208,7 +209,7 @@ export function takeCopy(real: HTMLElement, frame?: HTMLElement): boolean {
     if (left !== 0 || top !== 0) {
       scrolled.push({ element: twinOf(element, real, copy)!, left, top });
     }
-    if (element instanceof HTMLSelectElement) {
+    if (element instanceof HTMLSelectElement && !content.shells.has(element)) {
       choose(element, twinOf(element, real, copy)!);
     } else if (element instanceof HTMLCanvasElement && element.width > 0 && element.height > 0) {
       twinOf(element, real, copy)!.getContext('2d')?.drawImage(element, 0, 0);

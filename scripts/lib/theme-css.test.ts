@@ -240,7 +240,8 @@ describe('motion', () => {
 
   it('stops every level under prefers-reduced-motion, unless the page opts out', () => {
     expect(SEL.reducedMotion).toBe(
-      ':root:not([data-flg-motion-always]), :root:not([data-flg-motion-always]) [data-flg-motion]',
+      ":root:is(:not([data-flg-motion-always]), [data-flg-motion-always='false']), " +
+        ":root:is(:not([data-flg-motion-always]), [data-flg-motion-always='false']) [data-flg-motion]",
     );
     const body = blockBody(css, SEL.reducedMotion, '@media (prefers-reduced-motion: reduce)');
     for (const line of [

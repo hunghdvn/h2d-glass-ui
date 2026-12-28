@@ -40,7 +40,12 @@ function selectorsOf(list: string): string[] {
       from = at + 1;
     }
   }
-  return [...selectors, list.slice(from)].map((one) => one.replace(/\s+/g, ' ').trim());
+  return [...selectors, list.slice(from)].map((one) =>
+    one
+      .replace(/\s+/g, ' ')
+      .replace(/\( | \)/g, (found) => found.trim())
+      .trim(),
+  );
 }
 
 /** Every selector of every rule in those blocks, as `file: selector`. */
@@ -64,8 +69,9 @@ describe('the hand-written rules of reduced motion', () => {
   it('lets data-flg-motion-always turn off every hand-written rule of reduced motion', () => {
     const selectors = reducedMotionSelectors();
     expect(selectors.length).toBeGreaterThanOrEqual(9);
-    expect(
-      selectors.filter((one) => !one.includes(': :where(:root:not([data-flg-motion-always])')),
-    ).toEqual([]);
+    // The attribute written as "false", as React writes it, counts as absent.
+    const stopped =
+      ": :where(:root:is(:not([data-flg-motion-always]), [data-flg-motion-always='false'])";
+    expect(selectors.filter((one) => !one.includes(stopped))).toEqual([]);
   });
 });

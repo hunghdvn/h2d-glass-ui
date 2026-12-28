@@ -12,6 +12,8 @@ export type ThemeValues = Pick<
   | 'reducedMotion'
 >;
 
+const NOT_ALWAYS = ":is(:not([data-flg-motion-always]), [data-flg-motion-always='false'])";
+
 export const SEL = {
   everyThemeRoot: ':root, [data-flg-theme]',
   light: ':root, [data-flg-theme="light"]',
@@ -20,9 +22,9 @@ export const SEL = {
   // `soft` shares its block with the root, so that it can also be chosen again inside `lively`.
   soft: ':root, [data-flg-motion="soft"]',
   lively: '[data-flg-motion="lively"]',
-  // Every level stops, on the root and inside it, unless <html> has `data-flg-motion-always`.
-  reducedMotion:
-    ':root:not([data-flg-motion-always]), :root:not([data-flg-motion-always]) [data-flg-motion]',
+  // Every level stops, on the root and inside it, unless <html> has `data-flg-motion-always`. React
+  // writes a `data-` attribute that is `false` as "false", which must not turn motion on.
+  reducedMotion: `:root${NOT_ALWAYS}, :root${NOT_ALWAYS} [data-flg-motion]`,
 } as const;
 
 const NO_BACKDROP_FILTER =

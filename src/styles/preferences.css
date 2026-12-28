@@ -1683,50 +1683,62 @@
      a gradient included. Covering the track keeps the stripes from being read as a value. The mask
      cuts the halo of a glow with the rest of the segment. One with a status already stands still and
      fills the track in solid colour (progress.css), so it has no stripes.
-     Every rule here first asks that <html> has no `data-flg-motion-always`, which opts a page out of
-     this mode (spec phase 10 §3.2); `:where()` leaves the weight of each selector as it was. */
+     Every rule here first asks that <html> has no `data-flg-motion-always`, or has it as "false",
+     since the attribute opts a page out of this mode (spec phase 10 §3.2); `:where()` leaves the weight of each selector as it was. */
   @media (prefers-reduced-motion: reduce) {
-    :where(:root:not([data-flg-motion-always])) .flg-progress[data-sliding] .flg-progress-fill {
+    :where(:root:is(:not([data-flg-motion-always]), [data-flg-motion-always='false']))
+      .flg-progress[data-sliding]
+      .flg-progress-fill {
       width: 100%;
       animation: none;
       mask-image: repeating-linear-gradient(-45deg, #000 0 4px, transparent 4px 8px);
     }
     /* A Skeleton stands still: `pulse` at full opacity, `glass` on its own fill, and `shimmer` with
        no light, which is hidden rather than left at its start edge. */
-    :where(:root:not([data-flg-motion-always])) .flg-skeleton,
-    :where(:root:not([data-flg-motion-always])) .flg-skeleton::after {
+    :where(:root:is(:not([data-flg-motion-always]), [data-flg-motion-always='false']))
+      .flg-skeleton,
+    :where(:root:is(:not([data-flg-motion-always]), [data-flg-motion-always='false']))
+      .flg-skeleton::after {
       animation: none;
     }
-    :where(:root:not([data-flg-motion-always])) .flg-skeleton::after {
+    :where(:root:is(:not([data-flg-motion-always]), [data-flg-motion-always='false']))
+      .flg-skeleton::after {
       display: none;
     }
     /* A dialog that is dragged is not enlarged; its shadow still changes, at once, since the duration
        tokens are 0ms in this mode (spec phase 6 §3.10). */
-    :where(:root:not([data-flg-motion-always]))
+    :where(:root:is(:not([data-flg-motion-always]), [data-flg-motion-always='false']))
       .flg-dialog[data-dragging]
       .flg-dialog-panel[data-movable] {
       scale: none;
     }
     /* No flash band for a saved InlineEdit: "Saved" still shows for a second (spec phase 8
        §3.9). */
-    :where(:root:not([data-flg-motion-always])) .flg-description-item,
-    :where(:root:not([data-flg-motion-always])) .flg-inline-edit {
+    :where(:root:is(:not([data-flg-motion-always]), [data-flg-motion-always='false']))
+      .flg-description-item,
+    :where(:root:is(:not([data-flg-motion-always]), [data-flg-motion-always='false']))
+      .flg-inline-edit {
       --flg-inline-edit-flash: initial;
     }
     /* No strip for a card that has just moved: the focus ring stays where the card is (spec phase 9
        §3.10). A current card keeps its own background, which the strip would otherwise cover;
        `:where()` lets the rules of more contrast and of forced colours, which take that background
        off, still win. */
-    :where(:root:not([data-flg-motion-always]))
+    :where(:root:is(:not([data-flg-motion-always]), [data-flg-motion-always='false']))
       .flg-kanban-card[data-moved]:not([data-current])::before {
       background: none;
     }
-    :where(:root:not([data-flg-motion-always]) .flg-kanban-card[data-moved][data-current])::before {
+    :where(
+      :root:is(:not([data-flg-motion-always]), [data-flg-motion-always='false'])
+        .flg-kanban-card[data-moved][data-current]
+    )::before {
       background: var(--flg-selected-bg);
     }
     /* The floating card of a drag of a Kanban does not tilt (spec phase 9 §3.10); it lands in no
        time, by the duration tokens. */
-    :where(:root:not([data-flg-motion-always])) .flg-kanban-drag [data-floating] {
+    :where(:root:is(:not([data-flg-motion-always]), [data-flg-motion-always='false']))
+      .flg-kanban-drag
+      [data-floating] {
       rotate: none;
     }
   }

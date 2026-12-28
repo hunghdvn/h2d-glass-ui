@@ -86,6 +86,14 @@ describe('pop and growIn', () => {
     );
   });
 
+  it('swells a pseudo-element of a mark', () => {
+    pop(themed(), '::after');
+    expect(animate).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ pseudoElement: '::after' }),
+    );
+  });
+
   it('grows from the size of a pressed button on the spring', () => {
     growIn(themed());
     expect(animate).toHaveBeenCalledWith(
@@ -159,34 +167,6 @@ describe('staggerIn', () => {
       [{ opacity: 0, translate: '0 var(--flg-motion-shift)' }, { translate: '0 0' }],
       expect.objectContaining({ easing: 'linear(0, 1)', fill: 'backwards' }),
     );
-  });
-
-  const firstFrames = () =>
-    animate.mock.calls.map((call) => (call[0] as Keyframe[])[0] as Keyframe);
-
-  it('keeps an item from the pointer while it lies more than half over the next one', () => {
-    const { panel } = menu(3);
-    panel.style.setProperty('--flg-motion-shift', '16px');
-    staggerIn(panel);
-    expect(firstFrames()).toHaveLength(3);
-    for (const frame of firstFrames()) expect(frame.pointerEvents).toBe('none');
-  });
-
-  it('leaves an item to the pointer while most of it is still on its own place', () => {
-    const { panel } = menu(3);
-    // Half its height, to the pixel.
-    panel.style.setProperty('--flg-motion-shift', '15px');
-    staggerIn(panel);
-    expect(firstFrames()).toHaveLength(3);
-    for (const frame of firstFrames()) expect(frame).not.toHaveProperty('pointerEvents');
-  });
-
-  it('asks each item by its own height', () => {
-    const { panel, items } = menu(2);
-    panel.style.setProperty('--flg-motion-shift', '20px');
-    box(items[1]!, { offsetHeight: 48 });
-    staggerIn(panel);
-    expect(firstFrames().map((frame) => frame.pointerEvents)).toEqual(['none', undefined]);
   });
 
   it('takes the eight that show in a list opened part of the way down', () => {
@@ -282,6 +262,25 @@ describe('staggerIn', () => {
     // Once they are over, keys are no concern of theirs.
     panel.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
     for (const { finish } of ends) expect(finish).toHaveBeenCalledOnce();
+  });
+
+  // Where a real press and a real move go is in the story `EarlyPressesFindTheirRows`: jsdom has no
+  // layout and no trusted event.
+  it('leaves a click made by a script to the item it names, and stops listening at the end', async () => {
+    const { panel, items } = menu(3);
+    const on = vi.spyOn(document, 'addEventListener');
+    const off = vi.spyOn(document, 'removeEventListener');
+    const clicked = vi.fn();
+    items[1]!.addEventListener('click', clicked);
+    staggerIn(panel);
+    items[1]!.click();
+    expect(clicked).toHaveBeenCalledOnce();
+    for (const { finish } of ends) expect(finish).not.toHaveBeenCalled();
+    ends.forEach(({ finish }) => finish());
+    await settle();
+    expect(on.mock.calls.map(([type]) => type)).toEqual(['keydown', 'pointermove', 'click']);
+    expect(off.mock.calls).toEqual(on.mock.calls);
+    vi.restoreAllMocks();
   });
 
   it('takes the attribute of an earlier opening with it when this one does not move', () => {

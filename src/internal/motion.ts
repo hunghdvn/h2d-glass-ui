@@ -12,13 +12,14 @@ export function msOf(value: string): number {
 }
 
 /**
- * Runs `frames` on `el` over `--flg-duration-normal` of `el`. Null, and nothing runs, when that is
- * 0ms (reduced motion), or when the engine has no Web Animations or cannot read the easing.
+ * Runs `frames` on `el`, or on a pseudo-element of it, over `--flg-duration-normal` of `el`. Null, and
+ * nothing runs, when that is 0ms (reduced motion), or when the engine has no Web Animations or cannot
+ * read the easing.
  */
 export function play(
   el: Element,
   frames: Keyframe[],
-  options: { easing: 'spring' | 'ease-out'; delay?: number },
+  options: { easing: 'spring' | 'ease-out'; delay?: number; pseudoElement?: string },
 ): Animation | null {
   if (typeof el.animate !== 'function') return null;
   const theme = getComputedStyle(el);
@@ -34,6 +35,7 @@ export function play(
       delay: options.delay ?? 0,
       easing,
       fill: 'backwards',
+      pseudoElement: options.pseudoElement,
     });
   } catch {
     // An engine that does not read `linear()` throws here: the change shows without moving.
@@ -41,12 +43,15 @@ export function play(
   }
 }
 
-/** A mark the user has just made (a check, a star) swells once. */
-export function pop(el: Element | null): void {
+/** A mark the user has just made (a check, a star) swells once, or a pseudo-element of it does. */
+export function pop(el: Element | null, pseudoElement?: string): void {
   if (!el) return;
   // Five times what a press takes off, so the two levels of motion swell by their own amounts.
   const swollen = 'calc(1 + 5 * (1 - var(--flg-press-scale)))';
-  play(el, [{ scale: '1' }, { scale: swollen }, { scale: '1' }], { easing: 'ease-out' });
+  play(el, [{ scale: '1' }, { scale: swollen }, { scale: '1' }], {
+    easing: 'ease-out',
+    pseudoElement,
+  });
 }
 
 /** What has just become the current one of its kind grows from the size of a pressed button. */
@@ -92,32 +97,21 @@ export function staggerIn(panel: HTMLElement | null): void {
   // the browser work the list out again, and a list can hold a thousand options. Only these reads are
   // kept apart: `play` still reads the style of each item before it animates it.
   const items: HTMLElement[] = [];
-  const heights: number[] = [];
   // Measured by the layout and not by rectangles: the panel is still scaled down.
   for (const item of panel.querySelectorAll<HTMLElement>('.flg-menu-item')) {
     // The items of a submenu are in this panel in the DOM, and follow when it opens itself.
     if (item.closest('.flg-menu') !== panel) continue;
     const top = topWithin(item, panel);
     if (top >= bottom) break;
-    const height = item.offsetHeight;
-    if (top + height <= panel.scrollTop) continue;
-    heights.push(height);
+    if (top + item.offsetHeight <= panel.scrollTop) continue;
     if (items.push(item) === STAGGERED) break;
   }
-  const shift = Number.parseFloat(getComputedStyle(panel).getPropertyValue('--flg-motion-shift'));
   const running: Animation[] = [];
-  for (const [at, item] of items.entries()) {
-    const from: Keyframe = { opacity: 0, translate: '0 var(--flg-motion-shift)' };
-    // Started more than half its height below its place, an item lies mostly over the next one's,
-    // unseen until its turn: a press there, on what looks empty, would run its command. So it takes
-    // no pointer until half way in (a discrete property flips there, and the backwards fill holds it
-    // through the delay). Started nearer, most of it is on its own place, where an early press is
-    // meant for it and must still find it.
-    if (shift > heights[at]! / 2) from.pointerEvents = 'none';
+  for (const item of items) {
     const animation = play(
       item,
       // No opacity at the end, so that it is the item's own: a disabled one is dimmed.
-      [from, { translate: '0 0' }],
+      [{ opacity: 0, translate: '0 var(--flg-motion-shift)' }, { translate: '0 0' }],
       { easing: 'spring', delay: running.length * 0.7 * stagger },
     );
     if (!animation) break;
@@ -130,11 +124,48 @@ export function staggerIn(panel: HTMLElement | null): void {
   // item where it is drawn: one still on its way would end up partly out of view. So a key ends the
   // motion, caught on the document before the component reads it. Focus is not always in the panel.
   const doc = panel.ownerDocument;
-  const end = () => running.forEach((animation) => animation.finish());
+  // The pointer is aimed by habit at where a row always is, while the panel and its items are still
+  // drawn elsewhere, one row off at times: a press would run the wrong command, and a move would light
+  // the wrong row. So a press ends the motion as well, the panel's own included, and goes to the item
+  // that is under it then; and the last move is told again to the item under it once all are in
+  // place. An event made by a script (`click()`, a test) names its item itself.
+  let moved: PointerEvent | undefined;
+  const move = (event: PointerEvent) => {
+    if (event.isTrusted) moved = event;
+  };
+  const itemAt = ({ clientX, clientY }: MouseEvent) => {
+    // A document or a shadow root; the panel itself, which has no such method, once it is taken out.
+    const root = panel.getRootNode() as Partial<Document>;
+    const item = root.elementFromPoint?.(clientX, clientY)?.closest('.flg-menu-item');
+    return item?.closest('.flg-menu') === panel ? item : undefined;
+  };
+  const end = () => {
+    moved = undefined;
+    running.forEach((animation) => animation.finish());
+  };
+  const press = (event: MouseEvent) => {
+    const pressed = event.composedPath()[0];
+    if (!event.isTrusted || !(pressed instanceof Element)) return;
+    if (pressed.closest('.flg-menu') !== panel) return;
+    end();
+    panel.getAnimations().forEach((animation) => animation.finish());
+    const item = itemAt(event);
+    if (item === (pressed.closest('.flg-menu-item') ?? undefined)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    // The event is its own init: the keys held with it and its `detail` go along.
+    item?.dispatchEvent(new PointerEvent('pointermove', event));
+    item?.dispatchEvent(new MouseEvent('click', event));
+  };
   doc.addEventListener('keydown', end, true);
+  doc.addEventListener('pointermove', move, true);
+  doc.addEventListener('click', press, true);
   // A cancelled one counts as ended. A later opening has its own animations and its own attribute.
   void Promise.all(running.map((one) => one.finished.catch(() => undefined))).then(() => {
     doc.removeEventListener('keydown', end, true);
+    doc.removeEventListener('pointermove', move, true);
+    doc.removeEventListener('click', press, true);
+    if (moved) itemAt(moved)?.dispatchEvent(new PointerEvent('pointermove', moved));
     if (staggered.get(panel) === running) panel.removeAttribute('data-staggering');
   });
 }

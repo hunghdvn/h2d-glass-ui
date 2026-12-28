@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
 import type { CSSProperties } from 'react';
-import { expect, userEvent, waitFor, within } from 'storybook/test';
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import { restoreEmulatedMedia } from '../../.storybook/emulated-media';
 import { realUserEventFor, settled } from '../../.storybook/real-input';
 import { afterLayout, withViewport } from '../../.storybook/viewport';
@@ -32,6 +32,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '../components/popover/P
 import { Progress } from '../components/progress/Progress';
 import { Select, SelectItem } from '../components/select/Select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/tabs/Tabs';
+import { TimePicker } from '../components/time-picker/TimePicker';
 import { toast } from '../components/toast/toast';
 import { Toaster } from '../components/toast/Toaster';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../components/tooltip/Tooltip';
@@ -391,15 +392,10 @@ export const MenuItemsFollow: Story = {
       await expect(still.getAnimations()).toHaveLength(0);
     }
 
-    // Unseen, an item that has yet to come is found by a press where it is drawn at that moment,
-    // which is below where it will rest: less than half its height below, so most of it is still on
-    // its own place, and an early press there is meant for it.
+    // Until its turn an item is not seen.
     holdAtStart(menu);
     const third = items[2]!;
     await expect(getComputedStyle(third).opacity).toBe('0');
-    const box = third.getBoundingClientRect();
-    const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
-    await expect(third.contains(hit)).toBe(true);
 
     for (const animation of menu.getAnimations({ subtree: true })) animation.finish();
     await waitFor(() => expect(menu).not.toHaveAttribute('data-staggering'));
@@ -418,31 +414,8 @@ export const MenuItemsFollow: Story = {
     ]);
     await expect(getComputedStyle(third).translate).toBe('none');
 
-    // In lively an item starts so far below its place that it lies over the next one's. Unseen, none
-    // of them is found by a press there, so none runs from a place that looks empty.
-    const record = canvas.getByRole('button', { name: 'Record' });
-    await userEvent.click(record);
+    await userEvent.click(canvas.getByRole('button', { name: 'Record' }));
     await waitFor(() => expect(menu.matches(':popover-open')).toBe(false));
-    menu.setAttribute('data-flg-motion', 'lively');
-    await userEvent.click(record);
-    const unseen = items.slice(0, 8);
-    await waitFor(() => expect(animationsOf(unseen)).toEqual(Array(8).fill(1)));
-    // The panel at rest, its items still held where they start.
-    holdAtStart(menu);
-    for (const animation of menu.getAnimations()) animation.finish();
-    const hitAt = (item: Element) => {
-      const { x, y, width, height } = item.getBoundingClientRect();
-      return document.elementFromPoint(x + width / 2, y + height / 2);
-    };
-    await expect(unseen.map((item) => getComputedStyle(item).opacity)).toEqual(Array(8).fill('0'));
-    await expect(unseen.filter((item) => item.contains(hitAt(item)))).toEqual([]);
-    // Once it is there, it takes the pointer as ever.
-    for (const animation of menu.getAnimations({ subtree: true })) animation.finish();
-    await waitFor(() => expect(menu).not.toHaveAttribute('data-staggering'));
-    await expect(third.contains(hitAt(third))).toBe(true);
-    await userEvent.click(record);
-    await waitFor(() => expect(menu.matches(':popover-open')).toBe(false));
-    menu.removeAttribute('data-flg-motion');
 
     // A menu whose last item moves is longer while it does, and still shows no scrollbar. Headless
     // engines may draw none anyway, so the rule that holds it off is asked for by name.
@@ -457,6 +430,126 @@ export const MenuItemsFollow: Story = {
     await waitFor(() => expect(short).not.toHaveAttribute('data-staggering'));
     await expect(getComputedStyle(short).overflowY).toBe('auto');
     await expect(scrollbarOf(short)).toBe(moving);
+  },
+};
+
+const onRow = fn();
+const cities = ['Hanoi', 'Hue', 'Da Nang', 'Da Lat', 'Can Tho'];
+
+/** A menu and the three lists whose rows follow one another in, at one level. */
+function RowLists({ level }: { level: 'soft' | 'lively' }) {
+  return (
+    <div
+      data-flg-motion={level}
+      style={{ ...slow, display: 'grid', gap: 8, width: 200, justifyItems: 'start' }}
+    >
+      <DropdownMenu>
+        <DropdownMenuTrigger variant="secondary">{`Menu ${level}`}</DropdownMenuTrigger>
+        <DropdownMenuContent>
+          {cities.map((city) => (
+            <MenuItem key={city} onSelect={() => onRow(city)}>
+              {city}
+            </MenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <Select aria-label={`Select ${level}`} onValueChange={onRow}>
+        {cities.map((city) => (
+          <SelectItem key={city} value={city}>
+            {city}
+          </SelectItem>
+        ))}
+      </Select>
+      <Combobox aria-label={`Combobox ${level}`} onValueChange={onRow}>
+        {cities.map((city) => (
+          <ComboboxItem key={city} value={city}>
+            {city}
+          </ComboboxItem>
+        ))}
+      </Combobox>
+      <TimePicker aria-label={`Time ${level}`} onValueChange={onRow} />
+    </div>
+  );
+}
+
+/**
+ * A press on a menu or a list that has only just begun to open is aimed at where a row always is. The
+ * panel and its rows are still drawn elsewhere, so another row lies there, and yet the one whose place
+ * it is runs. A pointer that came to rest there early lights that row once all are in place.
+ */
+export const EarlyPressesFindTheirRows: Story = {
+  parameters: { stage: 'viewport' },
+  render: () => (
+    <div style={{ position: 'fixed', top: 8, left: 8, display: 'flex', gap: 24 }}>
+      <RowLists level="soft" />
+      <RowLists level="lively" />
+    </div>
+  ),
+  play: async ({ canvasElement, canvas }) => {
+    const real = await realUserEventFor('EarlyPressesFindTheirRows: the presses of a real mouse');
+    if (!real) return;
+    /**
+     * Opens a list and stops it part of the way: the panel is there and its rows are still low
+     * (`rows`), or the rows are there and the panel is still small (`panel`). Gives the second row, or
+     * the third, since a list says nothing when its value is chosen again; and the row that is drawn
+     * over its place meanwhile, or the panel past its last row.
+     */
+    const openHeld = async (opener: HTMLElement, late: 'rows' | 'panel') => {
+      await userEvent.click(opener);
+      // A press on the text of a time is for typing: its list opens with a key.
+      if (opener.closest('.flg-time-picker')) await userEvent.keyboard('{Alt>}{ArrowDown}{/Alt}');
+      const panel = await waitFor(() => {
+        const open = canvasElement.querySelector<HTMLElement>('.flg-menu:popover-open');
+        expect(open).toHaveAttribute('data-side');
+        expect(itemsOf(open!)[2]!.getAnimations()).toHaveLength(1);
+        return open!;
+      });
+      const rows = itemsOf(panel).flatMap((item) => item.getAnimations());
+      const own = panel.getAnimations();
+      // The last row stays on its way: once they all are there, the opening is over.
+      const held = late === 'rows' ? rows : [...own, rows.at(-1)!];
+      for (const animation of [...own, ...rows]) {
+        animation.pause();
+        if (held.includes(animation)) animation.currentTime = 0;
+        else animation.finish();
+      }
+      const row = itemsOf(panel)[late === 'rows' ? 1 : 2]!;
+      const x = panel.offsetLeft + 40;
+      const part = late === 'rows' ? 0.2 : 0.8;
+      const y = panel.offsetTop + panel.clientTop + row.offsetTop + row.offsetHeight * part;
+      const drawn = document.elementFromPoint(x, y)!.closest('.flg-menu-item') ?? panel;
+      // Without that, this would test nothing.
+      await expect(drawn).not.toBe(row);
+      const box = drawn.getBoundingClientRect();
+      return { panel, row, drawn, at: { force: true, position: { x: x - box.x, y: y - box.y } } };
+    };
+    for (const level of ['soft', 'lively']) {
+      const menuButton = canvas.getByRole('button', { name: `Menu ${level}` });
+      const openers = [
+        menuButton,
+        ...['Select', 'Combobox', 'Time'].map((name) =>
+          canvas.getByRole('combobox', { name: `${name} ${level}` }),
+        ),
+      ];
+      for (const opener of openers) {
+        for (const late of ['rows', 'panel'] as const) {
+          onRow.mockClear();
+          const { row, drawn, at, panel } = await openHeld(opener, late);
+          await real.click(drawn, at);
+          await expect(onRow.mock.calls.map(([value]) => value as string)).toEqual([
+            row.dataset.time ?? row.textContent,
+          ]);
+          await waitFor(() => expect(panel.matches(':popover-open')).toBe(false));
+        }
+      }
+      const { panel, row, drawn, at } = await openHeld(menuButton, 'rows');
+      await real.hover(drawn, at);
+      await expect(row).not.toHaveFocus();
+      for (const animation of panel.getAnimations({ subtree: true })) animation.finish();
+      await waitFor(() => expect(row).toHaveFocus());
+      await userEvent.click(menuButton);
+      await waitFor(() => expect(panel.matches(':popover-open')).toBe(false));
+    }
   },
 };
 

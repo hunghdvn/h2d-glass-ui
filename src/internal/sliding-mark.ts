@@ -77,38 +77,56 @@ function coloursAround(track: HTMLElement): string {
 }
 
 /**
- * Puts the element that a background slides on in the track, on its way from one item to another.
- * It looks like the one it goes to.
+ * What the mark copies: how an item looks at rest. While `data-sliding` is on the track, the item
+ * has none of that itself (tabs.css), so it is read without the attribute, which is on the track
+ * from here on. All of it in one go: the browser paints nothing in between.
  */
-function addFill(track: HTMLElement, from: HTMLElement, to: HTMLElement) {
-  settleLook(from);
-  settleLook(to);
+function takeLook(track: HTMLElement, item: HTMLElement) {
+  track.removeAttribute('data-sliding');
+  settleLook(item);
   const { backgroundColor, backgroundImage, borderRadius, boxShadow, opacity } =
-    getComputedStyle(to);
+    getComputedStyle(item);
   // The focus ring is a shadow too. It belongs to the item that has the focus, and stays there.
-  const focused = to.matches(':focus-visible') || to.querySelector(':focus-visible') !== null;
-  const mark = track.ownerDocument.createElement('span');
-  mark.className = 'flg-sliding-mark';
-  mark.setAttribute('aria-hidden', 'true');
-  const fill = mark.appendChild(track.ownerDocument.createElement('span'));
-  Object.assign(fill.style, {
-    position: 'absolute',
+  const focused = item.matches(':focus-visible') || item.querySelector(':focus-visible') !== null;
+  track.setAttribute('data-sliding', '');
+  // That the item has no background any more is a change too.
+  settleLook(item);
+  return {
     backgroundColor,
     backgroundImage,
     borderRadius,
     boxShadow: focused ? '' : boxShadow,
     opacity,
-  });
+  };
+}
+
+/**
+ * Puts the element that a background slides on in the track, on its way from one item to another.
+ * It looks like the one it goes to.
+ */
+function addFill(track: HTMLElement, from: HTMLElement, to: HTMLElement) {
+  settleLook(from);
+  const mark = track.ownerDocument.createElement('span');
+  mark.className = 'flg-sliding-mark';
+  mark.setAttribute('aria-hidden', 'true');
+  const fill = mark.appendChild(track.ownerDocument.createElement('span'));
+  fill.style.position = 'absolute';
+  Object.assign(fill.style, takeLook(track, to));
+  let copied = coloursAround(track);
   // The first, so that it is under the text of every item, focused and disabled ones too.
   track.prepend(mark);
-  track.setAttribute('data-sliding', '');
-  // The item has no background of its own from here on, which is a change too.
-  settleLook(to);
-  const copied = coloursAround(track);
   return {
     fill,
-    /** Whether the theme has changed since, and the copy has the colours of the one before. */
-    isStale: () => coloursAround(track) !== copied,
+    /**
+     * Copies the item again when the theme has changed since. A theme that fades from one to the
+     * other looks like a new one in each frame, and each is copied.
+     */
+    refresh: () => {
+      const now = coloursAround(track);
+      if (now === copied) return;
+      copied = now;
+      Object.assign(fill.style, takeLook(track, to));
+    },
     /** Puts it where its item is. It is seen as far as the items reach. */
     place: (at: Box) => {
       for (const side of SIDES) fill.style[side] = `${at[side]}px`;
@@ -184,14 +202,15 @@ export function createSlidingMark(track: HTMLElement): SlidingMark {
     }
 
     // Looked at in each frame, because much can move an item: a longer label, a new item beside it,
-    // a font that arrives, a window that is resized.
+    // a font that arrives, a window that is resized. And a control may be what changes the theme.
     let frame = 0;
     const follow = () => {
       const box = boxOf(to, track);
-      if (!box || added?.isStale()) {
+      if (!box) {
         end();
         return;
       }
+      added?.refresh();
       const next = markOn(box);
       // A page that scrolls changes the last digits of a rectangle.
       if (SIDES.some((side) => Math.abs(next[side] - goal[side]) > 0.1)) {

@@ -655,6 +655,9 @@ function ThemePicker() {
         <SegmentedControlItem value="light">Light</SegmentedControlItem>
         <SegmentedControlItem value="dark">Dark</SegmentedControlItem>
       </SegmentedControl>
+      <button type="button" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
+        The other theme
+      </button>
     </div>
   );
 }
@@ -662,8 +665,7 @@ function ThemePicker() {
 /**
  * The background that slides looks like that of its item at rest. An app may let the colours of a
  * tab fade by themselves: it slides in full from the start, and at the end the tab has it at once.
- * When the theme changes with the item, its colours are not those of the theme any more, and it
- * goes.
+ * When the theme changes with the item, or on the way there, it slides on in the new colours.
  */
 export const MarkHasTheColoursOfItsItem: Story = {
   render: () => (
@@ -696,18 +698,37 @@ export const MarkHasTheColoursOfItsItem: Story = {
     await expect(colour(last)).toBe(selected);
 
     const theme = canvas.getByRole('radiogroup', { name: 'Theme' });
-    for (const name of ['Dark', 'Light']) {
-      const radio = within(theme).getByRole('radio', { name });
-      await userEvent.click(radio);
-      await eventually(() =>
-        expect(theme.closest('[data-flg-theme]')).toHaveAttribute(
-          'data-flg-theme',
-          name.toLowerCase(),
-        ),
-      );
-      await eventually(() => expect(markIn(theme)).toBeNull());
-      await expect(theme).not.toHaveAttribute('data-sliding');
+    const [light, dark] = ['Light', 'Dark'].map(
+      (name) => within(theme).getByRole('radio', { name }).parentElement!,
+    ) as [HTMLElement, HTMLElement];
+    const colours = { light: colour(light), dark: '' };
+    const fill = () => markIn(theme)!.firstElementChild!;
+
+    // The theme changes with the value: the mark sets off in the new colours.
+    await userEvent.click(within(dark).getByRole('radio'));
+    await holdSlides(theme, 0);
+    await eventually(() => expect(colour(fill())).not.toBe(colours.light));
+    colours.dark = colour(fill());
+    await expectFillOn(theme, light.getBoundingClientRect(), 'to the dark theme');
+    await expect(colour(dark)).toBe('rgba(0, 0, 0, 0)');
+    await finishSlides(theme);
+    await expect(colour(dark)).toBe(colours.dark);
+
+    // And on the way there: it is the same mark, where it was, and it has not stopped.
+    await userEvent.click(within(light).getByRole('radio'));
+    await holdSlides(theme, 1000);
+    await eventually(() => expect(colour(fill())).toBe(colours.light));
+    const [mark, slides, place] = [markIn(theme), slidesIn(theme), fillOf(theme)];
+    for (const next of ['dark', 'light'] as const) {
+      await userEvent.click(canvas.getByRole('button', { name: 'The other theme' }));
+      await eventually(() => expect(colour(fill())).toBe(colours[next]));
+      await expect(markIn(theme)).toBe(mark);
+      await expect(slidesIn(theme)).toEqual(slides);
+      await expect(slides[0]!.currentTime).toBe(1000);
+      await expectSamePlace(fillOf(theme), place, `the mark in the ${next} theme`);
     }
+    await finishSlides(theme);
+    await expect(colour(light)).toBe(colours.light);
   },
 };
 

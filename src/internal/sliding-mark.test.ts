@@ -175,17 +175,40 @@ describe('a fill', () => {
     expect(own.finish).not.toHaveBeenCalled();
   });
 
-  it('is gone when the colours change, as its own are those that were there before', async () => {
+  it('takes on the new colours when the theme changes, and does not stop', async () => {
     const { track, items, mark } = two();
-    track.style.setProperty('--flg-control-bg', 'white');
+    // As in tabs.css: the item has no background of its own while one slides there.
+    const css = document.body.appendChild(document.createElement('style'));
+    const rules = (colour: string) => `
+      button { background-color: ${colour} }
+      [data-sliding] button { background-color: transparent }`;
+    const change = (colour: string) => {
+      css.textContent = rules(colour);
+      track.style.setProperty('--flg-control-bg', colour);
+    };
+    change('rgb(255, 255, 255)');
     mark.slide(items[0]!, items[1]!, 'fill');
+    const added = markIn(track)!;
+    const fill = added.firstElementChild as HTMLElement;
+    const place = () =>
+      ['left', 'top', 'width', 'height'].map((side) => fill.style.getPropertyValue(side));
+    const before = place();
     await afterFrames();
-    expect(markIn(track)).not.toBeNull();
-    track.style.setProperty('--flg-control-bg', 'black');
-    await afterFrames();
-    expect(markIn(track)).toBeNull();
-    expect(track).not.toHaveAttribute('data-sliding');
-    expect(motion.animations[0]!.cancel).toHaveBeenCalled();
+    expect(fill).toHaveStyle({ backgroundColor: 'rgb(255, 255, 255)' });
+    // More than once, as a theme does that fades from one to the other, and back to the first.
+    for (const colour of ['rgb(90, 90, 90)', 'rgb(1, 2, 3)', 'rgb(255, 255, 255)']) {
+      change(colour);
+      await afterFrames();
+      expect(fill).toHaveStyle({ backgroundColor: colour });
+      expect(items[1]).toHaveStyle({ backgroundColor: 'rgba(0, 0, 0, 0)' });
+    }
+    expect(markIn(track)).toBe(added);
+    expect(track).toHaveAttribute('data-sliding');
+    expect(place()).toEqual(before);
+    const { cancel, effect } = motion.animations[0]!;
+    expect(motion.animations).toHaveLength(1);
+    expect(cancel).not.toHaveBeenCalled();
+    expect(effect.setKeyframes).not.toHaveBeenCalled();
   });
 
   it('has its edges where those of the items are seen: on whole pixels of the screen', () => {

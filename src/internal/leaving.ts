@@ -13,6 +13,10 @@ interface Copy {
   /** What was scrolled, by its element in the copy. */
   scrolled: { element: Element; left: number; top: number }[];
   shown: boolean;
+  /** What makes it leave, all from the same moment. Empty until it is shown. */
+  leaving: Animation[];
+  /** How far `leaving` had come when `keepCopy` asked for the copy to stay. */
+  kept: Animation['currentTime'];
 }
 
 /** The copies that are taken and not gone yet, by the element that closes. */
@@ -29,8 +33,8 @@ const UNFIT = 'iframe, video, audio, object, embed, [is]';
  * thousand options. An open one, and a modal `<dialog>` such as a confirmation, is in the top
  * layer, where its copy would not be: that of the dialog would be drawn inside this panel. The tag
  * stays, so that `:last-child` and its like still match the same elements. A `<dialog open>` that
- * is not modal is part of the panel, and is copied with it. The hidden `<select>` behind a Select has
- * an option for each of its items as well, and is never drawn.
+ * is not modal is part of the panel, and is copied with it. The hidden `<select>` behind a Select
+ * has an option for each of its items as well, and is never drawn.
  */
 const SHELL = '[popover], .flg-toast-host, dialog:modal, .flg-select-native';
 
@@ -245,7 +249,7 @@ export function takeCopy(real: HTMLElement, frame?: HTMLElement): boolean {
   }
   const around: ParentNode[] = [];
   for (let node = source.parentNode; node; node = node.parentNode) around.unshift(node);
-  copies.set(real, { root, source, around, scrolled, shown: false });
+  copies.set(real, { root, source, around, scrolled, shown: false, leaving: [], kept: null });
   return true;
 }
 
@@ -265,12 +269,14 @@ function insert({ root, source, around }: Copy): void {
 
 /**
  * Puts the copy on the page, once, and takes it off when its `flg-leave-` animations have ended.
+ * One that `keepCopy` was asked for is put back if it has gone since. If not, it is left alone: to
+ * move it would start it again.
  */
 export function showCopy(real: HTMLElement): void {
   const copy = copies.get(real);
-  if (!copy || copy.shown) return;
+  if (!copy || (copy.shown && (copy.kept === null || copy.root.isConnected))) return;
   copy.shown = true;
-  const { root, scrolled } = copy;
+  const { root, scrolled, kept } = copy;
   try {
     insert(copy);
     root.showPopover();
@@ -290,8 +296,26 @@ export function showCopy(real: HTMLElement): void {
     takeOff(real, copy);
     return;
   }
-  // A cancelled one has ended as well: something around the copy is no longer drawn.
-  void Promise.allSettled(leaving.map((one) => one.finished)).then(() => takeOff(real, copy));
+  if (kept !== null) for (const one of leaving) one.currentTime = kept;
+  copy.leaving = leaving;
+  // A cancelled one has ended as well: something around the copy is no longer drawn. Unless the
+  // copy was put back since, and has others.
+  void Promise.allSettled(leaving.map((one) => one.finished)).then(() => {
+    if (copy.leaving === leaving) takeOff(real, copy);
+  });
+}
+
+/**
+ * For a panel that is about to go from the page, when its copy is there already: what is around the
+ * panel may go too, and take the copy with it. True when the next `showCopy` puts it back then. Not
+ * inside a panel that has a copy itself: only the outermost fades.
+ */
+export function keepCopy(real: HTMLElement): boolean {
+  const copy = copies.get(real);
+  if (!copy) return false;
+  for (const other of copies.keys()) if (other !== real && other.contains(real)) return false;
+  copy.kept = copy.leaving[0]?.currentTime ?? null;
+  return copy.kept !== null;
 }
 
 /** Takes the copy off at once: `real` is open again. */

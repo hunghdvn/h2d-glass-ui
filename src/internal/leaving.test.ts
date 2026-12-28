@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { dropCopy, showCopy, takeCopy } from './leaving';
+import { dropCopy, keepCopy, showCopy, takeCopy } from './leaving';
 
-/** What the tests need of an animation: its name, its target, and when it ends. */
+/** What the tests need of an animation: its name, its target, its time, and when it ends. */
 interface FakeAnimation {
   animationName: string;
   effect: { target: Element; pseudoElement: string | null } | null;
+  currentTime: number;
   finished: Promise<unknown>;
   end: () => void;
   cancel: () => void;
@@ -18,7 +19,15 @@ function animation(name: string, target?: Element, pseudoElement: string | null 
     cancel = () => reject(new DOMException('', 'AbortError'));
   });
   const effect = target ? { target, pseudoElement } : null;
-  return { animationName: name, effect, finished, end, cancel } satisfies FakeAnimation;
+  const currentTime = 0;
+  return {
+    animationName: name,
+    effect,
+    currentTime,
+    finished,
+    end,
+    cancel,
+  } satisfies FakeAnimation;
 }
 
 /** The animations of a panel that is still opening, and those of a copy that is on the page. */
@@ -670,5 +679,95 @@ describe('how long the copy stays', () => {
     expect(copies()).toHaveLength(1);
     dropCopy(real);
     expect(copies()).toHaveLength(0);
+  });
+});
+
+describe('a copy that is on the page when its panel is unmounted', () => {
+  /** A panel in a `<div>` in a `<section>`, with its copy on the page, 60ms on its way out. */
+  function closed() {
+    document.body.innerHTML = '<section><div></div></section>';
+    const [section, wrapper] = [...document.querySelectorAll<HTMLElement>('section, div')];
+    const real = popover('<p></p>', wrapper);
+    real.querySelector('p')!.scrollTop = 40;
+    const copy = copyOf(real);
+    leaving[0]!.currentTime = 60;
+    return { section: section!, wrapper: wrapper!, real, copy };
+  }
+
+  it('is put back when it goes with what is around it, and goes on from where it was', async () => {
+    const { section, wrapper, real, copy } = closed();
+    const [before] = leaving;
+    expect(keepCopy(real)).toBe(true);
+    wrapper.remove();
+    leaving = [animation('flg-leave-dialog'), animation('flg-spin'), animation('flg-leave-fade')];
+    showCopy(real);
+    expect(section.lastChild).toBe(copy);
+    expect(leaving.map((one) => one.currentTime)).toEqual([60, 0, 60]);
+    expect(copy.querySelector('p')!.scrollTop).toBe(40);
+    // The browser cancelled the animation it had when it was taken out. That does not end it now.
+    before!.cancel();
+    await settled();
+    expect(copy.isConnected).toBe(true);
+    leaving[0]!.end();
+    leaving[2]!.end();
+    await settled();
+    expect(copy.isConnected).toBe(false);
+  });
+
+  it('is put back once', () => {
+    const { wrapper, real } = closed();
+    keepCopy(real);
+    wrapper.remove();
+    showCopy(real);
+    showCopy(real);
+    expect(showPopover).toHaveBeenCalledTimes(2);
+  });
+
+  it('is left alone when it stays: to move it would start it again', async () => {
+    const { real, copy } = closed();
+    expect(keepCopy(real)).toBe(true);
+    real.remove();
+    showCopy(real);
+    expect(copy.isConnected).toBe(true);
+    expect(showPopover).toHaveBeenCalledOnce();
+    leaving[0]!.end();
+    await settled();
+    expect(copy.isConnected).toBe(false);
+  });
+
+  it('is not put back when nobody asked, or when the panel opened again', () => {
+    const { section, wrapper, real, copy } = closed();
+    wrapper.remove();
+    showCopy(real);
+    expect(copy.isConnected).toBe(false);
+    section.append(wrapper);
+    expect(keepCopy(real)).toBe(true);
+    wrapper.remove();
+    dropCopy(real);
+    showCopy(real);
+    expect(copy.isConnected).toBe(false);
+  });
+
+  it('goes with a panel around it that closes with a copy: only the outermost fades', () => {
+    const outer = popover('<div></div>');
+    // As a browser draws an open popover. jsdom knows only closed ones.
+    outer.style.display = 'block';
+    const inner = popover('inner', outer.firstElementChild!);
+    const copy = copyOf(inner);
+    expect(outer.contains(copy)).toBe(true);
+    expect(takeCopy(outer)).toBe(true);
+    expect(keepCopy(inner)).toBe(false);
+    outer.replaceChildren();
+    showCopy(inner);
+    showCopy(outer);
+    expect(copy.isConnected).toBe(false);
+    expect(copies()).toEqual([outer.nextSibling]);
+  });
+
+  it('is only one that is there', () => {
+    const real = popover();
+    expect(keepCopy(real)).toBe(false);
+    expect(takeCopy(real)).toBe(true);
+    expect(keepCopy(real)).toBe(false);
   });
 });

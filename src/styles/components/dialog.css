@@ -19,8 +19,8 @@
        panel that starts off-screen would scroll the frame to it and cancel the drawer's slide-in. */
     overflow: clip;
   }
-  /* Only while open: the closed <dialog> keeps the browser's display: none. The copy that fades as it
-     closes (leaving.css) is a <div>, with no `open`. */
+  /* Only while open: the closed <dialog> keeps the browser's display: none. The copy that fades as
+     it closes (leaving.css) is a <div>, with no `open`. */
   .flg-dialog:is([open], [data-flg-leaving]) {
     display: grid;
     place-items: center;
@@ -59,9 +59,9 @@
     width: 640px;
   }
 
-  /* Enter animations (spec §3.5, phase 10 §3.3). The panel rises and grows with `transform` alone:
-     `translate` and `scale` are a movable panel's, below. Its fade is on the spring of that rise, so
-     it is opaque when it passes its size; the backdrop's is not. */
+  /* Enter animations (spec §3.5, phase 10 §3.3). The panel rises and grows with `transform`
+     alone: `translate` and `scale` are a movable panel's, below. Its fade is on the spring of that
+     rise, so it is opaque when it passes its size; the backdrop's is not. */
   @starting-style {
     .flg-dialog[open]::backdrop {
       opacity: 0;
@@ -71,9 +71,9 @@
       transform: translateY(calc(1.5 * var(--flg-motion-shift))) scale(var(--flg-motion-scale));
     }
   }
-  /* What leaves is a copy, and it goes back the same way, also with `transform` alone. It starts from
-     where the dialog was drawn, which can be on its way in: `--flg-leaving-backdrop` is how far the
-     backdrop had come (src/internal/leaving.ts). */
+  /* What leaves is a copy, and it goes back the same way, also with `transform` alone. It starts
+     from where the dialog was drawn, which can be on its way in: `--flg-leaving-backdrop` is how
+     far the backdrop had come (src/internal/leaving.ts). */
   .flg-dialog[data-flg-leaving]::backdrop {
     opacity: var(--flg-leaving-backdrop, 1);
     transition: none;

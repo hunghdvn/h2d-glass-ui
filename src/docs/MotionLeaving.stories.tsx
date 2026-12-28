@@ -915,8 +915,8 @@ const TwoDialogs = () => (
 /**
  * A Dialog closes at once, and a copy of it leaves the way it came: it fades, sinks one and a half
  * `motion-shift` and shrinks to `motion-scale`, while what is behind it clears. A movable one
- * leaves from where it was dragged to. By then the page is the user's again: it scrolls, the focus is
- * on the trigger, and what is under the copy can be pressed.
+ * leaves from where it was dragged to. By then the page is the user's again: it scrolls, the focus
+ * is on the trigger, and what is under the copy can be pressed.
  */
 export const DialogLeaves: Story = {
   parameters: { stage: 'page' },
@@ -983,7 +983,7 @@ export const DialogLeaves: Story = {
 
 const sides = ['right', 'left', 'top', 'bottom'] as const;
 
-/** A Drawer slides out over the edge it came from, and does not fade: only what is behind it does. */
+/** A Drawer slides out over the edge it came from. Only what is behind it fades. */
 export const DrawerLeavesByItsEdge: Story = {
   render: () => (
     <div data-testid="frame" style={slowly}>
@@ -1144,8 +1144,8 @@ export const CopyKeepsWhatWasTyped: Story = {
 };
 
 /**
- * A menu, a tooltip and a list that are closed in a Dialog are in its DOM all the same. None of them
- * comes up in the copy, and the 1500 options of the list do not stand in its way.
+ * A menu, a tooltip and a list that are closed in a Dialog are in its DOM all the same. None of
+ * them comes up in the copy, and the 1500 options of the list do not stand in its way.
  */
 export const ClosedMenusStayClosed: Story = {
   render: () => (
@@ -1225,7 +1225,7 @@ export const ReopenedAtOnce: Story = {
   },
 };
 
-/** A Dialog that is on the page only while it is open, with an element around it. */
+/** A Dialog that is on the page only while it is open, with an element around it that goes too. */
 function EditedInPlace() {
   const [editing, setEditing] = useState(false);
   return (
@@ -1236,6 +1236,9 @@ function EditedInPlace() {
           <Dialog open onOpenChange={setEditing}>
             <DialogContent>
               <DialogTitle>Edit the name</DialogTitle>
+              <form method="dialog">
+                <Button type="submit">Save</Button>
+              </form>
               <DialogClose>Done</DialogClose>
             </DialogContent>
           </Dialog>
@@ -1247,29 +1250,89 @@ function EditedInPlace() {
 
 /**
  * A Dialog that the app takes out while it is open, with all that is around it, leaves a copy as
- * well: at the end of the nearest element around it that is still on the page.
+ * well: at the end of the nearest element around it that is still on the page. Save is a
+ * `<form method="dialog">`: the browser closes the dialog, and its copy is on the page by the time
+ * the app takes out what is around it.
  */
 export const UnmountedWhileOpen: Story = {
   render: () => <EditedInPlace />,
   play: async ({ canvas, canvasElement }) => {
     const error = spyOn(console, 'error');
     try {
-      const dialog = await openDialog(canvasElement, 'Edit', 'Edit the name');
-      const before = dialog.querySelector('.flg-dialog-panel')!.getBoundingClientRect();
-      await userEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
-      const { copy, panel } = await leavingDialog();
-      await expect(dialog.isConnected).toBe(false);
-      await expect(copy.parentElement).toBe(canvas.getByTestId('frame'));
-      await expect(copiesOf('flg-dialog')).toHaveLength(1);
-      await expect(canvas.getByRole('button', { name: 'Edit' })).toHaveFocus();
-      await holdLeaving(copy, 0);
-      await expectSamePlace(panel.getBoundingClientRect(), before, 'the panel');
-      await letGo(copy);
-      await expect(copiesOf('flg-dialog')).toHaveLength(0);
+      for (const close of ['Done', 'Save']) {
+        const dialog = await openDialog(canvasElement, 'Edit', 'Edit the name');
+        const before = dialog.querySelector('.flg-dialog-panel')!.getBoundingClientRect();
+        await userEvent.click(within(dialog).getByRole('button', { name: close }));
+        await eventually(() => expect(dialog.isConnected).toBe(false));
+        const { copy, panel } = await leavingDialog();
+        await expect(copy.parentElement, close).toBe(canvas.getByTestId('frame'));
+        await expect(copiesOf('flg-dialog')).toHaveLength(1);
+        await expect(canvas.getByRole('button', { name: 'Edit' })).toHaveFocus();
+        await holdLeaving(copy, 0);
+        await expectSamePlace(panel.getBoundingClientRect(), before, 'the panel');
+        await letGo(copy);
+        await expect(copiesOf('flg-dialog')).toHaveLength(0);
+      }
       await expect(error).not.toHaveBeenCalled();
     } finally {
       error.mockRestore();
     }
+  },
+};
+
+/** A row with a Popover, which the app takes out as a whole. */
+function FilteredInPlace() {
+  const [filtering, setFiltering] = useState(true);
+  return (
+    <div data-testid="frame" style={{ ...slowly, height: 400 }}>
+      <Button onClick={() => setFiltering(false)}>Done</Button>
+      {filtering ? (
+        <div data-testid="row">
+          <Popover>
+            <PopoverTrigger variant="secondary">Filter</PopoverTrigger>
+            <PopoverContent aria-label="Filter">
+              <textarea aria-label="Words" rows={2} defaultValue={'a\nb\nc\nd\ne\nf'} />
+            </PopoverContent>
+          </Popover>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * When the browser closes a panel, on a press outside, the app can take out what is around it while
+ * the copy fades there. The copy is put back at the nearest element that is left, and goes on from
+ * where it was.
+ */
+export const OutlivesWhatIsAroundIt: Story = {
+  render: () => <FilteredInPlace />,
+  play: async ({ canvas }) => {
+    const real = await realUserEventFor('OutlivesWhatIsAroundIt: a press of a real mouse outside');
+    if (!real) return;
+    await userEvent.click(canvas.getByRole('button', { name: 'Filter' }));
+    const panel = await canvas.findByRole('dialog', { name: 'Filter' });
+    await atRest(panel);
+    within(panel).getByRole('textbox', { name: 'Words' }).scrollTop = 20;
+    const before = panel.getBoundingClientRect();
+    await real.click(canvas.getByTestId('frame'));
+    await eventually(() => expect(leavingOf('flg-popover')).not.toBeNull());
+    const copy = leavingOf('flg-popover')!;
+    const row = canvas.getByTestId('row');
+    await expect(row.contains(copy)).toBe(true);
+    await holdLeaving(copy, 1000);
+
+    canvas.getByRole('button', { name: 'Done' }).click();
+    await eventually(() => expect(row.isConnected).toBe(false));
+    await expect(copiesOf('flg-popover')).toEqual([copy]);
+    await expect(copy.parentElement).toBe(canvas.getByTestId('frame'));
+    await expect(isShown(copy)).toBe(true);
+    await expect(copy.querySelector('textarea')!.scrollTop).toBe(20);
+    const [fade] = copy.getAnimations();
+    await expect(fade!.currentTime).toBeGreaterThanOrEqual(1000);
+    await holdLeaving(copy, 0);
+    await expectSamePlace(copy.getBoundingClientRect(), before, 'the panel');
+    await letGo(copy);
   },
 };
 
@@ -1281,6 +1344,7 @@ function AskedInside({ kind }: { kind: 'Dialog' | 'Drawer' }) {
       <DialogTrigger variant="danger">Delete</DialogTrigger>
       <DialogContent size="sm">
         <DialogTitle>Delete the order?</DialogTitle>
+        <DialogClose>Keep it</DialogClose>
         <DialogClose onClick={() => setOpen(false)}>Delete it</DialogClose>
       </DialogContent>
     </Dialog>
@@ -1309,7 +1373,8 @@ function AskedInside({ kind }: { kind: 'Dialog' | 'Drawer' }) {
 
 /**
  * A question inside a Dialog, or a Drawer, that closes together with it is gone at once. One copy
- * fades, that of the one around it, and nothing of the question is drawn in it.
+ * fades, that of the one around it, and nothing of the question is drawn in it. When the question
+ * closes alone, the copy is its own.
  */
 export const NestedDialogsLeaveAsOne: Story = {
   render: () => (
@@ -1322,6 +1387,15 @@ export const NestedDialogsLeaveAsOne: Story = {
     for (const kind of ['Dialog', 'Drawer'] as const) {
       const outer = await openDialog(canvasElement, kind, 'Order');
       const inner = await openDialog(outer, 'Delete', 'Delete the order?');
+      await userEvent.click(within(inner).getByRole('button', { name: 'Keep it' }));
+      const { copy: question } = await leavingDialog();
+      await afterLayout();
+      await expect(copiesOf('flg-dialog')).toEqual([question]);
+      await expect(inner.nextElementSibling).toBe(question);
+      await expect({ outer: outer.open, inner: inner.open }).toEqual({ outer: true, inner: false });
+      await letGo(question);
+
+      await openDialog(outer, 'Delete', 'Delete the order?');
       await userEvent.click(within(inner).getByRole('button', { name: 'Delete it' }));
       const { copy } = await leavingDialog();
       await expect(outer.open || inner.open).toBe(false);
@@ -1339,8 +1413,10 @@ export const NestedDialogsLeaveAsOne: Story = {
 };
 
 /**
- * A toast that shows as a Dialog closes goes back to the page, above the copy: under it, it would be
- * blurred until the copy is gone. Closed by the app, by the browser, and taken out while it is open.
+ * A toast that shows as a Dialog closes goes back to the page, above the copy: under it, it would
+ * be blurred until the copy is gone. Closed by the app, by the browser, and taken out while it is
+ * open. Not so for one that the browser closed and the app takes out for that: its copy is put back
+ * last, and is above.
  */
 export const ToastsStayAboveTheCopy: Story = {
   beforeEach: () => {

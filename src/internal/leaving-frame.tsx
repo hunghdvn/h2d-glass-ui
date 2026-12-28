@@ -1,6 +1,6 @@
 import { Component } from 'react';
 import type { ReactNode, RefObject } from 'react';
-import { dropCopy, showCopy, takeCopy } from './leaving';
+import { dropCopy, keepCopy, showCopy, takeCopy } from './leaving';
 
 interface LeavingProps {
   /** The panel that opens and closes: one that is somewhere in `children`. */
@@ -44,9 +44,10 @@ export class Leaving extends Component<LeavingProps, unknown, HTMLElement | null
 
   componentWillUnmount(): void {
     const { current } = this.props.of;
+    if (!current) return;
     // Shown once React has taken out all that goes in this commit, so that the copy finds what is
-    // left on the page.
-    if (current && takeCopy(current)) queueMicrotask(() => showCopy(current));
+    // left on the page. The copy of a panel that closed a moment ago is there, and may go as well.
+    if (takeCopy(current) || keepCopy(current)) queueMicrotask(() => showCopy(current));
   }
 
   render(): ReactNode {

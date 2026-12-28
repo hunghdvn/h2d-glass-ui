@@ -308,8 +308,8 @@ export const ModalContent = forwardRef<HTMLDialogElement, ModalContentInternalPr
       // what StrictMode's simulated unmount and remount leaves behind.
       const onClose = () => {
         if (dialog.open) return;
-        // Before the teardown, which sends the toasts back to the page: what comes into the top layer
-        // last is on top, and a copy above the toasts would blur them.
+        // Before the teardown, which sends the toasts back to the page: what comes into the top
+        // layer last is on top, and a copy above the toasts would blur them.
         showCopy(dialog);
         teardown();
         if (latest.current.open) {
@@ -318,8 +318,10 @@ export const ModalContent = forwardRef<HTMLDialogElement, ModalContentInternalPr
         }
       };
       // The same closes, right before the browser makes them, with all the content still there: the
-      // copy that fades is taken now (`leaving.ts`). For a close from state, `<Leaving>` takes it. It
-      // shows once the dialog is closed, and before the page is next drawn: `close` can come later.
+      // copy that fades is taken now (`leaving.ts`). For a close from state, `<Leaving>` takes it.
+      // It shows once the dialog is closed, and before the page is next drawn: `close` can come
+      // later. Safari before 26, Chrome before 132 and Firefox before 133 have no such event on a
+      // `<dialog>`: there, a dialog that the browser closes is gone at once.
       const onBeforeToggle = (event: Event) => {
         if ((event as ToggleEvent).newState !== 'closed' || !latest.current.open) return;
         if (takeCopy(dialog)) requestAnimationFrame(() => showCopy(dialog));

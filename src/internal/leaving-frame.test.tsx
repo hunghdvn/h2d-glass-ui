@@ -1,10 +1,15 @@
 import { act, render } from '@testing-library/react';
 import { StrictMode, useRef } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { dropCopy, showCopy, takeCopy } from './leaving';
+import { dropCopy, keepCopy, showCopy, takeCopy } from './leaving';
 import { Leaving } from './leaving-frame';
 
-vi.mock('./leaving', () => ({ takeCopy: vi.fn(), showCopy: vi.fn(), dropCopy: vi.fn() }));
+vi.mock('./leaving', () => ({
+  takeCopy: vi.fn(),
+  showCopy: vi.fn(),
+  keepCopy: vi.fn(),
+  dropCopy: vi.fn(),
+}));
 
 /** Every call, in order: what it was, and what the panel said at that moment. */
 let calls: string[];
@@ -101,4 +106,28 @@ it("leaves a copy that the browser's own close took to that close", async () => 
   await Promise.resolve();
   expect(vi.mocked(takeCopy)).toHaveBeenCalledTimes(2);
   expect(vi.mocked(showCopy)).not.toHaveBeenCalled();
+});
+
+it('puts a copy back that the page has already, once what goes with the panel has gone', async () => {
+  // The browser closed the panel, and the app takes it out for that, with what is around it.
+  vi.mocked(takeCopy).mockReturnValue(false);
+  const seen: string[] = [];
+  vi.mocked(keepCopy).mockImplementation((real) => {
+    seen.push(`keep: ${real.isConnected}`);
+    return true;
+  });
+  vi.mocked(showCopy).mockImplementation((real) => {
+    seen.push(`show: ${real.isConnected}`);
+  });
+  const view = render(
+    <section>
+      <Panel open />
+    </section>,
+  );
+  act(() => {
+    view.rerender(<></>);
+    expect(seen).not.toContain('show: false');
+  });
+  await Promise.resolve();
+  expect(seen).toEqual(['keep: true', 'show: false']);
 });

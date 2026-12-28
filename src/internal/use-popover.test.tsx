@@ -8,7 +8,12 @@ import type { UsePopoverOptions } from './use-popover';
 import { resetDevWarnings } from './warn';
 
 // jsdom has no top layer, so nothing would be copied: what is asked for, and when, is tested here.
-vi.mock('./leaving', () => ({ takeCopy: vi.fn(), showCopy: vi.fn(), dropCopy: vi.fn() }));
+vi.mock('./leaving', () => ({
+  takeCopy: vi.fn(),
+  showCopy: vi.fn(),
+  keepCopy: vi.fn(),
+  dropCopy: vi.fn(),
+}));
 
 function Harness(options: UsePopoverOptions) {
   const ref = useRef<HTMLDivElement>(null);

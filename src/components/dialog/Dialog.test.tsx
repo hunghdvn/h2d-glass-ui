@@ -24,6 +24,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from './Dialog';
 vi.mock('../../internal/leaving', () => ({
   takeCopy: vi.fn(),
   showCopy: vi.fn(),
+  keepCopy: vi.fn(),
   dropCopy: vi.fn(),
 }));
 

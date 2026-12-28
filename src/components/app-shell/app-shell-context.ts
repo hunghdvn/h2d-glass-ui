@@ -63,6 +63,8 @@ export interface AppShellContextValue {
   open: boolean;
   /** Whether the sheet is open on a narrow screen: a modal dialog, with the rest of the frame inert. */
   modal: boolean;
+  /** Whether the sheet has closed and is still sliding out: drawn, `inert`, and no longer `modal`. */
+  closing: boolean;
   setOpen: (open: boolean, options?: AppShellSetOpenOptions) => void;
   mainId: string;
   sidebarId: string;

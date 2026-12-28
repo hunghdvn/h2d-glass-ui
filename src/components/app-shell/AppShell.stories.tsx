@@ -708,13 +708,18 @@ async function openSheet(real: RealUserEvent) {
   await settled(cell());
 }
 
-/** Waits until the sheet is gone: the root is no longer open and the page is free again. */
+/**
+ * Waits until the sheet is closed: the root is no longer open and the page is free again, at once;
+ * then until the sheet has slid out, and nothing of it is left.
+ */
 async function expectClosed() {
   await waitFor(() => expect(isOpen()).toBe(false));
-  await expect(document.querySelector('.flg-app-shell-scrim')).toBeNull();
   await expect(cell()).not.toHaveAttribute('role');
   for (const selector of SHUT_OUT) await expect(part(selector).inert).toBe(false);
   await expect(getComputedStyle(document.documentElement).overflow).not.toBe('hidden');
+  await waitFor(() => expect(root()).not.toHaveAttribute('data-closing'), { timeout: 8000 });
+  await expect(document.querySelector('.flg-app-shell-scrim')).toBeNull();
+  await expect(cell().inert).toBe(false);
 }
 
 /**
@@ -823,6 +828,148 @@ export const SheetOnTheNarrowestPhone: Story = {
       await openSheet(real);
       near(cell().getBoundingClientRect().width, 320 - 48);
       await expect(at(310, 400)).toBe(scrim());
+    });
+  },
+};
+
+/** The transition of `property` that runs on `element`, stopped at `time` ms of its way. */
+async function holdTransition(
+  element: Element,
+  property: string,
+  time: number,
+): Promise<Animation> {
+  const found = await waitFor(
+    () => {
+      const one = element
+        .getAnimations()
+        .find((animation) => (animation as CSSTransition).transitionProperty === property);
+      if (!one) throw new Error(`no transition of ${property} yet`);
+      return one;
+    },
+    { timeout: 8000 },
+  );
+  found.pause();
+  found.currentTime = time;
+  return found;
+}
+
+/** Long enough that nothing has ended before a story has read it. */
+const SLOW_SHEET = {
+  '--flg-duration-normal': '10s',
+  '--flg-duration-exit': '10s',
+} as CSSProperties;
+
+/** Brings all that moves on the sheet and its scrim to its end. */
+const finishSheet = () => {
+  for (const element of [cell(), scrim()]) {
+    for (const animation of element.getAnimations()) animation.finish();
+  }
+};
+
+/** Opens the sheet where its way in takes ten seconds. */
+async function openSlowSheet(real: RealUserEvent) {
+  await real.click(trigger());
+  await waitFor(() => expect(cell()).toHaveAttribute('role', 'dialog'), { timeout: 8000 });
+  finishSheet();
+}
+
+/**
+ * The way out of the sheet (spec phase 10 §3.3). The close is over at once: no dialog, the frame and
+ * the page free, the focus on the trigger. The sidebar and the scrim alone are still drawn, the
+ * sidebar inert, while they slide and fade: the page under them takes a press, and a press on the
+ * trigger turns the sheet round from where it is. No time is compared: the way is ten seconds long,
+ * stopped, and read where it is stopped. Skipped without trusted input.
+ */
+export const SheetSlidesOut: Story = {
+  tags: ['no-visual'],
+  render: () => <DemoPage layout="sidebar" rows={20} style={SLOW_SHEET} />,
+  play: async () => {
+    const real = await realUserEvent();
+    if (!real) return;
+    await withViewport(async (viewport) => {
+      await viewport.set(PHONE.width, 800);
+      await openSlowSheet(real);
+      const width = cell().getBoundingClientRect().width;
+
+      // By the keyboard, so that the focus is on the button of the sheet when it closes.
+      const close = part<HTMLButtonElement>('.flg-app-shell-sidebar-close');
+      close.focus();
+      const back: EventTarget[] = [];
+      const note = (event: Event) => back.push(event.target!);
+      cell().addEventListener('focusin', note);
+      await real.keyboard('{Enter}');
+      await waitFor(() => expect(isOpen()).toBe(false), { timeout: 8000 });
+      await expect(root()).toHaveAttribute('data-closing');
+      await expect(cell().inert).toBe(true);
+      await expect(cell()).not.toHaveAttribute('role');
+      await expect(cell()).not.toHaveAttribute('aria-label');
+      for (const selector of SHUT_OUT) await expect(part(selector).inert).toBe(false);
+      await expect(getComputedStyle(document.documentElement).overflow).not.toBe('hidden');
+      // React gives the focus back to the element that had it if it can still take it: it cannot,
+      // so the focus goes to the trigger and does not come into the sheet again on its way.
+      await expect(trigger()).toHaveFocus();
+      await expect(back).toHaveLength(0);
+      cell().removeEventListener('focusin', note);
+
+      await holdTransition(cell(), 'translate', 6000);
+      await holdTransition(scrim(), 'opacity', 6000);
+      const half = cell().getBoundingClientRect().left;
+      await expect(half).toBeLessThan(-1);
+      await expect(half).toBeGreaterThan(1 - width);
+      await expect(getComputedStyle(cell()).display).toBe('block');
+      const veil = Number(getComputedStyle(scrim()).opacity);
+      await expect(veil).toBeGreaterThan(0.01);
+      await expect(veil).toBeLessThan(0.99);
+      // The scrim is drawn and takes no press: what is under it is the page's.
+      await expect(getComputedStyle(scrim()).pointerEvents).toBe('none');
+      await expect(part('.flg-app-shell-main').contains(at(350, 400))).toBe(true);
+      // Nor does the sheet itself, which is inert.
+      await expect(cell().contains(at(half + width - 20, 400))).toBe(false);
+
+      // Opened again half way, it turns back from where it is.
+      await real.click(trigger());
+      await waitFor(() => expect(isOpen()).toBe(true), { timeout: 8000 });
+      await expect(root()).not.toHaveAttribute('data-closing');
+      await expect(cell().inert).toBe(false);
+      await expect(cell()).toHaveAttribute('role', 'dialog');
+      await holdTransition(cell(), 'translate', 0);
+      near(cell().getBoundingClientRect().left, half);
+      finishSheet();
+      await waitFor(() => near(cell().getBoundingClientRect().left, 0), { timeout: 8000 });
+      await expect(cell().contains(document.activeElement)).toBe(true);
+
+      await real.keyboard('{Escape}');
+      await waitFor(() => expect(isOpen()).toBe(false), { timeout: 8000 });
+      finishSheet();
+      await expectClosed();
+      await expect(getComputedStyle(cell()).display).toBe('none');
+    });
+  },
+};
+
+/**
+ * A close that asks to keep the focus, from inside the sheet: what had it is in a sidebar that is
+ * inert while it slides out, so the focus is on the page at once, as when the sidebar left the layout
+ * with the close. Skipped without trusted input.
+ */
+export const SheetSlidesOutWithoutTheFocus: Story = {
+  tags: ['no-visual'],
+  render: () => <DemoPage layout="sidebar" style={SLOW_SHEET} sidebarEnd={<QuietClose />} />,
+  play: async () => {
+    const real = await realUserEvent();
+    if (!real) return;
+    await withViewport(async (viewport) => {
+      await viewport.set(PHONE.width, 800);
+      await openSlowSheet(real);
+      const quiet = within(cell()).getByRole('button', { name: 'Quiet close' });
+      quiet.focus();
+      await real.keyboard('{Enter}');
+      await waitFor(() => expect(isOpen()).toBe(false), { timeout: 8000 });
+      await expect(root()).toHaveAttribute('data-closing');
+      await expect(document.activeElement).toBe(document.body);
+      finishSheet();
+      await expectClosed();
+      await expect(document.activeElement).toBe(document.body);
     });
   },
 };

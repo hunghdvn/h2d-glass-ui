@@ -654,6 +654,42 @@ export const EarlyTapsFindTheirRows: Story = {
   },
 };
 
+/**
+ * A panel that opens reaches past its place for a moment, over the pointer that rests on its trigger,
+ * and then draws back. A hand that trembles meanwhile lights no row: nothing would put it out, and
+ * Enter would run it.
+ */
+export const MovesBesideAPanelLightNoRow: Story = {
+  parameters: { stage: 'viewport' },
+  render: () => <BothLists />,
+  play: async ({ canvasElement, canvas }) => {
+    const real = await realUserEventFor('MovesBesideAPanelLightNoRow: the moves of a real mouse');
+    if (!real) return;
+    for (const level of ['soft', 'lively']) {
+      for (const opener of [
+        canvas.getByRole('button', { name: `Menu ${level}` }),
+        canvas.getByRole('combobox', { name: `Select ${level}` }),
+        canvas.getByRole('combobox', { name: `Combobox ${level}` }),
+      ]) {
+        const { panel, point, finish } = await openHeld(canvasElement, opener, 'panel');
+        const lit = () => panel.querySelector(':focus, [data-highlighted]');
+        const before = lit();
+        const beside = aim(point.x, panel.offsetTop - 1);
+        // Without these two, this would test nothing.
+        await expect(itemsOf(panel)).toContain(beside.drawn);
+        await expect(beside.drawn).not.toBe(before);
+        await real.hover(beside.drawn, beside.at);
+        await expect(lit()).toBe(before);
+        finish();
+        await waitFor(() => expect(panel).not.toHaveAttribute('data-staggering'));
+        await expect(lit()).toBe(before);
+        await real.keyboard('{Escape}');
+        await isShut(panel);
+      }
+    }
+  },
+};
+
 const numbers = Array.from({ length: 60 }, (_, at) => at + 1);
 
 /** A list opened part of the way down: the eight that show there follow, not the first eight. */

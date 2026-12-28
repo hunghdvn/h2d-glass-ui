@@ -1,6 +1,7 @@
 // Motion that CSS cannot start by itself, because it answers an event: it runs on Web Animations.
 // The durations and curves are the theme's, read off the element, so the level of motion around it
 // and reduced motion decide here as they do in the CSS.
+import { isOverRestingBox } from './layout-scale';
 
 /** A duration of the theme in milliseconds: `ms` or `s`; 0 for anything else. */
 export function msOf(value: string): number {
@@ -135,7 +136,11 @@ export function staggerIn(panel: HTMLElement | null): void {
   };
   let moved: PointerEvent | undefined;
   const move = (event: PointerEvent) => {
-    if (event.isTrusted) moved = event;
+    if (!event.isTrusted) return;
+    moved = event;
+    // The panel reaches past its place for a moment, over a pointer beside it, and draws back: the
+    // item drawn there is not to be lit by a hand that trembles, since nothing would put it out.
+    if (isIn(event) && !isOverRestingBox(panel, event)) event.stopPropagation();
   };
   const itemAt = ({ clientX, clientY }: MouseEvent) => {
     // A document or a shadow root; the panel itself, which has no such method, once it is taken out.

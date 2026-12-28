@@ -174,7 +174,7 @@ export const StaysLitWhileItOpens: Story = {
       const menu = scene.getByRole('menu', { hidden: true });
       const z = zone.getBoundingClientRect();
       // Below the point of the press, so level with the menu, which has its top there.
-      const at = (x: number) => ({ force: true, position: { x, y: 50 } });
+      const at = (x: number, y = 50) => ({ force: true, position: { x, y } });
       await real.click(zone, { button: 'right', position: { x: 60, y: 40 } });
       await waitFor(() => expect(menu).toHaveAttribute('data-side'));
       const first = scene.getByRole('menuitem', { name: 'Open' });
@@ -184,17 +184,26 @@ export const StaysLitWhileItOpens: Story = {
         animation.pause();
         animation.currentTime = 0;
       }
-      const under = () =>
-        document.elementFromPoint(z.left + zone.clientLeft + 60, z.top + zone.clientTop + 50);
+      const under = (x = 60, y = 50) =>
+        document.elementFromPoint(z.left + zone.clientLeft + x, z.top + zone.clientTop + y);
       await expect(menu.contains(under())).toBe(true);
       await real.hover(zone, at(60));
+      // The rows come first and the panel is late: another item lies under the pointer meanwhile.
+      const second = scene.getByRole('menuitem', { name: 'Rename F2' });
+      for (const item of [first, second]) {
+        for (const animation of item.getAnimations()) animation.finish();
+      }
+      const { offsetTop, offsetHeight } = second;
+      const aside = menu.offsetTop - z.top + offsetTop + offsetHeight * 0.4;
+      await expect(second.contains(under(61, aside))).toBe(true);
+      await real.hover(zone, at(61, aside));
+      await expect(first).toHaveFocus();
       for (const animation of opening) animation.finish();
       await expect(menu.contains(under())).toBe(false);
       await real.hover(zone, at(59));
       await expect(first).toHaveFocus();
 
       // A pointer that has been in the menu takes the light with it as ever.
-      const second = scene.getByRole('menuitem', { name: 'Rename F2' });
       await real.hover(second);
       await expect(second).toHaveFocus();
       await real.hover(zone, at(20));

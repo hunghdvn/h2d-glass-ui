@@ -826,6 +826,10 @@ describe('Tabs that move', () => {
       list,
       root: list.closest('.flg-tabs')!,
       select: (value: string | null) => view.rerender(element(value)),
+      change: (next: Omit<TabsProps, 'children'>) => {
+        Object.assign(props, next);
+        view.rerender(element('settings'));
+      },
       unmount: view.unmount,
     };
   }
@@ -935,12 +939,69 @@ describe('Tabs that move', () => {
     expect(measured).not.toHaveBeenCalled();
   });
 
-  it('ends with the variant or the direction it was made for, and with the list', () => {
-    const { list, unmount, select } = show({ variant: 'pill' });
+  it.each([
+    ['the variant', { variant: 'underline' }],
+    ['the direction', { orientation: 'vertical' }],
+    ['the list', null],
+  ] as const)('ends with %s that it was made for', (_, next) => {
+    const { list, change, unmount, select } = show({ variant: 'pill' });
     select('settings');
-    unmount();
+    expect(list.querySelector('.flg-sliding-mark')).not.toBeNull();
+    if (next) change(next);
+    else unmount();
     expect(list.querySelector('.flg-sliding-mark')).toBeNull();
+    expect(list).not.toHaveAttribute('data-sliding');
     expect(motion.animations[0]!.cancel).toHaveBeenCalled();
+  });
+
+  describe('in a row that scrolls', () => {
+    /** Four tabs of 100px in 250px. What slides reaches `past` their end. */
+    function scrolling(variant: 'underline' | 'pill') {
+      mockLayout({ room: 250, tab: 100 });
+      const sizes = { past: 0 };
+      vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockImplementation(() => 400 + sizes.past);
+      const { rerender } = render(<Row value="overview" variant={variant} />);
+      const list = screen.getByRole('tablist');
+      return {
+        list,
+        sizes,
+        select: (value: string | null) => rerender(<Row value={value} variant={variant} />),
+      };
+    }
+    const Row = ({ value, variant }: Pick<TabsProps, 'value' | 'variant'>) => (
+      <div style={moving}>
+        <Example variant={variant} value={value} onValueChange={() => {}} />
+      </div>
+    );
+
+    it('looks at the edges of the row again once nothing slides', async () => {
+      const { list, sizes, select } = scrolling('underline');
+      select('settings');
+      expect(list.scrollLeft).toBe(150);
+      expect(list).toHaveAttribute('data-at-end');
+      // The bar is past the last tab, and the user scrolls meanwhile.
+      sizes.past = 40;
+      fireEvent.scroll(list);
+      expect(list).not.toHaveAttribute('data-at-end');
+      sizes.past = 0;
+      motion.animations.forEach((animation) => animation.finish());
+      await afterFrames();
+      expect(list).toHaveAttribute('data-at-end');
+    });
+
+    it('and when no tab is selected any more', () => {
+      const { list, sizes, select } = scrolling('pill');
+      select('settings');
+      const mark = list.querySelector('.flg-sliding-mark')!;
+      const remove = mark.remove.bind(mark);
+      sizes.past = 40;
+      mark.remove = () => {
+        sizes.past = 0;
+        remove();
+      };
+      select(null);
+      expect(list).toHaveAttribute('data-at-end');
+    });
   });
 
   it('lets tabs come, go and change places while the background slides', async () => {
@@ -979,7 +1040,8 @@ describe('Tabs that move', () => {
     vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
       const style = computed(el, pseudo);
       if (!el.classList.contains('flg-tabs-list')) return style;
-      return { paddingLeft: '3px', paddingRight: '3px' } as CSSStyleDeclaration;
+      const padding = { paddingLeft: '3px', paddingRight: '3px', getPropertyValue: () => '' };
+      return padding as Partial<CSSStyleDeclaration> as CSSStyleDeclaration;
     });
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
       this: Element,

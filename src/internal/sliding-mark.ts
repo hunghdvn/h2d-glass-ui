@@ -53,8 +53,36 @@ function boxOf(item: HTMLElement, track: HTMLElement): Box | null {
   };
 }
 
-/** Puts the element that a background slides on in the track. It looks like the item `to`. */
-function addFill(track: HTMLElement, to: HTMLElement) {
+/** What the sliding element takes over from an item, as the property of a transition. */
+const TAKEN_OVER = /^(background|border|box-shadow|opacity)/;
+
+/**
+ * Ends the transitions that the app has put on what the mark takes over. The mark would copy a
+ * background that is not there yet, and that of the item would fade out and in beside the mark. The
+ * colour of the text goes on.
+ */
+function settleLook(item: HTMLElement) {
+  // This brings the styles up to date first, which starts the transitions of the last change.
+  for (const one of item.getAnimations?.() ?? []) {
+    if (TAKEN_OVER.test((one as Partial<CSSTransition>).transitionProperty ?? '')) one.finish();
+  }
+}
+
+/** The two backgrounds that the theme gives a selected item, as they are in this track now. */
+function coloursAround(track: HTMLElement): string {
+  const theme = getComputedStyle(track);
+  return ['--flg-control-bg', '--flg-selected-bg']
+    .map((name) => theme.getPropertyValue(name))
+    .join();
+}
+
+/**
+ * Puts the element that a background slides on in the track, on its way from one item to another.
+ * It looks like the one it goes to.
+ */
+function addFill(track: HTMLElement, from: HTMLElement, to: HTMLElement) {
+  settleLook(from);
+  settleLook(to);
   const { backgroundColor, backgroundImage, borderRadius, boxShadow, opacity } =
     getComputedStyle(to);
   // The focus ring is a shadow too. It belongs to the item that has the focus, and stays there.
@@ -74,8 +102,13 @@ function addFill(track: HTMLElement, to: HTMLElement) {
   // The first, so that it is under the text of every item, focused and disabled ones too.
   track.prepend(mark);
   track.setAttribute('data-sliding', '');
+  // The item has no background of its own from here on, which is a change too.
+  settleLook(to);
+  const copied = coloursAround(track);
   return {
     fill,
+    /** Whether the theme has changed since, and the copy has the colours of the one before. */
+    isStale: () => coloursAround(track) !== copied,
     /** Puts it where its item is. It is seen as far as the items reach. */
     place: (at: Box) => {
       for (const side of SIDES) fill.style[side] = `${at[side]}px`;
@@ -89,6 +122,7 @@ function addFill(track: HTMLElement, to: HTMLElement) {
     remove: () => {
       mark.remove();
       track.removeAttribute('data-sliding');
+      settleLook(to);
     },
   };
 }
@@ -139,7 +173,7 @@ export function createSlidingMark(track: HTMLElement): SlidingMark {
       return [first, last];
     };
 
-    const added = bar ? undefined : addFill(track, to);
+    const added = bar ? undefined : addFill(track, from, to);
     added?.place(goal);
     const animation = added
       ? play(added.fill, frames(), { easing: 'spring' })
@@ -154,7 +188,7 @@ export function createSlidingMark(track: HTMLElement): SlidingMark {
     let frame = 0;
     const follow = () => {
       const box = boxOf(to, track);
-      if (!box) {
+      if (!box || added?.isStale()) {
         end();
         return;
       }

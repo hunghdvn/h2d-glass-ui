@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
 import type { CSSProperties } from 'react';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
+import { eventually } from '../../../.storybook/motion';
 import { realUserEvent } from '../../../.storybook/real-input';
 import { Badge } from '../badge/Badge';
 import { Card } from '../card/Card';
@@ -350,7 +351,7 @@ export const Keyboard: Story = {
     await expect(tab('Members')).toHaveAttribute('aria-selected', 'true');
     // A panel fades in from nothing.
     const members = canvas.getByRole('tabpanel', { name: /^Members/ });
-    await waitFor(() => expect(members).toBeVisible());
+    await eventually(() => expect(members).toBeVisible());
     await userEvent.keyboard('{ArrowRight}{ArrowRight}');
     await expect(tab('Overview')).toHaveFocus();
     await userEvent.keyboard('{ArrowLeft}');
@@ -435,7 +436,7 @@ export const Controlled: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Open settings' }));
     await expect(tab('Settings')).toHaveAttribute('aria-selected', 'true');
     const settings = within(canvas.getByRole('tabpanel', { name: 'Settings' })).getByText(/Name/);
-    await waitFor(() => expect(settings).toBeVisible());
+    await eventually(() => expect(settings).toBeVisible());
   },
 };
 

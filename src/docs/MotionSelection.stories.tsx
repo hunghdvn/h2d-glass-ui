@@ -1,8 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { expect, userEvent, within } from 'storybook/test';
 import { eventually, expectSamePlace } from '../../.storybook/motion';
+import { paintedPixels } from '../../.storybook/painted-pixel';
+import type { Rgb } from '../../.storybook/painted-pixel';
 import { realUserEventFor, settled } from '../../.storybook/real-input';
 import { afterLayout } from '../../.storybook/viewport';
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '../components/dialog/Dialog';
@@ -287,9 +289,8 @@ export const FillSlidesUnderTheLabels: Story = {
 };
 
 /**
- * The content of a tab comes in from the side that its tab is on, and fades in. It is cut off at
- * the edge of the Tabs meanwhile, on that axis alone, so a Dialog around it shows no scrollbar.
- * What is there from the start does not move.
+ * The content of a tab comes in from the side that its tab is on, and fades in. However far out it
+ * starts, a Dialog around it shows no scrollbar. What is there from the start does not move.
  */
 export const ContentComesFromTheSideOfItsTab: Story = {
   render: () => (
@@ -320,8 +321,6 @@ export const ContentComesFromTheSideOfItsTab: Story = {
       for (const kind of ['row', 'column'] as const) {
         const list = canvas.getByRole('tablist', { name: `${level} ${kind}` });
         const tabs = list.closest<HTMLElement>('.flg-tabs')!;
-        const along = kind === 'row' ? 'overflowX' : 'overflowY';
-        const across = kind === 'row' ? 'overflowY' : 'overflowX';
         for (const [name, start] of [
           ['Settings', shift],
           ['Members', `-${shift}`],
@@ -332,10 +331,9 @@ export const ContentComesFromTheSideOfItsTab: Story = {
           const style = getComputedStyle(panel);
           await expect(style.translate).toBe(kind === 'row' ? start : `0px ${start}`);
           await expect(style.opacity).toBe('0');
-          await expect(getComputedStyle(tabs)[along]).toBe('clip');
-          await expect(getComputedStyle(tabs)[across]).toBe('visible');
+          await expect(getComputedStyle(tabs).contain).toBe('layout');
           await finishSlides(tabs);
-          await expect(getComputedStyle(tabs)[along]).toBe('visible');
+          await expect(getComputedStyle(tabs).contain).toBe('none');
           await expect(style.translate).toBe('none');
           await expect(style.opacity).toBe('1');
         }
@@ -350,7 +348,7 @@ export const ContentComesFromTheSideOfItsTab: Story = {
       await userEvent.click(within(dialog).getByRole('tab', { name }));
       for (let time = 0; time < END; time += 625) {
         await holdSlides(tabs, time);
-        // Tabs that are cut off do not scroll, but still say how far their panel reaches.
+        // The Tabs themselves do not scroll, but still say how far their panel reaches.
         for (let node = tabs.parentElement; node; node = node.parentElement) {
           await expect(
             node.scrollWidth,
@@ -366,7 +364,8 @@ export const ContentComesFromTheSideOfItsTab: Story = {
 
 /**
  * At its furthest, the spring of `lively` has carried the mark well past the last item. A control
- * at the right edge of the page still gives it nothing to scroll, and nor do tabs there.
+ * at the right edge of the page still gives it nothing to scroll, and nor do tabs there, or tabs in
+ * a column at the bottom.
  */
 export const NoScrollbarFromTheOvershoot: Story = {
   render: () => (
@@ -376,6 +375,9 @@ export const NoScrollbarFromTheOvershoot: Story = {
       </div>
       <div data-testid="tabs" style={{ overflowX: 'auto' }}>
         <Project label="Project" style={{ width: 'fit-content', marginLeft: 'auto' }} />
+      </div>
+      <div data-testid="column" style={{ overflowY: 'auto' }}>
+        <Project label="Column" orientation="vertical" />
       </div>
     </div>
   ),
@@ -397,6 +399,114 @@ export const NoScrollbarFromTheOvershoot: Story = {
       await expect(page.scrollWidth, `the ${id} give nothing to scroll`).toBe(scrollWidth);
       await finishSlides(page);
       await expect(page.scrollWidth).toBe(scrollWidth);
+    }
+
+    const page = canvas.getByTestId('column');
+    const { scrollHeight } = page;
+    await expect(scrollHeight).toBe(page.clientHeight);
+    const last = within(page).getByRole('tab', { name: 'Settings' });
+    await userEvent.click(last);
+    for (const time of [0, PEAK]) {
+      await holdSlides(page, time);
+      await expect(page.scrollHeight, `the column at ${time}`).toBe(scrollHeight);
+    }
+    await expect(barOf(last).bottom).toBeGreaterThan(page.getBoundingClientRect().bottom + 5);
+    await finishSlides(page);
+  },
+};
+
+/** The elements around one, up to the stage, that would not show what is drawn outside of them. */
+const cutOffBy = (element: Element) => {
+  const stage = element.closest('.flg-stage');
+  const cutting: string[] = [];
+  for (let node = element.parentElement; node && node !== stage; node = node.parentElement) {
+    const { overflowX, overflowY, clipPath, contain, contentVisibility } = getComputedStyle(node);
+    const cuts =
+      overflowX !== 'visible' ||
+      overflowY !== 'visible' ||
+      clipPath !== 'none' ||
+      /paint|content|strict/.test(contain) ||
+      (contentVisibility || 'visible') !== 'visible';
+    if (cuts) cutting.push(node.className);
+  }
+  return cutting;
+};
+
+/**
+ * What is painted across the edge of a tab on the left and above it: in the middle of its focus
+ * ring, and past it. Null in the Storybook UI, which takes no screenshots.
+ */
+const paintedAround = async (tab: Element, frame: Element) => {
+  const { left, top } = frame.getBoundingClientRect();
+  const box = tab.getBoundingClientRect();
+  const [x, y] = [box.left - left, box.top - top];
+  const [middle, centre] = [y + box.height / 2, x + box.width / 2];
+  const painted = await paintedPixels(frame, [
+    [x - 3, middle],
+    [centre, y - 3],
+    [x - 8, middle],
+    [centre, y - 8],
+  ]);
+  return painted && { ring: painted.slice(0, 2), past: painted.slice(2) };
+};
+/** How far two colours are from one another, in the channel where they differ most. */
+const apart = (one: Rgb, other: Rgb) =>
+  Math.max(...one.map((channel, index) => Math.abs(channel - other[index]!)));
+
+/**
+ * A focus ring and the shadow of a card reach past the edge of the Tabs, and are whole all through
+ * the slide. For the ring of the first tab, this looks at what is painted beside the Tabs and above
+ * them while the slide is held, which has to be what is there at rest. For the panel it reads the
+ * styles: nothing around it cuts anything off.
+ */
+export const NothingIsCutOffMeanwhile: Story = {
+  render: () => (
+    <div data-flg-motion="lively" style={{ ...column, ...slowly }}>
+      {(['underline', 'segmented', 'pill'] as const).map((variant) =>
+        (['horizontal', 'vertical'] as const).map((orientation) => (
+          <div key={variant + orientation} data-frame="" style={{ padding: 12 }}>
+            <Project
+              label={`${variant} ${orientation}`}
+              variant={variant}
+              orientation={orientation}
+              defaultValue="Members"
+            />
+          </div>
+        )),
+      )}
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    const real = await realUserEventFor('NothingIsCutOffMeanwhile: the ring of a tab');
+    for (const list of canvas.getAllByRole('tablist')) {
+      const what = list.getAttribute('aria-label')!;
+      const tabs = list.closest<HTMLElement>('.flg-tabs')!;
+      const frame = list.closest('[data-frame]')!;
+      const first = within(list).getByRole('tab', { name: 'Overview' });
+      within(list).getByRole('tab', { name: 'Members' }).focus();
+      await (real ?? userEvent).keyboard(what.endsWith('vertical') ? '{ArrowUp}' : '{ArrowLeft}');
+      await expect(first).toHaveFocus();
+
+      await holdSlides(tabs, 0);
+      const held = real && (await paintedAround(first, frame));
+      for (const time of [0, PEAK, END]) {
+        await holdSlides(tabs, time);
+        await expect(tabs).toHaveAttribute('data-sliding');
+        const panel = within(tabs).getByRole('tabpanel', { name: 'Overview' });
+        await expect(cutOffBy(panel), `${what} at ${time}`).toEqual([]);
+      }
+      await finishSlides(tabs);
+
+      const rest = held && (await paintedAround(first, frame));
+      if (!rest) continue;
+      for (const [index, side] of ['on the left', 'above'].entries()) {
+        const [ring, past] = [rest.ring[index]!, rest.past[index]!];
+        await expect(apart(ring, past), `${what}: there is a ring ${side}`).toBeGreaterThan(15);
+        await expect(
+          apart(held.ring[index]!, ring),
+          `${what}: the ring ${side} is ${held.ring[index]}, and ${ring} at rest`,
+        ).toBeLessThanOrEqual(3);
+      }
     }
   },
 };
@@ -421,6 +531,18 @@ function GrowingTabs() {
       </Tabs>
       <button type="button" onClick={() => setNames(['New', 'Overview', 'Members of it'])}>
         Change them
+      </button>
+    </>
+  );
+}
+
+function ShrinkingTabs() {
+  const [names, setNames] = useState(NAMES);
+  return (
+    <>
+      <Project label="Shrinking" variant="pill" names={names} />
+      <button type="button" onClick={() => setNames(names.slice(0, -1))}>
+        Take the last one out
       </button>
     </>
   );
@@ -471,6 +593,121 @@ export const MarkStaysWithItsItem: Story = {
     await expectFillOn(narrow, last.getBoundingClientRect(), 'into view');
     await finishSlides(narrow);
     await expect(narrow.scrollWidth).toBe(scrollWidth);
+  },
+};
+
+/** Scrolls a row to where it ends at rest, whatever reaches further than its last tab now. */
+const scrollToLastTab = async (row: HTMLElement) => {
+  const last = within(row).getAllByRole('tab').at(-1)!.getBoundingClientRect();
+  const { paddingRight } = getComputedStyle(row);
+  row.scrollLeft += last.right + parseFloat(paddingRight) - row.getBoundingClientRect().right;
+  await afterLayout();
+};
+
+/**
+ * The fade at the edge of a row says that there is more to scroll to. What slides may reach past
+ * the last tab, so a row that is scrolled to its end meanwhile is looked at again when it is at
+ * rest.
+ */
+export const EdgesOfTheRowAreRight: Story = {
+  render: () => (
+    <div data-flg-motion="lively" style={{ ...slowly, ...column, width: 200 }}>
+      <Project label="Bar" />
+      <ShrinkingTabs />
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    const bar = canvas.getByRole('tablist', { name: 'Bar' });
+    await expect(bar).toHaveAttribute('data-overflow');
+    await userEvent.click(within(bar).getByRole('tab', { name: 'Settings' }));
+    await holdSlides(bar, PEAK);
+    bar.scrollLeft = 0;
+    await eventually(() => expect(bar).not.toHaveAttribute('data-at-end'));
+    await scrollToLastTab(bar);
+    await finishSlides(bar.closest('.flg-tabs')!);
+    await afterLayout();
+    await expect(bar).toHaveAttribute('data-at-end');
+
+    const shrinking = canvas.getByRole('tablist', { name: 'Shrinking' });
+    const { scrollWidth } = shrinking;
+    await userEvent.click(within(shrinking).getByRole('tab', { name: 'Activity' }));
+    await holdSlides(shrinking, 1000);
+    await userEvent.click(canvas.getByRole('button', { name: 'Take the last one out' }));
+    await scrollToLastTab(shrinking);
+    await finishSlides(shrinking.closest('.flg-tabs')!);
+    await afterLayout();
+    await expect(shrinking.scrollWidth).toBeLessThan(scrollWidth);
+    await expect(shrinking).toHaveAttribute('data-at-end');
+  },
+};
+
+function ThemePicker() {
+  const [value, setValue] = useState('light');
+  const [theme, setTheme] = useState('light');
+  // As an app does that keeps the theme on <html>: the colours change after the control has.
+  useEffect(() => setTheme(value), [value]);
+  return (
+    <div
+      data-flg-theme={theme}
+      style={{ ...slowly, padding: 8, background: theme === 'dark' ? '#141a2e' : '#dfe9f3' }}
+    >
+      <SegmentedControl aria-label="Theme" value={value} onValueChange={setValue}>
+        <SegmentedControlItem value="light">Light</SegmentedControlItem>
+        <SegmentedControlItem value="dark">Dark</SegmentedControlItem>
+      </SegmentedControl>
+    </div>
+  );
+}
+
+/**
+ * The background that slides looks like that of its item at rest. An app may let the colours of a
+ * tab fade by themselves: it slides in full from the start, and at the end the tab has it at once.
+ * When the theme changes with the item, its colours are not those of the theme any more, and it
+ * goes.
+ */
+export const MarkHasTheColoursOfItsItem: Story = {
+  render: () => (
+    <div style={{ ...slowly, ...column }}>
+      <style>{'.app-tabs [role="tab"] { transition: all 5s; }'}</style>
+      <Project label="Own transition" variant="segmented" className="app-tabs" />
+      <ThemePicker />
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    const list = canvas.getByRole('tablist', { name: 'Own transition' });
+    const [first, last] = ['Overview', 'Settings'].map((name) =>
+      within(list).getByRole('tab', { name }),
+    ) as [HTMLElement, HTMLElement];
+    const colour = (element: Element) => getComputedStyle(element).backgroundColor;
+    const [selected, plain] = [colour(first), colour(last)];
+    await expect(plain).toBe('rgba(0, 0, 0, 0)');
+    await userEvent.click(last);
+    await holdSlides(list, 0);
+    await expect(colour(markIn(list)!.firstElementChild!)).toBe(selected);
+    // There is one background, and it is neither where it was nor where it goes.
+    await expect(colour(first)).toBe(plain);
+    await expect(colour(last)).toBe(plain);
+    await expect(last.getAttribute('style')).toBeNull();
+    // The text goes on as the app wants it.
+    const fading = last.getAnimations().map((one) => (one as CSSTransition).transitionProperty);
+    await expect(fading).toContain('color');
+    await expect(fading).not.toContain('background-color');
+    await finishSlides(list.closest('.flg-tabs')!);
+    await expect(colour(last)).toBe(selected);
+
+    const theme = canvas.getByRole('radiogroup', { name: 'Theme' });
+    for (const name of ['Dark', 'Light']) {
+      const radio = within(theme).getByRole('radio', { name });
+      await userEvent.click(radio);
+      await eventually(() =>
+        expect(theme.closest('[data-flg-theme]')).toHaveAttribute(
+          'data-flg-theme',
+          name.toLowerCase(),
+        ),
+      );
+      await eventually(() => expect(markIn(theme)).toBeNull());
+      await expect(theme).not.toHaveAttribute('data-sliding');
+    }
   },
 };
 

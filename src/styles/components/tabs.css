@@ -15,12 +15,11 @@
   }
   /* While the value changes, the panel comes in from the side of its tab and the bar goes past its
      place on the spring. Tabs.tsx sets this for that long: neither may give the page, or a Dialog
-     around the tabs, a scrollbar for a moment. */
+     around the tabs, a scrollbar for a moment. What reaches out of a box with layout containment
+     cannot be scrolled to, and is still drawn. `overflow: clip` would cut off the focus ring of the
+     first tab and the shadow of a card in the panel. */
   .flg-tabs[data-sliding] {
-    overflow-x: clip;
-  }
-  .flg-tabs[data-sliding][data-orientation='vertical'] {
-    overflow: visible clip;
+    contain: layout;
   }
   .flg-tabs-list {
     display: flex;

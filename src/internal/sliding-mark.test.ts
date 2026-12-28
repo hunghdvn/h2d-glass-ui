@@ -154,6 +154,40 @@ describe('a fill', () => {
     ]);
   });
 
+  it('looks like its item will, when the app lets the background fade in there', () => {
+    const { track, items, mark } = two();
+    const item = items[1]!;
+    // What the browser starts as the item is selected: its background is not there yet.
+    const transitionOf = (transitionProperty: string, last = () => {}) => ({
+      transitionProperty,
+      finish: vi.fn(last),
+    });
+    const background = transitionOf('background-color', () => {
+      item.style.backgroundColor = 'rgb(1, 2, 3)';
+    });
+    const text = transitionOf('color');
+    const own = { finish: vi.fn() };
+    item.getAnimations = () => [background, text, own] as unknown as Animation[];
+    mark.slide(items[0]!, item, 'fill');
+    expect(markIn(track)!.firstElementChild).toHaveStyle({ backgroundColor: 'rgb(1, 2, 3)' });
+    // The text fades on, and what the app plays itself is not touched.
+    expect(text.finish).not.toHaveBeenCalled();
+    expect(own.finish).not.toHaveBeenCalled();
+  });
+
+  it('is gone when the colours change, as its own are those that were there before', async () => {
+    const { track, items, mark } = two();
+    track.style.setProperty('--flg-control-bg', 'white');
+    mark.slide(items[0]!, items[1]!, 'fill');
+    await afterFrames();
+    expect(markIn(track)).not.toBeNull();
+    track.style.setProperty('--flg-control-bg', 'black');
+    await afterFrames();
+    expect(markIn(track)).toBeNull();
+    expect(track).not.toHaveAttribute('data-sliding');
+    expect(motion.animations[0]!.cancel).toHaveBeenCalled();
+  });
+
   it('has its edges where those of the items are seen: on whole pixels of the screen', () => {
     const { track, items, mark } = two();
     put(items[0]!, 184.17, 50, 77.55);

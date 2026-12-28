@@ -355,6 +355,7 @@ export const TabsList = forwardRef<HTMLDivElement, TabsListProps>(function TabsL
     // The first tab to be selected has nothing to come from.
     if (from < 0 || to < 0) {
       mark.end();
+      overflowRef.current?.(false);
       return;
     }
     const moving = [
@@ -368,7 +369,11 @@ export const TabsList = forwardRef<HTMLDivElement, TabsListProps>(function TabsL
     root.setAttribute('data-sliding', '');
     sliding.current = moving;
     void ended(moving).then(() => {
-      if (sliding.current === moving) root.removeAttribute('data-sliding');
+      if (sliding.current !== moving) return;
+      root.removeAttribute('data-sliding');
+      // The row seemed longer than it is while the mark went past its last tab, and a fade that
+      // came on for that would stay.
+      overflowRef.current?.(false);
     });
   };
   const looked = useRef(ctx.value);

@@ -557,6 +557,10 @@ export const MenuSubTrigger = forwardRef<HTMLDivElement, MenuSubTriggerProps>(
 
     const openSub = (focus: FocusOnOpen) => {
       if (!sub) return;
+      // The wait of the pointer is over: left running, it would open a submenu that has been closed
+      // since.
+      clearTimeout(timer.current);
+      timer.current = undefined;
       sub.focusOnOpen.current = focus;
       if (!sub.open) {
         sub.setOpen(true);

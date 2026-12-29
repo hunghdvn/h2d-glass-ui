@@ -135,16 +135,18 @@ has to reach the `[data-flg-motion]` elements as well as `:root`, as the selecto
 ### What closes leaves a copy
 
 A menu, a picker, a tooltip, a Dialog, a Drawer or a toast is closed at once: the focus goes back,
-and the page can be used. What you see fade or slide out is a copy of it, which stays for 0.2
+and the page can be used. What you see fade or slide out is a copy of it, which stays for about 0.2
 seconds with the attribute `data-flg-leaving`. The copy is `inert` and hidden from screen readers.
 With reduced motion there is none.
 
 - **CSS that counts children.** The copy is put right after the element that closed, so for that
   time the last child of a toolbar, say, can be the copy of its menu. Where that matters, count
   without it: `:nth-last-child(1 of :not([data-flg-leaving]))` instead of `:last-child`.
-- **Large panels.** One with more than 1500 elements in it, or with an `iframe`, a video or a custom
-  element, leaves no copy and is gone at once.
-- **Toasts.** When a toast closes, the others close the gap once it is out.
+- **Panels without a copy.** One with more than 1500 elements in it, or with an `iframe`, `object`,
+  `embed`, `audio`, `video` or custom element, leaves no copy and is gone at once. So is one that
+  is still open when you hide the tab or the page it is on.
+- **Toasts.** When a toast closes, the others close the gap once it is out, or at once if another
+  toast comes in at that moment.
 - **Tests that run in a browser.** A query by role does not find the copy, but one by text does.
   Testing Library can leave it out of those:
 
@@ -153,18 +155,36 @@ With reduced motion there is none.
   ```
 
   Its other queries, by label or by test id, have no such setting: wait until the copy is gone, or
-  look for a role instead.
+  look for a role instead. Do not wait for a time: it differs between a tooltip and a menu, and
+  between the two levels.
+
+### What folds or slides away itself
+
+The sheet of an AppShell on a narrow screen, a NavGroup and an Accordion item leave no copy. They
+are closed at once, too, and can still be seen for a moment while they go:
+
+- **The sheet**, with its close button and the scrim behind it, stays in the DOM for about 0.2
+  seconds.
+- **The links of a NavGroup and the content of an Accordion item** fold up for about 0.3 seconds, or
+  0.5 at the `lively` level.
+
+Meanwhile they are `inert`, except for an Accordion item in Chromium. A test that runs in a browser
+and asks for `not.toBeVisible()`, or looks for the close button by its role, right after the close
+still finds them. Let it wait until they are gone.
 
 ### While a tab or a segment changes
 
 The mark of the selected item of Tabs and SegmentedControl slides to the new one, and the panel of a
-new tab comes in from the side. That takes 0.3 seconds, or 0.5 at the `lively` level. For that time:
+new tab comes in from the side, or from above or below in vertical Tabs. That takes 0.3 seconds, or
+0.5 at the `lively` level. For that time:
 
 - The new panel fades in from `opacity: 0`. A test that runs in a browser and asks for
   `toBeVisible()` right after it changed the tab has to wait for it.
 - In a SegmentedControl, and in Tabs that are `segmented` or `pill`, the background that slides is
   an element of its own, the first one in the row. CSS that counts with `:first-child` or
-  `:nth-child` is off by one: match the role, `aria-selected` or a class of yours instead.
+  `:nth-child` is off by one. In Tabs, match the role or `aria-selected` instead. An item of a
+  SegmentedControl has neither, as it is a label around a radio: match a class of yours, or
+  `:has(:checked)` for the selected one.
 - An element with `position: fixed` inside a tab panel is placed against that panel and not against
   the window. Put it outside the Tabs if it must not move.
 - The background that slides looks like the new item, and changes with the theme. When the item gets

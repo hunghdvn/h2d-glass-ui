@@ -128,16 +128,16 @@ would leave that mode with motion. The snippet sets both levels, and a user of
 `data-flg-motion-always` whose system asks for reduced motion keeps the new durations.
 
 If your app turned motion off by setting those two durations to `0ms`, there is now a third:
-`--flg-duration-exit: 0ms`, or what closes still fades out. Also set `--flg-press-scale: 1`, or a
-pressed button still shrinks, at once. Like the durations, the override has to reach the
-`[data-flg-motion]` elements as well as `:root`, as the selector above does.
+`--flg-duration-exit: 0ms`, or what closes still takes its time to leave. Also set
+`--flg-press-scale: 1`, or a pressed button still shrinks, at once. Like the durations, the override
+has to reach the `[data-flg-motion]` elements as well as `:root`, as the selector above does.
 
 ### What closes leaves a copy
 
 A menu, a picker, a tooltip, a Dialog, a Drawer or a toast is closed at once: the focus goes back,
-and the page can be used. What you see fade out is a copy of it, which stays for 0.2 seconds with
-the attribute `data-flg-leaving`. The copy is `inert` and hidden from screen readers. With reduced
-motion there is none.
+and the page can be used. What you see fade or slide out is a copy of it, which stays for 0.2
+seconds with the attribute `data-flg-leaving`. The copy is `inert` and hidden from screen readers.
+With reduced motion there is none.
 
 - **CSS that counts children.** The copy is put right after the element that closed, so for that
   time the last child of a toolbar, say, can be the copy of its menu. Where that matters, count

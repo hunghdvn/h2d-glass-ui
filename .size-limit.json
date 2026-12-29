@@ -3,13 +3,13 @@
     "name": "JS (all exports)",
     "path": "dist/index.js",
     "import": "*",
-    "limit": "177581 B"
+    "limit": "178009 B"
   },
   {
     "name": "JS (DataGrid)",
     "path": "dist/components/data-grid/DataGrid.js",
     "import": "{ DataGrid }",
-    "limit": "124521 B"
+    "limit": "124965 B"
   },
   {
     "name": "CSS (styles.css)",

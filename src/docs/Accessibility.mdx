@@ -44,6 +44,12 @@ application's responsibility.
   and while the page is hidden, so there is time to read and reach a button.
 - A toast must not be the only way to do or learn something: it goes away.
 
+## What closes
+
+A menu, a picker, a Dialog or a Drawer gives the focus back as soon as it closes, and the copy of it
+that is seen to fade out is not in the accessibility tree (see
+[What closes leaves a copy](?path=/docs/docs-theming--docs#what-closes-leaves-a-copy)).
+
 ## Advanced inputs
 
 - **Slider:** with `getValueText` the thumb's `aria-valuetext` is that text ("60%"), so a screen

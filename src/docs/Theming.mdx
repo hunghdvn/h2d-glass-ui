@@ -127,9 +127,49 @@ The `@media` matters: a declaration outside a layer also wins over the rules of 
 would leave that mode with motion. The snippet sets both levels, and a user of
 `data-flg-motion-always` whose system asks for reduced motion keeps the new durations.
 
-If your app turned motion off by setting both durations to `0ms`, also set `--flg-press-scale: 1`, or
-a pressed button still shrinks, at once. Like the durations, the override has to reach the
+If your app turned motion off by setting those two durations to `0ms`, there is now a third:
+`--flg-duration-exit: 0ms`, or what closes still fades out. Also set `--flg-press-scale: 1`, or a
+pressed button still shrinks, at once. Like the durations, the override has to reach the
 `[data-flg-motion]` elements as well as `:root`, as the selector above does.
+
+### What closes leaves a copy
+
+A menu, a picker, a tooltip, a Dialog, a Drawer or a toast is closed at once: the focus goes back,
+and the page can be used. What you see fade out is a copy of it, which stays for 0.2 seconds with
+the attribute `data-flg-leaving`. The copy is `inert` and hidden from screen readers. With reduced
+motion there is none.
+
+- **CSS that counts children.** The copy is put right after the element that closed, so for that
+  time the last child of a toolbar, say, can be the copy of its menu. Where that matters, count
+  without it: `:nth-last-child(1 of :not([data-flg-leaving]))` instead of `:last-child`.
+- **Large panels.** One with more than 1500 elements in it, or with an `iframe`, a video or a custom
+  element, leaves no copy and is gone at once.
+- **Toasts.** When a toast closes, the others close the gap once it is out.
+- **Tests that run in a browser.** A query by role does not find the copy, but one by text does.
+  Testing Library can leave it out of those:
+
+  ```js
+  configure({ defaultIgnore: 'script, style, [data-flg-leaving], [data-flg-leaving] *' });
+  ```
+
+  Its other queries, by label or by test id, have no such setting: wait until the copy is gone, or
+  look for a role instead.
+
+### While a tab or a segment changes
+
+The mark of the selected item of Tabs and SegmentedControl slides to the new one, and the panel of a
+new tab comes in from the side. That takes 0.3 seconds, or 0.5 at the `lively` level. For that time:
+
+- The new panel fades in from `opacity: 0`. A test that runs in a browser and asks for
+  `toBeVisible()` right after it changed the tab has to wait for it.
+- In a SegmentedControl, and in Tabs that are `segmented` or `pill`, the background that slides is
+  an element of its own, the first one in the row. CSS that counts with `:first-child` or
+  `:nth-child` is off by one: match the role, `aria-selected` or a class of yours instead.
+- An element with `position: fixed` inside a tab panel is placed against that panel and not against
+  the window. Put it outside the Tabs if it must not move.
+- The background that slides looks like the new item, and changes with the theme. When the item gets
+  another colour in any other way meanwhile, such as from a class of yours, that colour shows at the
+  end of the slide.
 
 ## Reduced motion
 

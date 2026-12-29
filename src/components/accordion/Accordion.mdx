@@ -43,8 +43,11 @@ Every item is a native `<details>`, and its trigger a `<summary>`:
   then, and reports it. An item in a `<Suspense>` boundary that hydrates later is left out until
   it hydrates, and then follows `value`.
 - The browser's find-in-page opens the item that holds a match.
-- The height moves as an item opens and closes in browsers with `::details-content`; elsewhere it
-  opens at once. Reduced motion turns the movement off.
+- The height moves as an item opens and closes in every browser with `::details-content`, Firefox
+  and Safari among them; elsewhere it opens at once. Reduced motion turns the movement off.
+- In Firefox and Safari, content that grows while its item opens, such as an image that loads, is
+  cut off until the item is open: give an image its `width` and `height`. When many items open or
+  close together there, the first 8 move and the others change at once.
 
 A controlled Accordion keeps the parent in charge. A click on a trigger only asks: the item opens
 or closes once the parent's `value` says so, so a parent that commits later (after a navigation)

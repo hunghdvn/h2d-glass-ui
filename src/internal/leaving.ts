@@ -4,6 +4,19 @@
 // scroll and state are already where they belong.
 import { msOf } from './motion';
 
+/** What moves in the panel as its copy is taken, and cannot be written in the style of the copy. */
+interface Moving {
+  /** What stands in the copy for the element that moves, or for the one whose pseudo-element does. */
+  twin: HTMLElement;
+  pseudoElement: string | null;
+  /** The name of its keyframes in the CSS, which most often start again in the copy. */
+  name: string | undefined;
+  /** How far it had come. */
+  time: Animation['currentTime'];
+  /** What it changes, as it was drawn. */
+  drawn: Record<string, string>;
+}
+
 interface Copy {
   root: HTMLElement;
   /** What `root` is a copy of: the panel that closes, or the frame around it. */
@@ -12,6 +25,7 @@ interface Copy {
   around: ParentNode[];
   /** What was scrolled, by its element in the copy. */
   scrolled: { element: Element; left: number; top: number }[];
+  moving: Moving[];
   shown: boolean;
   /** What makes it leave, all from the same moment. Empty until it is shown. */
   leaving: Animation[];
@@ -133,20 +147,54 @@ function choose(from: HTMLSelectElement, to: HTMLSelectElement): void {
   for (const { index, selected } of from.options) to.options[index]!.selected = selected;
 }
 
-/** Writes on the copy how far the opening of `real` has come, so that it leaves from there. */
-function holdOpening(real: HTMLElement, copy: HTMLElement): void {
+/**
+ * Writes on the copy how far all has come that moves in `real`, so that nothing jumps as it leaves:
+ * the panel that opens, a group that folds in it, a mark that slides. Only what is animated is
+ * written, and only on the element that it is animated on. Returns what is left for `settle`.
+ */
+function holdMoving(real: HTMLElement, copy: HTMLElement): Moving[] {
+  const moving: Moving[] = [];
   const animations = real.getAnimations({ subtree: true });
-  for (const { effect } of animations) {
-    const { target, pseudoElement } = (effect ?? {}) as Partial<KeyframeEffect>;
-    const twin = target && !pseudoElement && twinOf(target as HTMLElement, real, copy);
+  const dialog = real.localName === 'dialog';
+  // What leaves in the copy. It has the keyframes of that there, which start from its own style.
+  const panel = dialog ? real.firstElementChild : real;
+  for (const one of animations) {
+    const effect = one.effect as KeyframeEffect | null;
+    const target = effect?.target as HTMLElement | null | undefined;
+    const twin = target && twinOf(target, real, copy);
     if (!twin) continue;
-    const { opacity, translate, scale, transform } = getComputedStyle(target);
-    Object.assign(twin.style, { opacity, translate, scale, transform });
+    const { pseudoElement } = effect!;
+    const style = getComputedStyle(target, pseudoElement);
+    const drawn: Moving['drawn'] = {};
+    for (const frame of effect!.getKeyframes()) {
+      for (const property in frame) {
+        const value = style[property as 'opacity'] ?? style.getPropertyValue(property);
+        // There is more in a frame than properties. Of that, `offset` alone is the name of one too.
+        if (value && property !== 'offset') drawn[property] = value;
+      }
+    }
+    const { animationName: name } = one as Partial<CSSAnimation>;
+    if (pseudoElement || (name && target !== panel)) {
+      moving.push({ twin, pseudoElement, name, time: one.currentTime, drawn });
+      continue;
+    }
+    for (const property in drawn) {
+      if (property.startsWith('--')) twin.style.setProperty(property, drawn[property]!);
+      else twin.style[property as 'opacity'] = drawn[property]!;
+    }
+    // No browser hands out what folds an item of an accordion. Its arrow turns for just as long.
+    if (drawn.transform && target.matches('.flg-accordion-chevron')) {
+      const item = target.closest('details')!;
+      const folded = twinOf(item, real, copy)!;
+      folded.open = true;
+      Object.assign(folded.style, { height: getComputedStyle(item).height, overflow: 'clip' });
+    }
   }
-  if (real.localName === 'dialog' && animations.length > 0) {
+  if (dialog && animations.length > 0) {
     const { opacity } = getComputedStyle(real, '::backdrop');
     copy.style.setProperty('--flg-leaving-backdrop', opacity);
   }
+  return moving;
 }
 
 /**
@@ -181,6 +229,47 @@ function inFrame(copy: HTMLElement, real: HTMLElement, frame: HTMLElement): HTML
     shallow.style.position = 'static';
     content = shallow;
   }
+}
+
+/**
+ * Leaves what is in the copy as it was drawn, and returns what makes the copy leave. Its elements are
+ * new on the page, so what the app brings its content in with starts again: from nothing, while the
+ * panel is still there to be seen. Only what has no end goes on from where it was: a spinner turns.
+ */
+function settle({ root, moving }: Copy): Animation[] {
+  const leaving: Animation[] = [];
+  const again = new Set<Moving>();
+  for (const one of root.getAnimations({ subtree: true })) {
+    const { animationName: name } = one as Partial<CSSAnimation>;
+    if (name?.startsWith('flg-leave-')) {
+      leaving.push(one);
+      continue;
+    }
+    const effect = one.effect as KeyframeEffect | null;
+    const was = moving.find(
+      (other) =>
+        other.name &&
+        other.name === name &&
+        other.twin === effect?.target &&
+        other.pseudoElement === effect.pseudoElement,
+    );
+    if (was) {
+      one.currentTime = was.time ?? one.currentTime;
+      again.add(was);
+    }
+    if (effect?.getComputedTiming().endTime === Infinity) continue;
+    if (was) one.pause();
+    // It had ended, or is a transition from `@starting-style`, whose way is in the style by now.
+    else one.cancel();
+  }
+  // The others: a style written now could start a transition, and a pseudo-element has none.
+  for (const one of moving) {
+    const { twin, pseudoElement, drawn } = one;
+    if (!again.has(one) && /^(::(before|after))?$/.test(pseudoElement ?? '')) {
+      twin.animate(drawn, { pseudoElement, fill: 'forwards' });
+    }
+  }
+  return leaving;
 }
 
 /** Takes a copy off the page, or forgets one that is not on it. */
@@ -222,7 +311,7 @@ export function takeCopy(real: HTMLElement, frame?: HTMLElement): boolean {
   // Focus lights the item of a menu, and the copy never has it.
   const focused = real.querySelector('.flg-menu-item:focus');
   if (focused) twinOf(focused, real, copy)?.setAttribute('data-highlighted', '');
-  holdOpening(real, copy);
+  const moving = holdMoving(real, copy);
   // The copy of a submenu that closed a moment ago, say. Not sooner: a twin is found by its place.
   for (const old of copy.querySelectorAll('[data-flg-leaving]')) old.remove();
 
@@ -249,7 +338,16 @@ export function takeCopy(real: HTMLElement, frame?: HTMLElement): boolean {
   }
   const around: ParentNode[] = [];
   for (let node = source.parentNode; node; node = node.parentNode) around.unshift(node);
-  copies.set(real, { root, source, around, scrolled, shown: false, leaving: [], kept: null });
+  copies.set(real, {
+    root,
+    source,
+    around,
+    scrolled,
+    moving,
+    shown: false,
+    leaving: [],
+    kept: null,
+  });
   return true;
 }
 
@@ -290,9 +388,7 @@ export function showCopy(real: HTMLElement): void {
   for (const { element, left, top } of scrolled) {
     element.scrollTo({ left, top, behavior: 'instant' });
   }
-  const leaving = root
-    .getAnimations({ subtree: true })
-    .filter((one) => (one as Partial<CSSAnimation>).animationName?.startsWith('flg-leave-'));
+  const leaving = settle(copy);
   if (leaving.length === 0) {
     takeOff(real, copy);
     return;

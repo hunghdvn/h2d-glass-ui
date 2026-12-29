@@ -1,12 +1,19 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Activity, Suspense, use, useState } from 'react';
 import type { CSSProperties } from 'react';
+import { flushSync } from 'react-dom';
 import { expect, fn, spyOn, userEvent, within } from 'storybook/test';
 import { restoreEmulatedMedia } from '../../.storybook/emulated-media';
 import { CopyIcon } from '../../.storybook/icons';
 import { eventually, expectSamePlace } from '../../.storybook/motion';
 import { realUserEventFor, settled } from '../../.storybook/real-input';
 import { afterLayout, withViewport } from '../../.storybook/viewport';
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from '../components/accordion/Accordion';
 import {
   AppShell,
   AppShellHeader,
@@ -60,7 +67,11 @@ import { Nav, NavGroup, NavItem } from '../components/nav/Nav';
 import { Popover, PopoverContent, PopoverTrigger } from '../components/popover/Popover';
 import { Radio } from '../components/radio-group/Radio';
 import { RadioGroup } from '../components/radio-group/RadioGroup';
+import { SegmentedControl } from '../components/segmented-control/SegmentedControl';
+import { SegmentedControlItem } from '../components/segmented-control/SegmentedControlItem';
 import { Select, SelectItem } from '../components/select/Select';
+import { Spinner } from '../components/spinner/Spinner';
+import { Tabs, TabsList, TabsTrigger } from '../components/tabs/Tabs';
 import { TimePicker } from '../components/time-picker/TimePicker';
 import { toast } from '../components/toast/toast';
 import { Toaster } from '../components/toast/Toaster';
@@ -1194,6 +1205,203 @@ export const ClosedMenusStayClosed: Story = {
     const popups = [...copy.querySelectorAll('[popover], .flg-menu-item')];
     await expect(popups).not.toHaveLength(0);
     await expect(popups.filter((one) => one.getClientRects().length > 0)).toEqual([]);
+  },
+};
+
+/** What an app can bring its content in with. Each way starts when its element is new on the page. */
+const entrances = `
+  @keyframes leaving-story-in { from { opacity: 0; translate: 0 20px; } }
+  .leaving-story-in { animation: leaving-story-in 10s linear; }
+  .leaving-story-after { animation: leaving-story-in 10s linear 10s both; }
+  .leaving-story-start { transition: opacity 10s linear, translate 10s linear; }
+  @starting-style { .leaving-story-start { opacity: 0; translate: 0 20px; } }
+`;
+const Entering = () => (
+  <>
+    <style>{entrances}</style>
+    <p className="leaving-story-in">Keyframes</p>
+    <p className="leaving-story-after">Keyframes that wait for the ones above</p>
+    <p className="leaving-story-start">A transition from a starting style</p>
+    <Spinner />
+  </>
+);
+
+/**
+ * An app brings the content of a panel in with an animation of its own. Its elements are new in the
+ * copy, and yet nothing starts again there: it fades as it was drawn, whether the content was in or
+ * still on its way. What has no end goes on: a Spinner turns.
+ */
+export const ContentComesInOnce: Story = {
+  render: () => (
+    <div style={slowly}>
+      <Dialog>
+        <DialogTrigger variant="secondary">Dialog</DialogTrigger>
+        <DialogContent>
+          <DialogTitle>Order</DialogTitle>
+          <Entering />
+          <DialogClose>Done</DialogClose>
+        </DialogContent>
+      </Dialog>
+      <Popover>
+        <PopoverTrigger variant="secondary">Popover</PopoverTrigger>
+        <PopoverContent aria-label="Order">
+          <Entering />
+        </PopoverContent>
+      </Popover>
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    const textsOf = (panel: Element) => [...panel.querySelectorAll<HTMLElement>('p')];
+    const look = (panel: Element) =>
+      textsOf(panel).map((text) => {
+        const { opacity, translate } = getComputedStyle(text);
+        return { text: text.textContent, opacity, translate };
+      });
+    for (const name of ['Dialog', 'Popover']) {
+      for (const come of [END * 2, END / 2]) {
+        const trigger = canvas.getByRole('button', { name });
+        await userEvent.click(trigger);
+        const panel = await canvas.findByRole('dialog', { name: 'Order' });
+        const entering = await eventually(() => {
+          const found = textsOf(panel).map((text) => text.getAnimations());
+          expect(found.map((some) => some.length)).toEqual([1, 1, 2]);
+          return found.flat();
+        });
+        for (const one of entering) {
+          one.pause();
+          one.currentTime = come;
+        }
+        const drawn = look(panel);
+        const seen = drawn.map(({ opacity }) => Number(opacity));
+        // Without that, this would test nothing.
+        if (come === END * 2) await expect(seen).toEqual([1, 1, 1]);
+        else for (const opacity of seen) await expect(opacity).toBeLessThan(1);
+
+        (name === 'Dialog' ? within(panel).getByRole('button', { name: 'Done' }) : trigger).click();
+        const kind = `flg-${name.toLowerCase()}`;
+        const copy = await eventually(() => {
+          expect(leavingOf(kind)).not.toBeNull();
+          return leavingOf(kind)!;
+        });
+        await expect(look(copy)).toEqual(drawn);
+        await afterLayout();
+        await expect(look(copy)).toEqual(drawn);
+        const [turning] = copy.querySelector('.flg-spinner > svg')!.getAnimations();
+        await expect(turning!.playState).toBe('running');
+        await letGo(copy);
+      }
+    }
+  },
+};
+
+/** Settings that all change at once: each has something that slides or folds. */
+function ChangesInside() {
+  const [changed, setChanged] = useState(false);
+  return (
+    // So long that an accordion is still under way after several frames of seconds each.
+    <div style={{ ...slowly, '--flg-duration-normal': '60s' } as CSSProperties}>
+      <Dialog>
+        <DialogTrigger variant="secondary">Settings</DialogTrigger>
+        <DialogContent>
+          <DialogTitle>All settings</DialogTitle>
+          <Button onClick={() => setChanged(!changed)}>Change all</Button>
+          <Tabs value={changed ? 'mail' : 'you'}>
+            <TabsList aria-label="About">
+              <TabsTrigger value="you">You</TabsTrigger>
+              <TabsTrigger value="mail">Mail and calls</TabsTrigger>
+            </TabsList>
+          </Tabs>
+          <SegmentedControl aria-label="Show" value={changed ? 'week' : 'day'}>
+            <SegmentedControlItem value="day">Day</SegmentedControlItem>
+            <SegmentedControlItem value="week">The whole week</SegmentedControlItem>
+          </SegmentedControl>
+          <Accordion type="single" value={changed ? 'more' : null}>
+            <AccordionItem value="more">
+              <AccordionTrigger>More</AccordionTrigger>
+              <AccordionContent>
+                <div style={{ height: 100 }}>What there is to say.</div>
+              </AccordionContent>
+            </AccordionItem>
+          </Accordion>
+          <Nav aria-label="Pages">
+            <NavGroup label="Team" open={changed}>
+              <NavItem href="#members">Members</NavItem>
+              <NavItem href="#holidays">Holidays</NavItem>
+            </NavGroup>
+          </Nav>
+          <p data-testid="below">They are saved as you go.</p>
+          <DialogClose>Done</DialogClose>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+/**
+ * A Dialog closes while things slide and fold in it. In the copy each of them stands where it was
+ * drawn, and so does all that is below them.
+ */
+export const StandsStillInside: Story = {
+  render: () => <ChangesInside />,
+  play: async ({ canvasElement }) => {
+    const finishAll = (dialog: Element) => {
+      for (const one of dialog.getAnimations({ subtree: true })) one.finish();
+    };
+    const placesOf = (dialog: Element) => ({
+      panel: dialog.firstElementChild!.getBoundingClientRect(),
+      mark: dialog.querySelector('.flg-sliding-mark > span')!.getBoundingClientRect(),
+      item: dialog.querySelector('.flg-accordion-item')!.getBoundingClientRect(),
+      links: dialog.querySelector('.flg-nav-sub')!.getBoundingClientRect(),
+      below: dialog.querySelector('[data-testid="below"]')!.getBoundingClientRect(),
+    });
+    const barOf = (dialog: Element) => {
+      const { translate, width } = getComputedStyle(
+        dialog.querySelector('[role="tab"][aria-selected="true"]')!,
+        '::after',
+      );
+      return [...translate.split(' '), width].map((part) => Math.round(parseFloat(part)));
+    };
+    for (const what of ['opens', 'closes']) {
+      const trigger = within(canvasElement).getByRole('button', { name: 'Settings' });
+      await userEvent.click(trigger);
+      const dialog = await within(canvasElement).findByRole('dialog', { name: 'All settings' });
+      finishAll(dialog);
+      const change = within(dialog).getByRole('button', { name: 'Change all' });
+      const item = dialog.querySelector<HTMLElement>('.flg-accordion-item')!;
+      const stood = item.offsetHeight;
+      change.click();
+      // The browser does not hand out what folds the item, so this one cannot be stopped.
+      await eventually(() => expect(Math.abs(item.offsetHeight - stood)).toBeGreaterThan(5));
+      const links = dialog.querySelector('.flg-nav-sub')!;
+      const [fold] = links.getAnimations();
+      const moving = dialog.getAnimations({ subtree: true });
+      for (const one of moving) {
+        one.pause();
+        one.currentTime = 15_000;
+      }
+      // Without that, this would test nothing.
+      await expect(fold).toBeDefined();
+      const full = links.scrollHeight;
+      await expect(links.getBoundingClientRect().height).toBeGreaterThan(5);
+      await expect(links.getBoundingClientRect().height).toBeLessThan(full - 5);
+
+      const before = placesOf(dialog);
+      const bar = barOf(dialog);
+      flushSync(() => within(dialog).getByRole('button', { name: 'Done' }).click());
+      const copy = leavingOf('flg-dialog')!;
+      const places = placesOf(copy);
+      for (const name of ['panel', 'mark', 'item', 'links', 'below'] as const) {
+        await expectSamePlace(places[name], before[name], `${name}, as all ${what}`, 0.5);
+      }
+      await expect(barOf(copy)).toEqual(bar);
+      await afterLayout();
+      await holdLeaving(copy, 0);
+      for (const name of ['panel', 'mark', 'item', 'links', 'below'] as const) {
+        await expectSamePlace(placesOf(copy)[name], before[name], `${name}, later`, 0.5);
+      }
+      await letGo(copy);
+      await expect(document.querySelector('[data-folding]')).toBeNull();
+    }
   },
 };
 

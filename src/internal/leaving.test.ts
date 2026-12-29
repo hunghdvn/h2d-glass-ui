@@ -4,36 +4,60 @@ import { dropCopy, keepCopy, showCopy, takeCopy } from './leaving';
 /** What the tests need of an animation: its name, its target, its time, and when it ends. */
 interface FakeAnimation {
   animationName: string;
-  effect: { target: Element; pseudoElement: string | null } | null;
+  effect: Pick<
+    KeyframeEffect,
+    'target' | 'pseudoElement' | 'getKeyframes' | 'getComputedTiming'
+  > | null;
   currentTime: number;
   finished: Promise<unknown>;
   end: () => void;
-  cancel: () => void;
+  cancel: ReturnType<typeof vi.fn<() => void>>;
+  pause: ReturnType<typeof vi.fn<() => void>>;
 }
 
-function animation(name: string, target?: Element, pseudoElement: string | null = null) {
+/** What a browser puts in every keyframe next to the properties. */
+const frame = { offset: 0, computedOffset: 0, easing: 'linear', composite: 'auto' } as const;
+const FLOAT = [{ ...frame, opacity: '0', translate: '0px 14px', scale: '0.92' }];
+
+/** One without a name is a transition, or an animation from a script. A spinner has no end. */
+function animation(
+  name: string,
+  target?: Element,
+  pseudoElement: string | null = null,
+  frames: ComputedKeyframe[] = FLOAT,
+): FakeAnimation {
   let end!: () => void;
-  let cancel!: () => void;
+  let fail!: () => void;
   const finished = new Promise<unknown>((resolve, reject) => {
     end = () => resolve(undefined);
-    cancel = () => reject(new DOMException('', 'AbortError'));
+    fail = () => reject(new DOMException('', 'AbortError'));
   });
-  const effect = target ? { target, pseudoElement } : null;
-  const currentTime = 0;
+  // Nobody waits for one that is cancelled in the copy.
+  finished.catch(() => undefined);
+  const effect = target
+    ? {
+        target,
+        pseudoElement,
+        getKeyframes: () => frames,
+        getComputedTiming: () => ({ endTime: name === 'flg-spin' ? Infinity : 300 }),
+      }
+    : null;
   return {
     animationName: name,
     effect,
-    currentTime,
+    currentTime: 0,
     finished,
     end,
-    cancel,
-  } satisfies FakeAnimation;
+    cancel: vi.fn(() => fail()),
+    pause: vi.fn(),
+  };
 }
 
 /** The animations of a panel that is still opening, and those of a copy that is on the page. */
 let opening: FakeAnimation[];
 let leaving: FakeAnimation[];
 let showPopover: ReturnType<typeof vi.fn>;
+let animate: ReturnType<typeof vi.fn>;
 let sheet: HTMLStyleElement;
 
 // jsdom has no popover, no Web Animations, no layout and no `scrollTo`, so they are put on for each
@@ -53,6 +77,8 @@ beforeEach(() => {
     const running = this.hasAttribute('data-flg-leaving') ? leaving : opening;
     return running as unknown as Animation[];
   };
+  animate = vi.fn();
+  Element.prototype.animate = animate as unknown as Element['animate'];
   Element.prototype.scrollTo = function (this: Element, to?: ScrollToOptions | number) {
     if (typeof to !== 'object') return;
     this.scrollTop = to.top ?? this.scrollTop;
@@ -73,6 +99,7 @@ afterEach(() => {
   opened.splice(0).forEach(dropCopy);
   delete (HTMLElement.prototype as Partial<HTMLElement>).showPopover;
   delete (Element.prototype as Partial<Element>).getAnimations;
+  delete (Element.prototype as Partial<Element>).animate;
   delete (Element.prototype as { scrollTo?: unknown }).scrollTo;
   vi.mocked(Element.prototype.getClientRects).mockRestore();
   sheet.remove();
@@ -105,6 +132,20 @@ function copyOf(real: HTMLElement, frame?: HTMLElement): HTMLElement {
   showCopy(real);
   expect(copies()).toHaveLength(1);
   return copies()[0]!;
+}
+
+/** jsdom does not compute the style of a pseudo-element: while `run` does, each is at 0.3. */
+function withPseudoElements<T>(run: () => T): T {
+  const compute = window.getComputedStyle;
+  const style = { opacity: '0.3', getPropertyValue: () => '' } as unknown as CSSStyleDeclaration;
+  const spy = vi
+    .spyOn(window, 'getComputedStyle')
+    .mockImplementation((element, pseudo) => (pseudo ? style : compute(element, pseudo)));
+  try {
+    return run();
+  } finally {
+    spy.mockRestore();
+  }
 }
 
 /** Once every promise that is settled now has been heard. */
@@ -338,10 +379,10 @@ describe('the copy', () => {
     sheet.textContent = 'p { opacity: 0.4; translate: 0px 3px; scale: 0.95; }';
     const inShell = real.querySelector('li')!;
     opening = [
-      animation('flg-float-in', moving),
-      animation('flg-float-in', inShell),
-      animation('flg-float-in', real.querySelector('p')!, '::before'),
-      animation('flg-float-in'),
+      animation('', moving),
+      animation('', inShell),
+      animation('', real.querySelector('p')!, '::before'),
+      animation(''),
     ];
     const [still, moved] = copyOf(real).querySelectorAll('p');
     expect(moved!.style).toMatchObject({ opacity: '0.4', translate: '0px 3px', scale: '0.95' });
@@ -349,24 +390,136 @@ describe('the copy', () => {
   });
 });
 
+describe('what moves in the panel', () => {
+  /** Says what the browser starts in the copy as it is put on the page. */
+  function starts(inCopy: (copy: HTMLElement) => FakeAnimation[]) {
+    showPopover.mockImplementation(function (this: HTMLElement) {
+      leaving = [animation('flg-leave-fade'), ...inCopy(this)];
+    });
+  }
+
+  it('is held by the properties that move, on the element that moves, and by no other', () => {
+    sheet.textContent = 'p { opacity: 0.4; color: red; height: 20px; --fill: 30%; }';
+    const real = popover('<p><b>a</b></p><p>b</p>');
+    const moving = real.querySelector('p')!;
+    opening = [
+      animation('', moving, null, [
+        { ...frame, height: '0px' },
+        { ...frame, offset: 1, height: '66px' },
+      ]),
+      animation('', moving, null, [{ ...frame, '--fill': '0%' }]),
+    ];
+    const copy = copyOf(real);
+    const held = copy.querySelector('p')!;
+    expect([...held.style]).toEqual(['height', '--fill']);
+    expect(held.style.height).toBe('20px');
+    expect(held.style.getPropertyValue('--fill')).toBe('30%');
+    expect(copy.querySelectorAll('p *[style], p + p[style]')).toHaveLength(0);
+    expect(animate).not.toHaveBeenCalled();
+  });
+
+  it('stops where it was drawn when its keyframes start again in the copy', () => {
+    const real = popover('<p>a</p><p>b</p>');
+    const [first, second] = real.querySelectorAll('p');
+    const before = animation('app-in', first, '::before');
+    opening = [animation('app-in', first), animation('app-in', second), before];
+    [120, 40, 80].forEach((time, index) => (opening[index]!.currentTime = time));
+    starts((copy) => {
+      const [one, two] = copy.querySelectorAll('p');
+      return [
+        animation('app-in', two),
+        animation('app-in', one, '::before'),
+        animation('app-in', one),
+      ];
+    });
+    const copy = copyOf(real);
+    expect(leaving.map((one) => one.currentTime)).toEqual([0, 40, 80, 120]);
+    expect(leaving.map((one) => one.pause.mock.calls.length)).toEqual([0, 1, 1, 1]);
+    for (const one of leaving) expect(one.cancel).not.toHaveBeenCalled();
+    // A keyframe that says nothing of the start begins at the style of the element.
+    expect(copy.querySelectorAll('[style]')).toHaveLength(0);
+    expect(animate).not.toHaveBeenCalled();
+    // The panel goes on as if there was no copy.
+    for (const one of opening) {
+      expect(one.pause).not.toHaveBeenCalled();
+      expect(one.cancel).not.toHaveBeenCalled();
+    }
+    expect(opening.map((one) => one.currentTime)).toEqual([120, 40, 80]);
+  });
+
+  it('goes on in the copy when it has no end', () => {
+    const real = popover('<i></i>');
+    opening = [animation('flg-spin', real.firstElementChild!)];
+    opening[0]!.currentTime = 500;
+    starts((copy) => [animation('flg-spin', copy.firstElementChild!)]);
+    copyOf(real);
+    expect(leaving[1]!.currentTime).toBe(500);
+    expect(leaving[1]!.pause).not.toHaveBeenCalled();
+    expect(leaving[1]!.cancel).not.toHaveBeenCalled();
+  });
+
+  it('does not start again when it had ended', () => {
+    const real = popover('<p>a</p>');
+    // Keyframes, and a transition from `@starting-style`.
+    starts((copy) => [
+      animation('app-in', copy.firstElementChild!),
+      animation('', copy.firstElementChild!),
+    ]);
+    copyOf(real);
+    expect(leaving.map((one) => one.cancel.mock.calls.length)).toEqual([0, 1, 1]);
+  });
+
+  it('is held by an animation where the copy has none and no style of its own to write in', () => {
+    sheet.textContent = 'p { opacity: 0.4; }';
+    const real = popover('<p>a</p><details></details>');
+    const text = real.querySelector('p')!;
+    const fade = [{ ...frame, opacity: '0' }];
+    opening = [
+      // Its rule is for an open panel, say: `dialog[open] p`.
+      animation('app-in', text, null, fade),
+      // Firefox throws on this one.
+      animation('', real.querySelector('details')!, '::details-content', fade),
+    ];
+    const copy = copyOf(real);
+    expect(animate.mock.contexts).toEqual([copy.querySelector('p')]);
+    const options = { pseudoElement: null, fill: 'forwards' };
+    expect(animate.mock.calls).toEqual([[{ opacity: '0.4' }, options]]);
+  });
+
+  it('is held on a pseudo-element, too', () => {
+    const real = popover('<p>a</p>');
+    opening = [animation('', real.firstElementChild!, '::after', [{ ...frame, opacity: '0' }])];
+    withPseudoElements(() => copyOf(real));
+    const options = { pseudoElement: '::after', fill: 'forwards' };
+    expect(animate.mock.calls).toEqual([[{ opacity: '0.3' }, options]]);
+    expect(animate.mock.contexts).toEqual([copies()[0]!.firstElementChild]);
+  });
+
+  it('is an item of an accordion as well, for as long as its arrow turns', () => {
+    sheet.textContent = 'details { height: 71px; } span { transform: rotate(40deg); color: red; }';
+    const item =
+      '<details><summary>a<span class="flg-accordion-chevron"></span></summary>text</details>';
+    const real = popover(item.repeat(3));
+    const [turns, fades] = real.querySelectorAll('span');
+    opening = [
+      animation('', turns, null, [{ ...frame, transform: 'none' }]),
+      animation('', fades, null, [{ ...frame, color: 'blue' }]),
+    ];
+    const [folding, ...others] = copyOf(real).querySelectorAll('details');
+    expect(folding!.open).toBe(true);
+    expect(folding!.style).toMatchObject({ height: '71px', overflow: 'clip' });
+    for (const other of others) expect(other.getAttributeNames()).toEqual([]);
+    expect(real.querySelectorAll('[open], details[style]')).toHaveLength(0);
+  });
+});
+
 describe('the backdrop of a <dialog>', () => {
-  // jsdom does not compute the style of a pseudo-element.
   function dialogWith(animations: (dialog: Element) => FakeAnimation[]) {
     const dialog = document.body.appendChild(document.createElement('dialog'));
     dialog.setAttribute('open', '');
     dialog.style.setProperty('--flg-duration-exit', '180ms');
     opening = animations(dialog);
-    const compute = window.getComputedStyle;
-    const spy = vi
-      .spyOn(window, 'getComputedStyle')
-      .mockImplementation((element, pseudo) =>
-        pseudo === '::backdrop'
-          ? ({ opacity: '0.3' } as CSSStyleDeclaration)
-          : compute(element, pseudo),
-      );
-    const copy = copyOf(dialog);
-    spy.mockRestore();
-    return copy;
+    return withPseudoElements(() => copyOf(dialog));
   }
 
   it('goes on from where an opening has come', () => {
@@ -640,7 +793,7 @@ describe('how long the copy stays', () => {
   });
 
   it('goes at once when nothing makes it leave', () => {
-    leaving = [animation('flg-spin')];
+    leaving = [animation('flg-spin', document.body)];
     const real = popover();
     expect(takeCopy(real)).toBe(true);
     showCopy(real);
@@ -649,7 +802,7 @@ describe('how long the copy stays', () => {
   });
 
   it('goes when each animation that makes it leave has ended or was cancelled', async () => {
-    const endless = animation('flg-spin');
+    const endless = animation('flg-spin', document.body);
     const [fade, backdrop] = [animation('flg-leave-dialog'), animation('flg-leave-fade')];
     leaving = [endless, fade, backdrop];
     const real = popover();
@@ -707,7 +860,11 @@ describe('a copy that is on the page when its panel is unmounted', () => {
     const [before] = leaving;
     expect(keepCopy(real)).toBe(true);
     wrapper.remove();
-    leaving = [animation('flg-leave-dialog'), animation('flg-spin'), animation('flg-leave-fade')];
+    leaving = [
+      animation('flg-leave-dialog'),
+      animation('flg-spin', document.body),
+      animation('flg-leave-fade'),
+    ];
     showCopy(real);
     expect(section.lastChild).toBe(copy);
     expect(leaving.map((one) => one.currentTime)).toEqual([60, 0, 60]);
@@ -720,6 +877,26 @@ describe('a copy that is on the page when its panel is unmounted', () => {
     leaving[2]!.end();
     await settled();
     expect(copy.isConnected).toBe(false);
+  });
+
+  it('is put back as it was drawn: what moved in it stands still again', () => {
+    document.body.innerHTML = '<section><div></div></section>';
+    const wrapper = document.querySelector('div')!;
+    const real = popover('<p></p>', wrapper);
+    opening = [animation('app-in', real.firstElementChild!)];
+    opening[0]!.currentTime = 120;
+    const copy = copyOf(real);
+    for (let times = 0; times < 2; times += 1) {
+      expect(keepCopy(real)).toBe(true);
+      wrapper.remove();
+      const again = animation('app-in', copy.firstElementChild!);
+      leaving = [animation('flg-leave-fade'), again];
+      showCopy(real);
+      expect(copy.isConnected).toBe(true);
+      expect(again.currentTime).toBe(120);
+      expect(again.pause).toHaveBeenCalledOnce();
+      copy.remove();
+    }
   });
 
   it('is put where it is drawn when the app hides what is around it', async () => {

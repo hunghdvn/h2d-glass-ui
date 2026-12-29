@@ -1400,11 +1400,17 @@ function ChangesInside() {
             <SegmentedControlItem value="day">Day</SegmentedControlItem>
             <SegmentedControlItem value="week">The whole week</SegmentedControlItem>
           </SegmentedControl>
-          <Accordion type="single" value={changed ? 'more' : null}>
+          <Accordion type="single" value={changed ? 'more' : 'less'}>
             <AccordionItem value="more">
               <AccordionTrigger>More</AccordionTrigger>
               <AccordionContent>
                 <div style={{ height: 100 }}>What there is to say.</div>
+              </AccordionContent>
+            </AccordionItem>
+            <AccordionItem value="less">
+              <AccordionTrigger>Less</AccordionTrigger>
+              <AccordionContent>
+                <div style={{ height: 40 }}>In short.</div>
               </AccordionContent>
             </AccordionItem>
           </Accordion>
@@ -1479,6 +1485,11 @@ export const StandsStillInside: Story = {
         await expectSamePlace(places[name], before[name], `${name}, as all ${what}`, 0.5);
       }
       await expect(barOf(copy)).toEqual(bar);
+      // One item opens as the other closes, and what is in them can still be seen.
+      for (const text of ['What there is to say.', 'In short.']) {
+        const content = within(copy).getByText(text, { ignore: false });
+        await expect(content.checkVisibility(), text).toBe(true);
+      }
       await afterLayout();
       await holdLeaving(copy, 0);
       for (const name of ['panel', 'mark', 'item', 'links', 'below'] as const) {

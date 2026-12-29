@@ -826,6 +826,27 @@ describe('how long the copy stays', () => {
     expect(takeCopy(real)).toBe(true);
   });
 
+  it('goes at once when the browser refuses to put back what moved in it', () => {
+    const real = popover('<p>a</p>');
+    // It moves with the scrolling of something that the app hides as the panel closes.
+    opening = [animation('app-in', real.firstElementChild!)];
+    showPopover.mockImplementation(function (this: HTMLElement) {
+      const again = animation('app-in', this.firstElementChild!);
+      Object.defineProperty(again, 'currentTime', {
+        get: () => null,
+        set: () => {
+          throw new TypeError('A percentage needs a scroll timeline.');
+        },
+      });
+      leaving = [animation('flg-leave-fade'), again];
+    });
+    expect(takeCopy(real)).toBe(true);
+    // React would take the whole app off the page.
+    expect(() => showCopy(real)).not.toThrow();
+    expect(copies()).toHaveLength(0);
+    expect(takeCopy(real)).toBe(true);
+  });
+
   it('goes at once when nothing makes it leave', () => {
     leaving = [animation('flg-spin', document.body)];
     const real = popover();

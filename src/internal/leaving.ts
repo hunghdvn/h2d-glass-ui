@@ -187,6 +187,8 @@ function holdMoving(real: HTMLElement, copy: HTMLElement): Moving[] {
     if (drawn.transform && target.matches('.flg-accordion-chevron')) {
       const item = target.closest('details')!;
       const folded = twinOf(item, real, copy)!;
+      // Of the items with one name, the browser lets only one be open.
+      folded.removeAttribute('name');
       folded.open = true;
       Object.assign(folded.style, { height: getComputedStyle(item).height, overflow: 'clip' });
     }
@@ -383,24 +385,27 @@ export function showCopy(real: HTMLElement): void {
   if (copy.shown && (copy.kept === null || copy.root.getClientRects().length > 0)) return;
   copy.shown = true;
   const { root, scrolled, kept } = copy;
+  let leaving: Animation[] = [];
+  // React is in a commit now, and an error would take the whole app off the page. No fade is worth
+  // that: without one the panel is gone at once.
   try {
+    // Throws when nothing around it is left on the page, or while the browser hides another popover.
     insert(copy);
     root.showPopover();
+    // Only what is drawn scrolls. At once, also where the app asks the page to scroll smoothly.
+    for (const { element, left, top } of scrolled) {
+      element.scrollTo({ left, top, behavior: 'instant' });
+    }
+    // Throws for what moved with the scrolling of something that is not drawn any more.
+    leaving = settle(copy);
+    if (kept !== null) for (const one of leaving) one.currentTime = kept;
   } catch {
-    // Nothing around it is left on the page, or the browser is still hiding another popover.
-    takeOff(real, copy);
-    return;
+    leaving = [];
   }
-  // Only what is drawn scrolls. At once, also where the app asks the page to scroll smoothly.
-  for (const { element, left, top } of scrolled) {
-    element.scrollTo({ left, top, behavior: 'instant' });
-  }
-  const leaving = settle(copy);
   if (leaving.length === 0) {
     takeOff(real, copy);
     return;
   }
-  if (kept !== null) for (const one of leaving) one.currentTime = kept;
   copy.leaving = leaving;
   // A cancelled one has ended as well: something around the copy is no longer drawn. Unless the
   // copy was put back since, and has others.

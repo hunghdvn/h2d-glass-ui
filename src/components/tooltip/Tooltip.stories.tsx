@@ -242,6 +242,41 @@ export const InsideADialog: Story = {
   },
 };
 
+/**
+ * Esc is the tooltip's from the moment it shows. One that comes right then, before the browser has
+ * drawn a frame, closes the tooltip and not the dialog around it.
+ */
+export const EscapeAsItShows: Story = {
+  ...InsideADialog,
+  play: async ({ canvas }) => {
+    const real = await realUserEvent();
+    if (!real) return;
+    const dialog = canvas.getByRole('dialog', { name: 'Toolbar' });
+    const tip = canvas.getByRole('tooltip', { hidden: true });
+    let taken: boolean | undefined;
+    // `beforetoggle` comes inside `showPopover()`; the microtask runs once React has committed.
+    tip.addEventListener(
+      'beforetoggle',
+      () =>
+        queueMicrotask(() => {
+          const escape = new KeyboardEvent('keydown', {
+            key: 'Escape',
+            bubbles: true,
+            cancelable: true,
+          });
+          (document.activeElement ?? dialog).dispatchEvent(escape);
+          taken = escape.defaultPrevented;
+        }),
+      { once: true },
+    );
+    await real.keyboard('{Tab}');
+    await real.keyboard('{Shift>}{Tab}{/Shift}');
+    await waitFor(() => expect(taken).toBeDefined());
+    await expect(taken).toBe(true);
+    await waitFor(() => expect(tip.matches(':popover-open')).toBe(false));
+  },
+};
+
 export const OnAPopoverTrigger: Story = {
   tags: ['no-visual'],
   parameters: { stage: 'viewport' },

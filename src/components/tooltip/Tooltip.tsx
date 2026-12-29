@@ -32,6 +32,7 @@ import { Slot } from '../../internal/slot';
 import { useControllableState } from '../../internal/use-controllable-state';
 import { useFloating } from '../../internal/use-floating';
 import type { Align, Side } from '../../internal/use-floating';
+import { useIsoLayoutEffect } from '../../internal/use-iso-layout-effect';
 import { usePopover } from '../../internal/use-popover';
 import { useWriteOnCommit } from '../../internal/use-write-on-commit';
 import { devWarn, isProduction } from '../../internal/warn';
@@ -237,8 +238,9 @@ export function TooltipRoot({
   const held = useRef(false);
 
   // Esc closes it wherever focus is. Prevented, so a Dialog around it stays open. Under a modal that
-  // does not hold the trigger, Esc belongs to that modal.
-  useEffect(() => {
+  // does not hold the trigger, Esc belongs to that modal. A layout effect, as the one that shows it:
+  // an Esc that came between the two would close the Dialog as well.
+  useIsoLayoutEffect(() => {
     if (!shown) return;
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
       const trigger = triggerRef.current;

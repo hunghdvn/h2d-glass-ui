@@ -36,6 +36,7 @@ import { growIn } from '../../internal/motion';
 import { resolveLazy } from '../../internal/react-lazy';
 import { Slot } from '../../internal/slot';
 import { useControllableState } from '../../internal/use-controllable-state';
+import { useFold } from '../../internal/use-fold';
 import { devWarn } from '../../internal/warn';
 import { withDefaults } from '../../internal/with-defaults';
 import { AppShellContext } from '../app-shell/app-shell-context';
@@ -456,6 +457,10 @@ export const NavGroup = forwardRef<HTMLLIElement, NavGroupProps>(function NavGro
   const inSidebarDom = nav?.inSidebarDom ?? true;
   const { railable, rail } = useRailState(nav?.level !== 'group', inSidebarDom);
   const flyout = useFlyout(rail);
+  // Whether the list of links shows. It folds in the expanded sidebar; at the rail it is the
+  // flyout, which comes and goes as a popover does.
+  const shown = rail ? flyout.open : open;
+  useFold(flyout.contentRef, shown, !rail);
   const context = useMemo<NavContextValue>(
     () => ({ variant: look, level: 'group', closeFlyout: flyout.close, inSidebarDom }),
     [look, flyout.close, inSidebarDom],
@@ -467,7 +472,7 @@ export const NavGroup = forwardRef<HTMLLIElement, NavGroupProps>(function NavGro
       type="button"
       id={buttonId}
       className="flg-nav-item"
-      aria-expanded={rail ? flyout.open : open}
+      aria-expanded={shown}
       aria-controls={listId}
       onPointerDown={rail ? flyout.press.onPointerDown : undefined}
       onPointerCancel={rail ? flyout.press.onPointerCancel : undefined}
@@ -504,7 +509,7 @@ export const NavGroup = forwardRef<HTMLLIElement, NavGroupProps>(function NavGro
             popover={rail ? 'auto' : undefined}
             data-side={rail ? 'right' : undefined}
             data-align={rail ? 'start' : undefined}
-            hidden={rail ? !flyout.open : !open}
+            hidden={!shown}
           >
             {flyout.open ? (
               <span ref={flyout.arrowRef} className="flg-popover-arrow" aria-hidden="true" />

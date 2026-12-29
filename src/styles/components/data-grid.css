@@ -1575,7 +1575,12 @@
       ),
       100%
     );
-    padding: 12px 16px 14px;
+    padding: 12px 16px 0;
+    /* A margin, so that the box has this room to go past its place in as it slides in (Body.tsx):
+       the detail of the last row would give the frame something to scroll, and flash its scrollbar.
+       `flow-root` keeps it apart from the margin of what the app draws last. */
+    display: flow-root;
+    margin-bottom: 14px;
     color: var(--flg-text);
     overflow-wrap: anywhere;
   }

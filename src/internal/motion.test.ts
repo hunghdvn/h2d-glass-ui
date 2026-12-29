@@ -73,6 +73,16 @@ describe('play', () => {
       fill: 'backwards',
     });
   });
+
+  it('reads the curve that does not bounce', () => {
+    const el = themed();
+    el.style.setProperty('--flg-ease', 'cubic-bezier(0.2, 0, 0, 1)');
+    play(el, FRAMES, { easing: 'ease' });
+    expect(animate).toHaveBeenCalledWith(
+      FRAMES,
+      expect.objectContaining({ easing: 'cubic-bezier(0.2, 0, 0, 1)' }),
+    );
+  });
 });
 
 describe('pop and growIn', () => {

@@ -208,6 +208,8 @@ export interface RowsContextValue<TRow = unknown> {
   rows: readonly FlatRow<TRow>[];
   /** A unique React key for each of `rows`, in the same order. */
   rowReactKeys: readonly string[];
+  /** The keys whose detail is open, on every page: it tells a detail that has just been opened. */
+  expandedRows: readonly DataGridKey[];
   /**
    * What stands in the place of the rows when there are none: skeleton rows while the grid loads, the
    * words of an empty grid when it does not, `null` when there are rows.
@@ -223,6 +225,7 @@ export interface RowsContextValue<TRow = unknown> {
 export const RowsContext = createContext<RowsContextValue>({
   rows: [],
   rowReactKeys: [],
+  expandedRows: [],
   placeholder: 'empty',
   emptyContent: undefined,
 });

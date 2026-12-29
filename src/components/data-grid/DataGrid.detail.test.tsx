@@ -1,7 +1,8 @@
 import { act, createEvent, fireEvent, render, screen } from '@testing-library/react';
-import { createRef, useState } from 'react';
-import type { ReactNode, Ref } from 'react';
+import { createRef, StrictMode, useState } from 'react';
+import type { CSSProperties, ReactNode, Ref } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fakeAnimations } from '../../../tests/fake-animations';
 import { resetDevWarnings } from '../../internal/warn';
 import { DataGrid } from './DataGrid';
 import type {
@@ -810,5 +811,106 @@ describe('choosing rows with details', () => {
     // The place stays on the master, at the column it remembered, and the grid keeps its one Tab stop.
     expect(stops()).toEqual([dataRows()[0]!.cells[3]]);
     expect(stops()).toHaveLength(1);
+  });
+});
+
+describe('a detail that has just been opened slides into its place', () => {
+  let web: ReturnType<typeof fakeAnimations>;
+  beforeEach(() => {
+    web = fakeAnimations();
+  });
+  afterEach(() => web.remove());
+
+  const THEME = {
+    '--flg-duration-normal': '300ms',
+    '--flg-ease-spring': 'linear(0, 1)',
+  } as CSSProperties;
+  type OrdersProps = Partial<DataGridProps<Order>>;
+  const themed = (props: OrdersProps, style = THEME) => (
+    <StrictMode>
+      <div style={style}>
+        <Orders {...props} />
+      </div>
+    </StrictMode>
+  );
+  /** The words of each detail that was put in motion, and none twice. */
+  const slid = () => {
+    const words = web.animate.mock.contexts.map((element) => (element as Element).textContent);
+    web.animate.mockClear();
+    return words;
+  };
+  const MANY = Array.from({ length: 12 }, (_, at) => ({ id: `M-${at}`, status: 'New', qty: at }));
+
+  it('does so for the button, from above and from nothing, and closes at once', () => {
+    render(themed({ defaultExpandedRows: ['DH-1'] }));
+    expect(slid()).toEqual([]);
+    click(toggle('DH-3'));
+    expect(web.animate).toHaveBeenCalledExactlyOnceWith(
+      [{ opacity: 0, translate: '0 calc(-1 * var(--flg-motion-shift))' }, { translate: '0 0' }],
+      expect.objectContaining({ duration: 300, easing: 'linear(0, 1)' }),
+    );
+    expect(web.animate.mock.contexts[0]).toHaveClass('flg-data-grid-detail-content');
+    expect(slid()).toEqual(['Lines of DH-3']);
+    click(toggle('DH-3'));
+    expect(detailRows()).toHaveLength(1);
+    expect(slid()).toEqual([]);
+  });
+
+  it('does so for a key the app adds, and not for a list that says the same', () => {
+    const view = render(themed({ expandedRows: ['DH-1'] }));
+    view.rerender(themed({ expandedRows: ['DH 4 "x"', 'DH-1'] }));
+    expect(slid()).toEqual(['Lines of DH 4 "x"']);
+    view.rerender(themed({ expandedRows: ['DH-1', 'DH 4 "x"'], variant: 'striped' }));
+    view.rerender(themed({ expandedRows: ['DH-1'] }));
+    expect(slid()).toEqual([]);
+  });
+
+  it('does so with a sort and a filter that come with the key', () => {
+    const view = render(themed({ expandedRows: [], filter: { search: 'DH-2' } }));
+    view.rerender(
+      themed({ expandedRows: ['DH-1'], filter: {}, sort: [{ field: 'qty', direction: 'asc' }] }),
+    );
+    expect(slid()).toEqual(['Lines of DH-1']);
+  });
+
+  it('moves the first 8 of the rows, and has the rest there at once', () => {
+    const keys = MANY.map((row) => row.id);
+    const view = render(themed({ data: MANY, expandedRows: [] }));
+    view.rerender(themed({ data: MANY, expandedRows: [...keys].reverse() }));
+    expect(detailRows()).toHaveLength(12);
+    expect(slid()).toEqual(keys.slice(0, 8).map((id) => `Lines of ${id}`));
+  });
+
+  it('does not for a detail that a page, a filter or new rows bring back', () => {
+    const at = (index: number, more?: OrdersProps) =>
+      themed({
+        data: MANY,
+        paging: {},
+        page: { index, size: 5 },
+        expandedRows: ['M-1', 'M-6'],
+        ...more,
+      });
+    const view = render(at(0));
+    view.rerender(at(1));
+    expect(detailRows()).toHaveLength(1);
+    view.rerender(at(0));
+    view.rerender(at(0, { filter: { search: 'M-9' } }));
+    expect(detailRows()).toHaveLength(0);
+    view.rerender(at(0));
+    view.rerender(at(0, { loading: true, data: [] }));
+    view.rerender(at(0));
+    expect(detailRows()).toHaveLength(1);
+    expect(slid()).toEqual([]);
+  });
+
+  it('does not at 0ms, nor in an engine without Web Animations', () => {
+    const view = render(themed({}, { ...THEME, '--flg-duration-normal': '0ms' } as CSSProperties));
+    click(toggle('DH-1'));
+    expect(slid()).toEqual([]);
+    view.unmount();
+    web.remove();
+    render(themed({}));
+    click(toggle('DH-1'));
+    expect(detailRows()).toHaveLength(1);
   });
 });

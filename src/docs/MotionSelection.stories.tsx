@@ -7,15 +7,25 @@ import { paintedPixels } from '../../.storybook/painted-pixel';
 import type { Rgb } from '../../.storybook/painted-pixel';
 import { realUserEventFor, settled } from '../../.storybook/real-input';
 import { afterLayout } from '../../.storybook/viewport';
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from '../components/accordion/Accordion';
+import { Button } from '../components/button/Button';
+import { DataGrid } from '../components/data-grid/DataGrid';
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '../components/dialog/Dialog';
+import { Nav, NavGroup, NavItem } from '../components/nav/Nav';
 import { SegmentedControl } from '../components/segmented-control/SegmentedControl';
 import type { SegmentedControlProps } from '../components/segmented-control/SegmentedControl';
 import { SegmentedControlItem } from '../components/segmented-control/SegmentedControlItem';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/tabs/Tabs';
 import type { TabsProps } from '../components/tabs/Tabs';
 
-// How the mark of the selected one goes to the next one (spec phase 10 §3.4). No story here
-// compares times: a slide is made ten seconds long, stopped, and read where it is stopped.
+// How the mark of the selected one goes to the next one (spec phase 10 §3.4), and how what is
+// opened unfolds (§3.5, §3.8). No story here compares times: a motion is made ten seconds long,
+// stopped, and read where it is stopped.
 // `no-visual`: nothing here is a look at rest.
 const meta = {
   title: 'Foundation/Motion selection',
@@ -808,6 +818,245 @@ export const NothingSlidesAtZero: Story = {
       await expect(changes).not.toContain('data-sliding');
     } finally {
       observer.disconnect();
+    }
+  },
+};
+
+/** What unfolds, as tall as it is drawn. */
+const heightOf = (element: Element) => element.getBoundingClientRect().height;
+
+/** A button and not a link: Tab does not stop at links in every engine. */
+const Page = ({ children }: { children: string }) => (
+  <NavItem asChild>
+    <button type="button">{children}</button>
+  </NavItem>
+);
+
+/**
+ * The links of a group unfold under its button, and what is below them moves with them; no frame is
+ * taller than the links, in `lively` either. They fold again to nothing, and are hidden only then:
+ * until that moment they are seen, and Tab passes over them. Turned round half way, a group goes on
+ * from the height it has.
+ */
+export const NavGroupFolds: Story = {
+  render: () => (
+    <div style={column}>
+      {LEVELS.map((level) => (
+        <div key={level} data-flg-motion={level} style={slowly}>
+          <Nav aria-label={level}>
+            <NavGroup label="Team">
+              <Page>Members</Page>
+              <Page>Holidays</Page>
+              <Page>Reviews</Page>
+            </NavGroup>
+            <Page>Reports</Page>
+          </Nav>
+        </div>
+      ))}
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    const real = await realUserEventFor('Tab passes over the links that fold');
+    for (const level of LEVELS) {
+      const nav = canvas.getByRole('navigation', { name: level });
+      const button = within(nav).getByRole('button', { name: 'Team' });
+      const below = within(nav).getByRole('button', { name: 'Reports' });
+      const links = nav.querySelector<HTMLElement>('.flg-nav-sub')!;
+      const placeOf = (element: Element) => element.getBoundingClientRect();
+      const closed = placeOf(below);
+      // One that has just appeared is as it is.
+      await expect(slidesIn(links)).toHaveLength(0);
+      await expect(links).not.toBeVisible();
+
+      await userEvent.click(button);
+      await expect(button).toHaveAttribute('aria-expanded', 'true');
+      await holdSlides(links, 0);
+      await expect(links).not.toHaveAttribute('hidden');
+      await expect(links).not.toHaveAttribute('inert');
+      await expectSamePlace(placeOf(below), closed, `${level}: below, as it opens`);
+      const drawn: number[] = [];
+      for (const time of [300, 1500, PEAK, 6000, END]) {
+        await holdSlides(links, time);
+        drawn.push(heightOf(links));
+      }
+      const unfolded = placeOf(below);
+      await finishSlides(links);
+      await eventually(() => expect(links).not.toHaveAttribute('data-folding'));
+      const open = placeOf(below);
+      await expectSamePlace(unfolded, open, `${level}: below, once it is open`);
+      await expect(drawn, `${level} grows, and never back`).toEqual(
+        [...drawn].sort((a, b) => a - b),
+      );
+      await expect(new Set(drawn.map(Math.round)).size).toBeGreaterThan(3);
+
+      await userEvent.click(button);
+      await expect(button).toHaveAttribute('aria-expanded', 'false');
+      await holdSlides(links, 0);
+      await expectSamePlace(placeOf(below), open, `${level}: below, as it closes`);
+      await expect(links).toHaveAttribute('inert');
+      await expect(links).toBeVisible();
+      if (real) {
+        await real.keyboard('{Tab}');
+        await expect(below, `${level}: Tab goes past the links`).toHaveFocus();
+      }
+
+      await holdSlides(links, 1000);
+      const before = placeOf(below);
+      await userEvent.click(button);
+      await holdSlides(links, 0);
+      await expectSamePlace(placeOf(below), before, `${level}: below, turned round`, 1);
+      await expect(links).not.toHaveAttribute('inert');
+      await holdSlides(links, END);
+      await expectSamePlace(placeOf(below), open, `${level}: below, open again`);
+
+      await userEvent.click(button);
+      await holdSlides(links, END);
+      await expectSamePlace(placeOf(below), closed, `${level}: below, once it is closed`);
+      await finishSlides(links);
+      await eventually(() => expect(links).toHaveAttribute('hidden'));
+      await expect(links).not.toHaveAttribute('inert');
+      await expect(links).not.toHaveAttribute('data-folding');
+      await expectSamePlace(placeOf(below), closed, `${level}: below, at rest`);
+    }
+  },
+};
+
+const QUESTIONS = ['Billing', 'Refunds'];
+
+function Questions() {
+  const [slow, setSlow] = useState(false);
+  const [more, setMore] = useState(false);
+  return (
+    <div style={{ ...column, ...(slow ? slowly : undefined) }}>
+      <Button onClick={() => setMore(true)}>Say more</Button>
+      <Button onClick={() => setSlow(true)}>Slowly</Button>
+      <Accordion type="single">
+        {QUESTIONS.map((name) => (
+          <AccordionItem key={name} value={name}>
+            <AccordionTrigger>{name}</AccordionTrigger>
+            <AccordionContent>
+              <div style={{ height: 200 }}>What there is to say about {name}.</div>
+              {more && <div style={{ height: 50 }}>And more.</div>}
+            </AccordionContent>
+          </AccordionItem>
+        ))}
+      </Accordion>
+    </div>
+  );
+}
+
+/**
+ * An item of an Accordion opens and closes by its height in every engine, also in those whose CSS
+ * cannot run a height to `auto`; once it is open, it follows what it holds. In a `single` one the
+ * item that closes makes the room for the one that opens, so that nothing below them moves.
+ *
+ * The browser does not hand out these transitions, so they cannot be stopped: the heights are read
+ * as they are drawn. They are made long only once the ends have been seen.
+ */
+export const AccordionFolds: Story = {
+  render: () => <Questions />,
+  play: async ({ canvas, canvasElement }) => {
+    const [first, second] = QUESTIONS.map((name) =>
+      canvas.getByText(name, { selector: 'summary *, summary' }).closest('details')!,
+    ) as [HTMLDetailsElement, HTMLDetailsElement];
+    const accordion = canvasElement.querySelector('.flg-accordion')!;
+    const contentOf = (item: Element) => item.querySelector('.flg-accordion-content')!;
+    /** The content is laid out at its own height, however much of it is seen. */
+    const fullOf = (item: Element) => heightOf(contentOf(item));
+    const seenOf = (item: Element) => heightOf(item) - heightOf(item.querySelector('summary')!);
+    const click = (item: Element) => userEvent.click(item.querySelector('summary')!);
+    const expectOpen = (item: Element) =>
+      eventually(() => {
+        expect(seenOf(item)).toBeGreaterThan(fullOf(item) - 1);
+        expect(item.getAttribute('style') ?? '').toBe('');
+      });
+
+    await click(first);
+    await expect(first.open).toBe(true);
+    await expectOpen(first);
+    const before = heightOf(first);
+    await userEvent.click(canvas.getByRole('button', { name: 'Say more' }));
+    await eventually(() => expect(heightOf(first)).toBeCloseTo(before + 50, 0));
+
+    await userEvent.click(canvas.getByRole('button', { name: 'Slowly' }));
+    const all = heightOf(accordion);
+    const full = heightOf(first);
+    await click(second);
+    await expect([first.open, second.open]).toEqual([false, true]);
+    const seen: { closing: number; opening: number; all: number }[] = [];
+    await eventually(() => {
+      seen.push({ closing: heightOf(first), opening: heightOf(second), all: heightOf(accordion) });
+      const between = seen.filter(({ closing }) => closing < full - 1);
+      expect(new Set(between.map(({ closing }) => closing)).size).toBeGreaterThan(3);
+      expect(new Set(between.map(({ opening }) => opening)).size).toBeGreaterThan(3);
+    });
+    for (const [at, now] of seen.entries()) {
+      const last = seen[at - 1] ?? now;
+      await expect(now.closing, 'the one that closes only gets lower').toBeLessThanOrEqual(
+        last.closing,
+      );
+      await expect(now.opening, 'the one that opens only gets taller').toBeGreaterThanOrEqual(
+        last.opening,
+      );
+      await expect(Math.abs(now.all - all), 'what is below stays').toBeLessThanOrEqual(1);
+    }
+    // It is not closed yet, and its content is drawn until it is.
+    await expect(contentOf(first).checkVisibility({ contentVisibilityAuto: true })).toBe(true);
+  },
+};
+
+const ORDERS = Array.from({ length: 6 }, (_, at) => ({ id: `O-${at + 1}`, city: 'Hue' }));
+
+/**
+ * The detail of a row slides in from above, out of nothing, when it is opened; the detail of the
+ * last row gives the grid nothing to scroll as it goes past its place. One that is open already is
+ * there at once when its page comes back.
+ */
+export const DetailRowSlidesIn: Story = {
+  render: () => (
+    <div style={{ ...column, width: 480 }}>
+      {LEVELS.map((level) => (
+        <div key={level} data-flg-motion={level} style={slowly}>
+          <DataGrid
+            caption={`Orders, ${level}`}
+            data={ORDERS}
+            rowKey="id"
+            columns={[{ field: 'id', caption: 'Order', rowHeader: true }, { field: 'city' }]}
+            defaultPage={{ index: 0, size: 3 }}
+            renderDetail={(order) => <p style={{ margin: 0 }}>What was in {order.id}.</p>}
+          />
+        </div>
+      ))}
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    for (const level of LEVELS) {
+      const grid = canvasElement.querySelector<HTMLElement>(`[data-flg-motion='${level}']`)!;
+      const frame = grid.querySelector('.flg-data-grid-frame')!;
+      await userEvent.click(within(grid).getByRole('button', { name: 'Show details of O-3' }));
+      const content = within(grid).getByText('What was in O-3.').parentElement!;
+      await holdSlides(content, 0);
+      const start = content.getBoundingClientRect();
+      await expect(getComputedStyle(content).opacity).toBe('0');
+      const atPlace = [frame.clientWidth, frame.scrollHeight - frame.clientHeight];
+      await holdSlides(content, PEAK);
+      await expect(
+        [frame.clientWidth, frame.scrollHeight - frame.clientHeight],
+        `${level}: nothing to scroll`,
+      ).toEqual(atPlace);
+      await finishSlides(content);
+      const place = content.getBoundingClientRect();
+      await expect(getComputedStyle(content).opacity).toBe('1');
+      await expect(start.top, `${level}: from above`).toBeLessThan(place.top - 10);
+
+      for (const page of ['Next page', 'Previous page']) {
+        await userEvent.click(within(grid).getByRole('button', { name: page }));
+      }
+      const back = await within(grid).findByText('What was in O-3.');
+      await afterLayout();
+      await expect(slidesIn(back.parentElement!)).toHaveLength(0);
+      await userEvent.click(within(grid).getByRole('button', { name: 'Hide details of O-3' }));
+      await expect(back).not.toBeInTheDocument();
     }
   },
 };

@@ -81,7 +81,21 @@
       block-size var(--flg-duration-normal) var(--flg-ease),
       content-visibility var(--flg-duration-normal) var(--flg-ease) allow-discrete;
   }
+  /* Where the browser cannot run a height to `auto` (Firefox, Safari), a script gives the item one
+     in pixels for as long as it opens (Accordion.tsx). An item inside another must not inherit
+     that. */
+  .flg-accordion-item {
+    --flg-accordion-height: initial;
+  }
   .flg-accordion-item[open]::details-content {
-    block-size: auto;
+    block-size: var(--flg-accordion-height, auto);
+  }
+  /* One that closes there. WebKit runs the `content-visibility` above and still stops drawing the
+     content at once, so that only an empty room would close. */
+  .flg-accordion-item[data-folding]::details-content {
+    content-visibility: visible;
+  }
+  .flg-accordion-item[data-measuring]::details-content {
+    transition: none;
   }
 }

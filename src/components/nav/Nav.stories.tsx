@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { restoreEmulatedMedia } from '../../../.storybook/emulated-media';
+import { eventually } from '../../../.storybook/motion';
 import { paintedPixels } from '../../../.storybook/painted-pixel';
 import { realUserEvent, settled } from '../../../.storybook/real-input';
 import { afterLayout, withViewport } from '../../../.storybook/viewport';
@@ -196,7 +197,8 @@ const isShown = (element: Element) => element.getBoundingClientRect().height > 0
 
 /**
  * A group opens and closes by a click, by Enter and by Space; its links are laid out only while it is
- * open (a hidden list has no box), and the state is on the button and on the item of the list.
+ * open, or still folds (a hidden list has no box), and the state is on the button and on the item
+ * of the list.
  */
 export const GroupToggles: Story = {
   tags: ['no-visual'],
@@ -221,7 +223,7 @@ export const GroupToggles: Story = {
     await expect(isShown(link())).toBe(true);
     await userEvent.click(button);
     await expect(button).toHaveAttribute('aria-expanded', 'false');
-    await expect(isShown(link())).toBe(false);
+    await eventually(() => expect(isShown(link())).toBe(false));
 
     for (const key of ['{Enter}', ' ']) {
       button.focus();
@@ -236,7 +238,7 @@ export const GroupToggles: Story = {
         'aria-expanded',
         'false',
       );
-      await expect(isShown(link())).toBe(false);
+      await eventually(() => expect(isShown(link())).toBe(false));
     }
   },
 };

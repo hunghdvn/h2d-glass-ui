@@ -144,7 +144,7 @@
     height: 16px;
     color: var(--flg-text-muted);
     rotate: -90deg;
-    transition: rotate var(--flg-duration-fast) var(--flg-ease);
+    transition: rotate var(--flg-duration-normal) var(--flg-ease);
   }
   .flg-nav-group[data-open] > .flg-nav-item > .flg-nav-group-chevron {
     rotate: 0deg;
@@ -175,6 +175,18 @@
      element of each link, and takes no pointer. */
   .flg-nav-sub {
     margin-top: 2px;
+  }
+  /* While a group folds or unfolds, its links are cut off where they have no room yet. The line
+     that joins the first one to the button starts 5px above the list, and the focus ring of a link
+     reaches past the list too: it is 8px taller at both ends, so that the cut never shows there,
+     and the margins take that back, so that no link moves. The height is run by use-fold.ts. */
+  .flg-nav-sub[data-folding] {
+    box-sizing: border-box;
+    margin-top: -6px;
+    margin-bottom: -8px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+    overflow-y: clip;
   }
   .flg-nav-sub .flg-nav-item {
     height: 32px;

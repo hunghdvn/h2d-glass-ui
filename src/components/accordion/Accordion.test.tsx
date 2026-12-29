@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Suspense, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -394,5 +394,217 @@ describe('Accordion', () => {
     // have opened it, and reported 'trial' again.
     toggle('Is there a free trial?');
     expect(onValueChange).toHaveBeenCalledExactlyOnceWith(null);
+  });
+
+  // Firefox and Safari do not run a height to `auto`, so the item gets one in pixels meanwhile.
+  describe('the height of an item that opens and closes', () => {
+    const HEIGHT = '--flg-accordion-height';
+    const FULL = 80;
+    /** How tall the content is drawn on its way, and undefined once it has arrived. */
+    let seen: number | undefined;
+    /** Each length the item was given, and each time it lost it. */
+    let lengths: (string | null)[];
+    let measured: ReturnType<typeof vi.fn<(this: Element) => DOMRect>>;
+
+    /** An engine with, or without, `::details-content` and `interpolate-size`. */
+    const engine = (features: { content: boolean; toAuto: boolean }) =>
+      vi.stubGlobal('CSS', {
+        supports: (query: string) =>
+          query === 'selector(::details-content)' ? features.content : features.toAuto,
+      });
+    // jsdom lays nothing out: a trigger is 40px tall, and what is under it as tall as CSS makes it.
+    const heightOf = (details: HTMLDetailsElement) => {
+      if (seen !== undefined && !details.hasAttribute('data-measuring')) return seen;
+      if (!details.open) return 0;
+      const length = details.style.getPropertyValue(HEIGHT);
+      return length === '' ? FULL : Number.parseFloat(length);
+    };
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      engine({ content: true, toAuto: false });
+      seen = undefined;
+      lengths = [];
+      measured = vi.fn<(this: Element) => DOMRect>(function () {
+        const details = this.closest('details');
+        if (!details) return new DOMRect();
+        const height = this === details ? 40 + heightOf(details) : 40;
+        return new DOMRect(0, 0, 300, height);
+      });
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(measured);
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(300);
+      vi.spyOn(CSSStyleDeclaration.prototype, 'setProperty').mockImplementation(function (
+        this: CSSStyleDeclaration,
+        name: string,
+        value: string | null,
+      ) {
+        if (name === HEIGHT) lengths.push(value);
+        setProperty.call(this, name, value);
+      });
+    });
+    const { setProperty } = CSSStyleDeclaration.prototype;
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    });
+
+    const TITLE = 'Is there a free trial?';
+    const trial = () => item(TITLE);
+    /** The item is as it would be without any of this. */
+    const expectNothingLeft = (details: HTMLElement) => {
+      expect(details).not.toHaveAttribute('data-measuring');
+      expect(details).not.toHaveAttribute('data-folding');
+      expect(details.style.getPropertyValue(HEIGHT)).toBe('');
+    };
+    const themed = (props: AccordionProps, duration = '300ms') => (
+      <div style={{ '--flg-duration-normal': duration } as CSSProperties}>
+        <Faq {...props} />
+      </div>
+    );
+
+    it('goes from nothing to the height of the content, and follows the content after that', () => {
+      render(themed({}));
+      toggle(TITLE);
+      expect(trial().open).toBe(true);
+      expect(lengths).toEqual(['0px', '0px', `${FULL}px`]);
+      expect(trial().style.getPropertyValue(HEIGHT)).toBe(`${FULL}px`);
+      expect(trial()).not.toHaveAttribute('data-measuring');
+      vi.advanceTimersByTime(399);
+      expect(trial().style.getPropertyValue(HEIGHT)).toBe(`${FULL}px`);
+      vi.advanceTimersByTime(1);
+      expectNothingLeft(trial());
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('keeps the height for as long as a slow page needs to get there', () => {
+      render(themed({}));
+      toggle(TITLE);
+      seen = 12;
+      vi.advanceTimersByTime(1000);
+      expect(trial().style.getPropertyValue(HEIGHT)).toBe(`${FULL}px`);
+      seen = undefined;
+      vi.advanceTimersByTime(100);
+      expectNothingLeft(trial());
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    // WebKit stops drawing the content the moment the item closes, unless the CSS tells it not to.
+    it('closes from the height it has, and shows its content until it is closed', () => {
+      render(themed({ defaultValue: 'trial' }));
+      seen = FULL;
+      toggle(TITLE);
+      expect(trial().open).toBe(false);
+      expect(lengths).toEqual([`${FULL}px`]);
+      expect(trial().style.getPropertyValue(HEIGHT)).toBe('');
+      expect(trial()).toHaveAttribute('data-folding');
+      // A slow page is still on its way when the time is up.
+      seen = 25;
+      vi.advanceTimersByTime(1000);
+      expect(trial()).toHaveAttribute('data-folding');
+      seen = undefined;
+      vi.advanceTimersByTime(100);
+      expectNothingLeft(trial());
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('turns round from the height it is seen at', () => {
+      render(themed({}));
+      toggle(TITLE);
+      seen = 30;
+      toggle(TITLE);
+      expect(lengths.at(-1)).toBe('30px');
+      expect(trial().style.getPropertyValue(HEIGHT)).toBe('');
+      // The timer of the opening is gone.
+      expect(vi.getTimerCount()).toBe(1);
+      seen = 18;
+      lengths = [];
+      toggle(TITLE);
+      expect(lengths).toEqual(['18px', '18px', `${FULL}px`]);
+      expect(trial()).not.toHaveAttribute('data-folding');
+      expect(vi.getTimerCount()).toBe(1);
+    });
+
+    it('closes one item of a single Accordion while the other opens', () => {
+      render(themed({ defaultValue: 'plans' }));
+      toggle(TITLE);
+      expect(lengths).toEqual(['0px', `${FULL}px`, '0px', `${FULL}px`]);
+      const plans = item('Can I change plans?');
+      expect(plans.open).toBe(false);
+      expect(plans).toHaveAttribute('data-folding');
+      vi.advanceTimersByTime(400);
+      expectNothingLeft(plans);
+      expectNothingLeft(trial());
+    });
+
+    // The browser starts a transition when it next works out the layout. Left to the next frame,
+    // the one that opens is a frame behind the one that closes, and what is below them dips.
+    it('sets both off in the same task', () => {
+      render(themed({ defaultValue: 'plans' }));
+      let readsBefore = 0;
+      const write = vi.mocked(CSSStyleDeclaration.prototype.setProperty).getMockImplementation()!;
+      vi.mocked(CSSStyleDeclaration.prototype.setProperty).mockImplementation(function (
+        this: CSSStyleDeclaration,
+        ...length
+      ) {
+        write.apply(this, length);
+        readsBefore = measured.mock.calls.length;
+      });
+      toggle(TITLE);
+      expect(lengths.at(-1)).toBe(`${FULL}px`);
+      expect(measured.mock.calls.length).toBeGreaterThan(readsBefore);
+    });
+
+    it('leaves an item alone that the browser has opened already', async () => {
+      const onValueChange = vi.fn();
+      render(themed({ onValueChange }));
+      await act(async () => {
+        trial().open = true;
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      await vi.waitFor(() => expect(onValueChange).toHaveBeenCalledWith('trial'));
+      expect(trial().open).toBe(true);
+      expectNothingLeft(trial());
+    });
+
+    it('does not count what the app puts around the content', () => {
+      document.head.innerHTML =
+        '<style>details{border-bottom:3px solid;padding-bottom:5px}summary{margin-bottom:2px}</style>';
+      onTestFinished(() => document.head.replaceChildren());
+      render(themed({ defaultValue: 'trial' }));
+      toggle(TITLE);
+      expect(lengths).toEqual([`${FULL - 10}px`]);
+    });
+
+    it.each([
+      ['opens', undefined],
+      ['closes', 'trial'],
+    ])('takes everything with it when it is unmounted while it %s', (_, defaultValue) => {
+      const view = render(themed({ defaultValue }));
+      toggle(TITLE);
+      const details = trial();
+      view.unmount();
+      expectNothingLeft(details);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it.each([
+      ['with interpolate-size, where CSS does it', { content: true, toAuto: true }],
+      ['without ::details-content', { content: false, toAuto: false }],
+    ])('does nothing in an engine %s', (_, features) => {
+      engine(features);
+      render(themed({}));
+      toggle(TITLE);
+      toggle(TITLE);
+      expect(lengths).toEqual([]);
+      expect(measured).not.toHaveBeenCalled();
+    });
+
+    it('does nothing at 0ms', () => {
+      render(themed({}, '0ms'));
+      toggle(TITLE);
+      toggle(TITLE);
+      expect(lengths).toEqual([]);
+      expect(measured).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+    });
   });
 });

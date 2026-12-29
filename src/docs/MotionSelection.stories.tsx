@@ -922,12 +922,14 @@ export const NavGroupFolds: Story = {
 };
 
 const QUESTIONS = ['Billing', 'Refunds'];
+/** So long that it is still under way after several frames of seconds each. */
+const verySlowly = { '--flg-duration-normal': '60s' } as CSSProperties;
 
 function Questions() {
   const [slow, setSlow] = useState(false);
   const [more, setMore] = useState(false);
   return (
-    <div style={{ ...column, ...(slow ? slowly : undefined) }}>
+    <div style={{ ...column, ...(slow ? verySlowly : undefined) }}>
       <Button onClick={() => setMore(true)}>Say more</Button>
       <Button onClick={() => setSlow(true)}>Slowly</Button>
       <Accordion type="single">
@@ -951,7 +953,8 @@ function Questions() {
  * item that closes makes the room for the one that opens, so that nothing below them moves.
  *
  * The browser does not hand out these transitions, so they cannot be stopped: the heights are read
- * as they are drawn. They are made long only once the ends have been seen.
+ * as they are drawn, each once the last one has changed, however long a frame takes. They are made
+ * long only once the ends have been seen.
  */
 export const AccordionFolds: Story = {
   render: () => <Questions />,
@@ -983,13 +986,22 @@ export const AccordionFolds: Story = {
     const full = heightOf(first);
     await click(second);
     await expect([first.open, second.open]).toEqual([false, true]);
-    const seen: { closing: number; opening: number; all: number }[] = [];
-    await eventually(() => {
-      seen.push({ closing: heightOf(first), opening: heightOf(second), all: heightOf(accordion) });
-      const between = seen.filter(({ closing }) => closing < full - 1);
-      expect(new Set(between.map(({ closing }) => closing)).size).toBeGreaterThan(3);
-      expect(new Set(between.map(({ opening }) => opening)).size).toBeGreaterThan(3);
+    const read = () => ({
+      closing: heightOf(first),
+      opening: heightOf(second),
+      all: heightOf(accordion),
     });
+    const seen = [{ closing: full, opening: heightOf(second.querySelector('summary')!), all }];
+    // Three times, in frames that follow one another, the one is lower and the other is taller.
+    for (let step = 1; step <= 3; step += 1) {
+      const last = seen.at(-1)!;
+      await eventually(() => {
+        const now = read();
+        seen.push(now);
+        expect(now.closing, `lower, step ${step}`).toBeLessThan(last.closing - 0.1);
+        expect(now.opening, `taller, step ${step}`).toBeGreaterThan(last.opening + 0.1);
+      });
+    }
     for (const [at, now] of seen.entries()) {
       const last = seen[at - 1] ?? now;
       await expect(now.closing, 'the one that closes only gets lower').toBeLessThanOrEqual(
@@ -1002,6 +1014,60 @@ export const AccordionFolds: Story = {
     }
     // It is not closed yet, and its content is drawn until it is.
     await expect(contentOf(first).checkVisibility({ contentVisibilityAuto: true })).toBe(true);
+  },
+};
+
+/**
+ * In a row of a grid an item is as tall as its neighbour, whatever it holds itself. One that closes
+ * there is closed for the keyboard too, and one that opens follows what it holds.
+ */
+export const AccordionInARowFolds: Story = {
+  render: () => (
+    <Accordion
+      type="multiple"
+      defaultValue={QUESTIONS}
+      style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', width: 480 }}
+    >
+      {QUESTIONS.map((name, at) => (
+        <AccordionItem key={name} value={name}>
+          <AccordionTrigger>{name}</AccordionTrigger>
+          <AccordionContent>
+            <Button>More about {name}</Button>
+            <div style={{ height: at * 200 }} />
+          </AccordionContent>
+        </AccordionItem>
+      ))}
+    </Accordion>
+  ),
+  play: async ({ canvas, canvasElement }) => {
+    const [item, neighbour] = canvasElement.querySelectorAll('details');
+    const trigger = item!.querySelector('summary')!;
+    const inside = canvas.getByRole('button', { name: 'More about Billing' });
+    const isDrawn = () => inside.checkVisibility({ contentVisibilityAuto: true });
+    await expect(heightOf(item!)).toBeCloseTo(heightOf(neighbour!), 0);
+
+    await userEvent.click(trigger);
+    await expect(item!.open).toBe(false);
+    await eventually(() => {
+      expect(item).not.toHaveAttribute('data-folding');
+      expect(isDrawn()).toBe(false);
+    });
+    await expect(inside.closest('[inert]')).toBeNull();
+    const real = await realUserEventFor('Tab passes over a closed item in a row');
+    if (real) {
+      trigger.focus();
+      await real.keyboard('{Tab}');
+      await expect(neighbour!.querySelector('summary')).toHaveFocus();
+    }
+
+    // The other one closes while this one opens, and leaves the row to it.
+    await userEvent.click(trigger);
+    await userEvent.click(neighbour!.querySelector('summary')!);
+    await eventually(() => {
+      expect(item!.getAttribute('style') ?? '').toBe('');
+      expect(neighbour).not.toHaveAttribute('data-folding');
+      expect(isDrawn()).toBe(true);
+    });
   },
 };
 

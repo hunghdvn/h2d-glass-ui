@@ -15,7 +15,7 @@
     "name": "CSS (styles.css)",
     "path": "dist/styles.css",
     "rolldown": false,
-    "limit": "32257 B"
+    "limit": "32225 B"
   },
   {
     "name": "JS (Button)",
@@ -27,7 +27,7 @@
     "name": "CSS (core.css)",
     "path": "dist/core.css",
     "rolldown": false,
-    "limit": "27638 B"
+    "limit": "27639 B"
   },
   {
     "name": "CSS (data-grid.css)",

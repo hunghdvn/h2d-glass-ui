@@ -248,6 +248,8 @@ export const InsideADialog: Story = {
  */
 export const EscapeAsItShows: Story = {
   ...InsideADialog,
+  // The index of Storybook does not see a tag that comes with the spread.
+  tags: ['no-visual'],
   play: async ({ canvas }) => {
     const real = await realUserEvent();
     if (!real) return;

@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, userEvent } from 'storybook/test';
 import { PlusIcon } from '../../../.storybook/icons';
-import { realUserEventFor, settled } from '../../../.storybook/real-input';
+import { realUserEventFor, settled, type RealUserEvent } from '../../../.storybook/real-input';
 import { Button } from './Button';
 
 const row = { display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' } as const;
@@ -112,6 +112,37 @@ async function everyFrame<Value>(read: () => Value, act: () => Promise<void>): P
 }
 
 /**
+ * Gives a function that presses a button, and returns what `read` says in every frame from before the
+ * press until the button is at rest again, with the number of presses it took.
+ *
+ * A browser can be busy drawing one frame for longer than the button is held, as the WebKit of the CI
+ * image, which draws in software, sometimes is. The press is a click all the same, but no frame has
+ * what `shows` looks for. The button is then pressed once more and held for longer, and so is every
+ * button after it: one press more in a whole story, so a page that stays slow does not use up the
+ * time of the story by pressing again and again.
+ */
+function pressWatcher(real: RealUserEvent) {
+  const longer = 1500;
+  let delay = 350;
+  return async function watchPress<Value>(
+    button: HTMLElement,
+    options: { position?: { x: number; y: number }; force?: boolean },
+    read: () => Value,
+    shows: (frame: Value) => boolean,
+  ): Promise<{ seen: Value[]; presses: number }> {
+    const press = () =>
+      everyFrame(read, async () => {
+        await real.click(button, { ...options, delay });
+        await settled(button);
+      });
+    const seen = await press();
+    if (delay === longer || seen.some(shows)) return { seen, presses: 1 };
+    delay = longer;
+    return { seen: [...seen, ...(await press())], presses: 2 };
+  };
+}
+
+/**
  * A pressed button shrinks, and a press on its very edge is still a click: the box under the pointer
  * covers the button at rest, and neither that box nor the button coming back gives the scroll box
  * around it anything to scroll. The button fills that box, so anything larger would show.
@@ -158,19 +189,19 @@ export const PressedAtTheEdge: Story = {
       { x: width / 2, y: 0.6 },
       { x: width / 2, y: height - 0.6 },
     ].map(({ x, y }) => ({ x: x - button.clientLeft, y: y - button.clientTop }));
+    const watchPress = pressWatcher(real);
     let clicks = 0;
     for (const position of edges) {
-      // From before the press until the button is at rest again.
-      const seen = await everyFrame(
+      const smaller = (frame: { scale: number }) => frame.scale < 1;
+      const { seen, presses } = await watchPress(
+        button,
+        { position },
         () => ({ scale: parseFloat(getComputedStyle(button).scale), room: room() }),
-        async () => {
-          await real.click(button, { position, delay: 350 });
-          await settled(button);
-        },
+        smaller,
       );
-      clicks += 1;
+      clicks += presses;
       await expect(args.onClick).toHaveBeenCalledTimes(clicks);
-      await expect(seen.some((frame) => frame.scale < 1)).toBe(true);
+      await expect(seen.some(smaller)).toBe(true);
       await expect([...new Set(seen.map((frame) => frame.room))]).toEqual([atRest]);
     }
 
@@ -182,9 +213,11 @@ export const PressedAtTheEdge: Story = {
     // to become enabled unless the press is forced.
     for (const name of ['Disabled', 'Saving', 'Input']) {
       const still = canvas.getByRole('button', { name });
-      const seen = await everyFrame(
+      const { seen } = await watchPress(
+        still,
+        { force: true },
         () => ({ scale: getComputedStyle(still).scale, pressed: still.matches(':active') }),
-        () => real.click(still, { force: true, delay: 350 }),
+        (frame) => frame.pressed,
       );
       await expect([...new Set(seen.map((frame) => frame.scale))]).toEqual(['none']);
       // The press does reach the `<input>`: it is left as it is by its rule, not by being missed.

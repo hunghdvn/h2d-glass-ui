@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { useState } from 'react';
+import { Activity, Suspense, use, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { expect, fn, spyOn, userEvent, within } from 'storybook/test';
 import { restoreEmulatedMedia } from '../../.storybook/emulated-media';
@@ -90,11 +90,15 @@ const copiesOf = (kind: string) => [
 /** The copy that is on the page, of an element with this class. */
 const leavingOf = (kind: string): HTMLElement | null => copiesOf(kind)[0] ?? null;
 
-/** Stops a copy at `time` ms of its way out: all that moves in it, and behind it. */
-const holdLeaving = async (copy: Element, time: number): Promise<Animation[]> => {
-  const animations = copy
+/** All that moves a copy out: in it, and behind it. */
+const leavesOf = (copy: Element) =>
+  copy
     .getAnimations({ subtree: true })
     .filter((one) => (one as Partial<CSSAnimation>).animationName?.startsWith('flg-leave-'));
+
+/** Stops a copy at `time` ms of its way out. */
+const holdLeaving = async (copy: Element, time: number): Promise<Animation[]> => {
+  const animations = leavesOf(copy);
   await expect(animations).not.toHaveLength(0);
   for (const animation of animations) {
     animation.pause();
@@ -1336,6 +1340,85 @@ export const OutlivesWhatIsAroundIt: Story = {
     await holdLeaving(copy, 0);
     await expectSamePlace(copy.getBoundingClientRect(), before, 'the panel');
     await letGo(copy);
+  },
+};
+
+const never = new Promise<never>(() => {});
+/** Waits for something that never comes, so that the `<Suspense>` around it shows its fallback. */
+const Waiting = () => use(never);
+
+/** Two pages with a panel each. The app keeps them, and hides them as a whole. */
+function HiddenInPlace() {
+  const [hidden, setHidden] = useState(false);
+  return (
+    <div data-testid="frame" style={{ ...slowly, height: 400 }}>
+      <Button onClick={() => setHidden(!hidden)}>Next</Button>
+      <Activity mode={hidden ? 'hidden' : 'visible'}>
+        <div data-testid="kept">
+          <Dialog>
+            <DialogTrigger variant="secondary">Edit</DialogTrigger>
+            <DialogContent>
+              <DialogTitle>Edit the name</DialogTitle>
+              <DialogClose>Done</DialogClose>
+            </DialogContent>
+          </Dialog>
+        </div>
+      </Activity>
+      <Suspense fallback="Loading">
+        <div data-testid="waiting">
+          <Popover>
+            <PopoverTrigger variant="secondary">Filter</PopoverTrigger>
+            <PopoverContent aria-label="Filter">
+              <Button>Apply</Button>
+            </PopoverContent>
+          </Popover>
+        </div>
+        {hidden ? <Waiting /> : null}
+      </Suspense>
+    </div>
+  );
+}
+
+/**
+ * An app may keep the page that a panel is on, and only hide it: in an `<Activity>`, or behind the
+ * fallback of a `<Suspense>`. The copy that fades there goes on as well, outside of what is hidden.
+ */
+export const OutlivesWhatIsHidden: Story = {
+  render: () => <HiddenInPlace />,
+  play: async ({ canvas, canvasElement }) => {
+    const next = canvas.getByRole('button', { name: 'Next' });
+    /** Hides the pages, looks at the copy that was on one of them, and shows them again. */
+    const outlives = async (copy: HTMLElement, page: HTMLElement, panel = copy) => {
+      await expect(page).toContainElement(copy);
+      await holdLeaving(copy, 0);
+      const before = panel.getBoundingClientRect();
+      await holdLeaving(copy, 1000);
+      next.click();
+      await eventually(() => expect(page).not.toBeVisible());
+      await expect(page.isConnected).toBe(true);
+      await expect(copy.parentElement).toBe(canvas.getByTestId('frame'));
+      await expect(isShown(copy)).toBe(true);
+      const times = leavesOf(copy).map((one) => one.currentTime);
+      await expect(times).not.toHaveLength(0);
+      for (const time of times) await expect(time).toBeGreaterThanOrEqual(1000);
+      await holdLeaving(copy, 0);
+      await expectSamePlace(panel.getBoundingClientRect(), before, 'the panel');
+      await letGo(copy);
+      next.click();
+      await eventually(() => expect(page).toBeVisible());
+    };
+
+    const dialog = await openDialog(canvasElement, 'Edit', 'Edit the name');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
+    const { copy, panel } = await leavingDialog();
+    await outlives(copy, canvas.getByTestId('kept'), panel);
+
+    const filter = canvas.getByRole('button', { name: 'Filter' });
+    await userEvent.click(filter);
+    await atRest(await canvas.findByRole('dialog', { name: 'Filter' }));
+    filter.click();
+    await eventually(() => expect(leavingOf('flg-popover')).not.toBeNull());
+    await outlives(leavingOf('flg-popover')!, canvas.getByTestId('waiting'));
   },
 };
 

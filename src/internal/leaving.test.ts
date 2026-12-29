@@ -36,8 +36,9 @@ let leaving: FakeAnimation[];
 let showPopover: ReturnType<typeof vi.fn>;
 let sheet: HTMLStyleElement;
 
-// jsdom has no popover, no Web Animations and no `scrollTo`, so they are put on for each test and
-// taken off again. A box that the browser has just made is not scrolled: `showPopover` says so.
+// jsdom has no popover, no Web Animations, no layout and no `scrollTo`, so they are put on for each
+// test and taken off again. A box that the browser has just made is not scrolled: `showPopover` says
+// so.
 beforeEach(() => {
   opening = [];
   leaving = [animation('flg-leave-fade')];
@@ -57,6 +58,12 @@ beforeEach(() => {
     this.scrollTop = to.top ?? this.scrollTop;
     this.scrollLeft = to.left ?? this.scrollLeft;
   };
+  // The copy is drawn wherever what is around it is.
+  vi.spyOn(Element.prototype, 'getClientRects').mockImplementation(function (this: Element) {
+    let node = this.parentElement;
+    while (node && getComputedStyle(node).display !== 'none') node = node.parentElement;
+    return (this.isConnected && !node ? [{}] : []) as unknown as DOMRectList;
+  });
   sheet = document.head.appendChild(document.createElement('style'));
 });
 
@@ -67,6 +74,7 @@ afterEach(() => {
   delete (HTMLElement.prototype as Partial<HTMLElement>).showPopover;
   delete (Element.prototype as Partial<Element>).getAnimations;
   delete (Element.prototype as { scrollTo?: unknown }).scrollTo;
+  vi.mocked(Element.prototype.getClientRects).mockRestore();
   sheet.remove();
   document.body.replaceChildren();
 });
@@ -710,6 +718,25 @@ describe('a copy that is on the page when its panel is unmounted', () => {
     expect(copy.isConnected).toBe(true);
     leaving[0]!.end();
     leaving[2]!.end();
+    await settled();
+    expect(copy.isConnected).toBe(false);
+  });
+
+  it('is put where it is drawn when the app hides what is around it', async () => {
+    const { section, wrapper, real, copy } = closed();
+    const [before] = leaving;
+    expect(keepCopy(real)).toBe(true);
+    // As `<Activity mode="hidden">` does, and a `<Suspense>` that shows its fallback.
+    wrapper.style.setProperty('display', 'none', 'important');
+    leaving = [animation('flg-leave-fade')];
+    showCopy(real);
+    expect(section.lastChild).toBe(copy);
+    expect(leaving[0]!.currentTime).toBe(60);
+    expect(copy.querySelector('p')!.scrollTop).toBe(40);
+    before!.cancel();
+    await settled();
+    expect(copy.isConnected).toBe(true);
+    leaving[0]!.end();
     await settled();
     expect(copy.isConnected).toBe(false);
   });

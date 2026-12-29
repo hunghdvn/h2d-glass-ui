@@ -269,12 +269,13 @@ function insert({ root, source, around }: Copy): void {
 
 /**
  * Puts the copy on the page, once, and takes it off when its `flg-leave-` animations have ended.
- * One that `keepCopy` was asked for is put back if it has gone since. If not, it is left alone: to
- * move it would start it again.
+ * One that `keepCopy` was asked for is put back if it has gone since, or is in something that the
+ * app only hid. If it is still drawn, it is left alone: to move it would start it again.
  */
 export function showCopy(real: HTMLElement): void {
   const copy = copies.get(real);
-  if (!copy || (copy.shown && (copy.kept === null || copy.root.isConnected))) return;
+  if (!copy) return;
+  if (copy.shown && (copy.kept === null || copy.root.getClientRects().length > 0)) return;
   copy.shown = true;
   const { root, scrolled, kept } = copy;
   try {
@@ -306,9 +307,10 @@ export function showCopy(real: HTMLElement): void {
 }
 
 /**
- * For a panel that is about to go from the page, when its copy is there already: what is around the
- * panel may go too, and take the copy with it. True when the next `showCopy` puts it back then. Not
- * inside a panel that has a copy itself: only the outermost fades.
+ * For a panel that is about to go from the page, or to be hidden by `<Activity>` or `<Suspense>`,
+ * when its copy is there already: what is around the panel may take the copy with it. True when the
+ * next `showCopy` puts it back then. Not inside a panel that has a copy itself: only the outermost
+ * fades.
  */
 export function keepCopy(real: HTMLElement): boolean {
   const copy = copies.get(real);

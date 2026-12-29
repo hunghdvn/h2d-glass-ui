@@ -227,7 +227,8 @@ export function useSheet({
     if (sidebar) focusFirst(sidebar);
     // Where nothing says what is moving (jsdom), there is no way out to draw, and a close does all
     // there is to do in its own commit. A sidebar that is not there yet goes by the shell.
-    if (typeof (sidebar ?? shell)?.getAnimations === 'function') setDrawn(true);
+    const slides = typeof (sidebar ?? shell)?.getAnimations === 'function';
+    if (slides) setDrawn(true);
 
     const onKeyDown = (event: KeyboardEvent) => {
       // While text is being composed, Esc is the input method's: it cancels the candidates.
@@ -266,11 +267,9 @@ export function useSheet({
         return;
       }
       const gone = root.current?.querySelector<HTMLElement>(':scope > .flg-app-shell-sidebar');
-      // Whether the sidebar stays drawn for a way out, as the setup decided.
-      const slides = typeof gone?.getAnimations === 'function';
-      // A trigger in such a sidebar is still shown at this moment, and is about to go with it.
+      // A trigger in a sidebar that is going to slide is still shown now, and is about to go with it.
       const visible = firstVisible(
-        [...triggers.current].filter((one) => !(slides && gone.contains(one))),
+        [...triggers.current].filter((one) => !(slides && gone?.contains(one))),
       );
       if (!keep) returnFocus(from?.isConnected ? from : visible, sidebar, visible);
       // A sidebar that stays drawn while it slides out has to be shut before React, later in this
@@ -284,14 +283,14 @@ export function useSheet({
   }, [modal, setOpen, wideQuery, root, skipLink, triggers, shutLeaving, releaseLeaving]);
 
   // The way out. Declared after the sheet's effect, which sends the focus away first. Asking the
-  // sidebar for its animations starts the transition; where there is none (0ms, no
-  // `getAnimations`), the state is set again before the browser paints. Only the sidebar's own are
-  // waited for, and none that never ends; the scrim fades for as long as the sidebar slides.
+  // sidebar for its animations starts the transition; where there is none (0ms), the state is set
+  // again before the browser paints. Only the sidebar's own are waited for, and none that never ends;
+  // the scrim fades for as long as the sidebar slides.
   useIsoLayoutEffect(() => {
     if (!closing) return undefined;
     const sidebar = root.current?.querySelector<HTMLElement>(':scope > .flg-app-shell-sidebar');
     if (sidebar) shutLeaving(sidebar);
-    const running = (sidebar?.getAnimations?.() ?? []).filter(
+    const running = (sidebar?.getAnimations() ?? []).filter(
       (animation) => animation.effect?.getComputedTiming().endTime !== Number.POSITIVE_INFINITY,
     );
     let current = true;

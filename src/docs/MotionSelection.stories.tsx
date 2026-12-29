@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useEffect, useState } from 'react';
 import type { CSSProperties } from 'react';
+import { flushSync } from 'react-dom';
 import { expect, userEvent, within } from 'storybook/test';
 import { eventually, expectSamePlace } from '../../.storybook/motion';
 import { paintedPixels } from '../../.storybook/painted-pixel';
@@ -444,7 +445,8 @@ const cutOffBy = (element: Element) => {
 
 /**
  * What is painted across the edge of a tab on the left and above it: in the middle of its focus
- * ring, and past it. Null in the Storybook UI, which takes no screenshots.
+ * ring, and past it. When the frame is not on whole pixels, its screenshot has the ring up to 1px
+ * further in. Null in the Storybook UI, which takes no screenshots.
  */
 const paintedAround = async (tab: Element, frame: Element) => {
   const { left, top } = frame.getBoundingClientRect();
@@ -452,8 +454,8 @@ const paintedAround = async (tab: Element, frame: Element) => {
   const [x, y] = [box.left - left, box.top - top];
   const [middle, centre] = [y + box.height / 2, x + box.width / 2];
   const painted = await paintedPixels(frame, [
-    [x - 3, middle],
-    [centre, y - 3],
+    [x - 2, middle],
+    [centre, y - 2],
     [x - 8, middle],
     [centre, y - 8],
   ]);
@@ -680,7 +682,7 @@ function ThemePicker() {
 export const MarkHasTheColoursOfItsItem: Story = {
   render: () => (
     <div style={{ ...slowly, ...column }}>
-      <style>{'.app-tabs [role="tab"] { transition: all 5s; }'}</style>
+      <style>{'.app-tabs [role="tab"] { transition: all 100s; }'}</style>
       <Project label="Own transition" variant="segmented" className="app-tabs" />
       <ThemePicker />
     </div>
@@ -982,16 +984,15 @@ export const AccordionFolds: Story = {
     await eventually(() => expect(heightOf(first)).toBeCloseTo(before + 50, 0));
 
     await userEvent.click(canvas.getByRole('button', { name: 'Slowly' }));
-    const all = heightOf(accordion);
-    const full = heightOf(first);
-    await click(second);
-    await expect([first.open, second.open]).toEqual([false, true]);
     const read = () => ({
       closing: heightOf(first),
       opening: heightOf(second),
       all: heightOf(accordion),
     });
-    const seen = [{ closing: full, opening: heightOf(second.querySelector('summary')!), all }];
+    const seen = [read()];
+    const { all } = seen[0]!;
+    await click(second);
+    await expect([first.open, second.open]).toEqual([false, true]);
     // Three times, in frames that follow one another, the one is lower and the other is taller.
     for (let step = 1; step <= 3; step += 1) {
       const last = seen.at(-1)!;
@@ -1019,7 +1020,8 @@ export const AccordionFolds: Story = {
 
 /**
  * In a row of a grid an item is as tall as its neighbour, whatever it holds itself. One that closes
- * there is closed for the keyboard too, and one that opens follows what it holds.
+ * there is closed for the keyboard too, and one that opens is let go of when its time is up, also
+ * when a taller neighbour that opens after it has made it taller than what it holds.
  */
 export const AccordionInARowFolds: Story = {
   render: () => (
@@ -1043,14 +1045,15 @@ export const AccordionInARowFolds: Story = {
     const [item, neighbour] = canvasElement.querySelectorAll('details');
     const trigger = item!.querySelector('summary')!;
     const inside = canvas.getByRole('button', { name: 'More about Billing' });
-    const isDrawn = () => inside.checkVisibility({ contentVisibilityAuto: true });
+    const inOther = canvas.getByRole('button', { name: 'More about Refunds' });
+    const isDrawn = (one: Element) => one.checkVisibility({ contentVisibilityAuto: true });
     await expect(heightOf(item!)).toBeCloseTo(heightOf(neighbour!), 0);
 
     await userEvent.click(trigger);
     await expect(item!.open).toBe(false);
     await eventually(() => {
       expect(item).not.toHaveAttribute('data-folding');
-      expect(isDrawn()).toBe(false);
+      expect(isDrawn(inside)).toBe(false);
     });
     await expect(inside.closest('[inert]')).toBeNull();
     const real = await realUserEventFor('Tab passes over a closed item in a row');
@@ -1060,14 +1063,25 @@ export const AccordionInARowFolds: Story = {
       await expect(neighbour!.querySelector('summary')).toHaveFocus();
     }
 
-    // The other one closes while this one opens, and leaves the row to it.
-    await userEvent.click(trigger);
-    await userEvent.click(neighbour!.querySelector('summary')!);
+    const others = neighbour!.querySelector('summary')!;
+    await userEvent.click(others);
+    await expect(neighbour!.open).toBe(false);
+    await eventually(() => expect(isDrawn(inOther)).toBe(false));
+    const closed = heightOf(item!);
+    // In one task, so that the taller one opens before the other has unfolded, however slow this is.
+    flushSync(() => trigger.click());
+    const given = item!.getAttribute('style') ?? '';
+    flushSync(() => others.click());
+    await expect([item!.open, neighbour!.open]).toEqual([true, true]);
+    // An engine whose CSS cannot run a height to `auto` is given one in pixels until then.
+    if (!CSS.supports('interpolate-size', 'allow-keywords')) await expect(given).toContain('px');
     await eventually(() => {
       expect(item!.getAttribute('style') ?? '').toBe('');
-      expect(neighbour).not.toHaveAttribute('data-folding');
-      expect(isDrawn()).toBe(true);
+      expect(neighbour!.getAttribute('style') ?? '').toBe('');
+      expect(isDrawn(inside)).toBe(true);
+      expect(heightOf(item!)).toBeGreaterThan(closed + 200);
     });
+    await expect(heightOf(item!)).toBeCloseTo(heightOf(neighbour!), 0);
   },
 };
 

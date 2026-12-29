@@ -1692,7 +1692,9 @@ export const ToastsOverTheSheet: Story = {
       );
       // And a press on its button works, with the sheet still open behind it.
       await real.click(part('.flg-toast-close'));
-      await waitFor(() => expect(document.querySelector('.flg-toast')).toBeNull());
+      await waitFor(() =>
+        expect(document.querySelector('.flg-toast:not([data-flg-leaving] *)')).toBeNull(),
+      );
       await expect(isOpen()).toBe(true);
       await real.keyboard('{Escape}');
       await expectClosed();

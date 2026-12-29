@@ -1548,6 +1548,11 @@ export const EditBatch: Story = {
       RENDER_UPDATE,
     );
     await expect(args.onSaving).not.toHaveBeenCalled();
+    // The copy of the listbox fades in the cell of the status, and would be read as a part of it.
+    await waitFor(
+      () => expect(root.querySelector('[data-flg-leaving]'), 'the listbox has faded').toBeNull(),
+      POPUP_SHOWN,
+    );
 
     // The bar, the marks and the rows, as the crop draws them.
     await waitFor(

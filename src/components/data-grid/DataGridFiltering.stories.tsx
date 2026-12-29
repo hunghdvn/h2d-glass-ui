@@ -290,6 +290,21 @@ export const SearchingRows: Story = {
       }
     };
 
+    /**
+     * Waits for the rows to show the search for the whole of `query`. A slow machine can leave more
+     * than the delay between two keys: the grid then shows the search for the first letters, whose rows
+     * may all hold the whole query too. Only the marks tell the two apart.
+     */
+    const searched = (query: string) =>
+      waitFor(() => {
+        expect(dataRows().length, 'the rows are narrowed').toBeLessThan(unfiltered);
+        expect(everyRowHolds(query), `every row holds "${query}"`).toBe(true);
+        expect(
+          new Set(marks().map((mark) => foldText(mark.textContent ?? ''))),
+          `the marks are "${query}"`,
+        ).toEqual(new Set([foldText(query)]));
+      }, SEARCH_APPLIED);
+
     const real = await realUserEvent();
     if (!real) return;
 
@@ -299,10 +314,7 @@ export const SearchingRows: Story = {
     await expect(field).toHaveFocus();
     await real.keyboard('minh');
     await expect(field).toHaveValue('minh');
-    await waitFor(() => {
-      expect(dataRows().length, 'the rows are narrowed').toBeLessThan(unfiltered);
-      expect(everyRowHolds('minh'), 'every row holds "minh"').toBe(true);
-    }, SEARCH_APPLIED);
+    await searched('minh');
     await marksAreInTheirCells('minh');
     await expect(
       marks().some((mark) => mark.closest('td')?.cellIndex === ASSIGNEE_CELL),
@@ -350,10 +362,7 @@ export const SearchingRows: Story = {
     // "duong" finds "Dương" in a customer: the diacritics are folded, the mark has the letters of
     // the text.
     await real.keyboard('duong');
-    await waitFor(() => {
-      expect(dataRows().length, 'the rows are narrowed').toBeLessThan(unfiltered);
-      expect(everyRowHolds('duong'), 'every row holds "duong"').toBe(true);
-    }, SEARCH_APPLIED);
+    await searched('duong');
     await marksAreInTheirCells('duong');
     await expect(marks().map((mark) => mark.textContent)).toContain('Dương');
   },

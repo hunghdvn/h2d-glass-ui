@@ -2,6 +2,7 @@
 // §3.5). It stays in the DOM, so all this needs is to take `hidden` off for as long as it folds.
 import { useCallback, useRef } from 'react';
 import type { RefObject } from 'react';
+import { isVisible } from './focus';
 import { ended, msOf, play } from './motion';
 import { useIsoLayoutEffect } from './use-iso-layout-effect';
 
@@ -53,8 +54,12 @@ export function useFold(ref: RefObject<HTMLElement | null>, open: boolean, enabl
       return;
     }
     if (!before?.enabled || before.open === open) return;
-    // Reduced motion: nothing is measured, and nothing is added.
-    if (msOf(getComputedStyle(block).getPropertyValue('--flg-duration-normal')) === 0) {
+    // Reduced motion: nothing is measured, and nothing is added. The same where nobody sees it, as in
+    // a sheet that is closed: it has no height there to fold to, and would jump if the sheet opened.
+    if (
+      msOf(getComputedStyle(block).getPropertyValue('--flg-duration-normal')) === 0 ||
+      !isVisible(block.parentElement!)
+    ) {
       end();
       return;
     }

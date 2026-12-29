@@ -32,6 +32,8 @@ let web: ReturnType<typeof fakeAnimations>;
 /** How tall the block is while an animation runs on it. */
 let seen: number;
 let measured: ReturnType<typeof vi.spyOn>;
+/** Whether what the block is in is drawn, and how often that was asked. */
+let drawn: ReturnType<typeof vi.fn<() => boolean>>;
 
 beforeEach(() => {
   web = fakeAnimations();
@@ -44,12 +46,18 @@ beforeEach(() => {
     const running = web.animations.at(-1);
     return running && running.cancel.mock.calls.length === 0 ? seen : FULL;
   });
+  drawn = vi.fn(() => true);
+  // A block that is still `hidden` is not drawn itself.
+  HTMLElement.prototype.checkVisibility = function (this: HTMLElement) {
+    return drawn() && !this.closest('[hidden]');
+  };
   // What the stylesheet does with the attribute (nav.css).
   document.head.innerHTML =
     '<style>.block{margin-top:2px}.block[data-folding]{margin-top:-6px;padding-top:8px}</style>';
 });
 afterEach(() => {
   web.remove();
+  Reflect.deleteProperty(HTMLElement.prototype, 'checkVisibility');
   document.head.replaceChildren();
   vi.restoreAllMocks();
 });
@@ -152,6 +160,29 @@ describe('useFold', () => {
     expect(changed).not.toHaveBeenCalledWith('data-folding', expect.anything());
     expect(web.animate).not.toHaveBeenCalled();
     expect(measured).not.toHaveBeenCalled();
+    expect(drawn).not.toHaveBeenCalled();
+    expectAtRest(false);
+  });
+
+  it('folds nothing that is not drawn: it has no height there', () => {
+    drawn.mockReturnValue(false);
+    const view = render(<Block open={false} />);
+    view.rerender(<Block open />);
+    expect(web.animate).not.toHaveBeenCalled();
+    expect(measured).not.toHaveBeenCalled();
+    expectAtRest(false);
+    view.rerender(<Block open={false} />);
+    expect(web.animate).not.toHaveBeenCalled();
+    expectAtRest(true);
+  });
+
+  it('ends at once when it turns round where it is not drawn any more', () => {
+    const view = render(<Block open />);
+    view.rerender(<Block open={false} />);
+    drawn.mockReturnValue(false);
+    view.rerender(<Block open />);
+    expect(web.animations[0]!.cancel).toHaveBeenCalled();
+    expect(web.animate).toHaveBeenCalledOnce();
     expectAtRest(false);
   });
 

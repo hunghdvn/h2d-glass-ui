@@ -112,38 +112,34 @@ async function everyFrame<Value>(read: () => Value, act: () => Promise<void>): P
 }
 
 /**
- * Presses `button`, and gives what `read` says in every frame from before the press until the button
- * is at rest again, with the number of presses it took. A browser can be busy drawing one frame for
- * longer than the button is held, as the WebKit of the CI image, which draws in software, sometimes
- * is. The press is a click all the same, but no frame shows the button pressed, so it is pressed
- * again and held for longer. The last press counts whatever it shows.
+ * Gives a function that presses a button, and returns what `read` says in every frame from before the
+ * press until the button is at rest again, with the number of presses it took.
+ *
+ * A browser can be busy drawing one frame for longer than the button is held, as the WebKit of the CI
+ * image, which draws in software, sometimes is. The press is a click all the same, but no frame has
+ * what `shows` looks for. The button is then pressed once more and held for longer, and so is every
+ * button after it: one press more in a whole story, so a page that stays slow does not use up the
+ * time of the story by pressing again and again.
  */
-async function watchPress<Value>(
-  real: RealUserEvent,
-  button: HTMLElement,
-  options: { position?: { x: number; y: number }; force?: boolean },
-  read: () => Value,
-): Promise<{ seen: Value[]; presses: number }> {
-  const seen: Value[] = [];
-  let presses = 0;
-  for (const delay of [350, 1500, 4000]) {
-    let held = 0;
-    const frames = await everyFrame(
-      () => {
-        if (button.matches(':active')) held += 1;
-        return read();
-      },
-      async () => {
+function pressWatcher(real: RealUserEvent) {
+  const longer = 1500;
+  let delay = 350;
+  return async function watchPress<Value>(
+    button: HTMLElement,
+    options: { position?: { x: number; y: number }; force?: boolean },
+    read: () => Value,
+    shows: (frame: Value) => boolean,
+  ): Promise<{ seen: Value[]; presses: number }> {
+    const press = () =>
+      everyFrame(read, async () => {
         await real.click(button, { ...options, delay });
         await settled(button);
-      },
-    );
-    seen.push(...frames);
-    presses += 1;
-    // The transition starts in the first of them, and shows in the ones after it.
-    if (held > 3) break;
-  }
-  return { seen, presses };
+      });
+    const seen = await press();
+    if (delay === longer || seen.some(shows)) return { seen, presses: 1 };
+    delay = longer;
+    return { seen: [...seen, ...(await press())], presses: 2 };
+  };
 }
 
 /**
@@ -193,15 +189,19 @@ export const PressedAtTheEdge: Story = {
       { x: width / 2, y: 0.6 },
       { x: width / 2, y: height - 0.6 },
     ].map(({ x, y }) => ({ x: x - button.clientLeft, y: y - button.clientTop }));
+    const watchPress = pressWatcher(real);
     let clicks = 0;
     for (const position of edges) {
-      const { seen, presses } = await watchPress(real, button, { position }, () => ({
-        scale: parseFloat(getComputedStyle(button).scale),
-        room: room(),
-      }));
+      const smaller = (frame: { scale: number }) => frame.scale < 1;
+      const { seen, presses } = await watchPress(
+        button,
+        { position },
+        () => ({ scale: parseFloat(getComputedStyle(button).scale), room: room() }),
+        smaller,
+      );
       clicks += presses;
       await expect(args.onClick).toHaveBeenCalledTimes(clicks);
-      await expect(seen.some((frame) => frame.scale < 1)).toBe(true);
+      await expect(seen.some(smaller)).toBe(true);
       await expect([...new Set(seen.map((frame) => frame.room))]).toEqual([atRest]);
     }
 
@@ -213,10 +213,12 @@ export const PressedAtTheEdge: Story = {
     // to become enabled unless the press is forced.
     for (const name of ['Disabled', 'Saving', 'Input']) {
       const still = canvas.getByRole('button', { name });
-      const { seen } = await watchPress(real, still, { force: true }, () => ({
-        scale: getComputedStyle(still).scale,
-        pressed: still.matches(':active'),
-      }));
+      const { seen } = await watchPress(
+        still,
+        { force: true },
+        () => ({ scale: getComputedStyle(still).scale, pressed: still.matches(':active') }),
+        (frame) => frame.pressed,
+      );
       await expect([...new Set(seen.map((frame) => frame.scale))]).toEqual(['none']);
       // The press does reach the `<input>`: it is left as it is by its rule, not by being missed.
       if (name === 'Input') await expect(seen.some((frame) => frame.pressed)).toBe(true);

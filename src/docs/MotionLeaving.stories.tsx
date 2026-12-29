@@ -71,7 +71,7 @@ import { SegmentedControl } from '../components/segmented-control/SegmentedContr
 import { SegmentedControlItem } from '../components/segmented-control/SegmentedControlItem';
 import { Select, SelectItem } from '../components/select/Select';
 import { Spinner } from '../components/spinner/Spinner';
-import { Tabs, TabsList, TabsTrigger } from '../components/tabs/Tabs';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/tabs/Tabs';
 import { TimePicker } from '../components/time-picker/TimePicker';
 import { toast } from '../components/toast/toast';
 import { Toaster } from '../components/toast/Toaster';
@@ -1205,6 +1205,91 @@ export const ClosedMenusStayClosed: Story = {
     const popups = [...copy.querySelectorAll('[popover], .flg-menu-item')];
     await expect(popups).not.toHaveLength(0);
     await expect(popups.filter((one) => one.getClientRects().length > 0)).toEqual([]);
+  },
+};
+
+/** Two tabs, and a page that is hidden, with something open on each. */
+function PagesThatGo() {
+  const [tab, setTab] = useState('details');
+  const [hidden, setHidden] = useState(false);
+  return (
+    <div style={slowly}>
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList aria-label="Order">
+          <TabsTrigger value="details">Details</TabsTrigger>
+          <TabsTrigger value="history">History</TabsTrigger>
+        </TabsList>
+        <TabsContent value="details">
+          <Popover>
+            <PopoverTrigger variant="secondary">Share</PopoverTrigger>
+            <PopoverContent aria-label="Share">Send the link to someone</PopoverContent>
+          </Popover>
+          <Tooltip delay={0}>
+            <TooltipTrigger>
+              <Button onClick={() => setTab('history')}>Next</Button>
+            </TooltipTrigger>
+            <TooltipContent>What happened to the order</TooltipContent>
+          </Tooltip>
+        </TabsContent>
+        <TabsContent value="history">Sent on Monday</TabsContent>
+      </Tabs>
+      <div hidden={hidden}>
+        <Dialog>
+          <DialogTrigger variant="secondary">Edit</DialogTrigger>
+          <DialogContent>
+            <DialogTitle>Edit the name</DialogTitle>
+            <Button onClick={() => setHidden(true)}>Hide the page</Button>
+            <DialogClose>Done</DialogClose>
+          </DialogContent>
+        </Dialog>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * What the app hides together with the page it is on goes with that page, although it is still open
+ * for a moment. It leaves no copy then: there is no place left that one could fade at.
+ */
+export const HiddenWithItsPage: Story = {
+  render: () => <PagesThatGo />,
+  play: async ({ canvas, canvasElement }) => {
+    /** A copy would stay for ten seconds. One that came later would be here after two frames. */
+    const expectNoCopy = async (kind: string) => {
+      await afterLayout();
+      await expect(copiesOf(kind)).toHaveLength(0);
+    };
+    const dialog = await openDialog(canvasElement, 'Edit', 'Edit the name');
+    within(dialog).getByRole('button', { name: 'Hide the page' }).click();
+    await eventually(() => expect(dialog.getClientRects()).toHaveLength(0));
+    await expect(dialog.open).toBe(true);
+    within(dialog).getByRole('button', { name: 'Done', hidden: true }).click();
+    await eventually(() => expect(dialog.open).toBe(false));
+    await expectNoCopy('flg-dialog');
+
+    const real = await realUserEventFor('a press on another tab, and Enter on a button');
+    if (!real) return;
+    const [details, history] = canvas.getAllByRole('tab');
+    const share = canvas.getByRole('button', { name: 'Share' });
+    await real.click(share);
+    const popover = await canvas.findByRole('dialog', { name: 'Share' });
+    await atRest(popover);
+    // The tab changes as it is pressed, and the browser closes the popover as it is let go.
+    await real.click(history!, { delay: 150 });
+    await eventually(() => expect(history).toHaveAttribute('aria-selected', 'true'));
+    await eventually(() => expect(isShown(popover)).toBe(false));
+    await expectNoCopy('flg-popover');
+
+    await real.click(details!);
+    share.focus();
+    const tip = canvas.getByRole('tooltip', { hidden: true });
+    await real.keyboard('{Tab}');
+    await expect(canvas.getByRole('button', { name: 'Next' })).toHaveFocus();
+    await atRest(tip);
+    await real.keyboard('{Enter}');
+    await eventually(() => expect(history).toHaveAttribute('aria-selected', 'true'));
+    await eventually(() => expect(isShown(tip)).toBe(false));
+    await expectNoCopy('flg-tooltip');
   },
 };
 

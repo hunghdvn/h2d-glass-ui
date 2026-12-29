@@ -615,6 +615,38 @@ describe('takeCopy says false', () => {
     refuses(real);
   });
 
+  it('when closing takes no time, without a look at the layout', () => {
+    const real = popover('<p></p>');
+    real.style.setProperty('--flg-duration-exit', '0ms');
+    vi.mocked(Element.prototype.getClientRects).mockClear();
+    refuses(real);
+    expect(Element.prototype.getClientRects).not.toHaveBeenCalled();
+  });
+
+  it.each(['display: none', 'visibility: hidden'])(
+    'for a panel that is open in something with %s: it is not seen any more',
+    (style) => {
+      const around = document.body.appendChild(document.createElement('div'));
+      const real = popover('text', around);
+      around.setAttribute('style', style);
+      refuses(real);
+      around.removeAttribute('style');
+      expect(takeCopy(real)).toBe(true);
+    },
+  );
+
+  it('but not for one that says itself that it is seen, and its copy says so as well', () => {
+    // As a modal <dialog> does, by the style of the browser.
+    const around = document.body.appendChild(document.createElement('div'));
+    around.style.visibility = 'hidden';
+    sheet.textContent = '.seen { visibility: visible; }';
+    const real = popover('text', around);
+    real.className = 'seen';
+    const copy = copyOf(real);
+    copy.className = '';
+    expect(getComputedStyle(copy).visibility).toBe('visible');
+  });
+
   it('in a browser without popover', () => {
     delete (HTMLElement.prototype as Partial<HTMLElement>).showPopover;
     refuses(popover());
@@ -694,6 +726,8 @@ describe('takeCopy says false', () => {
 describe('several panels that close at once', () => {
   it('drops the copy of an inner one that is not on the page yet', () => {
     const outer = popover('<p></p>');
+    // As a browser draws an open popover. jsdom knows only closed ones.
+    outer.style.display = 'block';
     const inner = popover('inner', outer.querySelector('p')!);
     expect(takeCopy(inner)).toBe(true);
     expect(takeCopy(outer)).toBe(true);

@@ -2,6 +2,7 @@
 // React takes its content out in the same commit, and the browser hides a popover by itself. So its
 // DOM is copied just before, and the copy fades in the top layer, from CSS alone, while focus,
 // scroll and state are already where they belong.
+import { isVisible } from './focus';
 import { msOf } from './motion';
 
 /** What moves in the panel as its copy is taken, and cannot be written in the style of the copy. */
@@ -290,7 +291,11 @@ export function takeCopy(real: HTMLElement, frame?: HTMLElement): boolean {
   if (!frame && !real.matches('dialog[open]') && !real.matches(':popover-open')) return false;
   // It has a copy already, or is inside a panel that has one: only the outermost fades.
   for (const other of copies.keys()) if (other.contains(real)) return false;
-  if (msOf(getComputedStyle(real).getPropertyValue('--flg-duration-exit')) === 0) return false;
+  const style = getComputedStyle(real);
+  if (msOf(style.getPropertyValue('--flg-duration-exit')) === 0) return false;
+  // An open panel is not drawn any more once the app has hidden what is around it: it went with
+  // that, and what floated next to a trigger has been moved into a corner since.
+  if (!isVisible(real) || style.visibility !== 'visible') return false;
   const content = contentOf(real);
   if (!content) return false;
 
@@ -326,6 +331,8 @@ export function takeCopy(real: HTMLElement, frame?: HTMLElement): boolean {
     // The shapes inside an <svg> point to its gradients and clips by their ids.
     if (element.id && !element.parentElement?.closest('svg')) element.removeAttribute('id');
   }
+  // It was seen until now, also when the app hides what is around it with `visibility`.
+  root.style.visibility = 'visible';
   root.setAttribute('popover', 'manual');
   root.setAttribute('data-flg-leaving', '');
   root.setAttribute('inert', '');

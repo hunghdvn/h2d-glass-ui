@@ -994,6 +994,21 @@ describe('while a card is dragged', () => {
     release(AFTER_LAST, BETWEEN);
   });
 
+  it('leaves what fades in a card off its floating card', () => {
+    render(<MovingBoard />);
+    // A dialog in the card has just closed, and its copy (internal/leaving.ts) is still there.
+    const fading = document.createElement('div');
+    fading.setAttribute('data-flg-leaving', '');
+    item('n2').append(fading);
+    lift('n2');
+    const clone = popoverOf().firstElementChild as HTMLElement;
+    expect(clone).toHaveAttribute('data-floating');
+    // It would stay as long as the drag does, as large as the page.
+    expect(clone.querySelector('[data-flg-leaving]')).toBeNull();
+    expect(fading.isConnected).toBe(true);
+    release(AFTER_LAST, BETWEEN);
+  });
+
   it('keeps the menu shut and the keys off while dragging', () => {
     const onCardMove = vi.fn();
     render(<MovingBoard onCardMove={onCardMove} />);

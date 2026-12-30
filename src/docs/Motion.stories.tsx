@@ -1149,6 +1149,32 @@ const chipsIn = (root: Element) =>
   );
 
 /**
+ * The frame in which a row of tabs measures itself can come late, when the panel around it has
+ * almost its full size, or goes past it on the spring. The chosen tab, far into the row, is brought
+ * to the same place as at full size.
+ */
+export const MeasuresCloseToFullSize: Story = {
+  render: () => (
+    <div>
+      {[1, 0.9972, 0.998, 0.999, 1.001, 1.002, 1.0028].map((scale) => (
+        <div key={scale} style={{ scale: String(scale), width: 340 }}>
+          <SelfMeasuring />
+        </div>
+      ))}
+    </div>
+  ),
+  play: async ({ canvas, canvasElement }) => {
+    await settled(canvasElement);
+    await afterLayout();
+    const [full, ...others] = canvas.getAllByRole('tablist').map((list) => list.scrollLeft);
+    await expect(full).toBeGreaterThan(200);
+    // Whole pixels in Chromium and WebKit.
+    const off = others.filter((left) => Math.abs(left - full!) > 1);
+    await expect(off, `${others.join(', ')}, and ${full} at full size`).toEqual([]);
+  },
+};
+
+/**
  * A Popover or Dialog is scaled down on its first frame, and what measures itself then (the chips of
  * a multiple Select, Tabs that scroll) must come out as it does on the page: nothing measures again,
  * since no layout size changes.

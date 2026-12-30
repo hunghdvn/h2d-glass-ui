@@ -33,6 +33,24 @@ describe('scaleOfPanel', () => {
     expect(scaleOfPanel(drawn(301, 300.2))).toBe(1);
     expect(scaleOfPanel(drawn(0, 240))).toBe(1);
   });
+
+  it('tells a panel that has almost its full size from that rounding, by the width in its style', () => {
+    const styled = (width: number, css: string) => {
+      const el = drawn(320, width);
+      el.style.cssText = css;
+      return el;
+    };
+    const box = 'box-sizing: border-box; width: 320.4px';
+    expect(scaleOfPanel(styled(319.5, box))).toBeCloseTo(320.4 / 319.5, 6);
+    expect(scaleOfPanel(styled(321.3, box))).toBeCloseTo(320.4 / 321.3, 6);
+    expect(scaleOfPanel(styled(320.4, box))).toBe(1);
+    expect(scaleOfPanel(styled(320.39, box))).toBe(1);
+    expect(scaleOfPanel(styled(0, box))).toBe(1);
+    const content = 'width: 298.4px; padding: 0 10px; border: 1px solid';
+    expect(scaleOfPanel(styled(319.5, content))).toBeCloseTo(320.4 / 319.5, 6);
+    // With a scrollbar, the width in the style is not the one of the box.
+    expect(scaleOfPanel(styled(320.4, 'width: 305px'))).toBe(1);
+  });
 });
 
 describe('restingBox', () => {

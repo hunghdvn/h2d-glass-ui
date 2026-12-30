@@ -46,11 +46,32 @@ export function layoutScale(el: HTMLElement, drawn = el.getBoundingClientRect().
   return drawn > 0 && el.offsetWidth > 0 ? el.offsetWidth / drawn : 1;
 }
 
+const lengths = (...values: string[]) =>
+  values.reduce((sum, value) => sum + (Number.parseFloat(value) || 0), 0);
+
+/**
+ * The width of `el` in the layout with its fraction, from its style. Undefined where that is not the
+ * width of its box: it has a scrollbar, or is inline.
+ */
+function exactWidth(el: HTMLElement): number | undefined {
+  const style = getComputedStyle(el);
+  let width = Number.parseFloat(style.width);
+  if (style.boxSizing !== 'border-box') {
+    width += lengths(style.paddingLeft, style.paddingRight);
+    width += lengths(style.borderLeftWidth, style.borderRightWidth);
+  }
+  return Math.abs(width - el.offsetWidth) < 1 ? width : undefined;
+}
+
 /**
  * The same for a measure that is kept, as which chips show: exactly 1 on an element that is not
  * scaled. `offsetWidth` is a whole number, so there the two widths can differ by a fraction of a
- * pixel, which must not move the result.
+ * pixel, which must not move the result. The scale of a panel that has almost its full size makes no
+ * more of a difference, and what is far into a row that scrolls would be pixels from its place: the
+ * fraction tells the two apart.
  */
 export function scaleOfPanel(el: HTMLElement, drawn = el.getBoundingClientRect().width): number {
-  return Math.abs(el.offsetWidth - drawn) < 1 ? 1 : layoutScale(el, drawn);
+  const exact = exactWidth(el);
+  if (exact === undefined) return Math.abs(el.offsetWidth - drawn) < 1 ? 1 : layoutScale(el, drawn);
+  return drawn === 0 || Math.abs(exact - drawn) < 0.05 ? 1 : exact / drawn;
 }

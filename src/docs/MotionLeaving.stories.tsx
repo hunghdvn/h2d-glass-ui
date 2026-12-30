@@ -653,6 +653,79 @@ export const PressedTriggerKeepsItsSubmenu: Story = {
   },
 };
 
+/** A grid whose first column has a menu in its cell, and a panel that the app itself shows. */
+const OrderWithActions = () => (
+  <div style={{ ...slowly, width: 700 }}>
+    <DataGrid
+      aria-label="Orders"
+      data={[{ id: 'A-1', customer: 'Lumen' }]}
+      rowKey="id"
+      columns={[
+        {
+          field: 'id',
+          caption: 'Order',
+          width: 90,
+          cell: () => (
+            <div>
+              <DropdownMenu>
+                <DropdownMenuTrigger size="sm">Do</DropdownMenuTrigger>
+                <DropdownMenuContent>
+                  <MenuItem>Send the whole order to the customer again</MenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <div popover="manual" data-testid="note">
+                Everything that has happened to this order since it was made
+              </div>
+            </div>
+          ),
+        },
+        { field: 'customer', caption: 'Customer' },
+      ]}
+      paging={false}
+    />
+  </div>
+);
+
+/**
+ * A column that is fitted to its content is as wide as what is in its cells. What floats over the
+ * page is not in them: neither the copy of a menu that a press on the handle has just closed, nor a
+ * panel that is open.
+ */
+export const FittedColumnLeavesOutWhatFloats: Story = {
+  render: () => <OrderWithActions />,
+  play: async ({ canvas, canvasElement }) => {
+    const real = await realUserEventFor('FittedColumnLeavesOutWhatFloats: a double click');
+    if (!real) return;
+    const title = canvas.getByRole('columnheader', { name: 'Order' });
+    const handle = title.querySelector<HTMLElement>('.flg-data-grid-resizer')!;
+    const fit = async () => {
+      await real.dblClick(handle);
+      await afterLayout();
+      return title.offsetWidth;
+    };
+    const fitted = await fit();
+    await expect(fitted).not.toBe(90);
+
+    await userEvent.click(canvas.getByRole('button', { name: 'Do' }));
+    const menu = canvas.getByRole('menu', { name: 'Do' });
+    await atRest(menu);
+    await real.click(handle);
+    await eventually(() => expect(leavingOf('flg-menu')).not.toBeNull());
+    const copy = leavingOf('flg-menu')!;
+    await holdLeaving(copy, 0);
+    // Without that, this would test nothing.
+    await expect(copy.closest('td')).toBe(canvasElement.querySelector('td'));
+    await expect(copy.getBoundingClientRect().width).toBeGreaterThan(fitted);
+    await expect(await fit()).toBe(fitted);
+    await expect(copy.isConnected).toBe(true);
+
+    const note = canvas.getByTestId('note');
+    note.showPopover();
+    await expect(note.getBoundingClientRect().width).toBeGreaterThan(fitted);
+    await expect(await fit()).toBe(fitted);
+  },
+};
+
 /** Closed on its way in, a menu goes back from where it is drawn, and not from its full size. */
 export const ClosedWhileItOpens: Story = {
   render: () => (

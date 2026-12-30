@@ -359,6 +359,25 @@ export function markDragCursor(doc: Document, cursor: 'col-resize' | 'grabbing' 
 const lengthOf = (value: string): number => Number.parseFloat(value) || 0;
 
 /**
+ * The boxes of what is in `parent`, as a `Range` gives them, without the popovers in it: an open
+ * one, and the copy of one that has just closed (internal/leaving.ts), float over the page.
+ */
+function boxesIn(parent: Element): DOMRect[] {
+  const range = document.createRange();
+  if (!parent.querySelector('[popover]')) {
+    range.selectNodeContents(parent);
+    return [range.getBoundingClientRect()];
+  }
+  return Array.from(parent.childNodes).flatMap((node) => {
+    if (node instanceof Element) {
+      return node.matches('[popover]') ? [] : [node.getBoundingClientRect(), ...boxesIn(node)];
+    }
+    range.selectNode(node);
+    return [range.getBoundingClientRect()];
+  });
+}
+
+/**
  * What a cell needs to show everything in it: the width of its content and what it has beyond that
  * (padding and borders). The content is measured with a `Range`, which gives the width of the text and
  * of the boxes in it even where the cell cuts them off with an ellipsis, and scaled back by how much a
@@ -366,9 +385,11 @@ const lengthOf = (value: string): number => Number.parseFloat(value) || 0;
  * does not measure the scale. Nothing is changed in the DOM, so no layout changes and nothing scrolls.
  */
 function widthOfCell(cell: HTMLTableCellElement): number {
-  const range = document.createRange();
-  range.selectNodeContents(cell);
-  const content = range.getBoundingClientRect().width * layoutScale(cell);
+  // What is not drawn has a box of no size, in the corner of the page.
+  const boxes = boxesIn(cell).filter((box) => box.width > 0);
+  const left = Math.min(...boxes.map((box) => box.left));
+  const right = Math.max(...boxes.map((box) => box.right));
+  const content = boxes.length > 0 ? (right - left) * layoutScale(cell) : 0;
   const style = getComputedStyle(cell);
   const beyond =
     lengthOf(style.paddingLeft) +

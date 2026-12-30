@@ -256,21 +256,22 @@ export const EscapeAsItShows: Story = {
     const dialog = canvas.getByRole('dialog', { name: 'Toolbar' });
     const tip = canvas.getByRole('tooltip', { hidden: true });
     let taken: boolean | undefined;
-    // `beforetoggle` comes inside `showPopover()`; the microtask runs once React has committed.
-    tip.addEventListener(
-      'beforetoggle',
-      () =>
-        queueMicrotask(() => {
-          const escape = new KeyboardEvent('keydown', {
-            key: 'Escape',
-            bubbles: true,
-            cancelable: true,
-          });
-          (document.activeElement ?? dialog).dispatchEvent(escape);
-          taken = escape.defaultPrevented;
-        }),
-      { once: true },
-    );
+    // `beforetoggle` comes inside `showPopover()`; the microtask runs once React has committed. When
+    // the story runs alone the tooltip is open already, and the first event is its close.
+    const onShow = (event: Event) => {
+      if ((event as ToggleEvent).newState !== 'open') return;
+      tip.removeEventListener('beforetoggle', onShow);
+      queueMicrotask(() => {
+        const escape = new KeyboardEvent('keydown', {
+          key: 'Escape',
+          bubbles: true,
+          cancelable: true,
+        });
+        (document.activeElement ?? dialog).dispatchEvent(escape);
+        taken = escape.defaultPrevented;
+      });
+    };
+    tip.addEventListener('beforetoggle', onShow);
     await real.keyboard('{Tab}');
     await real.keyboard('{Shift>}{Tab}{/Shift}');
     await waitFor(() => expect(taken).toBeDefined());

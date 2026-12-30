@@ -359,22 +359,33 @@ export function markDragCursor(doc: Document, cursor: 'col-resize' | 'grabbing' 
 const lengthOf = (value: string): number => Number.parseFloat(value) || 0;
 
 /**
- * The boxes of what is in `parent`, as a `Range` gives them, without the popovers in it: an open
- * one, and the copy of one that has just closed (internal/leaving.ts), float over the page.
+ * The boxes of what is in `cell`, as a `Range` gives them, without the popovers in it: an open one,
+ * and the copy of one that has just closed (internal/leaving.ts), float over the page.
  */
-function boxesIn(parent: Element): DOMRect[] {
+function boxesIn(cell: Element): DOMRect[] {
   const range = document.createRange();
-  if (!parent.querySelector('[popover]')) {
-    range.selectNodeContents(parent);
+  if (!cell.querySelector('[popover]')) {
+    range.selectNodeContents(cell);
     return [range.getBoundingClientRect()];
   }
-  return Array.from(parent.childNodes).flatMap((node) => {
-    if (node instanceof Element) {
-      return node.matches('[popover]') ? [] : [node.getBoundingClientRect(), ...boxesIn(node)];
-    }
-    range.selectNode(node);
-    return [range.getBoundingClientRect()];
-  });
+  // As a `Range` does: the boxes of the children alone, since a box further in may be cut off, and all
+  // the text, however deep.
+  const boxes = Array.from(cell.children)
+    .filter((child) => !child.matches('[popover]'))
+    .map((child) => child.getBoundingClientRect());
+  const texts = document.createTreeWalker(
+    cell,
+    NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
+    (node) => {
+      if (!(node instanceof Element)) return NodeFilter.FILTER_ACCEPT;
+      return node.matches('[popover]') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP;
+    },
+  );
+  while (texts.nextNode()) {
+    range.selectNode(texts.currentNode);
+    boxes.push(range.getBoundingClientRect());
+  }
+  return boxes;
 }
 
 /**

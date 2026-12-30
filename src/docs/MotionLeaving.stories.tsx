@@ -726,6 +726,65 @@ export const FittedColumnLeavesOutWhatFloats: Story = {
   },
 };
 
+const LONG = 'Everything that has happened to this order since it was made';
+/** What a cell can cut off: a box, which stays cut when the column is fitted, and words, which do not. */
+const CUT = {
+  box: (
+    <div style={{ width: 160, overflow: 'hidden' }}>
+      <div style={{ width: 300, height: 10 }} />
+    </div>
+  ),
+  words: (
+    <div style={{ width: 160, overflow: 'hidden' }}>
+      <b>{LONG}</b>
+    </div>
+  ),
+};
+
+/** A popover in a cell that nobody has opened changes nothing in how its column is fitted. */
+export const FittedColumnWithAClosedPopover: Story = {
+  render: () => (
+    <DataGrid
+      aria-label="Orders"
+      data={[{ id: 'A-1' }]}
+      rowKey="id"
+      columns={(['box', 'words'] as const).flatMap((name) => [
+        { id: name, caption: name, width: 220, value: () => '', cell: () => CUT[name] },
+        {
+          id: `${name} and more`,
+          caption: `${name} +`,
+          width: 220,
+          value: () => '',
+          cell: () => (
+            <>
+              {CUT[name]}
+              <div popover="manual">{LONG}</div>
+            </>
+          ),
+        },
+      ])}
+      paging={false}
+    />
+  ),
+  play: async ({ canvas }) => {
+    const real = await realUserEventFor('FittedColumnWithAClosedPopover: a double click');
+    if (!real) return;
+    const fit = async (caption: string) => {
+      const title = canvas.getByRole('columnheader', { name: caption });
+      await real.dblClick(title.querySelector<HTMLElement>('.flg-data-grid-resizer')!);
+      await afterLayout();
+      return title.offsetWidth;
+    };
+    // Wider than the titles, so that the cells decide.
+    const box = await fit('box');
+    await expect(box).toBeLessThan(220);
+    await expect(await fit('box +')).toBe(box);
+    const words = await fit('words');
+    await expect(words).toBeGreaterThan(300);
+    await expect(await fit('words +')).toBe(words);
+  },
+};
+
 /** Closed on its way in, a menu goes back from where it is drawn, and not from its full size. */
 export const ClosedWhileItOpens: Story = {
   render: () => (

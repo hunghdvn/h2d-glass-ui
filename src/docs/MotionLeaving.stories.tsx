@@ -616,6 +616,43 @@ export const PressThroughTheCopy: Story = {
   },
 };
 
+/**
+ * A press on the trigger of a submenu that is open leaves it open. The browser closes it, and the
+ * trigger shows it again before the next frame is drawn: no copy of it fades over it then, and it
+ * does not come in once more.
+ */
+export const PressedTriggerKeepsItsSubmenu: Story = {
+  render: () => (
+    <div style={slowly}>
+      <MenuWithSubmenu />
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    const real = await realUserEventFor('PressedTriggerKeepsItsSubmenu: a press of a real mouse');
+    if (!real) return;
+    await userEvent.click(canvas.getByRole('button', { name: 'Project' }));
+    await atRest(canvas.getByRole('menu', { name: 'Project' }));
+    const trigger = canvas.getByRole('menuitem', { name: 'Move to' });
+    await real.hover(trigger);
+    const submenu = await eventually(() => canvas.getByRole('menu', { name: 'Move to' }));
+    await atRest(submenu);
+
+    const states: string[] = [];
+    submenu.addEventListener('beforetoggle', (event) => states.push(event.newState));
+    const { frames, stop } = watchFrames(
+      () => `${copiesOf('flg-menu').length} copies, opacity ${getComputedStyle(submenu).opacity}`,
+    );
+    await real.click(trigger);
+    // Without that, this would test nothing.
+    await expect(states).toEqual(['closed', 'open']);
+    const pressed = frames.length;
+    await eventually(() => expect(frames.length).toBeGreaterThan(pressed + 3));
+    stop();
+    await expect([...new Set(frames)]).toEqual(['0 copies, opacity 1']);
+    await expect(isShown(submenu)).toBe(true);
+  },
+};
+
 /** Closed on its way in, a menu goes back from where it is drawn, and not from its full size. */
 export const ClosedWhileItOpens: Story = {
   render: () => (

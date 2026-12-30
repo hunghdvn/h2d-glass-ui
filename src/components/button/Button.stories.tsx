@@ -143,6 +143,15 @@ function pressWatcher(real: RealUserEvent) {
 }
 
 /**
+ * The transitions of a button without that of `filter`, its brightness under the pointer. The WebKit of
+ * the CI image can crash while it fades a filter: a null pointer in its ThreadedCompositor, a thread
+ * that only the Linux ports of WebKit have. It took down two CI runs in the story below, which goes from
+ * button to button with a real mouse. `box-shadow` takes the place of `filter` in the list, so that
+ * `scale` keeps the curve in the fourth.
+ */
+const noFilterFade = { transitionProperty: 'background-color, box-shadow, box-shadow, scale' };
+
+/**
  * A pressed button shrinks, and a press on its very edge is still a click: the box under the pointer
  * covers the button at rest, and neither that box nor the button coming back gives the scroll box
  * around it anything to scroll. The button fills that box, so anything larger would show.
@@ -152,20 +161,24 @@ export const PressedAtTheEdge: Story = {
   render: (args) => (
     <div data-flg-motion="lively" style={{ display: 'grid', gap: 16, justifyItems: 'start' }}>
       <div data-testid="box" style={{ width: 344, overflow: 'auto' }}>
-        <Button {...args} style={{ width: 344 }}>
+        <Button {...args} style={{ ...noFilterFade, width: 344 }}>
           Save changes
         </Button>
       </div>
-      <Button>
+      <Button style={noFilterFade}>
         {/* A handler on what is inside the button, which the box under the pointer must not cover. */}
         {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
         <span onClick={inner} style={{ padding: '8px 24px' }}>
           Inner
         </span>
       </Button>
-      <Button disabled>Disabled</Button>
-      <Button loading>Saving</Button>
-      <Button asChild>
+      <Button disabled style={noFilterFade}>
+        Disabled
+      </Button>
+      <Button loading style={noFilterFade}>
+        Saving
+      </Button>
+      <Button asChild style={noFilterFade}>
         <input type="button" value="Input" />
       </Button>
     </div>

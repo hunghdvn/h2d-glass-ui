@@ -132,10 +132,11 @@ function slideIn(tab: HTMLElement, after: boolean, vertical: boolean): Animation
 }
 
 /**
- * What is in a list, without the background that slides under its tabs (internal/sliding-mark.ts).
+ * What is in a list, without the background that slides under its tabs (internal/sliding-mark.ts)
+ * and what floats over the page: the Tooltip of a tab, and its copy that fades.
  */
 const itemsIn = (list: HTMLElement): Element[] =>
-  Array.from(list.children).filter((el) => !el.matches('.flg-sliding-mark'));
+  Array.from(list.children).filter((el) => !el.matches('.flg-sliding-mark, [popover]'));
 
 /**
  * How far the tabs of a list that scrolls reach. The background that slides under them is as wide

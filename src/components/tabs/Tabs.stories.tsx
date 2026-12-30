@@ -3,9 +3,12 @@ import { useState } from 'react';
 import type { CSSProperties } from 'react';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import { eventually } from '../../../.storybook/motion';
-import { realUserEvent } from '../../../.storybook/real-input';
+import { realUserEvent, realUserEventFor } from '../../../.storybook/real-input';
+import { afterLayout } from '../../../.storybook/viewport';
 import { Badge } from '../badge/Badge';
+import { Button } from '../button/Button';
 import { Card } from '../card/Card';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../tooltip/Tooltip';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './Tabs';
 import type { TabsProps } from './Tabs';
 
@@ -437,6 +440,60 @@ export const Controlled: Story = {
     await expect(tab('Settings')).toHaveAttribute('aria-selected', 'true');
     const settings = within(canvas.getByRole('tabpanel', { name: 'Settings' })).getByText(/Name/);
     await eventually(() => expect(settings).toBeVisible());
+  },
+};
+
+/**
+ * What floats over a list is not in it. A Tooltip that reaches past the last tab makes no list
+ * scroll whose tabs fit, neither while it is there nor while it fades (ten seconds here).
+ */
+export const TooltipPastTheEdge: Story = {
+  tags: ['no-visual'],
+  render: () => (
+    <div style={{ '--flg-duration-exit': '10s', padding: 80 } as CSSProperties}>
+      <Tabs defaultValue="details">
+        <TabsList aria-label="Order" style={{ width: 'fit-content' }}>
+          <TabsTrigger value="details">Details</TabsTrigger>
+          <Tooltip delay={0}>
+            <TooltipTrigger>
+              <TabsTrigger value="log">Log</TabsTrigger>
+            </TooltipTrigger>
+            <TooltipContent>Everything that has happened to this order</TooltipContent>
+          </Tooltip>
+        </TabsList>
+        <TabsContent value="details">Two boxes</TabsContent>
+        <TabsContent value="log">Sent on Monday</TabsContent>
+      </Tabs>
+      <Button>Elsewhere</Button>
+    </div>
+  ),
+  play: async ({ canvas, canvasElement }) => {
+    const real = await realUserEventFor('TooltipPastTheEdge: a real mouse on a tab');
+    if (!real) return;
+    const list = canvas.getByRole('tablist');
+    const width = list.offsetWidth;
+    const plain = async (floats: Element) => {
+      // Without that, this would test nothing.
+      await expect(floats.getBoundingClientRect().right).toBeGreaterThan(
+        list.getBoundingClientRect().right + 1,
+      );
+      // The list looks again in the frame after its observer is told of a size.
+      await afterLayout();
+      await afterLayout();
+      await expect(list).not.toHaveAttribute('data-overflow');
+      await expect(list.offsetWidth).toBe(width);
+    };
+    await real.hover(canvas.getByRole('tab', { name: 'Log' }));
+    const tooltip = canvasElement.querySelector('.flg-tooltip')!;
+    await eventually(() => expect(tooltip).toBeVisible());
+    await plain(tooltip);
+    await real.hover(canvas.getByRole('button', { name: 'Elsewhere' }));
+    const copy = await eventually(() => {
+      const found = list.querySelector('[data-flg-leaving]');
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    await plain(copy);
   },
 };
 

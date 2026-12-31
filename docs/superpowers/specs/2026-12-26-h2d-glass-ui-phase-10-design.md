@@ -224,5 +224,5 @@ Ngày 2026-12-26, trên Chromium 153, Firefox 155, WebKit 26.6; mã ở `.superp
 | Bấm ra ngoài: có một khung hình không có gì giữa lúc trình duyệt ẩn popover và lúc bản sao hiện | Hiện trong `requestAnimationFrame` (đã thử, §3.3); một story đọc trạng thái ngay trước mỗi lần vẽ ở ba engine và đỏ khi có khung trống |
 | Bản sao nằm cạnh phần tử thật làm lệch `:last-child` hay phép đếm con của ứng dụng trong khoảng 0,2 giây | Bản sao không chiếm chỗ trong bố cục. Docs ghi `[data-flg-leaving]` |
 | Thời lượng dài hơn làm test phụ thuộc thời gian chập chờn trên máy CI chậm | Chờ theo trạng thái, không theo mili giây; story mới không so sánh mốc giờ |
-| `List` và `Stat` thêm một phần client vào trang server | Đo bằng `size-limit` ở Plan C: Stat dưới 2 kB, List dưới 3 kB. Bản thử của Plan C: 1,1 kB và 2,8 kB; mức cũ của List là 2 kB, Claude đề nghị nâng, chủ dự án quyết khi duyệt Plan C. Vượt mức thì đổi thành prop bật |
+| `List` và `Stat` thêm một phần client vào trang server | Đo bằng `size-limit` ở Plan C: Stat dưới 2 kB, List dưới 3 kB. Bản thử của Plan C: 1,1 kB và 2,8 kB; mức cũ của List là 2 kB, chủ dự án đồng ý nâng ngày 2027-01-01. Vượt mức thì đổi thành prop bật |
 | Mềm vẫn chậm với người nhập liệu nhanh | Đóng luôn có hiệu lực ngay, bản sao không chặn con trỏ, nên thao tác kế tiếp không bao giờ phải chờ |

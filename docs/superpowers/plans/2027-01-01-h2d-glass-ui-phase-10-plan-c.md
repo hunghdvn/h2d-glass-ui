@@ -23,7 +23,7 @@
 7. **Danh sách bị thay hết** (không dòng nào ở lại, có cả dòng vào và dòng ra) là danh sách khác, như sang trang: không chạy gì.
 8. **Số chạy** làm tròn theo số chữ số thập phân nhiều hơn của giá trị đầu và cuối; kiểu phần trăm ít nhất hai. Theo chữ cũ của spec, 2,8% → 50% tụt về 0% ở khung hình đầu.
 9. **Toast giữ `glide`** của Plan B: các toast phải chờ toast kia ra hẳn, khác nhịp của danh sách.
-10. **Phần client của List khoảng 2,8 kB**, không phải dưới 2 kB như §8 của spec: các điểm 1, 3, 4, 5 cần chừng đó. Claude đề nghị nâng mức của List lên 3 kB thay vì bắt bật bằng prop, vì mặc định của giai đoạn này là có chuyển động. DataGrid, Kanban, Timeline dùng chung phần đó. Stat 1,1 kB, giữ mức 2 kB. **Chủ dự án quyết điểm này khi duyệt plan.**
+10. **Phần client của List khoảng 2,8 kB**, không phải dưới 2 kB như §8 của spec: các điểm 1, 3, 4, 5 cần chừng đó. Claude đề nghị nâng mức của List lên 3 kB thay vì bắt bật bằng prop, vì mặc định của giai đoạn này là có chuyển động. DataGrid, Kanban, Timeline dùng chung phần đó. Stat 1,1 kB, giữ mức 2 kB. Chủ dự án đồng ý mức 3 kB ngày 2027-01-01.
 
 Giới hạn đã biết, ghi vào PR: List tự đổi nhờ component con (`children` của List không đổi) thì không trượt; khung kính của List `inset` đổi cỡ ngay, chỉ dòng trượt; trang vừa khít cửa sổ có thể lóe thanh cuộn của chính trang.
 

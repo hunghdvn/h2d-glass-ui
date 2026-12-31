@@ -536,8 +536,10 @@ const CASES = [
     },
     expect: { type: 'ol', className: 'flg-stepper' },
   })),
-  // A List with a link row and a static row. The rows are rendered by the probe as React would, so a
-  // hook or a context in either part fails here; `renderLink` runs on the server too.
+  // A List with a link row and a static row. Its `<ul>` is drawn by the client component `MovingList`,
+  // which slides the rows when they change: the probe checks that the reference is there, with the
+  // props. The rows inside it are rendered as React would, so a hook or a context in one fails here;
+  // `renderLink` runs on the server too.
   {
     label: 'List with a link row and a static row',
     file: '../dist/components/list/List.js',
@@ -553,7 +555,19 @@ const CASES = [
         createElement(ListItem, { title: 'Ada', description: 'ada@example.com', end: 'Admin' }),
       );
     },
-    expect: { type: 'ul', className: 'flg-list flg-surface' },
+    clients: [{ file: '../dist/internal/moving-list.js', exportName: 'MovingList' }],
+    expect: { type: { client: 'MovingList' }, className: 'flg-list flg-surface' },
+    check: (tree) => {
+      if (tree.props.role !== 'list') throw new Error(`role: ${tree.props.role}`);
+      if (tree.props['data-variant'] !== 'inset')
+        throw new Error('data-variant did not pass through');
+      const rows = renderTree(tree.props.children);
+      const types = rows.map((row) => `${row.type}.${row.props.className}`).join(' ');
+      if (types !== 'li.flg-list-item li.flg-list-item') throw new Error(`the rows are ${types}`);
+      const link = findNode(rows[0], (n) => n.type === 'a');
+      if (link?.props.href !== '/profile')
+        throw new Error('the link of the first row is not there');
+    },
   },
   {
     label: 'List cards with renderLink',
@@ -573,7 +587,15 @@ const CASES = [
         }),
       );
     },
-    expect: { type: 'ul', className: 'flg-list' },
+    clients: [{ file: '../dist/internal/moving-list.js', exportName: 'MovingList' }],
+    expect: { type: { client: 'MovingList' }, className: 'flg-list' },
+    check: (tree) => {
+      const row = renderTree(tree.props.children);
+      if (row.type !== 'li') throw new Error(`the row is ${String(row.type)}`);
+      const link = findNode(row, (n) => n.type === 'a');
+      if (link?.props['data-router'] !== '')
+        throw new Error('renderLink did not run on the server');
+    },
   },
   // Stat has no hook and no 'use client'. It hands the client Progress plain props: valueText is a
   // string, getValueText never appears. renderLink and a function deltaFormat run here, on the server.

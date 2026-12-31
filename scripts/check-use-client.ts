@@ -53,6 +53,7 @@ const CLIENT_MODULES: readonly string[] = [
   'src/components/file-upload/FileUpload.tsx',
   'src/components/toast/toast.ts',
   'src/components/toast/Toaster.tsx',
+  'src/internal/moving-list.tsx',
 ];
 
 const files = librarySources(readdirSync('src', { recursive: true, encoding: 'utf8' }));

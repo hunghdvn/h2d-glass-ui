@@ -10,6 +10,7 @@ import type {
 } from 'react';
 import { dataAttr } from '../../internal/data-attr';
 import { hasContent } from '../../internal/has-content';
+import { MovingList } from '../../internal/moving-list';
 import { devWarn } from '../../internal/warn';
 
 export type ListVariant = 'inset' | 'cards' | 'plain';
@@ -64,7 +65,8 @@ export type ListItemProps = Omit<
 /**
  * A list of rows to read, in one of three looks, with the rows that lead somewhere pressable
  * anywhere on them. It is a list of things to show, not a listbox that chooses a value. It has no
- * state and no hook, so it renders in a Server Component.
+ * state and no hook, so it renders in a Server Component, and so do its rows. Only the `<ul>` around
+ * them is a client component, which slides the rows when they change.
  */
 export const List = forwardRef<HTMLUListElement, ListProps>(function List(
   { variant = 'inset', size = 'md', surface = true, className, ...props },
@@ -78,10 +80,9 @@ export const List = forwardRef<HTMLUListElement, ListProps>(function List(
   }
   const flat = !surface && variant === 'inset';
   return (
-    // Safari drops the list semantics of a list with `list-style: none`, so the role says it again.
-    // eslint-disable-next-line jsx-a11y/no-redundant-roles
-    <ul
+    <MovingList
       ref={ref}
+      // Safari drops the list semantics of a list with `list-style: none`, so the role says it again.
       role="list"
       className={clsx('flg-list', variant === 'inset' && !flat && 'flg-surface', className)}
       data-variant={variant}

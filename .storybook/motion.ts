@@ -2,6 +2,14 @@
 // long, stopped, and read where it is stopped.
 import { expect, waitFor } from 'storybook/test';
 
+/** The levels of motion: what `data-flg-motion` can say. */
+export const LEVELS = ['soft', 'lively'] as const;
+
+/** The last moment of a slide: held at 10 s it is over, and no longer among the animations. */
+export const END = 9999.9;
+/** The spring of `lively` is furthest past its place here. */
+export const PEAK = 3125;
+
 /** Waits for a state, however slow the runner: on CI, one frame of WebKit can take seconds. */
 export const eventually = <T>(check: () => T) => waitFor(check, { timeout: 8000 });
 
@@ -12,5 +20,22 @@ export const expectSamePlace = async (at: DOMRect, before: DOMRect, what: string
       Math.abs(at[part] - before[part]),
       `${what}: ${part} is ${at[part]}, was ${before[part]}`,
     ).toBeLessThanOrEqual(limit);
+  }
+};
+
+/** What slides in an element, without the colours of the text, which are transitions. */
+export const slidesIn = (element: Element) =>
+  element.getAnimations({ subtree: true }).filter((one) => !(one instanceof CSSTransition));
+
+/** Waits for what slides in an element, and stops it at `time` ms. */
+export const holdSlides = async (element: Element, time: number) => {
+  const animations = await eventually(() => {
+    const found = slidesIn(element);
+    expect(found, 'something slides').not.toHaveLength(0);
+    return found;
+  });
+  for (const animation of animations) {
+    animation.pause();
+    animation.currentTime = time;
   }
 };

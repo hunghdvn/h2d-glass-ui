@@ -24,6 +24,12 @@
     "limit": "1495 B"
   },
   {
+    "name": "JS (List)",
+    "path": "dist/index.js",
+    "import": "{ List, ListItem }",
+    "limit": "4111 B"
+  },
+  {
     "name": "CSS (core.css)",
     "path": "dist/core.css",
     "rolldown": false,

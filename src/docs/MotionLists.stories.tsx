@@ -4,12 +4,14 @@ import type { CSSProperties, ReactNode } from 'react';
 import { expect, fn, within } from 'storybook/test';
 import {
   END,
+  endStopped,
   eventually,
   expectSamePlace,
   holdSlides,
   LEVELS,
   PEAK,
   slidesIn,
+  stopAt,
 } from '../../.storybook/motion';
 import { realUserEventFor, settled } from '../../.storybook/real-input';
 import { afterLayout } from '../../.storybook/viewport';
@@ -49,20 +51,20 @@ const column: CSSProperties = { display: 'grid', gridTemplateColumns: 'minmax(0,
 /** The names of the rows, in their order. */
 type Rows = readonly string[];
 
-interface ChangingProps {
+interface ChangingProps<Step> {
   /** What it is found by. */
   name?: string;
   /** Each press of the button brings the next of these, and the first one again after the last. */
-  steps: readonly Rows[];
+  steps: readonly Step[];
   style?: CSSProperties;
-  children: (rows: Rows) => ReactNode;
+  children: (step: Step) => ReactNode;
 }
 
 /** Lists whose rows change with the press of a button, slowly. */
-function Changing({ name = 'frame', steps, style, children }: ChangingProps) {
+function Changing<Step = Rows>({ name = 'frame', steps, style, children }: ChangingProps<Step>) {
   const [step, setStep] = useState(0);
   return (
-    <div data-testid={name} style={{ ...column, ...slowly, ...style }}>
+    <div data-testid={name} data-step={step} style={{ ...column, ...slowly, ...style }}>
       <Button
         size="sm"
         variant="secondary"
@@ -99,7 +101,9 @@ const listIn = (frame: HTMLElement, name?: string) =>
 const rowsOf = (list: Element) => [...list.children] as HTMLElement[];
 /** The rows that are gone, which fade in a copy of the list beside it. */
 const leavingOf = (list: Element) => [
-  ...list.parentElement!.querySelectorAll<HTMLElement>(':scope > [data-flg-leaving] > *'),
+  ...list.parentElement!.querySelectorAll<HTMLElement>(
+    ':scope > [data-flg-leaving] .flg-list-item',
+  ),
 ];
 const nameOf = (row: Element) => row.textContent;
 
@@ -163,6 +167,7 @@ const expectNotMovedYet = async (
 /** Brings all that slides to its end: nothing is left then of how the rows came there. */
 const finish = async (frame: HTMLElement) => {
   for (const animation of slidesIn(frame)) animation.finish();
+  endStopped();
   await eventually(() => {
     expect(frame.querySelector('[data-flg-leaving], [data-flg-sliding]')).toBeNull();
     expect(slidesIn(frame)).toHaveLength(0);
@@ -213,7 +218,7 @@ export const RowsMakeRoom: Story = {
     </div>
   ),
   play: async ({ canvas }) => {
-    /** Every two rows of a list, each with how it is told from the others. */
+    /** No two rows of a list, with those that leave it, cover each other by more than 1px. */
     const expectNoneCovered = async (list: HTMLElement, what: string) => {
       const rows = [...rowsOf(list), ...leavingOf(list)];
       for (const [index, one] of rows.entries()) {
@@ -294,10 +299,7 @@ export const RowsMakeRoom: Story = {
           return found;
         });
         for (const time of [...MOMENTS, next]) {
-          for (const animation of newer) {
-            animation.pause();
-            animation.currentTime = time;
-          }
+          stopAt(newer, time);
           for (const list of lists) {
             const what = `${level} ${list.ariaLabel}, change ${step + 1}, at ${time}`;
             await expectNoneCovered(list, what);
@@ -673,6 +675,221 @@ export const InAScroller: Story = {
       await changed('Row 1', 12);
       await finish(scrolls);
     }
+  },
+};
+
+/** What is in a box that scrolls, or on the page: a list, and how high all is that comes after it. */
+interface Scrolled {
+  rows: Rows;
+  below: number;
+}
+
+const FORTY = Array.from({ length: 40 }, (_, index) => `Row ${index + 1}`);
+const SHORTER = FORTY.filter((name) => name !== 'Row 38');
+/** Two rows go one after the other, and then one goes, and what is under the list right after it. */
+const AT_THE_END: readonly Scrolled[] = [
+  { rows: FORTY, below: 80 },
+  { rows: SHORTER, below: 80 },
+  { rows: SHORTER.filter((name) => name !== 'Row 39'), below: 80 },
+  { rows: FORTY, below: 80 },
+  { rows: SHORTER, below: 80 },
+  { rows: SHORTER, below: 0 },
+];
+
+/** A list that is all but the end of what it is in. */
+const LongList = ({ rows, below }: Scrolled) => (
+  <>
+    <People aria-label="long" surface={false} rows={rows} onPress={pressed} />
+    <div style={{ height: below }} />
+  </>
+);
+
+/**
+ * At its end, and a little above it, `scroller` is scrolled as it would be without motion: at every
+ * moment of a slide, and not only once all is over. The rows set off from where they are seen, and
+ * come to where they would be.
+ */
+const expectScrolledAsWithoutMotion = async (frame: HTMLElement, scroller: Element) => {
+  const list = listIn(frame, 'long');
+  const read = () => ({
+    scrollTop: scroller.scrollTop,
+    tops: new Map(rowsOf(list).map((row) => [nameOf(row), row.getBoundingClientRect().top])),
+  });
+  /** Whether the rows that would be seen in `places` are drawn there. */
+  const expectAt = async ({ tops: places }: ReturnType<typeof read>, what: string) => {
+    const { top, bottom } =
+      scroller === document.documentElement
+        ? { top: 0, bottom: window.innerHeight }
+        : scroller.getBoundingClientRect();
+    const seen = [...read().tops].filter(([name]) => {
+      const place = places.get(name);
+      return place !== undefined && place > top - 40 && place < bottom - 4;
+    });
+    await expect(seen.length, what).toBeGreaterThan(2);
+    for (const [name, now] of seen) {
+      const off = Math.abs(now - places.get(name)!);
+      await expect(off, `${what}: ${name}`).toBeLessThanOrEqual(0.5);
+    }
+  };
+  for (const away of [0, 20]) {
+    const still: ReturnType<typeof read>[] = [];
+    for (const level of ['still', ...LEVELS]) {
+      frame.setAttribute('data-flg-motion', level);
+      frame.style.setProperty('--flg-duration-normal', level === 'still' ? '0ms' : '10s');
+      for (const step of [1, 2, 3, 4, 5, 0]) {
+        const what = `${level}, ${away}px above the end, step ${step}`;
+        const isBack = step % 3 === 0;
+        if (step % 3 === 1) {
+          scroller.scrollTop = 1e6;
+          scroller.scrollTop -= away;
+          await afterLayout();
+        }
+        const before = read();
+        change(frame);
+        await eventually(() => expect(frame.dataset.step).toBe(String(step)));
+        if (level === 'still') {
+          await afterLayout();
+          still[step] = read();
+          continue;
+        }
+        const after = still[step]!;
+        // With nothing but what is under the list gone, no row sets off: all are where they will be.
+        const moments = step === 5 ? [END] : MOMENTS;
+        for (const time of isBack ? [] : moments) {
+          await holdSlides(frame, time);
+          await afterLayout();
+          await expect(scroller.scrollTop, `${what}, at ${time}`).toBe(after.scrollTop);
+          if (time === 0) await expectAt(before, `${what}, at first`);
+          if (time === END) await expectAt(after, `${what}, at last`);
+        }
+        // The next change comes while the rows still slide, or when only the row that goes still fades.
+        if (step === 1 || step === 4) {
+          await holdSlides(frame, step === 1 ? 1500 : END);
+          continue;
+        }
+        await finish(frame);
+        await afterLayout();
+        if (!isBack) await expect(scroller.scrollTop, `${what}, after it`).toBe(after.scrollTop);
+        if (!isBack) await expectAt(after, `${what}, after it`);
+      }
+    }
+  }
+};
+
+/** Lets the page scroll to all that is on the stage, which cuts it off otherwise. */
+const withThePage = async (canvasElement: HTMLElement, run: (page: Element) => Promise<void>) => {
+  const page = document.documentElement;
+  const stage = canvasElement.querySelector<HTMLElement>('.flg-stage')!;
+  stage.style.overflow = 'visible';
+  try {
+    await expect(page.scrollHeight).toBeGreaterThan(page.clientHeight + 100);
+    await run(page);
+    await expect(page).not.toHaveAttribute('data-flg-sliding');
+  } finally {
+    stage.style.overflow = '';
+    page.scrollTop = 0;
+  }
+};
+
+/**
+ * At the end of a page there is less to scroll to when a row goes. The page scrolls back at once, as
+ * far as it would without motion, and the rows make up for it. A row that still fades keeps it no
+ * longer than it is, and nothing jumps when that is over.
+ */
+export const AtTheEndOfThePage: Story = {
+  tags: ['no-visual'],
+  parameters: { stage: 'page' },
+  render: () => (
+    <Changing steps={AT_THE_END} style={{ width: 300 }}>
+      {LongList}
+    </Changing>
+  ),
+  play: async ({ canvas, canvasElement }) => {
+    await withThePage(canvasElement, (page) =>
+      expectScrolledAsWithoutMotion(canvas.getByTestId('frame'), page),
+    );
+  },
+};
+
+/** The same at the end of a box that scrolls: a row that fades scrolls with one that is `relative`. */
+export const AtTheEndOfAScroller: Story = {
+  tags: ['no-visual'],
+  render: () => (
+    <Changing steps={AT_THE_END} style={{ width: 300 }}>
+      {(step) => (
+        <div data-testid="scroller" style={{ position: 'relative', height: 260, overflow: 'auto' }}>
+          <LongList {...step} />
+        </div>
+      )}
+    </Changing>
+  ),
+  play: async ({ canvas }) => {
+    await expectScrolledAsWithoutMotion(
+      canvas.getByTestId('frame'),
+      canvas.getByTestId('scroller'),
+    );
+  },
+};
+
+/** A list with a scroller of its own, as a table has, does the same to the page that this is on. */
+export const InAScrollerOnThePage: Story = {
+  tags: ['no-visual'],
+  parameters: { stage: 'page' },
+  render: () => (
+    <Changing steps={AT_THE_END} style={{ width: 300 }}>
+      {({ rows, below }) => (
+        <>
+          <div style={{ maxHeight: 4000, overflow: 'auto' }}>
+            <LongList rows={rows} below={0} />
+          </div>
+          <div style={{ height: below }} />
+        </>
+      )}
+    </Changing>
+  ),
+  play: async ({ canvas, canvasElement }) => {
+    await withThePage(canvasElement, (page) =>
+      expectScrolledAsWithoutMotion(canvas.getByTestId('frame'), page),
+    );
+  },
+};
+
+/** As the CSS of a Timeline: how a row is laid out goes by the width of its list. */
+const BY_WIDTH = `
+.by-its-width { container-type: inline-size }
+.by-its-width > .flg-list-item { padding-inline: 5% }
+@container (width >= 400px) { .by-its-width > .flg-list-item { padding-inline-start: 80px } }`;
+
+/** A row that fades is laid out as it was in its list, however wide the page is around the two. */
+export const KeepsItsLayout: Story = {
+  tags: ['no-visual'],
+  render: () => (
+    <Changing
+      steps={[
+        ['Ada', 'Ben', 'Cam'],
+        ['Ada', 'Cam'],
+      ]}
+      style={{ width: 240, height: 240, alignContent: 'start' }}
+    >
+      {(rows) => (
+        <>
+          <style>{BY_WIDTH}</style>
+          <People aria-label="People" className="by-its-width" rows={rows} />
+        </>
+      )}
+    </Changing>
+  ),
+  play: async ({ canvas }) => {
+    const frame = canvas.getByTestId('frame');
+    const list = listIn(frame);
+    const before = placesOf(rowsOf(list));
+    await expect(window.innerWidth).toBeGreaterThan(400);
+    change(frame);
+    await holdSlides(frame, 0);
+    const leaving = leavingOf(list);
+    await expect(leaving.map(nameOf)).toEqual(['Ben']);
+    await expectNotMovedYet(leaving, before, 'as it was in the list');
+    await finish(frame);
   },
 };
 

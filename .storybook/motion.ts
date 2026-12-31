@@ -27,6 +27,27 @@ export const expectSamePlace = async (at: DOMRect, before: DOMRect, what: string
 export const slidesIn = (element: Element) =>
   element.getAnimations({ subtree: true }).filter((one) => !(one instanceof CSSTransition));
 
+const stopped = new Set<Animation>();
+
+/** Stops animations at `time` ms. */
+export const stopAt = (animations: Iterable<Animation>, time: number) => {
+  for (const animation of animations) {
+    animation.pause();
+    animation.currentTime = time;
+    stopped.add(animation);
+  }
+};
+
+/**
+ * Ends all that was stopped. One that is stopped past its end is no longer among the animations of
+ * its element, but it has not ended: what waits for it, as a page that is held for a list, would do
+ * so for the rest of the file.
+ */
+export const endStopped = () => {
+  for (const animation of stopped) if (animation.playState === 'paused') animation.finish();
+  stopped.clear();
+};
+
 /** Waits for what slides in an element, and stops it at `time` ms. */
 export const holdSlides = async (element: Element, time: number) => {
   const animations = await eventually(() => {
@@ -34,8 +55,5 @@ export const holdSlides = async (element: Element, time: number) => {
     expect(found, 'something slides').not.toHaveLength(0);
     return found;
   });
-  for (const animation of animations) {
-    animation.pause();
-    animation.currentTime = time;
-  }
+  stopAt(animations, time);
 };

@@ -14,10 +14,10 @@
   [data-flg-leaving] * {
     user-select: none;
   }
-  /* What scrolls a list while its rows slide. When rows above what is read come or go, the browser
-     scrolls to keep it where it is, and so do the slides: Firefox would make up for the change twice.
-     A row that slides starts outside its place, which would flash a scrollbar where all of the list
-     fits. `!important` for an app that writes its `overflow` in a style. */
+  /* All that scrolls a list while its rows slide, the page as well. When rows above what is read come
+     or go, the browser scrolls to keep it where it is, and so do the slides: Firefox would make up for
+     the change twice. A row that slides starts outside its place, which would flash a scrollbar where
+     all of the list fits. `!important` for an app that writes its `overflow` in a style. */
   [data-flg-sliding] {
     overflow-anchor: none !important;
   }
@@ -25,8 +25,9 @@
     overflow-y: hidden !important;
   }
   /* A row that has left its list, in empty copies of the list and of the group it was in: there the
-     CSS of the list still reaches it. The copies draw nothing and take no room, and the row lies where
-     it was drawn, by its own `style`. `!important` for what an app says of its list. */
+     CSS of the list still reaches it. The copies draw nothing and take no room, nor do the two boxes
+     around them, and the row lies where it was drawn, by its own `style`. `!important` for what an app
+     says of its list. */
   [data-flg-shell] {
     position: static !important;
     min-width: 0 !important;
@@ -47,20 +48,28 @@
   [data-flg-shell]::after {
     content: none !important;
   }
-  /* The copy of the list covers what is seen of the list. A row that slides out of there is cut off,
-     and gives what is around nothing to scroll to: with `contain` alone, Firefox would scroll to it.
-     `contain` also keeps the `z-index` of a row among the rows. */
-  [data-flg-shell][data-flg-leaving] {
-    position: absolute !important;
-    right: auto !important;
-    bottom: auto !important;
-    overflow: clip !important;
-    contain: layout !important;
-  }
+  /* The box around all, the one in it that cuts off what slides out of sight, the copy of the list,
+     and a row. */
+  [data-flg-shell]:is([data-flg-leaving], [data-flg-leaving] > *, [data-flg-leaving] > * > *),
   [data-flg-shell] > :not([data-flg-shell]) {
     position: absolute !important;
     right: auto !important;
     bottom: auto !important;
+  }
+  /* The box around all has no size, and with `contain` there is nothing in it to scroll to, however
+     far a row slides. Firefox forgets that for what moves, so the one that cuts is there for it as
+     well: that one stands still. `contain` also keeps the `z-index` of a row in here. */
+  [data-flg-shell][data-flg-leaving] {
+    top: 0 !important;
+    left: 0 !important;
+    width: 0 !important;
+    height: 0 !important;
+    contain: layout !important;
+  }
+  [data-flg-leaving] > [data-flg-shell] {
+    overflow: clip !important;
+  }
+  [data-flg-shell] > :not([data-flg-shell]) {
     box-sizing: border-box !important;
     margin: 0 !important;
   }

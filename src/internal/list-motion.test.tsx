@@ -205,10 +205,11 @@ describe('a list whose rows slide', () => {
   let fake: ReturnType<typeof fakeAnimations>;
   beforeEach(() => {
     fake = fakeAnimations();
-    // The window is 1024 by 768, with a bar that scrolls the page.
-    Object.defineProperty(document.documentElement, 'clientWidth', { value: 1009 });
   });
-  afterEach(() => {
+  afterEach(async () => {
+    fake.animations.forEach(({ finish }) => finish());
+    await settled();
+    expect(document.documentElement).not.toHaveAttribute('data-flg-sliding');
     fake.remove();
     document.documentElement.scrollTop = 0;
   });
@@ -304,7 +305,11 @@ describe('a list whose rows slide', () => {
         .filter(({ frames }) => frames.at(-1)!.transform)
         .map(({ row, frames }) => [row, frames.at(-1)!.transform]),
     );
+  /** What the rows of one change fade in, which are gone: a box for each change. */
   const shells = () => [...document.querySelectorAll<HTMLElement>('[data-flg-leaving]')];
+  /** In the first of those, what cuts the rows off, and in there the copy of the list. */
+  const cutter = () => shells()[0]!.firstElementChild as HTMLElement;
+  const copy = () => cutter().firstElementChild as HTMLElement;
   const rowIn = (list: HTMLElement, id: number) => list.querySelector<HTMLElement>(`#row-${id}`)!;
 
   it('shows its first rows at once', async () => {
@@ -335,18 +340,25 @@ describe('a list whose rows slide', () => {
     expect(shell).toHaveAttribute('aria-hidden', 'true');
     expect(shell).toHaveAttribute('inert');
     // The CSS of the list still reaches the row, and nothing finds the list itself twice.
-    expect(shell!.localName).toBe('ul');
-    expect(shell).toHaveClass('rows');
-    expect(shell).not.toHaveAttribute('id');
-    expect([...shell!.children]).toEqual([row]);
+    expect(copy().localName).toBe('ul');
+    expect(copy()).toHaveClass('rows');
+    expect(copy()).not.toHaveAttribute('id');
+    expect([...copy().children]).toEqual([row]);
+    // What is around that copy is nothing of the list: its corners, for one, would cut the row.
+    for (const box of [shell!, cutter()]) {
+      expect(box.localName).toBe('div');
+      expect(box).not.toHaveAttribute('class');
+      expect(box.childElementCount).toBe(1);
+    }
     expect(row).not.toHaveAttribute('id');
     expect(row.querySelector('input')).not.toHaveAttribute('name');
     expect(row.querySelector('input')).toHaveValue('as it was left');
-    // The rest of what keeps both out of the layout is in leaving.css.
-    expect(shell).toHaveAttribute('data-flg-shell');
-    // The copy is where the list is seen, which is all of the window. The row lies in it where it was.
-    expect(shell).toHaveStyle({ left: '0px', top: '0px', width: '1009px', height: '768px' });
-    expect(row).toHaveStyle({ left: '20px', top: '204px' });
+    // The rest of what keeps them out of the layout is in leaving.css.
+    for (const box of [shell!, cutter(), copy()]) expect(box).toHaveAttribute('data-flg-shell');
+    // Rows are seen in all of the window, and the copy is where the list is, as large as it was.
+    expect(cutter()).toHaveStyle({ left: '0px', top: '0px', width: '1024px', height: '768px' });
+    expect(copy()).toHaveStyle({ left: '20px', top: '100px', width: '340px', height: '260px' });
+    expect(row).toHaveStyle({ left: '0px', top: '104px' });
     expect(row).toHaveStyle({ width: '340px', height: '52px' });
 
     const own = ran().filter((one) => one.row === '3');
@@ -381,7 +393,7 @@ describe('a list whose rows slide', () => {
       5: 'translate(0px, -104px)',
     });
     expect(shells()).toHaveLength(1);
-    expect(shells()[0]!.children).toHaveLength(3);
+    expect(copy().children).toHaveLength(3);
   });
 
   it('goes nowhere when the list is empty after it', async () => {
@@ -730,7 +742,7 @@ describe('a list whose rows slide', () => {
       expect(starts()).toEqual({ 3: '0px 26px', 5: '0px 48px' });
       const [gone] = ran().filter(({ row }) => row === '4');
       expect(gone!.frames.at(-1)!.transform).toBe('translate(0px, -26px)');
-      expect(shells()[0]!.firstElementChild).toHaveStyle({ top: '130px' });
+      expect(copy().firstElementChild).toHaveStyle({ top: '130px' });
       // The slides of the rows that stay end. That of 4, which goes, and the fade of 2 do not.
       const ended = first.map(({ cancel }, index) => [before[index], cancel.mock.calls.length > 0]);
       expect(ended).toEqual([
@@ -797,7 +809,7 @@ describe('a list whose rows slide', () => {
     await settled();
     expect(starts()).toEqual({ 3: '0px 104px', 4: '0px 104px' });
     expect(ran().filter(({ row }) => row === '3')).toHaveLength(1);
-    expect(shells()[0]!.children).toHaveLength(2);
+    expect(copy().children).toHaveLength(2);
   });
 
   it('has its rows in their places when what is around it scrolls to one', async () => {
@@ -878,7 +890,7 @@ describe('a list whose rows slide', () => {
       await changed;
       // 4 and 5 are where they were, and 1 is above what is seen, before and after.
       expect(starts()).toEqual({ 2: '0px -52px' });
-      expect(shells()[0]!.firstElementChild).toHaveStyle({ top: '0px' });
+      expect(copy().firstElementChild).toHaveStyle({ top: '52px' });
     });
 
     it('counts the scrolling of the page as well', async () => {
@@ -917,23 +929,13 @@ describe('a list whose rows slide', () => {
         const { change } = show([1, 2, 3, 4, 5]);
         await change([1, 2, 3, 5]);
         expect(starts()).toEqual({ 5: '0px 52px' });
-        expect(shells()[0]).toHaveStyle({ width: '1009px', height: '768px' });
+        expect(cutter()).toHaveStyle({ width: '1024px', height: '768px' });
       } finally {
         for (const el of page) {
           el.style.overflowY = '';
           delete (el as Partial<HTMLElement>).getBoundingClientRect;
         }
       }
-    });
-
-    it('makes a page no longer that ends above the bottom of the window', async () => {
-      // As one with a bar at the bottom does, which scrolls it to the side.
-      const page = document.documentElement;
-      Object.defineProperty(page, 'scrollHeight', { configurable: true, value: 1000 });
-      page.scrollTop = 247;
-      const { change } = show([1, 2, 3]);
-      await change([1, 3]);
-      expect(shells()[0]).toHaveStyle({ top: '0px', height: '753px' });
     });
 
     describe.each(['fixed', 'sticky'] as const)('or in a %s box', (position) => {
@@ -955,7 +957,7 @@ describe('a list whose rows slide', () => {
         container.querySelector('main')!.scrollTop = 28;
         await changed;
         expect(starts()).toEqual({ 4: '0px 52px', 5: '0px 52px' });
-        expect(shells()[0]!.firstElementChild).toHaveStyle({ top: '104px' });
+        expect(copy().firstElementChild).toHaveStyle({ top: '104px' });
       });
 
       it('that is the list', async () => {
@@ -990,13 +992,9 @@ describe('a list whose rows slide', () => {
       expect(fake.animate).not.toHaveBeenCalled();
       await change(upTo(10).filter((id) => id !== 6 && id !== 2));
       expect(Object.keys(starts())).toEqual(['3', '4']);
-      expect(shells()[0]).toHaveStyle({
-        left: '20px',
-        top: '0px',
-        width: '340px',
-        height: '156px',
-      });
-      expect(shells()[0]!.firstElementChild).toHaveStyle({ left: '0px', top: '52px' });
+      expect(cutter()).toHaveStyle({ left: '20px', top: '0px', width: '340px', height: '156px' });
+      expect(copy()).toHaveStyle({ left: '0px', top: '-52px', width: '340px', height: '468px' });
+      expect(copy().firstElementChild).toHaveStyle({ left: '0px', top: '104px' });
     });
 
     it('lets nothing that leaves out over its border and its scrollbars', async () => {
@@ -1015,13 +1013,13 @@ describe('a list whose rows slide', () => {
       }
       put(scroller, 20, 0, 340, 171);
       await change([0, 1, 3, 4]);
-      const [shell] = shells();
-      expect(shell).toHaveStyle({ left: '22px', top: '2px', width: '321px', height: '152px' });
-      expect(shell!.firstElementChild).toHaveStyle({ left: '-2px', top: '102px' });
+      expect(cutter()).toHaveStyle({ left: '22px', top: '2px', width: '321px', height: '152px' });
+      expect(copy()).toHaveStyle({ left: '-2px', top: '-2px' });
+      expect(copy().firstElementChild).toHaveStyle({ left: '0px', top: '104px' });
       // A row under those bars is out of sight, as one further down.
       expect(Object.keys(starts())).toEqual(['3']);
       // What cuts it is in leaving.css. A `clip-path` would take the blur of a glass card.
-      expect(shell!.style.clipPath).toBe('');
+      expect(cutter().style.clipPath).toBe('');
     });
 
     it('holds the scroller until the last row is in its place', async () => {
@@ -1031,7 +1029,7 @@ describe('a list whose rows slide', () => {
       await change([1, 2, 4]);
       // It fits: a row that starts below its place would show a scrollbar.
       expect(scroller).toHaveAttribute('data-flg-sliding', 'fits');
-      expect(shells()[0]).not.toHaveAttribute('data-flg-sliding');
+      expect(shells()[0]!.querySelector('[data-flg-sliding]')).toBeNull();
       const first = fake.animations.splice(0);
       // As leaving.css says now.
       scroller.style.overflowY = 'hidden';
@@ -1122,6 +1120,70 @@ describe('a list whose rows slide', () => {
       await change([1, 2, 4]);
       expect(starts()).toEqual({ 4: '0px 52px' });
       expect(container.querySelector('section')).not.toHaveAttribute('data-flg-sliding');
+      expect(document.documentElement).not.toHaveAttribute('data-flg-sliding');
+    });
+
+    it('holds all that scrolls around it, out to the page, but no scrollbar of those', async () => {
+      const { container, change } = show([1, 2, 3, 4], {
+        around: (list) => (
+          <main style={SCROLLS}>
+            <div>
+              <section style={SCROLLS}>{list}</section>
+            </div>
+          </main>
+        ),
+      });
+      const [main, section] = ['main', 'section'].map((name) => container.querySelector(name)!);
+      size(main as HTMLElement, 400, 400);
+      size(section as HTMLElement, 208, 208);
+      await change([1, 2, 4]);
+      expect(section).toHaveAttribute('data-flg-sliding', 'fits');
+      expect(main).toHaveAttribute('data-flg-sliding', '');
+      expect(document.documentElement).toHaveAttribute('data-flg-sliding', '');
+      expect(document.querySelectorAll('[data-flg-sliding]')).toHaveLength(3);
+      fake.animations.forEach(({ finish }) => finish());
+      await settled();
+      expect(document.querySelector('[data-flg-sliding]')).toBeNull();
+    });
+
+    it.each([
+      ['the outer one first', [0, 1]],
+      ['the inner one first', [1, 0]],
+    ])('holds what two lists are in for as long as either slides, %s', async (_, order) => {
+      const all = [
+        [1, 2, 3],
+        [5, 6, 7],
+      ];
+      const Two = ({ ids: [outer, inner] }: { ids: number[][] }) => (
+        <main style={SCROLLS}>
+          <Rows ids={outer!} />
+          <Rows ids={inner!} around={around} />
+        </main>
+      );
+      const { container, rerender } = render(<Two ids={all} />);
+      const lists = [...container.querySelectorAll('ul')];
+      const main = container.querySelector('main')!;
+      size(main, 400, 400);
+      size(container.querySelector('section')!, 156, 156);
+      lists.forEach((list) => layOut(list));
+      const steps: (typeof fake.animations)[] = [];
+      for (const index of order) {
+        all[index] = [all[index]![0]!, all[index]![2]!];
+        rerender(<Two ids={[...all]} />);
+        layOut(lists[index]!);
+        await settled();
+        steps.push(fake.animations.splice(0));
+      }
+      // All of the outer list fits in it, whatever moves in the inner one.
+      expect(main).toHaveAttribute('data-flg-sliding', 'fits');
+      for (const [step, animations] of steps.entries()) {
+        expect(main).toHaveAttribute('data-flg-sliding', 'fits');
+        expect(document.documentElement).toHaveAttribute('data-flg-sliding', '');
+        expect(animations, `step ${step}`).not.toEqual([]);
+        animations.forEach(({ finish }) => finish());
+        await settled();
+      }
+      expect(document.querySelector('[data-flg-sliding]')).toBeNull();
     });
 
     it('may be the outermost element of a shadow root, which is not the page', async () => {
@@ -1180,7 +1242,7 @@ describe('a list whose rows slide', () => {
       await next;
       // The list was held when it was copied.
       expect(shells()).toHaveLength(2);
-      for (const shell of shells()) expect(shell).not.toHaveAttribute('data-flg-sliding');
+      for (const shell of shells()) expect(shell.querySelector('[data-flg-sliding]')).toBeNull();
     });
 
     it('may be the scroller itself, and is seen as high as it was when its last row leaves', async () => {
@@ -1242,11 +1304,10 @@ describe('a list whose rows slide', () => {
         4: '0px 21.6px',
         5: '0px 21.6px',
       });
-      const [shell] = shells();
-      expect(shell).toHaveStyle({ width: '272px', left: '0px', height: '480px' });
-      expect(shell!.firstElementChild).toHaveStyle({ width: '272px', height: '41.6px' });
-      expect(shell!.firstElementChild).toHaveStyle({ left: '16px' });
-      expect(shell!.firstElementChild).toHaveStyle({ top: '63.2px' });
+      expect(cutter()).toHaveStyle({ width: '272px', left: '0px', height: '480px' });
+      expect(copy()).toHaveStyle({ width: '272px', left: '16px' });
+      expect(copy().firstElementChild).toHaveStyle({ width: '272px', height: '41.6px' });
+      expect(copy().firstElementChild).toHaveStyle({ left: '0px', top: '63.2px' });
       fake.animate.mockClear();
       await change([1, 2, 8, 4, 5]);
       // A thousandth of the 52px that it is high in the window.
@@ -1307,14 +1368,13 @@ describe('a list whose rows slide', () => {
     rerender(<Days days={{ Mon: ['a'] }} />);
     place(list);
     await settled();
-    const [shell] = shells();
-    shell!.querySelectorAll('[style]').forEach((one) => one.removeAttribute('style'));
-    expect(shell!.innerHTML.replaceAll(' data-flg-shell=""', '')).toBe(
+    for (const one of copy().querySelectorAll('[style]')) one.removeAttribute('style');
+    expect(copy().innerHTML.replaceAll(' data-flg-shell=""', '')).toBe(
       '<li class="day"><ol class="items"><li>b</li></ol></li>' +
         '<li class="day"><h3>Tue</h3><ol class="items"><li>c</li></ol></li>',
     );
-    expect(shell).toHaveAttribute('data-size', 'sm');
-    expect(shell).toHaveClass('days');
+    expect(copy()).toHaveAttribute('data-size', 'sm');
+    expect(copy()).toHaveClass('days');
   });
 
   it('ends what the app brings a row in with, which starts again in the shell', async () => {
@@ -1356,7 +1416,7 @@ describe('a list whose rows slide', () => {
       fake.animate.mockClear();
       await change([1, 3]);
       animations.remove();
-      expect(shells()[0]!.firstElementChild).toBe(row);
+      expect(copy().firstElementChild).toBe(row);
       expect(row).toHaveStyle({ top: '44px', opacity: '0.4' });
       expect(cuts()).toEqual({ 2: [HALF, CLOSED] });
       expect(goesTo()).toEqual({ 2: 'translate(0px, 8px)' });

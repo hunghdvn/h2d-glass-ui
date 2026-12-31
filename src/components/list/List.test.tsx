@@ -237,9 +237,10 @@ describe('the rows of a List', () => {
     expect([...list.children].map((row) => row.textContent)).toEqual(['Ada', 'Cam']);
     const shell = list.nextElementSibling!;
     expect(shell).toHaveAttribute('data-flg-leaving');
-    expect(shell).toHaveClass('flg-list', 'flg-surface');
-    expect(shell).toHaveAttribute('data-variant', 'inset');
-    expect([...shell.children]).toEqual([ben]);
+    const copy = shell.querySelector('ul')!;
+    expect(copy).toHaveClass('flg-list', 'flg-surface');
+    expect(copy).toHaveAttribute('data-variant', 'inset');
+    expect([...copy.children]).toEqual([ben]);
     // Only the list itself is read, and found.
     expect(screen.getAllByRole('list')).toEqual([list]);
   });

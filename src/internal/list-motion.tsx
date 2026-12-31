@@ -19,7 +19,7 @@ const MOST_CHANGES = 8;
 /** No more rows than this move at once. */
 const MOST_MOVING = 60;
 
-/** Set on what scrolls the list while its rows slide (leaving.css). */
+/** Set on all that scrolls the list while its rows slide (leaving.css). */
 const SLIDING = 'data-flg-sliding';
 
 /** A row as it is drawn: where it is in the window, and how much is seen of it. */
@@ -175,9 +175,9 @@ function edgesOf({ top, right, bottom, left }: DOMRect): Edges {
 interface View {
   /** What is seen of the list, and of what is beside it, is between these. */
   edges: Edges;
-  /** What scrolls the list up and down, unless that is the page. */
-  scroller?: HTMLElement;
-  /** Whether it has nothing to scroll. */
+  /** All that can scroll the list up and down, from the inside out: the last one is the page. */
+  scrollers: HTMLElement[];
+  /** Whether the first of them has nothing to scroll. Of the page, nobody asks that. */
   fits?: boolean;
   /**
    * How far down all that moves the list along is scrolled, in the pixels of the window. The page
@@ -191,14 +191,8 @@ interface View {
 function viewOf(list: HTMLElement, height = 0): View {
   const { body, documentElement, defaultView } = list.ownerDocument;
   const view: View = {
-    // Without the bars that scroll the page. `clientHeight` would also leave out what a phone shows
-    // of it where the bar of the browser was.
-    edges: [
-      0,
-      -documentElement.clientWidth,
-      -Math.min(defaultView!.innerHeight, documentElement.scrollHeight - documentElement.scrollTop),
-      0,
-    ],
+    edges: [0, -defaultView!.innerWidth, -defaultView!.innerHeight, 0],
+    scrollers: [],
     scrolled: 0,
   };
   let isStuck = false;
@@ -210,8 +204,19 @@ function viewOf(list: HTMLElement, height = 0): View {
       view.scrolled += scrollTop * (node === documentElement ? 1 : zoomOf(node));
     }
     isStuck ||= position === 'sticky';
+    const isPage = node.contains(body);
+    const held = node.getAttribute(SLIDING);
+    if (held || node === documentElement || /auto|scroll/.test(overflowY)) {
+      if (!view.scrollers[0] && !isPage) {
+        // Rows that slide in it already make it longer than it is, and it is `hidden` while it is held
+        // as one that fits. So it still does, unless the list alone is too long for it by now.
+        const { scrollHeight } = held ? list : node;
+        view.fits = /auto|fits/.test(held || overflowY) && scrollHeight <= node.clientHeight;
+      }
+      view.scrollers.push(node);
+    }
     // The window is all that cuts the page.
-    if (node.contains(body)) continue;
+    if (isPage) continue;
     if (overflowY !== 'visible') {
       const box = node.getBoundingClientRect();
       const zoom = zoomOf(node);
@@ -224,14 +229,6 @@ function viewOf(list: HTMLElement, height = 0): View {
       // is then seen where the list was.
       if (node === list) box.height = Math.max(box.height, height);
       view.edges = edgesOf(box).map((edge, side) => Math.max(edge, view.edges[side]!));
-    }
-    const held = node.getAttribute(SLIDING);
-    if (!view.scroller && (held !== null || /auto|scroll/.test(overflowY))) {
-      view.scroller = node;
-      // Rows that slide in it already make it longer than it is, and it may be `hidden` while it is
-      // held. So one that did fit still does, unless the list alone is too long for it by now.
-      const { scrollHeight } = held === null ? node : list;
-      view.fits = /auto|fits/.test(held ?? overflowY) && scrollHeight <= node.clientHeight;
     }
     // A dialog or a popover: what is around it neither cuts nor moves it.
     if (position === 'fixed') break;
@@ -249,17 +246,22 @@ const holds = new WeakMap<HTMLElement, Promise<void>>();
 
 /**
  * Holds what scrolls the list while `running` is (leaving.css). When something above it changes, the
- * browser would scroll to keep what is read where it is, which the slides do themselves. And a row
- * that starts below its place would show a scrollbar for a moment where the whole list fits.
+ * browser would scroll to keep what is read where it is, which the slides do themselves: any of the
+ * scrollers may do so, and the page. And a row that starts below its place would show a scrollbar for
+ * a moment where the whole list fits.
  */
-function hold({ scroller, fits }: View, running: Animation[]): void {
-  if (!scroller) return;
-  scroller.setAttribute(SLIDING, fits ? 'fits' : '');
-  const over: Promise<void> = Promise.all([holds.get(scroller), ended(running)]).then(() => {
-    // Rows that have begun to slide in it since then hold it too, and let go of it.
-    if (holds.get(scroller) === over) scroller.removeAttribute(SLIDING);
-  });
-  holds.set(scroller, over);
+function hold({ scrollers, fits }: View, running: Animation[]): void {
+  for (const [index, scroller] of scrollers.entries()) {
+    // Whether it fits is known of the first one alone. What another list has said of one further out
+    // stays.
+    const further = scroller.getAttribute(SLIDING) ?? '';
+    scroller.setAttribute(SLIDING, index ? further : fits ? 'fits' : '');
+    const over: Promise<void> = Promise.all([holds.get(scroller), ended(running)]).then(() => {
+      // Rows that have begun to slide in it since then hold it too, and let go of it.
+      if (holds.get(scroller) === over) scroller.removeAttribute(SLIDING);
+    });
+    holds.set(scroller, over);
+  }
 }
 
 /**
@@ -268,13 +270,15 @@ function hold({ scroller, fits }: View, running: Animation[]): void {
  * while the list itself counts only the rows that it has. What makes the copies draw nothing and take
  * no room is in leaving.css. Null, with nothing put anywhere, when that would move something.
  *
- * The copy of the list covers what is seen of the list, and cuts off what slides out of there. The
- * scroller does not always do so: one that is `static` cuts nothing that is `absolute`, and any other
- * one could then be scrolled to the row, as the page could.
+ * The copy of the list is as large as the list was and where it is: its CSS may go by that. The box
+ * around it covers what is seen of the list, and cuts off what slides out of there, which a scroller
+ * does not do that is `static`. The one around both is empty, for all that the page and a scroller
+ * know: nothing in it is there to scroll to, and the page may get shorter while a row fades.
  */
 function putBack(
   rows: HTMLElement[],
-  { list, parents, places }: NotedRows,
+  { list, box: was, parents, places }: NotedRows,
+  box: DOMRect,
   { edges }: View,
   px: (length: number) => string,
 ): HTMLElement | null {
@@ -291,28 +295,32 @@ function putBack(
     }
     return copy;
   };
-  const shell = copyOf(list);
+  const cutter = list.ownerDocument.createElement('div');
+  cutter.setAttribute('data-flg-shell', '');
+  const shell = cutter.cloneNode() as HTMLElement;
+  shell.append(cutter);
+  cutter.append(copyOf(list));
   shell.setAttribute('data-flg-leaving', '');
   shell.setAttribute('aria-hidden', 'true');
   shell.setAttribute('inert', '');
-  const lay = (el: HTMLElement, x: number, y: number, width = 0, height = 0) => {
+  const lay = (el: HTMLElement, x: number, y: number, width: number, height: number) => {
     el.style.cssText += `;left:${px(x)};top:${px(y)};width:${px(width)};height:${px(height)}`;
   };
-  lay(shell, 0, 0);
   const [top, right, bottom, left] = edges as [number, number, number, number];
+  lay(copyOf(list), box.x - left, box.y - top, was.width, was.height);
   for (const row of rows) {
     const { x, y, width, height } = places.get(row)!;
-    lay(row, x - left, y - top, width, height);
+    lay(row, x - box.x, y - box.y, width, height);
     copyOf(parents.get(row)!).append(row);
   }
   // After the list, or before it where the page gives a margin to all but the last of its kind, as
   // `space-y` of Tailwind does. Neither may move the list, or what it is in.
   const layout = () =>
     JSON.stringify([list, list.parentElement ?? list].map((el) => el.getBoundingClientRect()));
-  const was = layout();
+  const before = layout();
   const isIn = (['after', 'before'] as const).some((where) => {
     list[where](shell);
-    return layout() === was;
+    return layout() === before;
   });
   if (!isIn) {
     shell.remove();
@@ -326,7 +334,7 @@ function putBack(
   }
   // What it is placed in may not begin where the list does.
   const at = shell.getBoundingClientRect();
-  lay(shell, left - at.x, top - at.y, -right - left, -bottom - top);
+  lay(cutter, left - at.x, top - at.y, -right - left, -bottom - top);
   return shell;
 }
 
@@ -380,7 +388,7 @@ export function slideRows(
   // A change that nobody sees moves nothing, but stops no row half way either.
   if (!noted.moving && ![...gone, ...come, ...moved].some(isShown)) return;
   const fading = gone.filter((row) => leaves?.(row) !== false && isShown(row) && pictureOf(row));
-  const shell = fading[0] ? putBack(fading, noted, view, px) : null;
+  const shell = fading[0] ? putBack(fading, noted, box, view, px) : null;
 
   const running: Animation[] = [];
   const leaving: Animation[] = [];

@@ -8,6 +8,8 @@ function fakeAnimation() {
     settle = resolve;
     fail = reject;
   });
+  // As in a browser: one that is cancelled is no error when nobody waits for it.
+  finished.catch(() => undefined);
   const effect = {
     getComputedTiming: vi.fn(() => ({ progress: 0 })),
     setKeyframes: vi.fn(),
@@ -28,11 +30,13 @@ export function fakeAnimations() {
     return animation;
   });
   Element.prototype.animate = animate as unknown as Element['animate'];
+  globalThis.KeyframeEffect ??= class {} as unknown as typeof KeyframeEffect;
   return {
     animate,
     animations,
     remove: () => {
       delete (Element.prototype as { animate?: unknown }).animate;
+      delete (globalThis as { KeyframeEffect?: unknown }).KeyframeEffect;
     },
   };
 }

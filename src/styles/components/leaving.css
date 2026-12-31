@@ -2,7 +2,8 @@
    spec phase 10 §3.3). It is a picture: a press goes to what is under it, and a selection that runs
    over the page, or "select all", passes it by. How each overlay leaves is in its own stylesheet.
    Every one of those keyframes has a name that starts with `flg-leave-`: the copy is taken off the
-   page when the animations of that name have ended.
+   page when the animations of that name have ended. A row that has left its list, which fades beside
+   it for a moment, has the same attribute around it (src/internal/list-motion.tsx, §3.6).
    It comes before the stylesheet of the DataGrid, which is loaded after the core where the two are
    separate files (scripts/lib/css-split.ts): these rules match every element of a grid in a copy. */
 @layer flg.components {
@@ -12,6 +13,52 @@
   [data-flg-leaving],
   [data-flg-leaving] * {
     user-select: none;
+  }
+  /* What scrolls a list while its rows slide. When rows above what is read come or go, the browser
+     scrolls to keep it where it is, and so do the slides: Firefox would make up for the change twice.
+     A row that slides starts outside its place, which would flash a scrollbar where all of the list
+     fits. `!important` for an app that writes its `overflow` in a style. */
+  [data-flg-sliding] {
+    overflow-anchor: none !important;
+  }
+  [data-flg-sliding='fits'] {
+    overflow-y: hidden !important;
+  }
+  /* A row that has left its list, in empty copies of the list and of the group it was in: there the
+     CSS of the list still reaches it. The copies draw nothing and take no room, and the row lies where
+     it was drawn, by its own `style`. `!important` for what an app says of its list. */
+  [data-flg-shell] {
+    position: static !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    height: 0 !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    border: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    background: none !important;
+    box-shadow: none !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  [data-flg-shell]::before,
+  [data-flg-shell]::after {
+    content: none !important;
+  }
+  /* With `contain`, a row that slides out of it does not make what is around it scroll. */
+  [data-flg-shell][data-flg-leaving] {
+    position: absolute !important;
+    right: auto !important;
+    bottom: auto !important;
+    contain: layout !important;
+  }
+  [data-flg-shell] > :not([data-flg-shell]) {
+    position: absolute !important;
+    right: auto !important;
+    bottom: auto !important;
+    box-sizing: border-box !important;
+    margin: 0 !important;
   }
   @keyframes flg-leave-fade {
     to {

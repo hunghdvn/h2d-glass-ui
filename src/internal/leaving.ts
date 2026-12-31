@@ -78,6 +78,42 @@ const STRIPPED = [
 /** What joins the `<form>` around it, unless its `form` attribute says otherwise. */
 const CONTROL = 'button, fieldset, input, output, select, textarea';
 
+/** Whether `element` is one of `UNFIT`, or a custom element. */
+function isUnfit(element: Element): boolean {
+  // SVG and MathML have names with a dash too, and theirs run no code.
+  return (
+    element.matches(UNFIT) || (element.localName.includes('-') && element instanceof HTMLElement)
+  );
+}
+
+/** Takes off `element` what the page knows it by, and what it points to there. */
+export function strip(element: Element): void {
+  for (const name of STRIPPED) element.removeAttribute(name);
+  // In a form of the page, a required field of the copy that is empty would hold back the submit
+  // until the fade ends. An empty `form` keeps it out.
+  if (element.matches(CONTROL)) element.setAttribute('form', '');
+  // The shapes inside an <svg> point to its gradients and clips by their ids.
+  if (element.id && !element.parentElement?.closest('svg')) element.removeAttribute('id');
+}
+
+/**
+ * Makes `el`, which React has taken out of the page for good, a picture of itself that can be put
+ * back for as long as it fades: no copy, so what was typed or drawn in it is still there. False when
+ * it is in the page again, is too large, or must not come back.
+ */
+export function pictureOf(el: HTMLElement): boolean {
+  if (el.isConnected) return false;
+  // A dialog that was open in it is not modal any more, and would show inside of it.
+  for (const shell of el.querySelectorAll(`${SHELL}, dialog`)) {
+    shell.removeAttribute('open');
+    shell.replaceChildren();
+  }
+  const elements = [el, ...el.querySelectorAll('*')];
+  if (elements.length > MOST || elements.some(isUnfit)) return false;
+  elements.forEach(strip);
+  return true;
+}
+
 interface Content {
   /** Every element in the panel, without what is inside a shell. */
   elements: Element[];
@@ -93,9 +129,7 @@ function contentOf(real: HTMLElement): Content | null {
   for (let at = 0; at < all.length; at += 1) {
     const element = all[at]!;
     content.elements.push(element);
-    if (content.elements.length > MOST || element.matches(UNFIT)) return null;
-    // A custom element. SVG and MathML have names with a dash too, and theirs run no code.
-    if (element.localName.includes('-') && element instanceof HTMLElement) return null;
+    if (content.elements.length > MOST || isUnfit(element)) return null;
     if (!element.matches(SHELL)) continue;
     content.shells.add(element);
     for (let node: Node = element; node !== real; node = node.parentNode!) {
@@ -325,14 +359,7 @@ export function takeCopy(real: HTMLElement, frame?: HTMLElement): boolean {
   const source = frame ?? real;
   const root = frame ? inFrame(copy, real, frame) : copy;
   pin(root, source);
-  for (const element of [root, ...root.querySelectorAll('*')]) {
-    for (const name of STRIPPED) element.removeAttribute(name);
-    // In a form of the page, a required field of the copy that is empty would hold back the submit
-    // until the fade ends. An empty `form` keeps it out.
-    if (element.matches(CONTROL)) element.setAttribute('form', '');
-    // The shapes inside an <svg> point to its gradients and clips by their ids.
-    if (element.id && !element.parentElement?.closest('svg')) element.removeAttribute('id');
-  }
+  for (const element of [root, ...root.querySelectorAll('*')]) strip(element);
   // It was seen until now, also when the app hides what is around it with `visibility`.
   root.style.visibility = 'visible';
   root.setAttribute('popover', 'manual');

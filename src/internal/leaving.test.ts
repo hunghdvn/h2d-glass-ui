@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { dropCopy, keepCopy, showCopy, takeCopy } from './leaving';
+import { dropCopy, keepCopy, pictureOf, showCopy, takeCopy } from './leaving';
 
 /** What the tests need of an animation: its name, its target, its time, and when it ends. */
 interface FakeAnimation {
@@ -1028,5 +1028,85 @@ describe('a copy that is on the page when its panel is unmounted', () => {
     expect(keepCopy(real)).toBe(false);
     expect(takeCopy(real)).toBe(true);
     expect(keepCopy(real)).toBe(false);
+  });
+});
+
+describe('pictureOf', () => {
+  /** A row that was on the page, and that React has taken out. */
+  function removed(html: string): HTMLElement {
+    const row = document.createElement('li');
+    row.innerHTML = html;
+    return row;
+  }
+
+  it('leaves what the page knows a row by, and what it points to, out of it', () => {
+    const row = removed(
+      '<b id="title">Row</b><label for="note">Note</label>' +
+        '<input id="note" name="note" list="notes" aria-describedby="title" autofocus tabindex="0">' +
+        '<svg id="chart"><linearGradient id="fill"></linearGradient></svg>',
+    );
+    row.id = 'row-3';
+    row.setAttribute('aria-labelledby', 'title');
+    row.setAttribute('data-current', '');
+    expect(pictureOf(row)).toBe(true);
+    const left = [row, ...row.querySelectorAll('*')].map((one) => one.getAttributeNames());
+    // What is inside an <svg> points to its gradients by their ids.
+    expect(left).toEqual([['data-current'], [], [], ['form'], [], ['id']]);
+  });
+
+  it('is the row itself: what was typed or chosen in it is still there', () => {
+    const row = removed('<input value="as it came"><input type="radio" name="size" checked>');
+    const [text, radio] = row.querySelectorAll('input');
+    text!.value = 'as it was left';
+    expect(pictureOf(row)).toBe(true);
+    expect(row.querySelector('input')).toBe(text);
+    expect(text).toHaveValue('as it was left');
+    // With its name, it would take the mark away from another radio of the page.
+    expect(radio).toBeChecked();
+    expect(radio).not.toHaveAttribute('name');
+  });
+
+  it('joins no form of the page', () => {
+    const row = removed('<button>Remove</button><input required>');
+    expect(pictureOf(row)).toBe(true);
+    expect(row.querySelector('button')).toHaveAttribute('form', '');
+    const form = document.body.appendChild(document.createElement('form'));
+    form.append(row);
+    expect(form.checkValidity()).toBe(true);
+    expect(form.elements).toHaveLength(0);
+  });
+
+  it('empties what is in the top layer or never drawn, and a dialog that was open', () => {
+    const row = removed(
+      '<div popover="auto"><iframe></iframe></div><dialog open><p>Remove it?</p></dialog>' +
+        `<select class="flg-select-native">${'<option></option>'.repeat(2000)}</select><i>kept</i>`,
+    );
+    expect(pictureOf(row)).toBe(true);
+    // Back on the page, a dialog that is still `open` would show inside the row.
+    expect(row.querySelector('dialog')).not.toHaveAttribute('open');
+    expect([...row.children].map((child) => child.innerHTML)).toEqual(['', '', '', 'kept']);
+  });
+
+  it('is not made of what would load or run again', () => {
+    for (const html of ['<iframe></iframe>', '<video></video>', '<app-chart></app-chart>']) {
+      expect(pictureOf(removed(`<p>${html}</p>`))).toBe(false);
+    }
+    expect(pictureOf(document.createElement('app-row'))).toBe(false);
+    // Names of SVG and MathML have a dash too, and they run nothing.
+    expect(pictureOf(removed('<svg><font-face></font-face></svg>'))).toBe(true);
+  });
+
+  it('is not made of more than 1500 elements', () => {
+    expect(pictureOf(removed('<i></i>'.repeat(1499)))).toBe(true);
+    expect(pictureOf(removed('<i></i>'.repeat(1500)))).toBe(false);
+  });
+
+  it('leaves a row alone that is in the page again', () => {
+    const row = removed('<input name="note">');
+    row.id = 'row-3';
+    document.body.append(row);
+    expect(pictureOf(row)).toBe(false);
+    expect(row).toHaveAttribute('id', 'row-3');
+    expect(row.firstElementChild).toHaveAttribute('name', 'note');
   });
 });

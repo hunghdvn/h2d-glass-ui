@@ -191,7 +191,7 @@ interface View {
 
 /** What cuts and what scrolls `list`, from the inside out. It was `height` high before the change. */
 function viewOf(list: HTMLElement, height = 0): View {
-  const { body, defaultView } = list.ownerDocument;
+  const { body, documentElement, defaultView } = list.ownerDocument;
   const view: View = {
     edges: [0, -defaultView!.innerWidth, -defaultView!.innerHeight, 0],
     scrolled: 0,
@@ -199,14 +199,14 @@ function viewOf(list: HTMLElement, height = 0): View {
   let isStuck = false;
   for (let node: HTMLElement | null = list; node; node = node.parentElement) {
     const { overflowY, position } = getComputedStyle(node);
-    const { scrollTop, parentElement } = node;
+    const { scrollTop } = node;
     // What scrolls counts in the pixels of its own zoom, but for the page, whatever its zoom is.
     if (scrollTop !== 0 && node !== list && !isStuck) {
-      view.scrolled += scrollTop * (parentElement ? zoomOf(node) : 1);
+      view.scrolled += scrollTop * (node === documentElement ? 1 : zoomOf(node));
     }
     isStuck ||= position === 'sticky';
     // The window is all that cuts the page.
-    if (node === body || !parentElement) continue;
+    if (node.contains(body)) continue;
     if (overflowY !== 'visible') {
       view.cutter ??= node;
       const box = node.getBoundingClientRect();
@@ -392,24 +392,26 @@ export function slideRows(
     const column = to ? rows : was;
     const below = column
       .slice(column.indexOf(row) + 1)
-      .find((one) => (to ? after : places).has(one))!;
+      .find((one) => (to ? after : places).has(one));
     // A new row opens in the gap that the rows under it leave as they move down: where the one began
     // that was under the last row above. So several new ones open from one place, each pushing the
     // next. A row that is gone closes the other way, where the next one begins that stays. With none
     // under it, that is at the bottom of the last one.
-    const next = was.slice(was.indexOf(above!) + 1).find((one) => (to ? places : after).has(one))!;
-    const start =
-      (from && to ? from : (to ? places : after).get(next))?.top ??
+    const next = was.slice(was.indexOf(above!) + 1).find((one) => (to ? places : after).has(one));
+    /** The top of the row at the other end of its way: where it comes from, or where it goes. */
+    const away =
+      (from && to ? from : (to ? places : after).get(next!))?.top ??
       [...(to ? places : after).values()].at(-1)?.bottom ??
       top;
     // Both are cut off right where the row under them begins: the words of two rows are never on top
     // of each other. The sides stay open for the shadow of a card, and so does the gap between two
     // rows. Under the last one there is nothing, but for a row that is gone from the same place.
-    const over = bottom - ((to ? after : places).get(below)?.top ?? bottom + (next ? 0 : 24));
+    const over =
+      bottom - ((to ? after : places).get(below!)?.top ?? bottom + (next ? 0 : 24 * zoom));
     const open = { clipPath: `inset(-24px -24px ${px(Math.min(0, over))})` };
     const shut = {
       clipPath: 'inset(-24px -24px 100%)',
-      transform: `translate(${px(x)}, ${px(start - top)})`,
+      transform: `translate(${px(x)}, ${px(away - top)})`,
     };
     // One that is not all uncovered yet goes on from there, whether it stays or goes.
     const cut = from?.cut && { clipPath: from.cut };
@@ -423,9 +425,9 @@ export function slideRows(
     }
     let move: Animation;
     if (from && !cut) {
-      if (running.length >= MOST_MOVING || Math.hypot(start - top, x) < 0.5) continue;
+      if (running.length >= MOST_MOVING || Math.hypot(away - top, x) < 0.5) continue;
       move = row.animate(
-        [{ translate: `${px(x)} ${px(start - top)}` }, { translate: '0 0' }],
+        [{ translate: `${px(x)} ${px(away - top)}` }, { translate: '0 0' }],
         theme.slide,
       );
     } else {
@@ -435,11 +437,14 @@ export function slideRows(
         const timing = { ...theme.slide, delay: uncovered++ * theme.stagger };
         if (fades?.(row) !== false) row.animate([{ opacity: 0 }, {}], timing);
       }
-      // A spring goes past its end, and is drawn there from the last two frames. Until the end, rows
+      // A thousandth of the way back from `over` to how far apart the two edges were at the start: the
+      // bottom of this row, and the top of the one under it, which opens in the gap if it is new. A
+      // spring goes past its end, and is drawn there from the last two frames. Until the end, rows
       // that are gone may lie between this one and the next that stays, and give way to it. Past the
       // end there are none, and the next one may stand still. So the last two frames alone keep this
       // one off that one, wherever it is on its way.
-      const late = (999 * over + height + start - (places.get(below)?.top ?? start)) / 1000;
+      const nextAway = (places.get(below!) ?? places.get(next!))?.top ?? away;
+      const late = (999 * over + height + away - nextAway) / 1000;
       move = row.animate(
         [{ ...shut, ...cut }, { clipPath: `inset(-24px -24px ${px(late)})`, offset: 0.999 }, open],
         theme.slide,

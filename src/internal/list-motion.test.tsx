@@ -1099,6 +1099,38 @@ describe('a list whose rows slide', () => {
       expect(container.querySelector('section')).not.toHaveAttribute('data-flg-sliding');
     });
 
+    it('may be the outermost element of a shadow root, which is not the page', async () => {
+      const root = document.body.appendChild(document.createElement('div'));
+      const container = document.createElement('section');
+      root.attachShadow({ mode: 'open' }).append(container);
+      Object.assign(container.style, SCROLLS);
+      size(container, 156, 520);
+      const { rerender } = render(<Rows ids={upTo(10)} />, { container });
+      const list = container.querySelector('ul')!;
+      const change = async (ids: readonly number[]) => {
+        layOut(list, -52);
+        rerender(<Rows ids={ids} />);
+        layOut(list, -52);
+        await settled();
+      };
+      // It is in the window, but not in what is seen of the scroller.
+      await change(upTo(10).filter((id) => id !== 6));
+      expect(fake.animate).not.toHaveBeenCalled();
+      await change(upTo(10).filter((id) => id !== 6 && id !== 2));
+      expect(Object.keys(starts())).toEqual(['3', '4']);
+      expect(container).toHaveAttribute('data-flg-sliding', '');
+
+      // Unlike the page, it scrolls in the pixels of its own zoom: 26 of them are a row of 52.
+      container.style.zoom = '2';
+      container.scrollTop = 26;
+      fake.animate.mockClear();
+      const changed = change(upTo(10).filter((id) => id !== 6 && id !== 2 && id !== 3));
+      container.scrollTop = 0;
+      await changed;
+      // Those under the one that went are where they were, and the first is above what is seen.
+      expect(starts()).toEqual({ 1: '0px -26px' });
+    });
+
     it('may be the scroller itself', async () => {
       const { list, change } = show([1, 2, 3, 4, 5], { theme: SCROLLS });
       const at = (top: number, ids: number) => {
@@ -1194,6 +1226,10 @@ describe('a list whose rows slide', () => {
       // A thousandth of the 52px that it is high in the window.
       expect(ran()[0]).toMatchObject({ row: '8', frames: [{ opacity: 0 }, {}] });
       expect(ran()[1]!.frames[1]!.clipPath).toBe('inset(-24px -24px 0.0416px)');
+      fake.animate.mockClear();
+      await change([1, 2, 8, 4, 5, 9]);
+      // What stays open for the shadow of the last one is as wide under it as at its sides.
+      expect(cuts()).toEqual({ 9: [CLOSED, 'inset(-24px -24px -24px)'] });
     } finally {
       document.body.style.zoom = '';
     }
@@ -1323,6 +1359,21 @@ describe('a list whose rows slide', () => {
       expect(fake.animations[fades]!.cancel).not.toHaveBeenCalled();
       // The next one opens where the row under it was drawn, which is where it was cut.
       expect(comesFrom()).toEqual({ 2: 'translate(0px, -8px)', 7: 'translate(0px, -20px)' });
+    });
+
+    it('stays off a new row that comes right under it, past the end of a spring', async () => {
+      const { list, change } = show([1, 3]);
+      await change([1, 2, 3]);
+      uncovering(rowIn(list, 2));
+      layOut(list, 0, { 2: -8, 3: -20 });
+      fake.animate.mockClear();
+      await change([1, 2, 7, 3]);
+      const { frames } = ran().find(({ row }) => row === '2')!;
+      const late = Number.parseFloat(String(frames[1]!.clipPath).slice(17));
+      expect(frames[1]!.offset).toBe(0.999);
+      // A fifth past the end, 2 is 1.6px below its place. 7 came from where 3 was, and is 4px below
+      // its own. So what is seen of 2 may be 2.4px higher than it is, and no more.
+      expect(late * 1000 * 0.2).toBeCloseTo(2.4);
     });
 
     it('goes on from there where it is drawn in its place already', async () => {

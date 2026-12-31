@@ -321,6 +321,10 @@ export const Pointer: Story = {
     // The chevron toggles it too, and the input keeps focus.
     await real.click(chevron);
     await waitFor(() => expect(isOpen()).toBe(false));
+    // The copy of the list, which fades, comes in the next frame. The chevron has no role and no name,
+    // so a real click finds it by its tag alone, and would find what is in the copy as well.
+    await settled(listbox);
+    await waitFor(() => expect(canvasElement.querySelector('[data-flg-leaving]')).toBeNull());
     await real.click(chevron);
     await waitFor(() => expect(isOpen()).toBe(true));
     await expect(input).toHaveFocus();

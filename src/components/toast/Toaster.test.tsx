@@ -1,13 +1,21 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { StrictMode, useState } from 'react';
+import type { CSSProperties } from 'react';
 import { renderToString } from 'react-dom/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { showCopy, takeCopy } from '../../internal/leaving';
+import { glide, placesOf } from '../../internal/list-motion';
 import { registerModal } from '../../internal/modal-stack';
 import { Dialog, DialogContent, DialogTitle } from '../dialog/Dialog';
 import { WARN_PREFIX, resetDevWarnings } from '../../internal/warn';
 import { toast } from './toast';
 import { Toaster } from './Toaster';
 import type { ToasterProps } from './Toaster';
+
+// jsdom has no top layer and lays nothing out, so nothing moves in it. What is asked to move, and
+// when, is tested here.
+vi.mock('../../internal/leaving', { spy: true });
+vi.mock('../../internal/list-motion', { spy: true });
 
 // jsdom has no showModal(). This stand-in toggles `open` and fires `close` in a later task, like a
 // browser, which is enough for the library's own Dialog.
@@ -1203,5 +1211,216 @@ describe('Toaster', () => {
     expect(errors).toEqual([]);
     expect(document.activeElement).toBe(before);
     expect(region()).not.toHaveFocus();
+  });
+
+  describe('when a toast comes or goes', () => {
+    /** Every call, in order: what it was, for which toast, and what the region showed by then. */
+    let calls: string[];
+    const title = (el: Element) => el.querySelector('.flg-toast-title')!.textContent;
+    const shown = () => items().map(title).join(' ');
+    const add = (...titles: string[]) => {
+      for (const name of titles) toast({ id: name, title: name, duration: Infinity });
+    };
+    const passTask = () =>
+      act(() => {
+        vi.advanceTimersByTime(0);
+      });
+    beforeEach(() => {
+      calls = [];
+      vi.mocked(takeCopy).mockImplementation((real, frame) => {
+        calls.push(`take ${title(real)} of ${frame === region() ? 'the region' : '?'}: ${shown()}`);
+        return true;
+      });
+      vi.mocked(showCopy).mockImplementation((real) => {
+        calls.push(`show ${title(real)}: ${shown()}`);
+      });
+      vi.mocked(placesOf).mockImplementation((rows) => {
+        const toasts = [...rows];
+        calls.push(`measure ${toasts.map(title).join(' ')}: ${shown()}`);
+        return new Map(toasts.map((el) => [el, { x: 0, y: 0 }]));
+      });
+      vi.mocked(glide).mockImplementation((places, delay) => {
+        const wait = delay ? ` after ${delay}` : '';
+        calls.push(`glide ${[...places.keys()].map(title).join(' ')}${wait}: ${shown()}`);
+      });
+    });
+    afterEach(() => {
+      for (const mock of [takeCopy, showCopy, placesOf, glide]) vi.mocked(mock).mockReset();
+    });
+
+    it('copies the one that closes while it is still there, and moves the others after', () => {
+      mount();
+      show(() => add('One', 'Two', 'Three'));
+      calls = [];
+      show(() => toast.dismiss('Two'));
+      expect(calls).toEqual([
+        'take Two of the region: One Two Three',
+        'measure One Three: One Two Three',
+        'show Two: One Three',
+        'glide One Three: One Three',
+      ]);
+    });
+
+    it('copies each of those that close at once', () => {
+      mount();
+      show(() => add('One', 'Two'));
+      calls = [];
+      show(() => toast.dismiss());
+      expect(calls).toEqual([
+        'take One of the region: One Two',
+        'take Two of the region: One Two',
+        'measure : One Two',
+        'show One: ',
+        'show Two: ',
+        'glide : ',
+      ]);
+    });
+
+    it('shows no copy of a toast that cannot be copied', () => {
+      mount();
+      show(() => add('One', 'Two'));
+      vi.mocked(takeCopy).mockReturnValue(false);
+      calls = [];
+      show(() => toast.dismiss('One'));
+      expect(calls).toEqual(['measure Two: One Two', 'glide Two: Two']);
+    });
+
+    it('makes room for a new one, also for one that waited for the place of another', () => {
+      mount({ max: 2 });
+      show(() => add('One'));
+      calls = [];
+      show(() => add('Two', 'Three'));
+      expect(calls).toEqual(['measure One: One', 'glide One: One Two']);
+      calls = [];
+      show(() => toast.dismiss('One'));
+      expect(calls).toEqual([
+        'take One of the region: One Two',
+        'measure Two: One Two',
+        'show One: Two Three',
+        'glide Two: Two Three',
+      ]);
+    });
+
+    describe('and a toast takes 180ms to slide out', () => {
+      const style = { '--flg-duration-exit': '180ms' } as CSSProperties;
+      const glides = () => calls.filter((call) => call.startsWith('glide'));
+
+      it('lets the others wait for one that closes', () => {
+        mount({ style });
+        show(() => add('One', 'Two', 'Three'));
+        calls = [];
+        show(() => toast.dismiss('Two'));
+        expect(glides()).toEqual(['glide One Three after 180: One Three']);
+      });
+
+      it('moves them at once when another comes in as one closes', () => {
+        mount({ style, max: 2 });
+        show(() => add('One', 'Two', 'Three'));
+        calls = [];
+        // Three has waited for room.
+        show(() => toast.dismiss('One'));
+        expect(glides()).toEqual(['glide Two: Two Three']);
+        calls = [];
+        show(() => {
+          toast.dismiss('Two');
+          add('Four');
+        });
+        expect(glides()).toEqual(['glide Three: Three Four']);
+      });
+
+      it('moves them at once when nothing slides out', () => {
+        const { rerender } = mount({ style });
+        show(() => add('One', 'Two', 'Three'));
+        calls = [];
+        rerender(<Toaster style={style} max={2} />);
+        expect(glides()).toEqual(['glide One Two: One Two']);
+        // Too much is in it to be copied, say.
+        vi.mocked(takeCopy).mockReturnValue(false);
+        show(() => toast.dismiss('Three'));
+        calls = [];
+        show(() => toast.dismiss('One'));
+        expect(glides()).toEqual(['glide Two: Two']);
+      });
+    });
+
+    it('copies none that only waits again', () => {
+      const { rerender } = mount();
+      show(() => add('One', 'Two'));
+      calls = [];
+      rerender(<Toaster max={1} />);
+      expect(calls).toEqual(['measure One: One Two', 'glide One: One']);
+    });
+
+    it('moves those that change places: one that is closed and shown again at once', () => {
+      mount();
+      show(() => add('One', 'Two'));
+      calls = [];
+      show(() => {
+        toast.dismiss('One');
+        add('One');
+      });
+      expect(calls).toEqual(['measure One Two: One Two', 'glide One Two: Two One']);
+    });
+
+    it('measures nothing when a toast is updated, nor when the Toaster changes', () => {
+      const { rerender } = mount();
+      show(() => add('One', 'Two'));
+      calls = [];
+      show(() => toast.success({ id: 'One', title: 'Done', duration: Infinity }));
+      rerender(<Toaster className="mine" position="top-center" />);
+      expect(shown()).toBe('Two Done');
+      expect(calls).toEqual([]);
+    });
+
+    it('moves nothing when the region goes into a modal or back, or goes from the page', () => {
+      const host = document.body.appendChild(document.createElement('div'));
+      const { unmount } = mount();
+      show(() => add('One', 'Two', 'Three'));
+      passTask();
+      calls = [];
+      let close!: () => void;
+      show(() => {
+        close = registerModal({ dialog: document.createElement('dialog'), host });
+      });
+      passTask();
+      expect(host.contains(region())).toBe(true);
+      expect(calls).toEqual([]);
+
+      // Inside it, a toast closes as it does on the page.
+      show(() => toast.dismiss('One'));
+      expect(calls).toHaveLength(4);
+      expect(calls[0]).toBe('take One of the region: One Two Three');
+
+      // One that closes as the region moves is gone at once.
+      calls = [];
+      show(() => {
+        close();
+        toast.dismiss('Two');
+      });
+      passTask();
+      expect(host.contains(region())).toBe(false);
+      expect(shown()).toBe('Three');
+      unmount();
+      expect(calls).toEqual([]);
+      host.remove();
+    });
+
+    it('moves them once in StrictMode', () => {
+      render(
+        <StrictMode>
+          <Toaster />
+        </StrictMode>,
+      );
+      passTask();
+      show(() => add('One', 'Two'));
+      calls = [];
+      show(() => toast.dismiss('One'));
+      expect(calls).toEqual([
+        'take One of the region: One Two',
+        'measure Two: One Two',
+        'show One: Two',
+        'glide Two: Two',
+      ]);
+    });
   });
 });

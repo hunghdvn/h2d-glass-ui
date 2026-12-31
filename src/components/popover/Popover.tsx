@@ -5,6 +5,7 @@ import { createContext, forwardRef, useContext, useId, useMemo, useRef } from 'r
 import type { HTMLAttributes, MutableRefObject, ReactNode } from 'react';
 import { composeEventHandlers } from '../../internal/compose-event-handlers';
 import { focusFirst } from '../../internal/focus';
+import { Leaving } from '../../internal/leaving-frame';
 import { mergeRefs } from '../../internal/merge-refs';
 import { useFloating } from '../../internal/use-floating';
 import type { Align, Side } from '../../internal/use-floating';
@@ -184,26 +185,28 @@ export const PopoverContent = forwardRef<HTMLDivElement, PopoverContentProps>(
     useRequireName(props, 'PopoverContent');
 
     return (
-      <div
-        ref={mergedRef}
-        popover="auto"
-        role="dialog"
-        tabIndex={-1}
-        data-side={side}
-        data-align={align}
-        {...props}
-        id={ctx.contentId}
-        className={clsx('flg-surface flg-popover', className)}
-      >
-        {open ? (
-          <>
-            {arrow ? (
-              <span ref={arrowRef} className="flg-popover-arrow" aria-hidden="true" />
-            ) : null}
-            {children}
-          </>
-        ) : null}
-      </div>
+      <Leaving of={contentRef} open={open}>
+        <div
+          ref={mergedRef}
+          popover="auto"
+          role="dialog"
+          tabIndex={-1}
+          data-side={side}
+          data-align={align}
+          {...props}
+          id={ctx.contentId}
+          className={clsx('flg-surface flg-popover', className)}
+        >
+          {open ? (
+            <>
+              {arrow ? (
+                <span ref={arrowRef} className="flg-popover-arrow" aria-hidden="true" />
+              ) : null}
+              {children}
+            </>
+          ) : null}
+        </div>
+      </Leaving>
     );
   },
 );

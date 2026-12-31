@@ -1,9 +1,15 @@
 import type { Decorator, Preview } from '@storybook/react-vite';
+import { configure } from 'storybook/test';
 import '../src/styles/index.css';
 import '../src/styles/generated/simulate.css';
 import { referenceBackgrounds } from '../src/styles/theme/values';
 import './stage.css';
 import './docs.css';
+
+// The copy of an overlay that fades (src/internal/leaving.ts) says for a moment what the closed one
+// said. A query by text would find it, as nothing hides it from one: a query by role already passes
+// it by, since it is `aria-hidden`. `script, style` is the default of the library.
+configure({ defaultIgnore: 'script, style, [data-flg-leaving], [data-flg-leaving] *' });
 
 /** The stage a story asks for; anything else is the default stage. */
 const stageOf = (stage: unknown) => (stage === 'viewport' || stage === 'page' ? stage : undefined);
@@ -115,6 +121,8 @@ const preview: Preview = {
     layout: 'fullscreen',
     a11y: {
       test: 'error',
+      // Text that fades out is not measured for contrast (spec phase 10 §4): it goes in a moment.
+      context: { exclude: ['[data-flg-leaving]'] },
       // Stories render components, not pages, so the page-landmark rule does not apply.
       config: { rules: [{ id: 'region', enabled: false }] },
     },

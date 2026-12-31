@@ -20,16 +20,19 @@ export function msOf(value: string): number {
 export function play(
   el: Element,
   frames: Keyframe[],
-  options: { easing: 'spring' | 'ease-out'; delay?: number; pseudoElement?: string },
+  options: { easing: 'spring' | 'ease' | 'ease-out'; delay?: number; pseudoElement?: string },
 ): Animation | null {
   if (typeof el.animate !== 'function') return null;
   const theme = getComputedStyle(el);
   const duration = msOf(theme.getPropertyValue('--flg-duration-normal'));
   if (duration === 0) return null;
+  // Two of them are the theme's: the spring, and the curve of what must not go past its place.
   const easing =
-    options.easing === 'spring'
-      ? theme.getPropertyValue('--flg-ease-spring').trim()
-      : options.easing;
+    options.easing === 'ease-out'
+      ? 'ease-out'
+      : theme
+          .getPropertyValue(options.easing === 'spring' ? '--flg-ease-spring' : '--flg-ease')
+          .trim();
   try {
     return el.animate(frames, {
       duration,
@@ -67,7 +70,7 @@ const STAGGERED = 8;
 const staggered = new WeakMap<Element, Animation[]>();
 
 /** Once each of them has ended. A cancelled one counts as ended. */
-const ended = (animations: Animation[]) =>
+export const ended = (animations: Animation[]) =>
   Promise.all(animations.map((one) => one.finished.catch(() => undefined)));
 
 /** Where an item is in its panel, past any positioned wrapper between them. Layout, not paint. */

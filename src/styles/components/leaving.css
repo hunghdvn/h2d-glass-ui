@@ -1,0 +1,21 @@
+/* The copy of an overlay that fades while the real one is already closed (src/internal/leaving.ts,
+   spec phase 10 §3.3). It is a picture: a press goes to what is under it, and a selection that runs
+   over the page, or "select all", passes it by. How each overlay leaves is in its own stylesheet.
+   Every one of those keyframes has a name that starts with `flg-leave-`: the copy is taken off the
+   page when the animations of that name have ended.
+   It comes before the stylesheet of the DataGrid, which is loaded after the core where the two are
+   separate files (scripts/lib/css-split.ts): these rules match every element of a grid in a copy. */
+@layer flg.components {
+  [data-flg-leaving] {
+    pointer-events: none;
+  }
+  [data-flg-leaving],
+  [data-flg-leaving] * {
+    user-select: none;
+  }
+  @keyframes flg-leave-fade {
+    to {
+      opacity: 0;
+    }
+  }
+}

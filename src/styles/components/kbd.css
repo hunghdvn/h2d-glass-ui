@@ -61,8 +61,8 @@
   /* A focused danger item gives its icon, its text shortcut and its chevron its own colour (menu.css),
      and the key too: the muted text would be too faint on the danger wash in dark. The cell keeps its
      border and background. Same selector as the rule of menu.css, so a normal highlighted item keeps
-     the key K1 draws. */
-  .flg-menu-item[data-variant='danger']:focus .flg-kbd {
+     the key K1 draws, and the copy of a menu that closes (`data-highlighted`) keeps this one. */
+  .flg-menu-item[data-variant='danger']:is(:focus, [data-highlighted]) .flg-kbd {
     color: inherit;
   }
 

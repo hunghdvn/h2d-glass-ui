@@ -1,7 +1,14 @@
 import { transform } from 'lightningcss';
 import type { Rule } from 'lightningcss';
 import { describe, expect, it } from 'vitest';
-import { buildCss, countStyleRules, orderRisks, separateFileChecks, splitCss } from './css-split';
+import {
+  buildCss,
+  countStyleRules,
+  orderRisks,
+  separateFileChecks,
+  splitCss,
+  stylesheetOrderRisks,
+} from './css-split';
 
 const LAYERS = '@layer flg.tokens,flg.theme,flg.base,flg.components,flg.preferences;';
 
@@ -141,6 +148,12 @@ describe('buildCss', () => {
     expect(countStyleRules(dg)).toBeGreaterThan(300);
     expect(splitCss(core).separate['data-grid.css']).toBe(LAYERS);
     expect(core).not.toContain('{}');
+  });
+
+  // The pages decide about the other risks (tests/visual/css-split.visual.ts). A rule for elements of
+  // any kind meets every rule of the grid there is, so its place is before those in styles.css.
+  it('puts no core rule for any element at all after a rule of the grid that sets the same', () => {
+    expect(stylesheetOrderRisks().filter(({ core }) => !/[.#\w]/.test(core))).toEqual([]);
   });
 });
 

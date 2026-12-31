@@ -488,7 +488,10 @@ async function openHeld(
   // A press on the text of a time is for typing: its list opens with a key.
   if (opener.closest('.flg-time-picker')) await userEvent.keyboard('{Alt>}{ArrowDown}{/Alt}');
   const panel = await waitFor(() => {
-    const open = canvasElement.querySelector<HTMLElement>('.flg-menu:popover-open');
+    // Not the copy of the list before this one, which may still fade.
+    const open = canvasElement.querySelector<HTMLElement>(
+      '.flg-menu:popover-open:not([data-flg-leaving])',
+    );
     expect(open).toHaveAttribute('data-side');
     expect(itemsOf(open!)[2]!.getAnimations()).toHaveLength(1);
     return open!;
@@ -1144,6 +1147,32 @@ const chipsIn = (root: Element) =>
   [...root.querySelectorAll('.flg-select-chips')].map((box) =>
     [...box.querySelectorAll(':scope > .flg-badge')].map((chip) => chip.textContent),
   );
+
+/**
+ * The frame in which a row of tabs measures itself can come late, when the panel around it has
+ * almost its full size, or goes past it on the spring. The chosen tab, far into the row, is brought
+ * to the same place as at full size.
+ */
+export const MeasuresCloseToFullSize: Story = {
+  render: () => (
+    <div>
+      {[1, 0.9972, 0.998, 0.999, 1.001, 1.002, 1.0028].map((scale) => (
+        <div key={scale} style={{ scale: String(scale), width: 340 }}>
+          <SelfMeasuring />
+        </div>
+      ))}
+    </div>
+  ),
+  play: async ({ canvas, canvasElement }) => {
+    await settled(canvasElement);
+    await afterLayout();
+    const [full, ...others] = canvas.getAllByRole('tablist').map((list) => list.scrollLeft);
+    await expect(full).toBeGreaterThan(200);
+    // Whole pixels in Chromium and WebKit.
+    const off = others.filter((left) => Math.abs(left - full!) > 1);
+    await expect(off, `${others.join(', ')}, and ${full} at full size`).toEqual([]);
+  },
+};
 
 /**
  * A Popover or Dialog is scaled down on its first frame, and what measures itself then (the chips of

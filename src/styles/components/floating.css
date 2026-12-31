@@ -1,13 +1,15 @@
-/* How everything that floats next to a trigger opens (spec phase 10 §3.3): it fades in, slides
-   away from the trigger and grows from the side that faces it, in one animation on one curve. A
-   Tooltip only fades and moves 4px, as before. `data-side` and `data-align` are where Floating UI
-   placed it. Every panel here sets each variable on itself: variables are inherited, and a submenu
-   is inside its menu in the DOM, as a tooltip can be inside a popover.
+/* How everything that floats next to a trigger opens and closes (spec phase 10 §3.3): it fades in,
+   slides away from the trigger and grows from the side that faces it, in one animation on one
+   curve, and what fades out on the way back is a copy of it (leaving.css). A Tooltip only fades and
+   moves 4px as it opens, as before, and only fades as it closes. `data-side` and `data-align` are
+   where Floating UI placed it. Every panel here sets each variable on itself: variables are
+   inherited, and a submenu is inside its menu in the DOM, as a tooltip can be inside a popover.
 
    These are animations, not transitions from `@starting-style`: a transition fixes where it starts
    when the panel shows, before Floating UI has flipped it, so a flipped menu would slide the wrong
-   way (spec §3.9). Keyframes that read variables follow `data-side` within the same frame. They
-   have no end of their own, so at rest nothing of them is left on the panel. */
+   way (spec §3.9). Keyframes that read variables follow `data-side` within the same frame. Those of
+   the opening have no end of their own, so at rest nothing of them is left on the panel. Those of
+   the closing have no start: a copy leaves from where its panel was drawn. */
 @layer flg.components {
   :is(.flg-popover, .flg-tooltip, .flg-menu, .flg-date-picker-popup) {
     /* The direction of the slide: -1, 0 or 1 on each axis. */
@@ -17,6 +19,7 @@
     --flg-float-scale: var(--flg-motion-scale);
     /* The curve of the whole opening: the fade, the slide and the growth. */
     --flg-float-ease: var(--flg-ease-spring);
+    --flg-float-leave: var(--flg-duration-exit);
     --flg-float-origin-x: center;
     --flg-float-origin-y: center;
     transform-origin: var(--flg-float-origin-x) var(--flg-float-origin-y);
@@ -25,6 +28,7 @@
     --flg-float-shift: 4px;
     --flg-float-scale: 1;
     --flg-float-ease: var(--flg-ease);
+    --flg-float-leave: var(--flg-duration-fast);
   }
 
   /* The side of the trigger it landed on: it starts towards the trigger, and the edge that faces
@@ -79,6 +83,27 @@
   }
   @keyframes flg-float-in {
     from {
+      opacity: 0;
+      translate: calc(var(--flg-float-x) * var(--flg-float-shift))
+        calc(var(--flg-float-y) * var(--flg-float-shift));
+      scale: var(--flg-float-scale);
+    }
+  }
+
+  /* The copy goes back to where the panel came from. That of a Tooltip stays where it is. */
+  :is(
+      .flg-popover,
+      .flg-tooltip,
+      .flg-menu,
+      .flg-date-picker-popup
+    )[data-flg-leaving]:popover-open {
+    animation: flg-leave-float var(--flg-float-leave) var(--flg-ease-exit) forwards;
+  }
+  .flg-tooltip[data-flg-leaving]:popover-open {
+    animation-name: flg-leave-fade;
+  }
+  @keyframes flg-leave-float {
+    to {
       opacity: 0;
       translate: calc(var(--flg-float-x) * var(--flg-float-shift))
         calc(var(--flg-float-y) * var(--flg-float-shift));

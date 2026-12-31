@@ -2,6 +2,7 @@
 
 import { clsx } from 'clsx';
 import {
+  Component,
   createContext,
   forwardRef,
   useCallback,
@@ -11,10 +12,19 @@ import {
   useRef,
   useState,
 } from 'react';
-import type { DetailsHTMLAttributes, HTMLAttributes, MouseEvent } from 'react';
+import type {
+  DetailsHTMLAttributes,
+  HTMLAttributes,
+  MouseEvent,
+  ReactNode,
+  RefObject,
+} from 'react';
 import { composeEventHandlers } from '../../internal/compose-event-handlers';
 import { ChevronIcon } from '../../internal/icons';
+import { scaleOfPanel } from '../../internal/layout-scale';
 import { mergeRefs } from '../../internal/merge-refs';
+import { ended, msOf, play } from '../../internal/motion';
+import { px } from '../../internal/number';
 import { useControllableState } from '../../internal/use-controllable-state';
 import { useIsoLayoutEffect } from '../../internal/use-iso-layout-effect';
 import { useWriteOnCommit } from '../../internal/use-write-on-commit';
@@ -230,6 +240,156 @@ export const Accordion = forwardRef<HTMLDivElement, AccordionProps>(function Acc
   );
 });
 
+/** The height that the CSS gives what an open item shows; `auto` without it (accordion.css). */
+const HEIGHT = '--flg-accordion-height';
+
+/** An engine whose CSS closes and opens an item at once, and could do so by its height. */
+const needsLengths = () =>
+  typeof CSS !== 'undefined' &&
+  CSS.supports('selector(::details-content)') &&
+  !CSS.supports('interpolate-size', 'allow-keywords');
+
+/**
+ * How tall what an item shows is now, in the pixels of the layout: the item without its trigger,
+ * and without what the app has put around the two. Null for an item that is not drawn.
+ */
+function heightOf(item: HTMLElement): number | null {
+  const trigger = item.querySelector(':scope > summary');
+  const box = item.getBoundingClientRect();
+  if (!trigger || box.width === 0) return null;
+  const scale = scaleOfPanel(item, box.width);
+  const head = trigger.getBoundingClientRect();
+  const own = getComputedStyle(item);
+  const { marginTop, marginBottom } = getComputedStyle(trigger);
+  // A trigger that is stuck is drawn further down than it is laid out, and one whose margin is
+  // outside of the item is laid out at its very top: the shorter way is the one in the layout.
+  const above = Math.min(
+    (head.top - box.top) * scale,
+    px(own.borderTopWidth) + px(own.paddingTop) + px(marginTop),
+  );
+  const below = px(marginBottom) + px(own.paddingBottom) + px(own.borderBottomWidth);
+  return Math.max(0, (box.height - head.height) * scale - above - below);
+}
+
+/** How many items of one commit move, at most: the rest open and close at once. */
+const MOVING = 8;
+/** How many of this commit do. Every snapshot of a commit is taken before its first update. */
+let moving = 0;
+
+interface ItemMotionProps {
+  of: RefObject<HTMLDetailsElement | null>;
+  open: boolean;
+  children: ReactNode;
+}
+
+/**
+ * Goes around an item, and lets it open and close by its height in Firefox and Safari, whose CSS
+ * does not run a height to `auto`: an item that opens has a height in pixels until it is open, and
+ * one that closes sets off from one (spec phase 10 §3.5). Chromium needs nothing of this. A class,
+ * since only `getSnapshotBeforeUpdate` runs while an item that closes still has its height.
+ */
+class ItemMotion extends Component<ItemMotionProps, unknown, number | null> {
+  /** Runs for as long as the transition does, which no browser hands out. It moves nothing. */
+  private clock: Animation | null = null;
+  /** What was made inert while the item closes. */
+  private inert: Element[] = [];
+
+  /** The height that the item sets off from, or null when it does not move. */
+  getSnapshotBeforeUpdate(previous: ItemMotionProps): number | null {
+    const item = this.props.of.current;
+    if (previous.open === this.props.open || !item || moving === MOVING) return null;
+    if (!needsLengths()) return null;
+    // Reduced motion: nothing is measured, and nothing is added.
+    const duration = getComputedStyle(item).getPropertyValue('--flg-duration-normal');
+    if (msOf(duration) === 0) return null;
+    const now = heightOf(item);
+    if (now === null) return null;
+    moving += 1;
+    item.style.setProperty(HEIGHT, `${now}px`);
+    // A transition starts from what the last layout had, and has to find this height there.
+    item.getBoundingClientRect();
+    return now;
+  }
+
+  componentDidUpdate(previous: ItemMotionProps, _state: unknown, now: number | null): void {
+    moving = 0;
+    const item = this.props.of.current;
+    if (previous.open === this.props.open || !item) return;
+    // Whatever moved it until now is over, also when it does not move this time.
+    this.release(item);
+    if (now === null) return;
+    if (item.open) {
+      this.unfold(item, now);
+      return;
+    }
+    // On its way to 0, which is in the CSS. WebKit would stop drawing the content at once.
+    item.setAttribute('data-folding', '');
+    // It is only seen from here on: the focus would be lost in it once it is closed.
+    this.inert = [...item.children].filter(
+      (one) => one.localName !== 'summary' && !one.hasAttribute('inert'),
+    );
+    for (const one of this.inert) one.setAttribute('inert', '');
+    this.releaseLater(item);
+  }
+
+  componentWillUnmount(): void {
+    const item = this.props.of.current;
+    if (item) this.release(item);
+  }
+
+  private unfold(item: HTMLElement, now: number): void {
+    // Measured without the transitions: one that has just started still hides the content.
+    item.setAttribute('data-measuring', '');
+    const full = heightOf(item) ?? now;
+    // The browser may have opened it already (find-in-page): then there is no way to go.
+    const moves = Math.abs(full - now) >= 1;
+    if (moves) {
+      item.style.setProperty(HEIGHT, `${now}px`);
+      item.getBoundingClientRect();
+    }
+    item.removeAttribute('data-measuring');
+    if (!moves) return;
+    item.getBoundingClientRect();
+    item.style.setProperty(HEIGHT, `${full}px`);
+    // Sets off now, with the item that closes for it: a frame apart, what is below would dip.
+    item.getBoundingClientRect();
+    this.releaseLater(item);
+  }
+
+  /** Leaves the item to the CSS once the theme's time is up, whatever its box looks like then. */
+  private releaseLater(item: HTMLElement): void {
+    const clock = play(item, [], { easing: 'ease' });
+    this.clock = clock;
+    if (!clock) {
+      this.release(item);
+      return;
+    }
+    void ended([clock]).then(() => {
+      if (this.clock !== clock) return;
+      const closed = item.hasAttribute('data-folding');
+      // Without the transitions, or the content would take that time again to be hidden.
+      if (closed) item.setAttribute('data-measuring', '');
+      this.release(item);
+      if (!closed) return;
+      item.getBoundingClientRect();
+      item.removeAttribute('data-measuring');
+    });
+  }
+
+  private release(item: HTMLElement): void {
+    this.clock?.cancel();
+    this.clock = null;
+    item.style.removeProperty(HEIGHT);
+    item.removeAttribute('data-folding');
+    for (const one of this.inert) one.removeAttribute('inert');
+    this.inert = [];
+  }
+
+  render(): ReactNode {
+    return this.props.children;
+  }
+}
+
 /** One item: a native `<details>`. */
 export const AccordionItem = forwardRef<HTMLDetailsElement, AccordionItemProps>(
   function AccordionItem({ value, disabled = false, className, ...props }, ref) {
@@ -261,16 +421,18 @@ export const AccordionItem = forwardRef<HTMLDetailsElement, AccordionItemProps>(
     const item = useMemo(() => ({ value, disabled }), [value, disabled]);
     return (
       <ItemContext.Provider value={item}>
-        <details
-          ref={register}
-          name={ctx?.name}
-          open={open}
-          // The user can open an item before hydration; the Accordion reads it back then.
-          suppressHydrationWarning
-          className={clsx('flg-accordion-item', className)}
-          data-disabled={disabled ? '' : undefined}
-          {...props}
-        />
+        <ItemMotion of={itemRef} open={open}>
+          <details
+            ref={register}
+            name={ctx?.name}
+            open={open}
+            // The user can open an item before hydration; the Accordion reads it back then.
+            suppressHydrationWarning
+            className={clsx('flg-accordion-item', className)}
+            data-disabled={disabled ? '' : undefined}
+            {...props}
+          />
+        </ItemMotion>
       </ItemContext.Provider>
     );
   },

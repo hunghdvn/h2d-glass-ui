@@ -1,8 +1,10 @@
 import { useCallback, useContext, useMemo, useRef } from 'react';
-import type { ReactElement } from 'react';
+import type { ReactElement, RefObject } from 'react';
+import { play } from '../../../internal/motion';
 import { useIsoLayoutEffect } from '../../../internal/use-iso-layout-effect';
 import { useWriteOnCommit } from '../../../internal/use-write-on-commit';
 import { EditContext, EditMarksContext, EditViewContext } from '../edit-context';
+import type { FlatRow } from '../engine/flatten';
 import {
   ActiveContext,
   RowsContext,
@@ -14,12 +16,61 @@ import { firstRowIndex, headRowCount } from '../grid-dom';
 import { useDetailIds } from '../hooks/use-detail-ids';
 import { useDraggedRow } from '../hooks/use-drag-view';
 import { useVirtualRows } from '../hooks/use-virtual-rows';
+import type { DataGridKey } from '../types';
 import { DataRow } from './DataRow';
 import { DetailRow } from './DetailRow';
 import { EditForm } from './EditForm';
 import { EmptyRow } from './EmptyRow';
 import { GroupRow } from './GroupRow';
 import { SkeletonRows } from './SkeletonRows';
+
+/** How many details that are opened together slide in, at most: the rest are there at once. */
+const SLIDING = 8;
+
+/**
+ * The details that this commit has opened slide into their places (spec phase 10 §3.8). One that
+ * comes with its row (the first commit, another page, a filter taken off) has been open all along.
+ */
+function useDetailMotion(
+  bodyRef: RefObject<HTMLTableSectionElement | null>,
+  rows: readonly FlatRow<unknown>[],
+  expandedRows: readonly DataGridKey[],
+  detailId: (key: DataGridKey) => string,
+): void {
+  const last = useRef<readonly DataGridKey[] | null>(null);
+  useIsoLayoutEffect(() => {
+    const before = last.current;
+    last.current = expandedRows;
+    if (before === null || before === expandedRows) return;
+    const known = new Set(before);
+    const added = new Set(expandedRows.filter((key) => !known.has(key)));
+    if (added.size === 0) return;
+    let left = SLIDING;
+    for (const flat of rows) {
+      if (left === 0) return;
+      if (flat.kind !== 'detail' || !added.has(flat.key)) continue;
+      left -= 1;
+      const content = bodyRef.current?.querySelector(
+        `[id="${detailId(flat.key)}"] .flg-data-grid-detail-content`,
+      );
+      if (!content) continue;
+      const motion = play(
+        content,
+        [{ opacity: 0, translate: '0 calc(-1 * var(--flg-motion-shift))' }, { translate: '0 0' }],
+        { easing: 'spring' },
+      );
+      // Reduced motion, or an engine that cannot: the same for every one of them.
+      if (!motion) return;
+    }
+  }, [bodyRef, rows, expandedRows, detailId]);
+  // An `<Activity>` that shows the grid again opens nothing.
+  useIsoLayoutEffect(
+    () => () => {
+      last.current = null;
+    },
+    [],
+  );
+}
 
 /**
  * The rows. A stripe is on the even rows of the list and not on the even children of the `<tbody>`,
@@ -40,7 +91,7 @@ import { SkeletonRows } from './SkeletonRows';
 export function Body() {
   const { variant, layoutColumns, filler, virtual, filterRow, rowReorder } = useGridContext();
   const draggedRow = useDraggedRow(rowReorder?.view);
-  const { rows, rowReactKeys, placeholder, emptyContent } = useContext(RowsContext);
+  const { rows, rowReactKeys, expandedRows, placeholder, emptyContent } = useContext(RowsContext);
   const { chosen } = useContext(SelectionViewContext);
   const active = useContext(ActiveContext);
   const edited = useContext(EditViewContext);
@@ -50,6 +101,7 @@ export function Body() {
   const windowOf = useContext(VirtualContext);
   const bodyRef = useRef<HTMLTableSectionElement>(null);
   const detailId = useDetailIds();
+  useDetailMotion(bodyRef, rows, expandedRows, detailId);
   // Whether a row is a group row, for the offsets of the window: new with the list, as the rows are.
   const isGroup = useCallback((index: number) => rows[index]?.kind === 'group', [rows]);
   // The row being edited stays drawn, as the one that has the keyboard does: an editor never unmounts under a

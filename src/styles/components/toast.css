@@ -38,6 +38,7 @@
     right: 16px;
   }
   .flg-toaster[data-position$='left'] {
+    --flg-toast-leave: -1;
     left: 16px;
   }
   /* The newest sits nearest the edge: last in the DOM at the bottom, first at the top. The DOM order
@@ -93,6 +94,19 @@
     }
     .flg-toaster[data-position^='top'] .flg-toast {
       translate: 0 calc(-2 * var(--flg-motion-shift));
+    }
+  }
+  /* A toast that has closed slides out over the side it is next to: a copy of the region does, with
+     that toast alone in it (spec phase 10 §3.3). It is new on the page, and must not slide in
+     first. */
+  .flg-toaster[data-flg-leaving] .flg-toast {
+    transition: none;
+    animation: flg-leave-toast var(--flg-duration-exit) var(--flg-ease-exit) forwards;
+  }
+  @keyframes flg-leave-toast {
+    to {
+      opacity: 0;
+      translate: calc(3 * var(--flg-motion-shift) * var(--flg-toast-leave, 1)) 0;
     }
   }
   .flg-toast::before {

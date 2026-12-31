@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
 import type { CSSProperties } from 'react';
-import { expect, fn, spyOn, userEvent, waitFor, within } from 'storybook/test';
+import { expect, fireEvent, fn, spyOn, userEvent, waitFor, within } from 'storybook/test';
 import {
   CopyIcon,
   EditIcon,
@@ -531,6 +531,29 @@ export const Submenu: Story = {
     }
     await waitFor(() => expect(sub.matches(':popover-open')).toBe(false));
     await expect(moveTo).toHaveAttribute('aria-expanded', 'false');
+  },
+};
+
+/**
+ * A pointer that comes over the trigger opens the submenu after a moment. A click that opens it sooner
+ * ends that wait: closed again within the moment, the submenu stays closed.
+ */
+export const SubmenuClosedAtOnce: Story = {
+  ...Submenu,
+  tags: ['no-visual'],
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole('button'));
+    const moveTo = canvas.getByRole('menuitem', { name: 'Move to' });
+    const sub = document.getElementById(moveTo.nextElementSibling!.id)!;
+    // One task, however slow the browser: less than the moment.
+    fireEvent.pointerMove(moveTo, { pointerType: 'mouse' });
+    fireEvent.click(moveTo);
+    const opened = sub.matches(':popover-open');
+    fireEvent.keyDown(sub, { key: 'ArrowLeft' });
+    await expect(opened).toBe(true);
+    await expect(sub.matches(':popover-open')).toBe(false);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await expect(sub.matches(':popover-open')).toBe(false);
   },
 };
 

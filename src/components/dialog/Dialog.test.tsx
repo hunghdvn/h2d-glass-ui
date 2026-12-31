@@ -14,23 +14,36 @@ import type { ComponentProps, ReactElement } from 'react';
 import { createPortal } from 'react-dom';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CONTROL_SELECTOR } from '../../internal/controls';
+import { dropCopy, showCopy, takeCopy } from '../../internal/leaving';
 import { WARN_PREFIX, resetDevWarnings } from '../../internal/warn';
 import { getTopModal } from '../../internal/modal-stack';
 import { Drawer, DrawerContent } from '../drawer/Drawer';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from './Dialog';
 
+// jsdom has no top layer, so nothing would be copied: what is asked for, and when, is tested here.
+vi.mock('../../internal/leaving', () => ({
+  takeCopy: vi.fn(),
+  showCopy: vi.fn(),
+  keepCopy: vi.fn(),
+  dropCopy: vi.fn(),
+}));
+
 // jsdom has no showModal(). This stand-in is just enough for the state logic: it toggles `open` and,
-// like a browser, fires `close` in a later task rather than at once.
+// like a browser, fires `beforetoggle` just before that, and `close` in a later task.
+const beforeToggle = (dialog: HTMLDialogElement, newState: 'open' | 'closed') =>
+  dialog.dispatchEvent(Object.assign(new Event('beforetoggle'), { newState }));
 const original = {
   showModal: HTMLDialogElement.prototype.showModal,
   close: HTMLDialogElement.prototype.close,
 };
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+    beforeToggle(this, 'open');
     this.setAttribute('open', '');
   };
   HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
     if (!this.hasAttribute('open')) return;
+    beforeToggle(this, 'closed');
     this.removeAttribute('open');
     setTimeout(() => this.dispatchEvent(new Event('close')), 0);
   };
@@ -175,6 +188,106 @@ describe('Dialog', () => {
       </Dialog>,
     );
     expect(getByTestId('header').innerHTML).toBe('<h2>Notice</h2>');
+  });
+});
+
+describe('the copy that fades as a Dialog closes', () => {
+  /** Every call, in order; a copy with what the dialog said when it was taken. */
+  let calls: string[];
+  // As the real ones: only a dialog that is still open is copied, and a copy is shown once.
+  beforeEach(() => {
+    calls = [];
+    const taken = new Set<HTMLElement>();
+    vi.mocked(takeCopy).mockImplementation((dialog) => {
+      if (!dialog.hasAttribute('open')) return false;
+      calls.push(`take ${dialog.textContent}`);
+      taken.add(dialog);
+      return true;
+    });
+    vi.mocked(showCopy).mockImplementation((dialog) => {
+      if (taken.delete(dialog)) calls.push(getTopModal()?.dialog === dialog ? 'show' : 'too late');
+    });
+    vi.mocked(dropCopy).mockImplementation((dialog) => {
+      taken.delete(dialog);
+      calls.push('drop');
+    });
+  });
+  afterEach(() => {
+    vi.mocked(takeCopy).mockReset();
+    vi.mocked(showCopy).mockReset();
+    vi.mocked(dropCopy).mockReset();
+  });
+
+  const content = (
+    <DialogContent>
+      <DialogTitle>Edit profile</DialogTitle>
+    </DialogContent>
+  );
+  const page = (open: boolean) => <Dialog open={open}>{content}</Dialog>;
+  const nextFrame = () =>
+    act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+  /** Until the `close` event has come, a task later, and React has done what it says. */
+  const afterClose = () => act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+
+  it('is taken when the browser closes it, with all that is in it, and shown in the next frame', async () => {
+    const { container } = render(<Dialog defaultOpen>{content}</Dialog>);
+    const dialog = container.querySelector('dialog')!;
+    calls = [];
+    // What a `<form method="dialog">` does, and Chromium on a repeated Esc. Here the frame is drawn
+    // before the `close` event comes.
+    beforeToggle(dialog, 'closed');
+    // Not shown sooner: the browser has not closed the dialog yet.
+    expect(calls).toEqual(['take Edit profile']);
+    expect(takeCopy).toHaveBeenCalledWith(dialog);
+    dialog.removeAttribute('open');
+    await nextFrame();
+    expect(calls).toEqual(['take Edit profile', 'show']);
+    // React hears of it afterwards, and takes the content out: no second copy for that.
+    act(() => void dialog.dispatchEvent(new Event('close')));
+    expect(dialog.querySelector('.flg-dialog-panel')).toBeNull();
+    expect(calls).toEqual(['take Edit profile', 'show']);
+  });
+
+  it('is taken by the update that closes it, once, though the browser tells of that close too', async () => {
+    const { container, rerender } = render(page(true));
+    calls = [];
+    rerender(page(false));
+    expect(calls).toEqual(['take Edit profile', 'show']);
+    expect(container.querySelector('dialog')).not.toHaveAttribute('open');
+    await nextFrame();
+    await afterClose();
+    expect(calls).toEqual(['take Edit profile', 'show']);
+    expect(takeCopy).toHaveBeenCalledTimes(1);
+  });
+
+  it('is taken once when an open dialog is unmounted', async () => {
+    const { unmount } = render(page(true));
+    calls = [];
+    unmount();
+    await nextFrame();
+    await afterClose();
+    expect(calls).toEqual(['take Edit profile', 'show']);
+  });
+
+  // Of two things in the top layer, the one that came last is above. The toasts leave the dialog as
+  // it goes off the modal stack, and a copy above them would blur them.
+  it('is shown before the toasts go back to the page, also when `close` comes before the frame', async () => {
+    const { container } = render(<Dialog defaultOpen>{content}</Dialog>);
+    calls = [];
+    act(() => container.querySelector('dialog')!.close());
+    await afterClose();
+    await nextFrame();
+    expect(calls).toEqual(['take Edit profile', 'show']);
+  });
+
+  it('is dropped before the dialog opens again', () => {
+    const { container, rerender } = render(page(false));
+    const dialog = container.querySelector('dialog')!;
+    dialog.addEventListener('beforetoggle', (event) => calls.push((event as ToggleEvent).newState));
+    calls = [];
+    rerender(page(true));
+    expect(calls).toEqual(['drop', 'open']);
+    expect(dropCopy).toHaveBeenCalledWith(dialog);
   });
 });
 

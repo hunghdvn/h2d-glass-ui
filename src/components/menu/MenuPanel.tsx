@@ -10,6 +10,7 @@ import type {
 } from 'react';
 import { composeEventHandlers } from '../../internal/compose-event-handlers';
 import { isOverRestingBox } from '../../internal/layout-scale';
+import { Leaving } from '../../internal/leaving-frame';
 import { mergeRefs } from '../../internal/merge-refs';
 import { staggerIn } from '../../internal/motion';
 import { focusNext, hasModifier } from '../../internal/roving';
@@ -209,25 +210,27 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
 
   return (
     <MenuLevelContext.Provider value={level}>
-      <div
-        ref={mergedRef}
-        popover="auto"
-        role="menu"
-        tabIndex={-1}
-        data-side={side}
-        data-align={align}
-        {...props}
-        id={contentId}
-        className={clsx('flg-surface flg-menu', className)}
-        onKeyDown={composeEventHandlers(onKeyDown, handleKeyDown)}
-        onKeyDownCapture={composeEventHandlers(onKeyDownCapture, handleKeyDownCapture)}
-        onPointerEnter={composeEventHandlers(onPointerEnter, handlePointerEnter)}
-        onPointerMove={composeEventHandlers(onPointerMove, handlePointerMove)}
-        onPointerLeave={composeEventHandlers(onPointerLeave, handlePointerLeave)}
-        onBlur={composeEventHandlers(onBlur, handleBlur)}
-      >
-        {children}
-      </div>
+      <Leaving of={contentRef} open={open}>
+        <div
+          ref={mergedRef}
+          popover="auto"
+          role="menu"
+          tabIndex={-1}
+          data-side={side}
+          data-align={align}
+          {...props}
+          id={contentId}
+          className={clsx('flg-surface flg-menu', className)}
+          onKeyDown={composeEventHandlers(onKeyDown, handleKeyDown)}
+          onKeyDownCapture={composeEventHandlers(onKeyDownCapture, handleKeyDownCapture)}
+          onPointerEnter={composeEventHandlers(onPointerEnter, handlePointerEnter)}
+          onPointerMove={composeEventHandlers(onPointerMove, handlePointerMove)}
+          onPointerLeave={composeEventHandlers(onPointerLeave, handlePointerLeave)}
+          onBlur={composeEventHandlers(onBlur, handleBlur)}
+        >
+          {children}
+        </div>
+      </Leaving>
     </MenuLevelContext.Provider>
   );
 });

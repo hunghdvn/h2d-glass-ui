@@ -977,7 +977,8 @@ describe('the double press on a handle', () => {
     Object.defineProperty(Range.prototype, 'getBoundingClientRect', {
       configurable: true,
       value(this: Range) {
-        return { width: (this.startContainer.textContent ?? '').length * 8 };
+        const width = (this.startContainer.textContent ?? '').length * 8;
+        return { left: 0, right: width, width };
       },
     });
     const sizes = (element: HTMLElement) => {

@@ -14,6 +14,7 @@ import { markPart } from '../../internal/collect-children';
 import { dataAttr } from '../../internal/data-attr';
 import { markAsFieldControl, useFieldContext, useFieldProps } from '../../internal/field-context';
 import { BoxCheckIcon, CheckIcon, ChevronIcon } from '../../internal/icons';
+import { Leaving } from '../../internal/leaving-frame';
 import { readRows } from '../../internal/list-rows';
 import type { ListParts, Option, Row } from '../../internal/list-rows';
 import { mergeRefs } from '../../internal/merge-refs';
@@ -534,22 +535,24 @@ export const Select = markAsFieldControl(
             </option>
           ))}
         </select>
-        {/* No focus here either: the trigger keeps it (see the options). */}
-        {/* eslint-disable-next-line jsx-a11y/interactive-supports-focus */}
-        <div
-          ref={contentRef}
-          popover="auto"
-          role="listbox"
-          id={listboxId}
-          className="flg-surface flg-menu flg-select-listbox"
-          aria-multiselectable={multiple || undefined}
-          aria-label={label}
-          aria-labelledby={labelledBy}
-          // Focus stays on the trigger: a press in the listbox must not take it.
-          onMouseDown={(event) => event.preventDefault()}
-        >
-          {renderRows(rows)}
-        </div>
+        <Leaving of={contentRef} open={open}>
+          {/* No focus here either: the trigger keeps it (see the options). */}
+          {/* eslint-disable-next-line jsx-a11y/interactive-supports-focus */}
+          <div
+            ref={contentRef}
+            popover="auto"
+            role="listbox"
+            id={listboxId}
+            className="flg-surface flg-menu flg-select-listbox"
+            aria-multiselectable={multiple || undefined}
+            aria-label={label}
+            aria-labelledby={labelledBy}
+            // Focus stays on the trigger: a press in the listbox must not take it.
+            onMouseDown={(event) => event.preventDefault()}
+          >
+            {renderRows(rows)}
+          </div>
+        </Leaving>
       </div>
     );
   }),

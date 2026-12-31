@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MouseEvent, RefObject } from 'react';
 import { focusFirst, isVisible, returnFocus } from '../../internal/focus';
 import { lockScroll } from '../../internal/lock-scroll';
 import { getTopModal } from '../../internal/modal-stack';
 import { hasOpenPopover } from '../../internal/popover';
+import { ended } from '../../internal/motion';
 import { isComposing } from '../../internal/roving';
 import { useIsoLayoutEffect } from '../../internal/use-iso-layout-effect';
+import { useWriteOnCommit } from '../../internal/use-write-on-commit';
 import { devWarn } from '../../internal/warn';
 import type { AppShellSetOpenOptions } from './app-shell-context';
 
@@ -32,6 +34,11 @@ export interface SheetOptions {
 export interface Sheet {
   /** Whether the sheet is open on a narrow screen: the one state in which it does anything. */
   modal: boolean;
+  /**
+   * Whether the sheet has closed and is still on its way out. Nothing about it is open by then: this
+   * is only for what is drawn.
+   */
+  closing: boolean;
   setOpen: (open: boolean, options?: AppShellSetOpenOptions) => void;
   /** Shuts out a part that mounts while the sheet is open, as the others are; returns the release. */
   shutOutLate: (element: HTMLElement) => () => void;
@@ -51,6 +58,9 @@ export interface Sheet {
  * is; only focus that the wide frame does not show (the close button, which goes with the sheet, or
  * the head of an S2 sidebar) is taken to the trigger. Which close it was is decided when the sheet
  * is put away, from the window itself, as the effect that follows the window runs after that.
+ *
+ * A close on a narrow screen is over at once in all of that, and the sheet alone lags behind: it is
+ * `closing` while it slides out, still drawn and `inert`.
  */
 export function useSheet({
   open,
@@ -64,6 +74,35 @@ export function useSheet({
   // The sheet: the sidebar as a modal layer. On a wide screen `open` does nothing, and a parent that
   // keeps it true there gets the sheet back when the window narrows.
   const modal = open && !isWide;
+  // Whether a sheet that was shown is still drawn. It is known before the render that closes the
+  // sheet, so the commit which drops `data-open` already says that the sheet is on its way out: a
+  // sidebar that was out of the layout for one style recalc would have nothing to slide from. (A
+  // state set while rendering would do too, but React 18 then loses track of what `useMediaQuery`
+  // last read, and misses the next change of the window.) A window that grew wide has the sidebar
+  // back in the grid instead.
+  const [drawn, setDrawn] = useState(false);
+  const closing = drawn && !modal && !isWide;
+  // The sidebar while the shell holds it inert, on its way out.
+  const leaving = useRef<HTMLElement | null>(null);
+  const shutLeaving = useCallback((element: HTMLElement) => {
+    if (element.inert) return;
+    element.inert = true;
+    leaving.current = element;
+  }, []);
+  const releaseLeaving = useCallback(() => {
+    if (leaving.current) leaving.current.inert = false;
+    leaving.current = null;
+  }, []);
+  // A window that is wide has no way out to wait for.
+  useIsoLayoutEffect(() => {
+    if (isWide) setDrawn(false);
+  }, [isWide]);
+  // The query of this commit, for the sheet's cleanup: its own is that of the commit that showed the
+  // sheet, and a new `breakpoint` can be what makes the window a wide one.
+  const queryNow = useRef(wideQuery);
+  useWriteOnCommit(() => {
+    queryNow.current = wideQuery;
+  });
   // What the shell made inert, so it releases that and nothing the caller made inert.
   const inerted = useRef(new Set<HTMLElement>());
   const modalRef = useRef(false);
@@ -152,6 +191,9 @@ export function useSheet({
     const shown = modal && !window.matchMedia?.(wideQuery).matches;
     modalRef.current = shown;
     if (!shown) return undefined;
+    // This effect also runs again with the sheet still open (another breakpoint), after a cleanup
+    // that took it for a close.
+    releaseLeaving();
     // A sheet that shows starts with the focus going back, whatever opened it: the trigger, the
     // context, or a parent that set `open` itself.
     keepFocus.current = false;
@@ -183,6 +225,10 @@ export function useSheet({
     }
     const release = lockScroll();
     if (sidebar) focusFirst(sidebar);
+    // Where nothing says what is moving (jsdom), there is no way out to draw, and a close does all
+    // there is to do in its own commit. A sidebar that is not there yet goes by the shell.
+    const slides = typeof (sidebar ?? shell)?.getAnimations === 'function';
+    if (slides) setDrawn(true);
 
     const onKeyDown = (event: KeyboardEvent) => {
       // While text is being composed, Esc is the input method's: it cancels the candidates.
@@ -206,23 +252,59 @@ export function useSheet({
       const keep = keepFocus.current;
       opener.current = null;
       keepFocus.current = false;
-      if (keep || unmounting.current) return;
-      const visible = firstVisible(triggers.current);
+      if (unmounting.current) return;
       // The cleanup runs in the commit that hides the sheet, before the effect that follows the
       // window: the window itself says whether it grew wide. Focus that the wide frame no longer
       // shows (the close button, gone with the sheet; the head of an S2 sidebar, brand link and
       // all, which is `display: none` there) is lost, and an engine may keep it on the hidden
       // element rather than drop it to the body: either way it is taken to the trigger.
-      if (window.matchMedia?.(wideQuery).matches) {
+      if (window.matchMedia?.(queryNow.current).matches) {
+        if (keep) return;
         const active = document.activeElement;
         if (active === null || active === document.body || !isVisible(active)) {
-          visible?.focus({ preventScroll: true });
+          firstVisible(triggers.current)?.focus({ preventScroll: true });
         }
         return;
       }
-      returnFocus(from?.isConnected ? from : visible, sidebar, visible);
+      const gone = root.current?.querySelector<HTMLElement>(':scope > .flg-app-shell-sidebar');
+      // A trigger in a sidebar that is going to slide is still shown now, and is about to go with it.
+      const visible = firstVisible(
+        [...triggers.current].filter((one) => !(slides && gone?.contains(one))),
+      );
+      if (!keep) returnFocus(from?.isConnected ? from : visible, sidebar, visible);
+      // A sidebar that stays drawn while it slides out has to be shut before React, later in this
+      // commit, gives the focus back to the element that had it: it would take it from the trigger.
+      // Focus still in it is let go, as it is when the sidebar leaves the layout at once.
+      if (!gone || !slides) return;
+      shutLeaving(gone);
+      const held = document.activeElement;
+      if (held instanceof HTMLElement && gone.contains(held)) held.blur();
     };
-  }, [modal, setOpen, wideQuery, root, skipLink, triggers]);
+  }, [modal, setOpen, wideQuery, root, skipLink, triggers, shutLeaving, releaseLeaving]);
 
-  return { modal, setOpen, shutOutLate, onScrimPointerDown, onScrimClick };
+  // The way out. Declared after the sheet's effect, which sends the focus away first. Asking the
+  // sidebar for its animations starts the transition; where there is none (0ms), the state is set
+  // again before the browser paints. Only the sidebar's own are waited for, and none that never ends;
+  // the scrim fades for as long as the sidebar slides.
+  useIsoLayoutEffect(() => {
+    if (!closing) return undefined;
+    const sidebar = root.current?.querySelector<HTMLElement>(':scope > .flg-app-shell-sidebar');
+    if (sidebar) shutLeaving(sidebar);
+    const running = (sidebar?.getAnimations() ?? []).filter(
+      (animation) => animation.effect?.getComputedTiming().endTime !== Number.POSITIVE_INFINITY,
+    );
+    let current = true;
+    if (running.length === 0) setDrawn(false);
+    else {
+      void ended(running).then(() => {
+        if (current) setDrawn(false);
+      });
+    }
+    return () => {
+      current = false;
+      releaseLeaving();
+    };
+  }, [closing, root, shutLeaving, releaseLeaving]);
+
+  return { modal, closing, setOpen, shutOutLate, onScrimPointerDown, onScrimClick };
 }

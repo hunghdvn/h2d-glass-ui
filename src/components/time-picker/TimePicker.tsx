@@ -13,6 +13,7 @@ import { composeEventHandlers } from '../../internal/compose-event-handlers';
 import { checkedLimits, checkedTime, checkedTimeOptions } from '../../internal/date-props';
 import { markAsFieldControl } from '../../internal/field-context';
 import { ClockIcon } from '../../internal/icons';
+import { Leaving } from '../../internal/leaving-frame';
 import { staggerIn } from '../../internal/motion';
 import { PickerFrame } from '../../internal/picker-frame';
 import { hasModifier, isComposing } from '../../internal/roving';
@@ -415,23 +416,25 @@ export const TimePicker = markAsFieldControl(
         error={ownError}
         region={region}
       >
-        <TimeList
-          ref={contentRef}
-          id={listId}
-          popover="auto"
-          aria-label={labels?.list ?? 'Choose time'}
-          slots={open ? slots : NO_SLOTS}
-          value={value}
-          active={current}
-          locale={locale}
-          hourCycle={hourCycle}
-          // A scroller is a Tab stop in Firefox: Tab from the input would land here and the list would
-          // send the focus back. The input keeps the focus, so the list is never one.
-          tabIndex={-1}
-          isUnavailable={(slot) => unavailable(timeOf(slot))}
-          onChoose={choose}
-          onMouseDown={keepFocus}
-        />
+        <Leaving of={contentRef} open={open}>
+          <TimeList
+            ref={contentRef}
+            id={listId}
+            popover="auto"
+            aria-label={labels?.list ?? 'Choose time'}
+            slots={open ? slots : NO_SLOTS}
+            value={value}
+            active={current}
+            locale={locale}
+            hourCycle={hourCycle}
+            // A scroller is a Tab stop in Firefox: Tab from the input would land here and the list
+            // would send the focus back. The input keeps the focus, so the list is never one.
+            tabIndex={-1}
+            isUnavailable={(slot) => unavailable(timeOf(slot))}
+            onChoose={choose}
+            onMouseDown={keepFocus}
+          />
+        </Leaving>
       </PickerFrame>
     );
   }),

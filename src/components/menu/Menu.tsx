@@ -29,6 +29,7 @@ import { dataAttr } from '../../internal/data-attr';
 import { hasContent } from '../../internal/has-content';
 import { CheckIcon, ChevronIcon } from '../../internal/icons';
 import { isOverRestingBox, restingBox } from '../../internal/layout-scale';
+import { dropCopy } from '../../internal/leaving';
 import { mergeRefs } from '../../internal/merge-refs';
 import { resolveLazy } from '../../internal/react-lazy';
 import { hasKeys, hasNoKey } from '../../internal/shortcut-format';
@@ -557,6 +558,10 @@ export const MenuSubTrigger = forwardRef<HTMLDivElement, MenuSubTriggerProps>(
 
     const openSub = (focus: FocusOnOpen) => {
       if (!sub) return;
+      // The wait of the pointer is over: left running, it would open a submenu that has been closed
+      // since.
+      clearTimeout(timer.current);
+      timer.current = undefined;
       sub.focusOnOpen.current = focus;
       if (!sub.open) {
         sub.setOpen(true);
@@ -569,8 +574,15 @@ export const MenuSubTrigger = forwardRef<HTMLDivElement, MenuSubTriggerProps>(
       // usePopover shows it again once that `toggle` arrives.
       if (content && !content.matches(':popover-open')) {
         sub.pendingToggle.current = false;
+        // Taken as it closed, to fade in the next frame.
+        dropCopy(content);
         try {
           content.showPopover();
+          // Firefox starts the way in again. One that had begun before the press goes on.
+          for (const one of content.getAnimations?.() ?? []) {
+            const { animationName } = one as Partial<CSSAnimation>;
+            if (animationName === 'flg-float-in' && !one.currentTime) one.finish();
+          }
         } catch {
           // Shown again by usePopover once the `toggle` arrives.
         }

@@ -25,6 +25,7 @@ import {
 } from '../../internal/field-context';
 import { CalendarIcon } from '../../internal/icons';
 import { joinIds } from '../../internal/join-ids';
+import { Leaving } from '../../internal/leaving-frame';
 import { mergeRefs } from '../../internal/merge-refs';
 import { isComposing } from '../../internal/roving';
 import { useAnnounce } from '../../internal/use-announce';
@@ -882,46 +883,48 @@ export const DateRangePicker = markAsFieldControl(
         ) : null}
         {startHidden}
         {endHidden}
-        {/* The keys and presses are the calendar's and the presets'; the popup (a dialog, by
-            `dialog.popup`) sees the focus come and go, and an Esc that drops a start. */}
-        <div
-          {...dialog.popup}
-          aria-label={labels?.dialog ?? 'Choose dates'}
-          className="flg-surface flg-date-picker-popup flg-date-range-popup"
-          {...popup.popupProps(partBlur)}
-        >
-          {open ? (
-            <RangePopupBody
-              popup={popup}
-              presetsId={presetsId}
-              presetsLabel={presetsLabel}
-              chipsRef={chipsRef}
-              onChoosePreset={applyPreset}
-            >
-              <CalendarView
-                mode="range"
-                value={value}
-                pending={pending}
-                // A popup open while read-only takes no press: no start waits in it.
-                onPendingChange={(next) => {
-                  if (next === null || !readOnly) setPending(next);
-                }}
-                isLocked={isLocked}
-                onComplete={chooseRange}
-                defaultFocus={focusDay ?? undefined}
-                defaultMonth={defaultMonth}
-                numberOfMonths={popup.months}
-                min={min}
-                max={max}
-                isDateUnavailable={isDateUnavailable}
-                weekStartsOn={weekStartsOn}
-                locale={locale}
-                today={today ?? undefined}
-                labels={labels}
-              />
-            </RangePopupBody>
-          ) : null}
-        </div>
+        <Leaving of={contentRef} open={open}>
+          {/* The keys and presses are the calendar's and the presets'; the popup (a dialog, by
+              `dialog.popup`) sees the focus come and go, and an Esc that drops a start. */}
+          <div
+            {...dialog.popup}
+            aria-label={labels?.dialog ?? 'Choose dates'}
+            className="flg-surface flg-date-picker-popup flg-date-range-popup"
+            {...popup.popupProps(partBlur)}
+          >
+            {open ? (
+              <RangePopupBody
+                popup={popup}
+                presetsId={presetsId}
+                presetsLabel={presetsLabel}
+                chipsRef={chipsRef}
+                onChoosePreset={applyPreset}
+              >
+                <CalendarView
+                  mode="range"
+                  value={value}
+                  pending={pending}
+                  // A popup open while read-only takes no press: no start waits in it.
+                  onPendingChange={(next) => {
+                    if (next === null || !readOnly) setPending(next);
+                  }}
+                  isLocked={isLocked}
+                  onComplete={chooseRange}
+                  defaultFocus={focusDay ?? undefined}
+                  defaultMonth={defaultMonth}
+                  numberOfMonths={popup.months}
+                  min={min}
+                  max={max}
+                  isDateUnavailable={isDateUnavailable}
+                  weekStartsOn={weekStartsOn}
+                  locale={locale}
+                  today={today ?? undefined}
+                  labels={labels}
+                />
+              </RangePopupBody>
+            ) : null}
+          </div>
+        </Leaving>
         {ownError ? (
           <p id={ownError.id} className="flg-field-error">
             {ownError.message}

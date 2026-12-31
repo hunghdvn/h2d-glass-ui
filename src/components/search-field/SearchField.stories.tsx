@@ -860,7 +860,9 @@ export const HeaderRulesLeavePopoversAlone: Story = {
         // The popover of this place, once React has moved it: until then the one of the other place
         // is still open.
         const panel = await waitFor(() => {
-          const open = canvasElement.querySelector<HTMLElement>('.flg-popover:popover-open');
+          const open = canvasElement.querySelector<HTMLElement>(
+            '.flg-popover:popover-open:not([data-flg-leaving])',
+          );
           expect(open, where).not.toBeNull();
           expect(header(canvasElement).contains(open), where).toBe(where === 'header');
           return open!;

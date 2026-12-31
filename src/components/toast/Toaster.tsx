@@ -2,6 +2,7 @@
 
 import { clsx } from 'clsx';
 import {
+  Component,
   useCallback,
   forwardRef,
   useEffect,
@@ -11,14 +12,18 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import type { FocusEvent, HTMLAttributes, KeyboardEvent } from 'react';
+import type { FocusEvent, HTMLAttributes, KeyboardEvent, ReactNode, RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { composeEventHandlers } from '../../internal/compose-event-handlers';
 import { isEditable } from '../../internal/editable';
 import { returnFocus } from '../../internal/focus';
 import { CloseIcon, STATUS_WORDS, StatusIcon } from '../../internal/icons';
+import { showCopy, takeCopy } from '../../internal/leaving';
+import { glide, placesOf } from '../../internal/list-motion';
+import type { Places } from '../../internal/list-motion';
 import { mergeRefs } from '../../internal/merge-refs';
 import { getTopModal, subscribeModals } from '../../internal/modal-stack';
+import { msOf } from '../../internal/motion';
 import { hasModifier } from '../../internal/roving';
 import { useIsoLayoutEffect } from '../../internal/use-iso-layout-effect';
 import { devWarn } from '../../internal/warn';
@@ -143,6 +148,72 @@ function ToastItem({ entry, labels, register, moved }: ToastItemProps) {
       </button>
     </li>
   );
+}
+
+interface ToastMotionProps {
+  region: RefObject<HTMLElement | null>;
+  /** The element of each toast, by id. */
+  items: RefObject<Map<string, HTMLLIElement>>;
+  /** Every toast, those that wait for room too. */
+  toasts: readonly ToastEntry[];
+  /** The toasts in the region, oldest first. */
+  visible: readonly ToastEntry[];
+  children: ReactNode;
+}
+
+/** What one update does to the toasts that were there before it. */
+interface ToastMoves {
+  /** Those that have closed and have a copy. */
+  closed: HTMLElement[];
+  /** Where those that stay were drawn. */
+  places: Places;
+  /** How long they wait there, in ms. */
+  delay: number;
+}
+
+/**
+ * Goes around the toasts. A copy of one that closes slides out, and then the others slide to their
+ * new places (spec phase 10 §3.3). A class, since only `getSnapshotBeforeUpdate` runs while the
+ * closed toast is still there. It is inside the region, which is a new element each time it goes
+ * into a Dialog or comes back: this is a new one too by then, so no toast leaves or moves for that.
+ */
+class ToastMotion extends Component<ToastMotionProps, unknown, ToastMoves | null> {
+  getSnapshotBeforeUpdate(previous: ToastMotionProps): ToastMoves | null {
+    const { region, items, toasts, visible } = this.props;
+    const before = previous.visible;
+    // The layout is read below, so only when a toast comes, goes or changes places, and not for
+    // another render, or for one that is updated.
+    const same =
+      visible.length === before.length &&
+      visible.every((entry, index) => entry.id === before[index]!.id);
+    if (same || !region.current) return null;
+    const has = (list: readonly ToastEntry[], id: string) => list.some((entry) => entry.id === id);
+    const closed: HTMLElement[] = [];
+    const staying: HTMLElement[] = [];
+    for (const { id } of before) {
+      const item = items.current.get(id);
+      if (!item) continue;
+      if (has(visible, id)) staying.push(item);
+      // One that only waits for room again has not closed: a smaller `max` does that.
+      else if (!has(toasts, id) && takeCopy(item, region.current)) closed.push(item);
+    }
+    // The others wait until the copies are out, since a copy would lie over what comes in its
+    // place. They do not wait when another toast comes in as well: it would slide in over one that
+    // has not moved yet.
+    const waits = closed.length > 0 && visible.every(({ id }) => has(before, id));
+    const exit = getComputedStyle(region.current).getPropertyValue('--flg-duration-exit');
+    return { closed, places: placesOf(staying), delay: waits ? msOf(exit) : 0 };
+  }
+
+  componentDidUpdate(_previous: ToastMotionProps, _state: unknown, moves: ToastMoves | null): void {
+    if (!moves) return;
+    for (const item of moves.closed) showCopy(item);
+    glide(moves.places, moves.delay);
+  }
+
+  render(): ReactNode {
+    return this.props.children;
+  }
 }
 
 /**
@@ -490,17 +561,19 @@ export const Toaster = forwardRef<HTMLElement, ToasterProps>(function Toaster(
       }}
       onKeyDown={composeEventHandlers(userKeyDown, handleKeyDown)}
     >
-      <ol className="flg-toaster-list" aria-live="polite">
-        {onScreen.map((entry) => (
-          <ToastItem
-            key={entry.id}
-            entry={entry}
-            labels={labels}
-            register={register}
-            moved={move.moved.has(entry.id)}
-          />
-        ))}
-      </ol>
+      <ToastMotion region={regionRef} items={items} toasts={state.toasts} visible={visible}>
+        <ol className="flg-toaster-list" aria-live="polite">
+          {onScreen.map((entry) => (
+            <ToastItem
+              key={entry.id}
+              entry={entry}
+              labels={labels}
+              register={register}
+              moved={move.moved.has(entry.id)}
+            />
+          ))}
+        </ol>
+      </ToastMotion>
       {/* Each error is atomic, not the whole region: a new error announces only itself, and an
           updated one is read whole. */}
       <div className="flg-visually-hidden" aria-live="assertive">

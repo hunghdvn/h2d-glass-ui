@@ -23,6 +23,8 @@ import type {
 } from 'react';
 import { composeEventHandlers } from '../../internal/compose-event-handlers';
 import { focusFirst, returnFocus } from '../../internal/focus';
+import { dropCopy, showCopy, takeCopy } from '../../internal/leaving';
+import { Leaving } from '../../internal/leaving-frame';
 import { lockScroll } from '../../internal/lock-scroll';
 import { mergeRefs } from '../../internal/merge-refs';
 import { registerModal } from '../../internal/modal-stack';
@@ -268,6 +270,7 @@ export const ModalContent = forwardRef<HTMLDialogElement, ModalContentInternalPr
           active instanceof HTMLElement && active !== document.body
             ? active
             : ctx.triggerRef.current;
+        dropCopy(dialog);
         dialog.showModal();
         const opened: ModalSession = {
           previous,
@@ -305,18 +308,35 @@ export const ModalContent = forwardRef<HTMLDialogElement, ModalContentInternalPr
       // what StrictMode's simulated unmount and remount leaves behind.
       const onClose = () => {
         if (dialog.open) return;
+        // Before the teardown, which sends the toasts back to the page: what comes into the top
+        // layer last is on top, and a copy above the toasts would blur them.
+        showCopy(dialog);
         teardown();
         if (latest.current.open) {
           latest.current.setOpen(false);
           forceRender();
         }
       };
+      // The same closes, right before the browser makes them, with all the content still there: the
+      // copy that fades is taken now (`leaving.ts`). For a close from state, `<Leaving>` takes it.
+      // It shows once the dialog is closed, and before the page is next drawn: `close` can come
+      // later. Safari before 26, Chrome before 132 and Firefox before 133 have no such event on a
+      // `<dialog>`: there, a dialog that the browser closes is gone at once.
+      const onBeforeToggle = (event: Event) => {
+        if ((event as ToggleEvent).newState !== 'closed' || !latest.current.open) return;
+        if (takeCopy(dialog)) requestAnimationFrame(() => showCopy(dialog));
+      };
       dialog.addEventListener('cancel', onCancel);
+      dialog.addEventListener('beforetoggle', onBeforeToggle);
       dialog.addEventListener('close', onClose);
       return () => {
         dialog.removeEventListener('cancel', onCancel);
+        dialog.removeEventListener('beforetoggle', onBeforeToggle);
         dialog.removeEventListener('close', onClose);
         if (dialog.open) dialog.close();
+        // As in `onClose`, for a dialog that is unmounted while open: this can come before
+        // `<Leaving>` shows its copy.
+        showCopy(dialog);
         teardown();
       };
     }, [teardown]);
@@ -356,38 +376,40 @@ export const ModalContent = forwardRef<HTMLDialogElement, ModalContentInternalPr
     };
 
     return (
-      // The click handler only catches a click on the frame around the panel, a pointer shortcut
-      // for closing; Esc is the keyboard way, and the browser handles it.
-      // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions
-      <dialog
-        ref={mergedRef}
-        role={alert ? 'alertdialog' : undefined}
-        aria-label={ariaLabel}
-        aria-labelledby={ariaLabelledBy ?? (ariaLabel === undefined ? ctx.titleId : undefined)}
-        aria-describedby={ariaDescribedBy ?? ctx.descriptionId}
-        {...props}
-        {...frameData}
-        id={ctx.contentId}
-        className="flg-dialog"
-        onPointerDown={composeEventHandlers(onPointerDown, handlePointerDown)}
-        onPointerUp={composeEventHandlers(onPointerUp, handlePointerUp)}
-        onClick={composeEventHandlers(onClick, handleClick)}
-      >
-        {ctx.open ? (
-          <div
-            ref={panelRef}
-            className={clsx('flg-surface flg-card', panelClassName, className)}
-            style={style as CSSProperties | undefined}
-            tabIndex={-1}
-            {...panelData}
-          >
-            <ModalMovableContext.Provider value={movable ? movableHandlers : null}>
-              {children}
-            </ModalMovableContext.Provider>
-          </div>
-        ) : null}
-        <div ref={hostRef} className="flg-toast-host" />
-      </dialog>
+      <Leaving of={dialogRef} open={ctx.open}>
+        {/* The click handler only catches a click on the frame around the panel, a pointer shortcut
+            for closing; Esc is the keyboard way, and the browser handles it. */}
+        {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions */}
+        <dialog
+          ref={mergedRef}
+          role={alert ? 'alertdialog' : undefined}
+          aria-label={ariaLabel}
+          aria-labelledby={ariaLabelledBy ?? (ariaLabel === undefined ? ctx.titleId : undefined)}
+          aria-describedby={ariaDescribedBy ?? ctx.descriptionId}
+          {...props}
+          {...frameData}
+          id={ctx.contentId}
+          className="flg-dialog"
+          onPointerDown={composeEventHandlers(onPointerDown, handlePointerDown)}
+          onPointerUp={composeEventHandlers(onPointerUp, handlePointerUp)}
+          onClick={composeEventHandlers(onClick, handleClick)}
+        >
+          {ctx.open ? (
+            <div
+              ref={panelRef}
+              className={clsx('flg-surface flg-card', panelClassName, className)}
+              style={style as CSSProperties | undefined}
+              tabIndex={-1}
+              {...panelData}
+            >
+              <ModalMovableContext.Provider value={movable ? movableHandlers : null}>
+                {children}
+              </ModalMovableContext.Provider>
+            </div>
+          ) : null}
+          <div ref={hostRef} className="flg-toast-host" />
+        </dialog>
+      </Leaving>
     );
   },
 );

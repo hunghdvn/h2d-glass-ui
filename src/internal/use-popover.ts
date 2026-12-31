@@ -1,6 +1,7 @@
 import { useEffect, useReducer, useRef } from 'react';
 import type { MutableRefObject, RefObject } from 'react';
 import { isInsideControl, registerPopoverReturn, returnFocus } from './focus';
+import { dropCopy, showCopy, takeCopy } from './leaving';
 import { useIsoLayoutEffect } from './use-iso-layout-effect';
 import { useWriteOnCommit } from './use-write-on-commit';
 import { devWarn } from './warn';
@@ -80,6 +81,9 @@ function restoreFocus(
  * with `addEventListener`, since React 18 does not deliver `onToggle` for popovers. When the parent
  * controls `open` and keeps it `true` after the browser closed the popover, the popover reopens,
  * once the `toggle` of that close has been handled.
+ *
+ * It also lets a copy of the popover fade when the browser closes it (`leaving.ts`). For a close
+ * that the parent makes, `<Leaving>` around the element does.
  */
 export function usePopover(
   ref: RefObject<HTMLElement | null>,
@@ -163,8 +167,10 @@ export function usePopover(
       clearTimeout(retry.current.timer);
       retry.current = NO_RETRY;
       try {
-        if (action === 'show') el.showPopover();
-        else el.hidePopover();
+        if (action === 'show') {
+          dropCopy(el);
+          el.showPopover();
+        } else el.hidePopover();
       } catch (error) {
         if (!(error instanceof DOMException && error.name === 'InvalidStateError')) throw error;
         if (!retried) {
@@ -209,6 +215,10 @@ export function usePopover(
     // As before the library's own hide, focus leaves first.
     const onBeforeToggle = (event: Event) => {
       if ((event as ToggleEvent).newState !== 'closed' || !latest.current.open) return;
+      // Before focus leaves, so that the copy has what was lit. It can only show once the browser
+      // has hidden this one, and has to be there when the page is next drawn: `toggle` can come
+      // after that.
+      if (takeCopy(el)) requestAnimationFrame(() => showCopy(el));
       closing.current = true;
       restoreFocus(el, lastPress.current, latest.current.restoreFocusTo);
     };

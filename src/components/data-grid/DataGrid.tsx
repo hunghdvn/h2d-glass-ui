@@ -31,6 +31,7 @@ import { secondsColumns as findSecondsColumns } from './engine/editor-values';
 import { EMPTY_FILTER } from './engine/filter';
 import { fallbackPage } from './engine/page';
 import { createPipeline } from './engine/pipeline';
+import { sameKeySet } from './engine/selection';
 import { headRowCount } from './grid-dom';
 import { createTextCache } from './engine/values';
 import { EditContext, EditMarksContext, EditViewContext } from './edit-context';
@@ -1037,9 +1038,11 @@ function DataGridImpl<TRow>(
   });
 
   const activates = onRowActivate !== undefined;
+  // A list written inline that names the same keys draws no body.
+  const expandedKept = useKept(state.expandedRows, sameKeySet);
   const rowsShown = useMemo<RowsContextValue<TRow>>(
-    () => ({ rows, rowReactKeys, placeholder, emptyContent }),
-    [rows, rowReactKeys, placeholder, emptyContent],
+    () => ({ rows, rowReactKeys, expandedRows: expandedKept, placeholder, emptyContent }),
+    [rows, rowReactKeys, expandedKept, placeholder, emptyContent],
   );
   const context = useGridContextValue({
     columns: columnsShown,

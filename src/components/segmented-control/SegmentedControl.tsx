@@ -11,7 +11,10 @@ import {
   useFieldProps,
 } from '../../internal/field-context';
 import { mergeRefs } from '../../internal/merge-refs';
+import { createSlidingMark } from '../../internal/sliding-mark';
+import type { SlidingMark } from '../../internal/sliding-mark';
 import { useFormReset } from '../../internal/use-form-reset';
+import { useIsoLayoutEffect } from '../../internal/use-iso-layout-effect';
 import { useRequireName } from '../../internal/use-require-name';
 import { devWarn } from '../../internal/warn';
 import { SegmentedControlContext } from './SegmentedControlContext';
@@ -88,21 +91,51 @@ export const SegmentedControl = markAsFieldGroup(
     );
     const groupName = name ?? generatedName;
 
+    const rootRef = useRef<HTMLDivElement>(null);
+    // The background of the selected segment slides there from the one that was selected. The
+    // radios know which one is, so they are asked whenever that may have changed: with the value,
+    // with a press or a key when there is none, and with a reset.
+    const selected = useRef<HTMLElement | null>(null);
+    const markRef = useRef<SlidingMark | null>(null);
+    const slide = useCallback(() => {
+      const root = rootRef.current;
+      if (!root) return;
+      const from = selected.current;
+      const to = root.querySelector('input.flg-segmented-input:checked')?.parentElement ?? null;
+      if (from === to) return;
+      selected.current = to;
+      const mark = (markRef.current ??= createSlidingMark(root));
+      if (from && to) mark.slide(from, to, 'fill');
+      else mark.end();
+    }, []);
+
     // The browser puts each radio back to the `checked` attribute React wrote at mount. A controlled
     // group holds a value the attribute may not know any more, so it is written back to the radios.
-    const rootRef = useRef<HTMLDivElement>(null);
     useFormReset(
       rootRef,
       () => {
-        if (value === undefined) return;
-        rootRef.current
-          ?.querySelectorAll<HTMLInputElement>('input.flg-segmented-input')
-          .forEach((input) => {
-            input.checked = input.value === value;
-          });
+        if (value !== undefined) {
+          rootRef.current
+            ?.querySelectorAll<HTMLInputElement>('input.flg-segmented-input')
+            .forEach((input) => {
+              input.checked = input.value === value;
+            });
+        }
+        slide();
       },
       form,
     );
+
+    useIsoLayoutEffect(slide, [slide, value]);
+    useIsoLayoutEffect(() => () => markRef.current?.end(), []);
+    // A parent that has a value may keep it, whatever the user picks.
+    const controlled = value !== undefined;
+    useIsoLayoutEffect(() => {
+      const root = rootRef.current;
+      if (!root || controlled) return;
+      root.addEventListener('change', slide);
+      return () => root.removeEventListener('change', slide);
+    }, [controlled, slide]);
 
     // How many mounted items have each value, to warn about a second one.
     const counts = useRef(new Map<string, number>());

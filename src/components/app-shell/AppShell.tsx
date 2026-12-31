@@ -111,7 +111,8 @@ const toBreakpoint = (breakpoint: unknown): AppShellBreakpoint =>
  * While the sheet is open on a narrow screen it is a modal one, though not a `<dialog>`: the sidebar
  * stays the one element of the grid (a `<dialog>` would need the navigation twice, or moved about
  * and its state lost). The rest of the frame is `inert`, the page does not scroll, Esc closes it and
- * focus goes in, then back to the button that opened it (use-sheet.ts).
+ * focus goes in, then back to the button that opened it (use-sheet.ts). All of that ends with the
+ * close; the sidebar and the scrim are drawn for a moment more, while the sheet slides out.
  */
 export const AppShell = forwardRef<HTMLDivElement, AppShellProps>(function AppShell(
   {
@@ -157,7 +158,7 @@ export const AppShell = forwardRef<HTMLDivElement, AppShellProps>(function AppSh
     onChange: onOpenChange,
     name: 'AppShell `open`',
   });
-  const { modal, setOpen, shutOutLate, onScrimPointerDown, onScrimClick } = useSheet({
+  const { modal, closing, setOpen, shutOutLate, onScrimPointerDown, onScrimClick } = useSheet({
     open,
     setOpenState,
     isWide,
@@ -242,6 +243,7 @@ export const AppShell = forwardRef<HTMLDivElement, AppShellProps>(function AppSh
       setCollapsed,
       open,
       modal,
+      closing,
       setOpen,
       mainId,
       sidebarId,
@@ -258,6 +260,7 @@ export const AppShell = forwardRef<HTMLDivElement, AppShellProps>(function AppSh
       setCollapsed,
       open,
       modal,
+      closing,
       setOpen,
       mainId,
       sidebarId,
@@ -297,6 +300,7 @@ export const AppShell = forwardRef<HTMLDivElement, AppShellProps>(function AppSh
           data-collapsed={dataAttr(collapsed)}
           data-rail={dataAttr(rail)}
           data-open={dataAttr(open)}
+          data-closing={dataAttr(closing)}
         >
           <a
             ref={skipRef}
@@ -307,7 +311,7 @@ export const AppShell = forwardRef<HTMLDivElement, AppShellProps>(function AppSh
             {words.skipToContent}
           </a>
           {children}
-          {modal ? (
+          {modal || closing ? (
             <div
               className="flg-app-shell-scrim"
               aria-hidden="true"
@@ -422,17 +426,19 @@ export const AppShellSidebar = forwardRef<HTMLDivElement, AppShellSidebarProps>(
     // A sheet while it is open on a narrow screen: a dialog, with the name of the navigation. The
     // caller's own role and name come after and win.
     const sheet = context?.modal === true;
-    const close = sheet ? (
-      <IconButton
-        variant="ghost"
-        size="md"
-        className="flg-app-shell-sidebar-close"
-        aria-label={(text?.labels ?? DEFAULT_LABELS).closeNavigation}
-        onClick={() => context.setOpen(false)}
-      >
-        <CloseIcon />
-      </IconButton>
-    ) : null;
+    // What only a sheet draws stays while it slides out.
+    const close =
+      context && (context.modal || context.closing) ? (
+        <IconButton
+          variant="ghost"
+          size="md"
+          className="flg-app-shell-sidebar-close"
+          aria-label={(text?.labels ?? DEFAULT_LABELS).closeNavigation}
+          onClick={() => context.setOpen(false)}
+        >
+          <CloseIcon />
+        </IconButton>
+      ) : null;
     return (
       <div
         ref={mergedRef}

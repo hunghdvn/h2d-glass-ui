@@ -364,12 +364,17 @@ ${rail} > .flg-nav-section:not([data-bottom])::before {
 /**
  * The rules of the sidebar as a sheet (spec phase 5 §3.4, §4.3), for the screens narrower than the
  * breakpoint, without indentation. The sidebar is the one element of the grid, and while the root is
- * open it turns into the fixed layer and its panel fills it; the scrim is a sibling under it. They
- * are written for the screens that do not match `min-width`, so there is one boundary per breakpoint
- * and an `open` that a parent keeps true on a wide screen shows nothing.
+ * open, or closing, it turns into the fixed layer and its panel fills it; the scrim is a sibling
+ * under it. The way out (spec phase 10 §3.3) is a transition as the way in is, not keyframes: a
+ * sheet that opens again half way turns back from where it is. They are written for the screens
+ * that do not match `min-width`, so there is one boundary per breakpoint and an `open` that a
+ * parent keeps true on a wide screen shows nothing.
  */
 export function sheetRules(breakpoint: AppShellBreakpointName): string {
-  const shell = `.flg-app-shell[data-breakpoint='${breakpoint}'][data-open]`;
+  const root = `.flg-app-shell[data-breakpoint='${breakpoint}']`;
+  const shell = `${root}:is([data-open], [data-closing])`;
+  const open = `${root}[data-open]`;
+  const closing = `${root}[data-closing]`;
   return `${shell} > ${SIDEBAR} {
   position: fixed;
   top: 0;
@@ -398,12 +403,25 @@ ${shell} > ${SCRIM} {
   backdrop-filter: blur(var(--flg-scrim-blur));
   transition: opacity var(--flg-duration-normal) var(--flg-ease);
 }
-/* The sheet slides in and the scrim fades in; neither is animated out (spec §3.6). */
+/* On the way out the sheet is closed in all but the picture: the page under the scrim takes a press
+   at once. The sidebar is inert by then. */
+${closing} > ${SIDEBAR} {
+  translate: -100% 0;
+}
+${closing} > ${SCRIM} {
+  opacity: 0;
+  pointer-events: none;
+}
+${closing} > :is(${SIDEBAR}, ${SCRIM}) {
+  transition-duration: var(--flg-duration-exit);
+  transition-timing-function: var(--flg-ease-exit);
+}
+/* The sheet slides in and the scrim fades in. */
 @starting-style {
-  ${shell} > ${SIDEBAR} {
+  ${open} > ${SIDEBAR} {
     translate: -100% 0;
   }
-  ${shell} > ${SCRIM} {
+  ${open} > ${SCRIM} {
     opacity: 0;
   }
 }`;

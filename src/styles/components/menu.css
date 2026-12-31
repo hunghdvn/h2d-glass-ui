@@ -39,7 +39,9 @@
     user-select: none;
   }
   /* The highlighted item is the focused one; a sub-trigger stays lit while its submenu is open. A
-     Select's option is lit by `data-highlighted`: focus stays on the Select's trigger. */
+     Select's option is lit by `data-highlighted`: focus stays on the Select's trigger. So is the
+     item that was focused, in the copy of a menu that fades as it closes (leaving.ts): a rule that
+     lights an item by its focus has to name both. */
   .flg-menu-item:focus,
   .flg-menu-item[data-open],
   .flg-menu-item[data-highlighted] {
@@ -49,7 +51,7 @@
   .flg-menu-item[data-variant='danger'] {
     color: var(--flg-danger);
   }
-  .flg-menu-item[data-variant='danger']:focus {
+  .flg-menu-item[data-variant='danger']:is(:focus, [data-highlighted]) {
     background: var(--flg-highlight-danger-bg);
     color: var(--flg-highlight-danger-text);
   }
@@ -93,7 +95,7 @@
     :is(.flg-menu-item-icon, .flg-menu-shortcut, .flg-menu-chevron) {
     color: var(--flg-highlight-icon);
   }
-  .flg-menu-item[data-variant='danger']:focus
+  .flg-menu-item[data-variant='danger']:is(:focus, [data-highlighted])
     :is(.flg-menu-item-icon, .flg-menu-shortcut, .flg-menu-chevron) {
     color: inherit;
   }

@@ -83,6 +83,7 @@ const SHIPPED_CLASSES = [
   'flg-tabs-list',
   'flg-tabs-trigger',
   'flg-tabs-content',
+  'flg-sliding-mark',
   'flg-segmented',
   'flg-segmented-item',
   'flg-segmented-input',
@@ -476,7 +477,8 @@ const SHIPPED_CLASSES = [
 // the generator and the component read, so a breakpoint that changes or is added is checked here too.
 // Lightning CSS may write `(min-width: 768px)` as `(width >= 768px)`. Each block must be there and
 // must hold the rules of its own `data-breakpoint`: the grid with a sidebar for a wide screen, and a
-// fixed scrim for an open sheet.
+// fixed scrim for a sheet that is open and for one that slides out. The two states can be in one
+// selector, in an `:is()`, or each in its own.
 const minWidth = (width: number) => `\\((?:min-width:\\s*${width}px|width\\s*>=\\s*${width}px)\\)`;
 const appShellBlocks = (css: string): Array<[string, boolean]> =>
   Object.entries(APP_SHELL_BREAKPOINTS).flatMap(([name, width]): Array<[string, boolean]> => [
@@ -498,12 +500,12 @@ const appShellBlocks = (css: string): Array<[string, boolean]> =>
         `@media\\s*\\(forced-colors:\\s*active\\)\\s*and\\s*${minWidth(width)}\\s*\\{[\\s\\S]*?\\.flg-app-shell\\[data-breakpoint=["']?${name}["']?\\]\\[data-collapsed\\][^{]*\\.flg-nav-group`,
       ).test(css),
     ],
-    [
-      `ships the sheet of the AppShell for breakpoint ${name}: a fixed scrim below ${width}px`,
+    ...['data-open', 'data-closing'].map((state): [string, boolean] => [
+      `ships the sheet of the AppShell for breakpoint ${name}: a fixed scrim below ${width}px with ${state}`,
       new RegExp(
-        `@media\\s*not all and\\s*${minWidth(width)}\\s*\\{[\\s\\S]*?\\.flg-app-shell\\[data-breakpoint=["']?${name}["']?\\]\\[data-open\\][^{]*\\.flg-app-shell-scrim\\s*\\{[^}]*position:\\s*fixed`,
+        `@media\\s*not all and\\s*${minWidth(width)}\\s*\\{[\\s\\S]*?\\.flg-app-shell\\[data-breakpoint=["']?${name}["']?\\](?::is\\([^)]*)?\\[${state}\\][^{]*\\.flg-app-shell-scrim\\s*\\{[^}]*position:\\s*fixed`,
       ).test(css),
-    ],
+    ]),
   ]);
 
 /** What a stylesheet that stands on its own (styles.css, core.css) holds, with these classes. */

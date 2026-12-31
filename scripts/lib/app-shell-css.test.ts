@@ -116,19 +116,26 @@ describe('buildAppShellCss', () => {
 
   describe('the sheet', () => {
     const body = sheetRules('lg');
-    const shell = ".flg-app-shell[data-breakpoint='lg'][data-open]";
+    const shell = ".flg-app-shell[data-breakpoint='lg']:is([data-open], [data-closing])";
+    const closing = ".flg-app-shell[data-breakpoint='lg'][data-closing]";
     const rule = (selector: string) => {
       const start = body.indexOf(`${selector} {`);
       expect(start, `${selector} has a rule`).toBeGreaterThanOrEqual(0);
       return body.slice(start, body.indexOf('}', start));
     };
 
-    it('is written once per breakpoint, for an open root only', () => {
+    it('is written once per breakpoint, for a root that is open or closing only', () => {
       expect(sheets).toHaveLength(3);
       for (const [index, name] of (['md', 'lg', 'xl'] as const).entries()) {
         expect(flat(sheets[index]![1])).toBe(flat(sheetRules(name)));
-        const roots = new Set(sheets[index]![1].match(/data-breakpoint='[a-z]+'\]\[data-open\]/g));
-        expect([...roots]).toEqual([`data-breakpoint='${name}'][data-open]`]);
+        const text = sheets[index]![1];
+        expect([...new Set(text.match(/data-breakpoint='[a-z]+'/g))]).toEqual([
+          `data-breakpoint='${name}'`,
+        ]);
+        // No rule is for a root in any other state: a closed sheet is out of the layout.
+        for (const [, after] of text.matchAll(/data-breakpoint='[a-z]+'\](.{0,16})/g)) {
+          expect(after).toMatch(/^(:is\(\[data-open\]|\[data-open\]|\[data-closing\])/);
+        }
       }
     });
 
@@ -156,11 +163,27 @@ describe('buildAppShellCss', () => {
       expect(body).not.toContain("[data-layout='header']");
     });
 
-    it('slides the sheet in and fades the scrim in, through @starting-style, and has no exit', () => {
+    it('slides the sheet in and fades the scrim in, through @starting-style, for an open root', () => {
       const start = body.slice(body.indexOf('@starting-style'));
       expect(start).toContain('translate: -100% 0');
       expect(start).toContain('opacity: 0');
+      expect(start).toContain('[data-open] > .flg-app-shell-sidebar');
+      expect(start).not.toContain('data-closing');
       expect(body).not.toMatch(/@keyframes|animation:/);
+    });
+
+    it('slides the sheet out and fades the scrim out with the time and the curve of an exit', () => {
+      expect(rule(`${closing} > .flg-app-shell-sidebar`)).toContain('translate: -100% 0');
+      const veil = rule(`${closing} > .flg-app-shell-scrim`);
+      expect(veil).toContain('opacity: 0');
+      expect(veil).toContain('pointer-events: none');
+      const both = rule(`${closing} > :is(.flg-app-shell-sidebar, .flg-app-shell-scrim)`);
+      expect(both).toContain('transition-duration: var(--flg-duration-exit)');
+      expect(both).toContain('transition-timing-function: var(--flg-ease-exit)');
+      // After the rules that say how long the way in takes, at the same specificity.
+      expect(body.indexOf(`${closing} > :is(`)).toBeGreaterThan(
+        body.indexOf('transition: opacity var(--flg-duration-normal)'),
+      );
     });
   });
 

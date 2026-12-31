@@ -286,6 +286,8 @@ export function measure(
 /** The copy of a card that floats under the pointer (Claude chốt 10). */
 export function copyOf(item: HTMLElement, width: number): HTMLElement {
   const clone = item.cloneNode(true) as HTMLElement;
+  // An overlay in the card that has just closed still fades (internal/leaving.ts). Here it would stay.
+  for (const fading of clone.querySelectorAll('[data-flg-leaving]')) fading.remove();
   for (const element of [clone, ...Array.from(clone.querySelectorAll('*'))]) {
     for (const name of STRIPPED) element.removeAttribute(name);
   }

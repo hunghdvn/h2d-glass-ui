@@ -1,10 +1,11 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Suspense, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { renderDiscardable } from '../../../tests/discarded-render';
+import { fakeAnimations } from '../../../tests/fake-animations';
 import { WARN_PREFIX, resetDevWarnings } from '../../internal/warn';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from './Accordion';
 import type { AccordionProps } from './Accordion';
@@ -394,5 +395,324 @@ describe('Accordion', () => {
     // have opened it, and reported 'trial' again.
     toggle('Is there a free trial?');
     expect(onValueChange).toHaveBeenCalledExactlyOnceWith(null);
+  });
+
+  // Firefox and Safari do not run a height to `auto`, so the item gets one in pixels meanwhile.
+  describe('the height of an item that opens and closes', () => {
+    const HEIGHT = '--flg-accordion-height';
+    const FULL = 80;
+    /** How tall the content is drawn on its way, and undefined once it has arrived. */
+    let seen: number | undefined;
+    /** Each length the item was given, and each time it lost it. */
+    let lengths: (string | null)[];
+    let measured: ReturnType<typeof vi.fn<(this: Element) => DOMRect>>;
+    /** The clock of each item that moves, in the order they set off. */
+    let web: ReturnType<typeof fakeAnimations>;
+    /** How far a trigger is drawn from the top of its item. */
+    let triggerTop: number;
+
+    /** An engine with, or without, `::details-content` and `interpolate-size`. */
+    const engine = (features: { content: boolean; toAuto: boolean }) =>
+      vi.stubGlobal('CSS', {
+        supports: (query: string) =>
+          query === 'selector(::details-content)' ? features.content : features.toAuto,
+      });
+    // jsdom lays nothing out: a trigger is 40px tall, and what is under it as tall as CSS makes it.
+    const heightOf = (details: HTMLDetailsElement) => {
+      if (seen !== undefined && !details.hasAttribute('data-measuring')) return seen;
+      if (!details.open) return 0;
+      const length = details.style.getPropertyValue(HEIGHT);
+      return length === '' ? FULL : Number.parseFloat(length);
+    };
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      engine({ content: true, toAuto: false });
+      seen = undefined;
+      lengths = [];
+      triggerTop = 0;
+      web = fakeAnimations();
+      measured = vi.fn<(this: Element) => DOMRect>(function () {
+        const details = this.closest('details');
+        if (!details) return new DOMRect();
+        if (this !== details) return new DOMRect(0, triggerTop, 300, 40);
+        return new DOMRect(0, 0, 300, 40 + heightOf(details));
+      });
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(measured);
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(300);
+      vi.spyOn(CSSStyleDeclaration.prototype, 'setProperty').mockImplementation(function (
+        this: CSSStyleDeclaration,
+        name: string,
+        value: string | null,
+      ) {
+        if (name === HEIGHT) lengths.push(value);
+        setProperty.call(this, name, value);
+      });
+    });
+    const { setProperty } = CSSStyleDeclaration.prototype;
+    afterEach(() => {
+      web.remove();
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    });
+    /** The document's clock has come to the end of the item that set off as number `index`. */
+    const runOut = (index: number) =>
+      act(async () => {
+        web.animations[index]!.finish();
+        await Promise.resolve();
+      });
+
+    const TITLE = 'Is there a free trial?';
+    const trial = () => item(TITLE);
+    const contentOf = (details: Element) => details.querySelector('.flg-accordion-content')!;
+    /** The item is as it would be without any of this. */
+    const expectNothingLeft = (details: HTMLElement) => {
+      expect(details).not.toHaveAttribute('data-measuring');
+      expect(details).not.toHaveAttribute('data-folding');
+      expect(contentOf(details)).not.toHaveAttribute('inert');
+      expect(details.style.getPropertyValue(HEIGHT)).toBe('');
+    };
+    const themed = (props: AccordionProps, duration = '300ms') => (
+      <div style={{ '--flg-duration-normal': duration } as CSSProperties}>
+        <Faq {...props} />
+      </div>
+    );
+
+    it('goes from nothing to the height of the content, and follows it after that', async () => {
+      render(themed({}));
+      toggle(TITLE);
+      expect(trial().open).toBe(true);
+      expect(lengths).toEqual(['0px', '0px', `${FULL}px`]);
+      expect(trial().style.getPropertyValue(HEIGHT)).toBe(`${FULL}px`);
+      expect(trial()).not.toHaveAttribute('data-measuring');
+      expect(contentOf(trial())).not.toHaveAttribute('inert');
+      // Nothing moves on it: it only takes the time that the transition takes.
+      expect(web.animate).toHaveBeenCalledExactlyOnceWith([], expect.anything());
+      expect(web.animate.mock.contexts[0]).toBe(trial());
+      expect(web.animate.mock.calls[0]![1]).toMatchObject({ duration: 300 });
+      // However long that is for a page that is slow to draw.
+      vi.advanceTimersByTime(5000);
+      expect(trial().style.getPropertyValue(HEIGHT)).toBe(`${FULL}px`);
+      await runOut(0);
+      expectNothingLeft(trial());
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    // In a row of a grid the box of an item is as tall as its neighbour, whatever it holds itself.
+    it.each([
+      ['opened', undefined],
+      ['closed', 'trial'],
+    ])('lets go of one that has %s in a box that is not its own size', async (_, defaultValue) => {
+      render(themed({ defaultValue }));
+      toggle(TITLE);
+      seen = 330;
+      await runOut(0);
+      expectNothingLeft(trial());
+      const reads = measured.mock.calls.length;
+      vi.advanceTimersByTime(5000);
+      expect(measured).toHaveBeenCalledTimes(reads);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    // WebKit stops drawing the content the moment the item closes, unless the CSS tells it not to.
+    it('closes from the height it has, and shows its content until it is closed', async () => {
+      render(themed({ defaultValue: 'trial' }));
+      seen = FULL;
+      toggle(TITLE);
+      expect(trial().open).toBe(false);
+      expect(lengths).toEqual([`${FULL}px`]);
+      expect(trial().style.getPropertyValue(HEIGHT)).toBe('');
+      expect(trial()).toHaveAttribute('data-folding');
+      // It is seen, and is not to be used any more.
+      expect(contentOf(trial())).toHaveAttribute('inert');
+      expect(screen.getByText(TITLE).closest('summary')).not.toHaveAttribute('inert');
+      vi.advanceTimersByTime(5000);
+      expect(trial()).toHaveAttribute('data-folding');
+      expect(contentOf(trial())).toHaveAttribute('inert');
+      await runOut(0);
+      expectNothingLeft(trial());
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('leaves alone what the app has made inert', async () => {
+      render(themed({ defaultValue: 'trial' }));
+      contentOf(trial()).setAttribute('inert', '');
+      toggle(TITLE);
+      await runOut(0);
+      expect(trial()).not.toHaveAttribute('data-folding');
+      expect(contentOf(trial())).toHaveAttribute('inert');
+    });
+
+    it('turns round from the height it is seen at', async () => {
+      render(themed({}));
+      toggle(TITLE);
+      seen = 30;
+      toggle(TITLE);
+      expect(lengths.at(-1)).toBe('30px');
+      expect(trial().style.getPropertyValue(HEIGHT)).toBe('');
+      expect(web.animations[0]!.cancel).toHaveBeenCalled();
+      seen = 18;
+      lengths = [];
+      toggle(TITLE);
+      expect(lengths).toEqual(['18px', '18px', `${FULL}px`]);
+      expect(trial()).not.toHaveAttribute('data-folding');
+      expect(contentOf(trial())).not.toHaveAttribute('inert');
+      expect(web.animations[1]!.cancel).toHaveBeenCalled();
+      // The clocks that were stopped have ended with that, and this one still runs.
+      await act(() => Promise.resolve());
+      expect(trial().style.getPropertyValue(HEIGHT)).toBe(`${FULL}px`);
+      await runOut(2);
+      expectNothingLeft(trial());
+    });
+
+    it.each([
+      ['is told not to move', '0ms', 300],
+      ['is not drawn', '300ms', 0],
+    ])('leaves nothing of an earlier motion when it turns and %s', (_, duration, width) => {
+      const view = render(themed({}));
+      const set = (value: string | null, of?: string) => view.rerender(themed({ value }, of));
+      for (const value of [null, 'trial']) {
+        set(value);
+        set(value === null ? 'trial' : null);
+        expect(web.animations.at(-1)!.cancel).not.toHaveBeenCalled();
+        const usual = measured.getMockImplementation()!;
+        if (width === 0) measured.mockImplementation(() => new DOMRect());
+        set(value, duration);
+        measured.mockImplementation(usual);
+        expect(web.animations.at(-1)!.cancel).toHaveBeenCalled();
+        expectNothingLeft(trial());
+      }
+    });
+
+    it('closes one item of a single Accordion while the other opens', async () => {
+      render(themed({ defaultValue: 'plans' }));
+      toggle(TITLE);
+      expect(lengths).toEqual(['0px', `${FULL}px`, '0px', `${FULL}px`]);
+      const plans = item('Can I change plans?');
+      expect(plans.open).toBe(false);
+      expect(plans).toHaveAttribute('data-folding');
+      await runOut(0);
+      await runOut(1);
+      expectNothingLeft(plans);
+      expectNothingLeft(trial());
+    });
+
+    // The browser starts a transition when it next works out the layout. Left to the next frame,
+    // the one that opens is a frame behind the one that closes, and what is below them dips.
+    it('sets both off in the same task', () => {
+      render(themed({ defaultValue: 'plans' }));
+      let readsBefore = 0;
+      const write = vi.mocked(CSSStyleDeclaration.prototype.setProperty).getMockImplementation()!;
+      vi.mocked(CSSStyleDeclaration.prototype.setProperty).mockImplementation(function (
+        this: CSSStyleDeclaration,
+        ...length
+      ) {
+        write.apply(this, length);
+        readsBefore = measured.mock.calls.length;
+      });
+      toggle(TITLE);
+      expect(lengths.at(-1)).toBe(`${FULL}px`);
+      expect(measured.mock.calls.length).toBeGreaterThan(readsBefore);
+    });
+
+    it('leaves an item alone that the browser has opened already', async () => {
+      const onValueChange = vi.fn();
+      render(themed({ onValueChange }));
+      await act(async () => {
+        trial().open = true;
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      await vi.waitFor(() => expect(onValueChange).toHaveBeenCalledWith('trial'));
+      expect(trial().open).toBe(true);
+      expectNothingLeft(trial());
+    });
+
+    it('does not count what the app puts around the content', () => {
+      document.head.innerHTML = `<style>
+        details { border: solid; border-width: 4px 0 3px; padding: 6px 0 5px }
+        summary { margin: 7px 0 2px }
+      </style>`;
+      onTestFinished(() => document.head.replaceChildren());
+      triggerTop = 17;
+      render(themed({ defaultValue: 'trial' }));
+      toggle(TITLE);
+      expect(lengths).toEqual([`${FULL - 27}px`]);
+    });
+
+    // The margin of a trigger that nothing keeps apart from the top of the item is outside of it.
+    it('does not take off a margin that is not in the item', () => {
+      document.head.innerHTML = '<style>summary { margin-top: 7px }</style>';
+      onTestFinished(() => document.head.replaceChildren());
+      render(themed({ defaultValue: 'trial' }));
+      toggle(TITLE);
+      expect(lengths).toEqual([`${FULL}px`]);
+    });
+
+    it('closes from the height it has under a trigger that is stuck', () => {
+      triggerTop = 50;
+      render(themed({ defaultValue: 'trial' }));
+      toggle(TITLE);
+      expect(lengths).toEqual([`${FULL}px`]);
+    });
+
+    it('moves 8 items of one commit at most, and measures no other', () => {
+      const all = Array.from({ length: 12 }, (_, at) => `v${at}`);
+      const many = (value: string[]) => (
+        <div style={{ '--flg-duration-normal': '300ms' } as CSSProperties}>
+          <Accordion type="multiple" value={value}>
+            {all.map((name) => (
+              <AccordionItem key={name} value={name}>
+                <AccordionTrigger>{name}</AccordionTrigger>
+                <AccordionContent>What there is in {name}.</AccordionContent>
+              </AccordionItem>
+            ))}
+          </Accordion>
+        </div>
+      );
+      const view = render(many([]));
+      const items = Array.from(view.container.querySelectorAll('details'));
+      for (const value of [all, [], all]) {
+        measured.mockClear();
+        web.animate.mockClear();
+        view.rerender(many(value));
+        expect(items.every((one) => one.open === value.length > 0)).toBe(true);
+        expect(web.animate.mock.contexts).toEqual(items.slice(0, 8));
+        const read = new Set(measured.mock.contexts.map((one) => one.closest('details')));
+        expect([...read]).toEqual(items.slice(0, 8));
+      }
+    });
+
+    it.each([
+      ['opens', undefined],
+      ['closes', 'trial'],
+    ])('takes everything with it when it is unmounted while it %s', (_, defaultValue) => {
+      const view = render(themed({ defaultValue }));
+      toggle(TITLE);
+      const details = trial();
+      view.unmount();
+      expectNothingLeft(details);
+      expect(web.animations[0]!.cancel).toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it.each([
+      ['with interpolate-size, where CSS does it', { content: true, toAuto: true }],
+      ['without ::details-content', { content: false, toAuto: false }],
+    ])('does nothing in an engine %s', (_, features) => {
+      engine(features);
+      render(themed({}));
+      toggle(TITLE);
+      toggle(TITLE);
+      expect(lengths).toEqual([]);
+      expect(measured).not.toHaveBeenCalled();
+    });
+
+    it('does nothing at 0ms', () => {
+      render(themed({}, '0ms'));
+      toggle(TITLE);
+      toggle(TITLE);
+      expect(lengths).toEqual([]);
+      expect(measured).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+    });
   });
 });

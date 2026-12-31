@@ -134,15 +134,17 @@ Chiều cao không nảy, đúng như trang mẫu (đã đo: mức Sống độn
 
 ### 3.6 Danh sách
 
-Một công cụ nội bộ `src/internal/list-motion.tsx`, dùng chung cho List, Timeline, DataGrid, Toaster và Kanban. Trước mỗi commit nó ghi chỗ của từng dòng (so với khung danh sách, nên cuộn trang không tính); sau commit nó so lại:
+Một công cụ nội bộ `src/internal/list-motion.tsx`, dùng chung cho List, Timeline, DataGrid, Toaster và Kanban. Trước mỗi commit nó ghi chỗ của từng dòng (so với khung danh sách, và bù phần khung bao tự cuộn trong commit đó); sau commit nó so lại:
 
-- **Dòng mới:** các dòng khác trượt dạt ra, dòng mới hiện dần tại chỗ, nhiều dòng thì lệch nhau `--flg-stagger`.
+- **Dòng mới:** các dòng khác trượt dạt ra, dòng mới hiện dần tại chỗ và lộ ra từ trên xuống (`clip-path`), nhiều dòng thì lệch nhau `--flg-stagger`.
 - **Dòng đổi chỗ:** trượt từ chỗ cũ (`translate`).
-- **Dòng bị xoá:** bản sao trượt ngang 2 × `motion-shift` và mờ, trong 1.3 × `--flg-duration-exit`; các dòng dưới dồn lên.
+- **Dòng bị xoá:** chính phần tử React vừa gỡ (không phải bản chép) trượt ngang 2 × `motion-shift` và mờ, trong 1.3 × `--flg-duration-exit`, và bị cắt dần theo mép của dòng dồn lên. Không cắt thì chữ của hai dòng chồng nhau khoảng 150 ms (đã thử).
 
-**Bản sao của một dòng** không lên lớp trên cùng: nó nằm trong một bản sao nông của danh sách (để CSS dạng `.flg-list > .flg-list-item` vẫn đúng), đặt tuyệt đối ngay sau danh sách thật. Nhờ vậy nó bị cắt theo vùng cuộn, nằm dưới một Dialog đang mở, và không làm lệch `:last-child` hay phép đếm dòng của danh sách thật.
+**Dòng đang mờ đi** không lên lớp trên cùng: nó nằm trong một bản sao nông của danh sách (để CSS dạng `.flg-list > .flg-list-item` vẫn đúng), đặt tuyệt đối ngay sau danh sách thật. Nếu CSS của ứng dụng (như `space-y` của Tailwind) làm bố cục nhích vì phần tử thêm vào thì nó được đặt ngay trước danh sách; vẫn nhích thì bỏ nó. Nhờ vậy nó bị cắt theo vùng cuộn, nằm dưới một Dialog đang mở, và không làm lệch `:last-child` hay phép đếm dòng của danh sách thật.
 
-**Không chạy khi:** lần hiện đầu tiên; hơn 8 dòng vào hoặc ra cùng lúc (lọc, chuyển trang, tải dữ liệu); danh sách có hơn 200 dòng; thời lượng là 0.
+**Không chạy khi:** lần hiện đầu tiên; hơn 8 dòng vào hoặc ra cùng lúc (lọc, chuyển trang, tải dữ liệu); danh sách có hơn 200 dòng; cả danh sách bị thay (không dòng nào ở lại); không dòng nào đổi trong phần đang thấy; thời lượng là 0. Chỉ dòng đang thấy mới chạy, tối đa 60.
+
+**Cuộn:** trong lúc trượt, khung cuộn gần nhất tắt neo cuộn, và ẩn thanh cuộn dọc khi nội dung vừa khít. Các dòng về chỗ nghỉ ngay sau commit, trước khi component tự cuộn hay đặt focus; chuyển động bắt đầu sau đó, trong cùng khung hình.
 
 | Component | Riêng |
 |---|---|
@@ -158,12 +160,12 @@ Một công cụ nội bộ `src/internal/list-motion.tsx`, dùng chung cho List
 - **Checkbox:** dấu ✓ vẽ ra bằng `stroke-dashoffset` trong `duration-normal`, `ease-out`; vạch của trạng thái lưng chừng dài ra từ giữa. **Radio:** chấm lớn dần. Đều bằng transition, nên không chạy lại khi trang tải hay khi khung chứa hiện lại.
 - **Nhịp nảy khi người dùng vừa chọn** (Web Animations, không phải keyframe CSS: Checkbox và Rating gọi từ sự kiện, Nav khi `aria-current` đổi sau lần hiện đầu): ô Checkbox và ngôi sao Rating phóng tới `1 + 5 × (1 − press-scale)` rồi về; mục Nav vừa thành trang hiện tại nở từ `press-scale` và đổi màu trong `duration-fast`.
 - **Switch, Progress:** dùng lò xo. Phần đầy của Progress có `max-width: 100%`, vì kiểu `glow` không cắt phần tràn.
-- **Số chạy trong `Stat`:** khi `value` là số và nó đổi, số chạy từ giá trị đang hiện, chậm dần (`1 − (1 − p)⁴`), trong `--flg-duration-count`, viết bằng chính `format` và `locale` của Stat; mỗi khung hình làm tròn tới số chữ số thập phân của giá trị cuối. HTML từ server và lần hiện đầu là số cuối cùng, không chạy từ 0. Trình đọc màn hình chỉ thấy số cuối: phần chạy là `aria-hidden`, số thật ở chữ ẩn. `value` là chữ hay ReactNode thì hiện như hôm nay. `Stat` vẫn viết được trong Server Component; con số do một component client nội bộ vẽ.
+- **Số chạy trong `Stat`:** khi `value` là số và nó đổi, số chạy từ giá trị đang hiện, chậm dần (`1 − (1 − p)⁴`), trong `--flg-duration-count`, viết bằng chính `format` và `locale` của Stat; mỗi khung hình làm tròn tới số chữ số thập phân nhiều hơn của giá trị đầu và cuối (kiểu phần trăm ít nhất hai: theo riêng giá trị cuối thì 2,8% → 50% tụt về 0% ở khung đầu). HTML từ server và lần hiện đầu là số cuối cùng, không chạy từ 0. Trình đọc màn hình chỉ thấy số cuối: phần chạy là `aria-hidden`, số thật ở chữ ẩn. `value` là chữ hay ReactNode thì hiện như hôm nay. `Stat` vẫn viết được trong Server Component; con số do một component client nội bộ vẽ.
 - **`flg-motion-enter`** (lớp CSS công khai): phần tử vừa vào trang mờ dần và đi lên `motion-shift`; `style={{ '--flg-motion-index': 2 }}` làm nó vào sau. Dùng cho nội dung thay Skeleton và cho các khối của một trang. DataGrid và cột Kanban tự làm vậy khi `loading` tắt.
 
 ### 3.8 Hiệu năng
 
-- Chỉ chạy `translate`, `scale`, `transform` và `opacity`, trừ chiều cao mở gập, bề rộng của dấu chọn và nét của dấu ✓ (`stroke-dashoffset`, §3.7). Không bao giờ chạy `backdrop-filter`.
+- Chỉ chạy `translate`, `scale`, `transform` và `opacity`, trừ chiều cao mở gập, bề rộng của dấu chọn, nét của dấu ✓ (`stroke-dashoffset`, §3.7) và phần cắt của dòng vào, ra (`clip-path`, §3.6). Không bao giờ chạy `backdrop-filter`.
 - Chụp bản sao một Dialog 300 phần tử: ≤ 4 ms trong Chromium, đo và ghi vào PR của Plan B.
 - `KanbanPerf500` và phép đo 10.000 hàng của DataGrid giữ nguyên ngân sách; chạy lại ở Plan C.
 - Remote Desktop không đo tự động được. Chủ dự án xem bản dựng của mỗi plan trên trang docs trước khi merge.
@@ -222,5 +224,5 @@ Ngày 2026-12-26, trên Chromium 153, Firefox 155, WebKit 26.6; mã ở `.superp
 | Bấm ra ngoài: có một khung hình không có gì giữa lúc trình duyệt ẩn popover và lúc bản sao hiện | Hiện trong `requestAnimationFrame` (đã thử, §3.3); một story đọc trạng thái ngay trước mỗi lần vẽ ở ba engine và đỏ khi có khung trống |
 | Bản sao nằm cạnh phần tử thật làm lệch `:last-child` hay phép đếm con của ứng dụng trong khoảng 0,2 giây | Bản sao không chiếm chỗ trong bố cục. Docs ghi `[data-flg-leaving]` |
 | Thời lượng dài hơn làm test phụ thuộc thời gian chập chờn trên máy CI chậm | Chờ theo trạng thái, không theo mili giây; story mới không so sánh mốc giờ |
-| `List` và `Stat` thêm một phần client vào trang server | Mỗi phần dưới 2 kB; đo bằng `size-limit` ở Plan C. Vượt thì đổi thành prop bật |
+| `List` và `Stat` thêm một phần client vào trang server | Đo bằng `size-limit` ở Plan C: Stat dưới 2 kB, List dưới 3 kB. Bản thử của Plan C: 1,1 kB và 2,8 kB; mức cũ của List là 2 kB, Claude đề nghị nâng, chủ dự án quyết khi duyệt Plan C. Vượt mức thì đổi thành prop bật |
 | Mềm vẫn chậm với người nhập liệu nhanh | Đóng luôn có hiệu lực ngay, bản sao không chặn con trỏ, nên thao tác kế tiếp không bao giờ phải chờ |

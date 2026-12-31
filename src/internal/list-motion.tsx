@@ -22,6 +22,9 @@ const MOST_MOVING = 60;
 /** Set on what scrolls the list while its rows slide (leaving.css). */
 const SLIDING = 'data-flg-sliding';
 
+/** The `id` of the animation that uncovers a new row. It only has to be one that no app uses. */
+const UNCOVERS = SLIDING;
+
 /** What `noteRows` writes down. All but `list` is for this file alone. */
 export interface NotedRows {
   list: HTMLElement;
@@ -30,7 +33,7 @@ export interface NotedRows {
   places: Map<HTMLElement, DOMRect>;
   /** What each row was in, and each group around it, up to the list. */
   parents: Map<HTMLElement, HTMLElement>;
-  /** How far down all that is around the list was scrolled. */
+  /** How far down all that moves the list along was scrolled, as in `View`. */
   scrolled: number;
   /** Whether a row was on its way already. */
   moving: boolean;
@@ -70,22 +73,12 @@ function themeOf(list: HTMLElement): Theme | null {
   try {
     // What `animate` would throw for, as a curve that the engine cannot read, asked before the first
     // row moves: the change then shows without moving.
-    for (const timing of [slide, fade]) new KeyframeEffect(null, null, timing);
+    new KeyframeEffect(null, null, slide);
+    new KeyframeEffect(null, null, fade);
   } catch {
     return null;
   }
   return { slide, fade, stagger: msOf(read('--flg-stagger')) };
-}
-
-/** How far down all that is around `list` is scrolled, in the pixels of the window. */
-function scrolledBy(list: HTMLElement): number {
-  let sum = 0;
-  for (let node = list.parentElement; node; node = node.parentElement) {
-    const { scrollTop } = node;
-    // What scrolls counts in the pixels of its own zoom, but for the page, whatever its zoom is.
-    if (scrollTop !== 0) sum += scrollTop * (node.parentElement ? zoomOf(node) : 1);
-  }
-  return sum;
 }
 
 function rectsOf(rows: readonly HTMLElement[]): Map<HTMLElement, DOMRect> {
@@ -118,7 +111,7 @@ export function noteRows(list: HTMLElement, rows: readonly HTMLElement[]): Noted
     box: list.getBoundingClientRect(),
     places: rectsOf(rows),
     parents,
-    scrolled: scrolledBy(list),
+    scrolled: viewOf(list).scrolled,
     moving: rows.some((row) => moves.get(row)?.playState === 'running'),
   };
 }
@@ -172,20 +165,35 @@ interface View {
   scroller: HTMLElement | undefined;
   /** Whether it has nothing to scroll. */
   fits: boolean;
+  /**
+   * How far down all that moves the list along is scrolled, in the pixels of the window. The page
+   * behind a dialog or a stuck sidebar does not. (A sticky box that is not stuck does move: its rows
+   * then go along with the page at once, as they do without motion.)
+   */
+  scrolled: number;
 }
 
-/** What is left of the window between the edges of all that cuts `list`, which was `height` high. */
-function viewOf(list: HTMLElement, height: number): View {
+/** What cuts and what scrolls `list`, from the inside out. It was `height` high before the change. */
+function viewOf(list: HTMLElement, height = 0): View {
   const { body, defaultView } = list.ownerDocument;
-  const { innerWidth, innerHeight } = defaultView!;
   const view: View = {
-    edges: [0, -innerWidth, -innerHeight, 0],
+    edges: [0, -defaultView!.innerWidth, -defaultView!.innerHeight, 0],
     cutter: undefined,
     scroller: undefined,
     fits: false,
+    scrolled: 0,
   };
-  for (let node: HTMLElement | null = list; node && node !== body; node = node.parentElement) {
+  let isStuck = false;
+  for (let node: HTMLElement | null = list; node; node = node.parentElement) {
     const { overflowY, position } = getComputedStyle(node);
+    const { scrollTop, parentElement } = node;
+    // What scrolls counts in the pixels of its own zoom, but for the page, whatever its zoom is.
+    if (scrollTop !== 0 && node !== list && !isStuck) {
+      view.scrolled += scrollTop * (parentElement ? zoomOf(node) : 1);
+    }
+    isStuck ||= position === 'sticky';
+    // The window is all that cuts the page.
+    if (node === body || !parentElement) continue;
     if (overflowY !== 'visible') {
       view.cutter ??= node;
       const box = node.getBoundingClientRect();
@@ -202,7 +210,7 @@ function viewOf(list: HTMLElement, height: number): View {
       const { scrollHeight } = held === null ? node : list;
       view.fits = /auto|fits/.test(held ?? overflowY) && scrollHeight <= node.clientHeight;
     }
-    // A dialog or a popover: what is around it does not cut it.
+    // A dialog or a popover: what is around it neither cuts nor moves it.
     if (position === 'fixed') break;
   }
   return view;
@@ -231,115 +239,86 @@ function hold({ scroller, fits }: View, running: Animation[]): void {
   holds.set(scroller, over);
 }
 
+/** What was written down, with what is measured right after the change, in the window. */
+interface Drawn extends NotedRows {
+  /** Where the list is now. */
+  box: DOMRect;
+  view: View;
+  /** Where the rows are now. `places` is where they start from. */
+  after: Map<HTMLElement, DOMRect>;
+  /** The same length in a style, which counts in the pixels of a page that may be zoomed. */
+  px: (length: number) => string;
+}
+
 /**
- * Puts rows that are gone in empty copies of the list and of what they were in: there the CSS of the
- * list still reaches them, while the list itself counts only the rows that it has. What makes the
- * copies draw nothing and take no room is in leaving.css.
+ * Puts rows that are gone back on the page, each where it was drawn, over what is beside the list:
+ * in empty copies of the list and of what they were in. There the CSS of the list still reaches them,
+ * while the list itself counts only the rows that it has. What makes the copies draw nothing and take
+ * no room is in leaving.css. Null, with nothing put anywhere, when that would move something.
  */
-function shellOf({ list, parents }: NotedRows, rows: HTMLElement[]): HTMLElement {
+function putBack(
+  rows: HTMLElement[],
+  { list, parents, box, view, places, px }: Drawn,
+): HTMLElement | null {
   const copies = new Map<HTMLElement, HTMLElement>();
   const copyOf = (element: HTMLElement): HTMLElement => {
     let copy = copies.get(element);
     if (!copy) {
       copy = element.cloneNode() as HTMLElement;
       strip(copy);
-      copy.removeAttribute(SLIDING);
       copy.setAttribute('data-flg-shell', '');
+      copy.removeAttribute(SLIDING);
       copies.set(element, copy);
       if (element !== list) copyOf(parents.get(element)!).append(copy);
     }
     return copy;
   };
-  for (const row of rows) copyOf(parents.get(row)!).append(row);
   const shell = copyOf(list);
   shell.setAttribute('data-flg-leaving', '');
   shell.setAttribute('aria-hidden', 'true');
   shell.setAttribute('inert', '');
-  return shell;
-}
-
-/**
- * Puts the shell after the list, or before it where the page gives a margin to all but the last of
- * its kind, as `space-y` of Tailwind does. False, with nothing put anywhere, when either would move
- * the list or what it is in.
- */
-function insert(shell: HTMLElement, list: HTMLElement): boolean {
-  const layout = () =>
-    JSON.stringify([list, list.parentElement ?? list].map((el) => el.getBoundingClientRect()));
-  const before = layout();
-  for (const where of ['after', 'before'] as const) {
-    list[where](shell);
-    if (layout() === before) return true;
-  }
-  shell.remove();
-  return false;
-}
-
-/** What is measured right after a change, in the window. */
-interface Drawn {
-  /** Where the list is now. */
-  box: DOMRect;
-  view: View;
-  /** Where the rows were drawn, and where they are now. */
-  before: Map<HTMLElement, DOMRect>;
-  after: Map<HTMLElement, DOMRect>;
-  /** The same length in a style, which counts in the pixels of a page that may be zoomed. */
-  px: (length: number) => string;
-}
-
-/** Measures `rows`, and moves the places in `noted` along: they are read once. */
-function measure(noted: NotedRows, rows: readonly HTMLElement[]): Drawn {
-  const { list, box: was, places: before, scrolled } = noted;
-  const box = list.getBoundingClientRect();
-  // The rows are where they were in the list, wherever that has gone on the page. But when what is
-  // around it has scrolled in this change, as back from its end when a row has gone, they start from
-  // where they were in the window.
-  const y = box.y - was.y - (scrolled - scrolledBy(list));
-  for (const place of before.values()) {
-    place.x += box.x - was.x;
-    place.y += y;
-  }
-  const zoom = zoomOf(list);
-  return {
-    box,
-    view: viewOf(list, was.height),
-    before,
-    after: rectsOf(rows),
-    px: (length) => `${length / zoom}px`,
-  };
-}
-
-/**
- * Puts rows that are gone back on the page, each where it was drawn, over what is beside the list.
- * Null when that would move something there.
- */
-function putBack(
-  noted: NotedRows,
-  rows: HTMLElement[],
-  { box, view, before, px }: Drawn,
-): HTMLElement | null {
-  const shell = shellOf(noted, rows);
   const lay = (el: HTMLElement, x: number, y: number, width: number, height = 0) => {
     el.style.cssText += `;left:${px(x)};top:${px(y)};width:${px(width)};height:${px(height)}`;
   };
   lay(shell, 0, 0, box.width);
   for (const row of rows) {
-    const { x, y, width, height } = before.get(row)!;
+    const { x, y, width, height } = places.get(row)!;
     lay(row, x - box.x, y - box.y, width, height);
+    copyOf(parents.get(row)!).append(row);
   }
-  if (!insert(shell, noted.list)) return null;
+  // After the list, or before it where the page gives a margin to all but the last of its kind, as
+  // `space-y` of Tailwind does. Neither may move the list, or what it is in.
+  const layout = () =>
+    JSON.stringify([list, list.parentElement ?? list].map((el) => el.getBoundingClientRect()));
+  const was = layout();
+  const isIn = (['after', 'before'] as const).some((where) => {
+    list[where](shell);
+    return layout() === was;
+  });
+  if (!isIn) {
+    shell.remove();
+    return null;
+  }
   // What the app brings a row in with starts again now that the row is back, and its last slide goes
-  // on. Only what has no end is left alone, as a spinner that turns. (jsdom has no animations.)
+  // on: both end. What has no end is left alone, as a spinner that turns. And a row that is not all
+  // uncovered yet stays as much as it is seen, and fades from there. (jsdom has no animations.)
   for (const one of shell.getAnimations?.({ subtree: true }) ?? []) {
-    if (one.effect?.getComputedTiming().endTime !== Infinity) one.finish();
+    if (one.id === UNCOVERS) {
+      try {
+        one.commitStyles();
+        one.cancel();
+      } catch {
+        // It is not drawn: the app hides all that is `inert`.
+      }
+    } else if (one.effect!.getComputedTiming().endTime !== Infinity) one.finish();
   }
   // What it is placed in may not begin where the list does.
   const at = shell.getBoundingClientRect();
   lay(shell, box.x - at.x, box.y - at.y, box.width);
   // A scroller does not cut what has a position when it has none itself. Not where it does: a glass
   // row inside a `clip-path` blurs nothing of the page in Chromium.
-  if (view.cutter && !view.cutter.contains(shell.offsetParent)) {
-    // The shell lies along the top of the list, with no height.
+  if (view.cutter?.contains(shell.offsetParent) === false) {
+    // It lies along the top of the list, with no height.
     const own = edgesOf(new DOMRect(box.x, box.y, box.width));
     const cut = own.map((edge, side) => px(view.edges[side]! - edge));
     shell.style.clipPath = `inset(${cut.join(' ')})`;
@@ -355,27 +334,26 @@ const COVERED = 'inset(-24px -24px 100%)';
  * off right where that one begins: the words of two rows are never on top of each other. When the row
  * under it is gone too, both go along with the next one that stays, or with the end of the list.
  */
-function fade(row: HTMLElement, { before, after, px }: Drawn, theme: Theme): Animation[] {
-  const { top, bottom } = before.get(row)!;
-  const was = [...before.keys()];
+function fade(row: HTMLElement, { places, after, px }: Drawn, theme: Theme): Animation[] {
+  const { top, bottom } = places.get(row)!;
+  const was = [...places.keys()];
   const under = was.slice(was.indexOf(row) + 1);
   const next = under.find((other) => after.has(other));
-  const end = next ? after.get(next)!.top : ([...after.values()].at(-1)?.bottom ?? top);
-  // The shadow of a card falls on the gap under it.
-  const gap = under[0] ? px(Math.min(0, bottom - before.get(under[0])!.top)) : '-24px';
+  const end = after.get(next!)?.top ?? [...after.values()].at(-1)?.bottom ?? top;
+  // It starts to be cut at the row under it: the shadow of a card falls on the gap between the two.
+  // One that was not all uncovered yet has a cut already, and never shows more than that.
+  const below = places.get(under[0]!)?.top ?? bottom + 24;
+  const gap = px(Math.min(0, bottom - below));
+  const cut = row.style.clipPath.slice('inset(-24px -24px '.length, -1);
+  row.style.clipPath = `inset(-24px -24px ${cut ? `max(${cut}, ${gap})` : gap})`;
   return [
-    row.animate(
-      [
-        { clipPath: `inset(-24px -24px ${gap})` },
-        { clipPath: COVERED, transform: `translateY(${px(end - top)})` },
-      ],
-      { ...theme.slide, fill: 'forwards' },
-    ),
+    row.animate([{ clipPath: COVERED, transform: `translateY(${px(end - top)})` }], {
+      ...theme.slide,
+      fill: 'forwards',
+    }),
     row.animate([{ opacity: 0, translate: 'calc(2 * var(--flg-motion-shift)) 0' }], theme.fade),
   ];
 }
-
-const always = () => true;
 
 /**
  * Lets the rows of a list slide from where `noteRows` found them to where they are now. A new row is
@@ -386,7 +364,7 @@ const always = () => true;
 export function slideRows(
   noted: NotedRows,
   rows: readonly HTMLElement[],
-  { leaves = always, enters = always, fades = always, order }: SlideOptions = {},
+  { leaves, enters, fades, order }: SlideOptions = {},
 ): void {
   const { list, places } = noted;
   const was = [...places.keys()];
@@ -404,20 +382,32 @@ export function slideRows(
 
   // Everything is read before the first row moves: a rectangle that is read after `animate` makes the
   // browser work the whole list out again.
-  const drawn = measure(noted, rows);
-  const { before, after, view, px } = drawn;
+  const box = list.getBoundingClientRect();
+  const view = viewOf(list, noted.box.height);
+  // The rows are where they were in the list, wherever that has gone on the page. But when what is
+  // around it has scrolled in this change, as back from its end when a row has gone, they start from
+  // where they were in the window.
+  const down = box.y - noted.box.y - noted.scrolled + view.scrolled;
+  for (const place of places.values()) {
+    place.x += box.x - noted.box.x;
+    place.y += down;
+  }
+  const zoom = zoomOf(list);
+  const after = rectsOf(rows);
+  const px = (length: number) => `${length / zoom}px`;
+  const drawn: Drawn = { ...noted, box, view, after, px };
   const isShown = (row: HTMLElement) =>
-    isSeen(before.get(row), view) || isSeen(after.get(row), view);
+    isSeen(places.get(row), view) || isSeen(after.get(row), view);
   // A change that nobody sees moves nothing, but stops no row half way either.
   if (!noted.moving && ![...gone, ...come, ...moved].some(isShown)) return;
-  const fading = gone.filter((row) => leaves(row) && isShown(row) && pictureOf(row));
-  const uncovered = come.filter((row) => enters(row) && isShown(row));
-  const shell = fading.length > 0 ? putBack(noted, fading, drawn) : null;
+  const fading = gone.filter((row) => leaves?.(row) !== false && isShown(row) && pictureOf(row));
+  const uncovered = come.filter((row) => enters?.(row) !== false && isShown(row));
+  const shell = fading[0] ? putBack(fading, drawn) : null;
 
   const running: Animation[] = [];
-  for (const row of stayed) {
-    const from = before.get(row)!;
-    const to = after.get(row)!;
+  for (const [row, from] of places) {
+    const to = after.get(row);
+    if (!to) continue;
     const x = from.x - to.x;
     const y = from.y - to.y;
     if (Math.hypot(x, y) < 0.5) continue;
@@ -428,11 +418,11 @@ export function slideRows(
     moves.set(row, slide);
     if (running.push(slide) === MOST_MOVING) break;
   }
-  for (const [index, row] of uncovered.entries()) {
-    const covered = { clipPath: COVERED, ...(fades(row) && { opacity: 0 }) };
-    const timing = { ...theme.slide, delay: index * theme.stagger };
+  uncovered.forEach((row, index) => {
+    const covered = { clipPath: COVERED, ...(fades?.(row) !== false && { opacity: 0 }) };
+    const timing = { ...theme.slide, delay: index * theme.stagger, id: UNCOVERS };
     running.push(row.animate([covered, { clipPath: 'inset(-24px)' }], timing));
-  }
+  });
   if (shell) {
     const leaving = fading.flatMap((row) => fade(row, drawn, theme));
     running.push(...leaving);
@@ -448,7 +438,7 @@ export function slideRows(
 export function enterRows(list: HTMLElement, rows: readonly HTMLElement[]): void {
   const theme = themeOf(list);
   if (!theme) return;
-  const view = viewOf(list, 0);
+  const view = viewOf(list);
   const seen = rows.filter((row) => isSeen(row.getBoundingClientRect(), view));
   const running = seen.slice(0, MOST_MOVING).map((row, index) => {
     const frames = [{ opacity: 0, translate: '0 var(--flg-motion-shift)' }, { translate: '0 0' }];
@@ -483,7 +473,7 @@ export class ListMotion extends Component<ListMotionProps> {
     const list = this.props.list();
     // A second change can come before the rows of the first one slide, as from the state that a
     // layout effect sets. They slide once, from where they were seen.
-    if (list && when !== this.props.when) this.noted ??= noteRows(list, this.rowsOf(list));
+    if (list && this.props.when !== when) this.noted ??= noteRows(list, this.rowsOf(list));
     return null;
   }
 

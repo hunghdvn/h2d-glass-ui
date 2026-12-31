@@ -356,6 +356,16 @@ describe('a list whose rows slide', () => {
     expect(shells()[0]!.children).toHaveLength(3);
   });
 
+  it('goes nowhere when the list is empty after it', async () => {
+    const { change } = show([1, 2], {}, 100);
+    await change([]);
+    const cuts = ran().filter(({ frames }) => frames[0]!.clipPath === CLOSED);
+    expect(cuts.map(({ row, frames }) => [row, frames[0]!.transform])).toEqual([
+      ['1', 'translateY(0px)'],
+      ['2', 'translateY(0px)'],
+    ]);
+  });
+
   it('leaves the shadow of a card on the gap under it, down to the next row', async () => {
     const { list, rerender } = show([1, 2, 3, 4]);
     /** Cards, 6px apart. */
@@ -368,14 +378,37 @@ describe('a list whose rows slide', () => {
     rerender(<Rows ids={[1, 3]} />);
     apart();
     await settled();
-    const from = ran().flatMap(({ row, frames }) => {
-      const { clipPath } = frames[0]!;
-      return clipPath ? [[row, clipPath]] : [];
-    });
-    expect(Object.fromEntries(from)).toEqual({
-      2: 'inset(-24px -24px -6px)',
-      4: 'inset(-24px -24px -24px)',
-    });
+    const rows = [...shells()[0]!.children] as HTMLElement[];
+    expect(rows.map((row) => [row.textContent, row.style.clipPath])).toEqual([
+      ['2', 'inset(-24px -24px -6px)'],
+      ['4', 'inset(-24px -24px -24px)'],
+    ]);
+    // It is cut from there.
+    for (const { frames } of ran().filter(({ row }) => row === '2' || row === '4')) {
+      expect(frames).toHaveLength(1);
+    }
+  });
+
+  it('cuts nothing of a row at once that the next one lies over already', async () => {
+    const { list, change } = show([1, 2, 3, 4]);
+    // 3 is still on its way down.
+    layOut(list, 0, { 3: -14 });
+    await change([1, 3, 4]);
+    const row = shells()[0]!.firstElementChild as HTMLElement;
+    expect(row.style.clipPath).toBe('inset(-24px -24px 0px)');
+  });
+
+  it('starts from where the rows were in a list that has moved to the side', async () => {
+    const { list, rerender } = show([1, 2, 3, 4]);
+    rerender(<Rows ids={[1, 3, 4]} />);
+    layOut(list);
+    for (const el of [list, ...list.children] as HTMLElement[]) {
+      const { y, height } = el.getBoundingClientRect();
+      put(el, 120, y, 340, height);
+    }
+    await settled();
+    // As when something beside the list is gone too: that moves at once, and the rows with it.
+    expect(starts()).toEqual({ 3: '0px 52px', 4: '0px 52px' });
   });
 
   it('makes room for new rows, and uncovers them one after another', async () => {
@@ -508,6 +541,7 @@ describe('a list whose rows slide', () => {
       const { list, change } = show([1, 2, 3, 4, 5]);
       await change([1, 3, 4, 5]);
       const first = [...fake.animations];
+      const before = ran().map(({ row }) => row);
       // Half way up, and one has gone past its place.
       layOut(list, 0, { 3: 26, 4: 26, 5: -4 });
       fake.animate.mockClear();
@@ -516,8 +550,15 @@ describe('a list whose rows slide', () => {
       const [gone] = ran().filter(({ row }) => row === '4');
       expect(gone!.frames.at(-1)!.transform).toBe('translateY(-26px)');
       expect(shells()[0]!.firstElementChild).toHaveStyle({ top: '130px' });
-      // Those of 3, 4 and 5; the row that went first goes on as it was.
-      expect(first.map(({ cancel }) => cancel.mock.calls.length > 0)).toContain(true);
+      // The slides of the rows that stay end. That of 4, which goes, and the fade of 2 do not.
+      const ended = first.map(({ cancel }, index) => [before[index], cancel.mock.calls.length > 0]);
+      expect(ended).toEqual([
+        ['3', true],
+        ['4', false],
+        ['5', true],
+        ['2', false],
+        ['2', false],
+      ]);
       expect(shells()).toHaveLength(2);
     });
 
@@ -665,6 +706,88 @@ describe('a list whose rows slide', () => {
       document.documentElement.scrollTop = 8;
       await changed;
       expect(starts()).toEqual({ 1: '0px -52px', 2: '0px -52px' });
+    });
+
+    it('counts what the page scrolls in the pixels of the window, however it is zoomed', async () => {
+      const root = document.documentElement;
+      root.style.zoom = '1.25';
+      try {
+        const { change } = show([1, 2, 3, 4, 5]);
+        root.scrollTop = 60;
+        const changed = change([1, 2, 4, 5]);
+        root.scrollTop = 10;
+        await changed;
+        // 50px in the window, which are 40 of the list.
+        expect(starts()).toMatchObject({ 1: '0px -40px', 2: '0px -40px' });
+      } finally {
+        root.style.zoom = '';
+      }
+    });
+
+    it('is cut by the window, and not by the page', async () => {
+      const page = [document.body, document.documentElement];
+      for (const el of page) {
+        el.style.overflowY = 'hidden';
+        // A page is no higher than what is in it, or than an app says.
+        put(el, 0, 0, 1024, 100);
+      }
+      try {
+        const { change } = show([1, 2, 3, 4, 5]);
+        await change([1, 2, 3, 5]);
+        expect(starts()).toEqual({ 5: '0px 52px' });
+        expect(shells()[0]!.style.clipPath).toBe('');
+      } finally {
+        for (const el of page) {
+          el.style.overflowY = '';
+          delete (el as Partial<HTMLElement>).getBoundingClientRect;
+        }
+      }
+    });
+
+    describe.each(['fixed', 'sticky'] as const)('or in a %s box', (position) => {
+      const inBox = (list: ReactNode) => (
+        <main style={SCROLLS}>
+          <aside style={{ position, ...SCROLLS }}>{list}</aside>
+        </main>
+      );
+
+      it('which stays where it is while what is around it scrolls', async () => {
+        const { container, change } = show([1, 2, 3, 4, 5], { around: inBox });
+        size(container.querySelector('main')!, 260, 520);
+        size(container.querySelector('aside')!, 260, 260);
+        document.documentElement.scrollTop = 360;
+        container.querySelector('main')!.scrollTop = 80;
+        // The page has the same rows, and scrolls back from its end by the one that has gone.
+        const changed = change([1, 2, 4, 5]);
+        document.documentElement.scrollTop = 308;
+        container.querySelector('main')!.scrollTop = 28;
+        await changed;
+        expect(starts()).toEqual({ 4: '0px 52px', 5: '0px 52px' });
+        expect(shells()[0]!.firstElementChild).toHaveStyle({ top: '104px' });
+      });
+
+      it('that is the list', async () => {
+        const { change } = show([1, 2, 3, 4, 5], { theme: { position } });
+        document.documentElement.scrollTop = 360;
+        const changed = change([1, 2, 4, 5]);
+        document.documentElement.scrollTop = 308;
+        await changed;
+        expect(starts()).toEqual({ 4: '0px 52px', 5: '0px 52px' });
+      });
+
+      it('that scrolls itself, back from its end', async () => {
+        const { container, change } = show([1, 2, 3, 4, 5], { around: inBox }, -104);
+        const box = container.querySelector('aside')!;
+        size(container.querySelector('main')!, 260, 260);
+        size(box, 156, 260);
+        document.documentElement.scrollTop = 360;
+        box.scrollTop = 104;
+        const changed = change([1, 2, 4, 5], -52);
+        document.documentElement.scrollTop = 308;
+        box.scrollTop = 52;
+        await changed;
+        expect(starts()).toEqual({ 2: '0px -52px' });
+      });
     });
 
     it('slides only what is seen in it, and cuts what leaves at its edges', async () => {
@@ -899,7 +1022,7 @@ describe('a list whose rows slide', () => {
     });
     await change([1, 4, 5, 6, 7]);
     expect(shells()[0]!.textContent).toBe('2');
-    const come = ran().filter(({ frames }) => frames[0]!.clipPath === CLOSED);
+    const come = ran().filter(({ frames: [from, to] }) => from!.clipPath === CLOSED && to);
     expect(
       come.map(({ row, frames, options }) => [row, frames[0]!.opacity, options.delay]),
     ).toEqual([
@@ -970,6 +1093,64 @@ describe('a list whose rows slide', () => {
       expect(seen).toEqual(shells());
       expect(once.finish).toHaveBeenCalledOnce();
       expect(always.finish).not.toHaveBeenCalled();
+    } finally {
+      delete (Element.prototype as Partial<Element>).getAnimations;
+    }
+  });
+
+  it.each([
+    // Not all of its last pixels are seen yet.
+    ['calc(45% - 13.2px)', 'max(calc(45% - 13.2px), 0px)'],
+    ['100%', 'max(100%, 0px)'],
+  ])('goes on from a new row that is cut at %s when it goes', async (cut, goesOnFrom) => {
+    const { list, change } = show([1, 3]);
+    await change([1, 2, 3]);
+    const at = ran().findIndex(({ row }) => row === '2');
+    const { id } = ran()[at]!.options;
+    expect(id).toBeTruthy();
+    expect(ran().filter(({ options }) => options.id === id)).toHaveLength(1);
+    const row = rowIn(list, 2);
+    const uncovers = Object.assign(fake.animations[at]!, {
+      id,
+      commitStyles: vi.fn(() => {
+        // It can only be asked of a row that is on the page.
+        expect(row.isConnected).toBe(true);
+        Object.assign(row.style, { clipPath: `inset(-24px -24px ${cut})`, opacity: '0.4' });
+      }),
+      finish: vi.fn(),
+    });
+    Element.prototype.getAnimations = () => [uncovers] as unknown as Animation[];
+    try {
+      await change([1, 3]);
+      expect(uncovers.finish).not.toHaveBeenCalled();
+      expect(uncovers.commitStyles).toHaveBeenCalledBefore(uncovers.cancel);
+      expect(shells()[0]!.firstElementChild).toBe(row);
+      // No more of it than before, and not over the row under it either.
+      expect(row.style.clipPath).toBe(`inset(-24px -24px ${goesOnFrom})`);
+      expect(row.style.opacity).toBe('0.4');
+    } finally {
+      delete (Element.prototype as Partial<Element>).getAnimations;
+    }
+  });
+
+  it('takes the row off the page all the same where an app hides what is `inert`', async () => {
+    const { change } = show([1, 3]);
+    await change([1, 2, 3]);
+    const at = ran().findIndex(({ row }) => row === '2');
+    const uncovers = Object.assign(fake.animations[at]!, {
+      id: ran()[at]!.options.id,
+      // What a browser does for an element that is not drawn.
+      commitStyles: () => {
+        throw new DOMException('Target element is not rendered.', 'InvalidStateError');
+      },
+    });
+    Element.prototype.getAnimations = () => [uncovers] as unknown as Animation[];
+    try {
+      await change([1, 3]);
+      expect(shells()).toHaveLength(1);
+      for (const { finish } of fake.animations) finish();
+      await settled();
+      expect(shells()).toEqual([]);
     } finally {
       delete (Element.prototype as Partial<Element>).getAnimations;
     }

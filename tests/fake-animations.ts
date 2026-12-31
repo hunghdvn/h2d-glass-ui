@@ -18,9 +18,15 @@ function fakeAnimation() {
 }
 
 /**
- * Puts Web Animations on every element, which jsdom does not have. `remove` takes them off again.
+ * Puts Web Animations on every element, which jsdom does not have. The page gets a size as well, as
+ * only what is seen moves: it is as wide as the window, and long. `remove` takes both off again.
  */
 export function fakeAnimations() {
+  const page = document.documentElement;
+  Object.defineProperties(page, {
+    clientWidth: { configurable: true, value: window.innerWidth },
+    scrollHeight: { configurable: true, value: 1_000_000 },
+  });
   const animations: ReturnType<typeof fakeAnimation>[] = [];
   const animate = vi.fn<
     (frames: Keyframe[], options: KeyframeAnimationOptions) => (typeof animations)[number]
@@ -37,6 +43,8 @@ export function fakeAnimations() {
     remove: () => {
       delete (Element.prototype as { animate?: unknown }).animate;
       delete (globalThis as { KeyframeEffect?: unknown }).KeyframeEffect;
+      delete (page as { clientWidth?: unknown }).clientWidth;
+      delete (page as { scrollHeight?: unknown }).scrollHeight;
     },
   };
 }

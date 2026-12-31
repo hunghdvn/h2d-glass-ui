@@ -175,8 +175,6 @@ function edgesOf({ top, right, bottom, left }: DOMRect): Edges {
 interface View {
   /** What is seen of the list, and of what is beside it, is between these. */
   edges: Edges;
-  /** The innermost element that cuts off what is outside of it. */
-  cutter?: HTMLElement;
   /** What scrolls the list up and down, unless that is the page. */
   scroller?: HTMLElement;
   /** Whether it has nothing to scroll. */
@@ -193,7 +191,14 @@ interface View {
 function viewOf(list: HTMLElement, height = 0): View {
   const { body, documentElement, defaultView } = list.ownerDocument;
   const view: View = {
-    edges: [0, -defaultView!.innerWidth, -defaultView!.innerHeight, 0],
+    // Without the bars that scroll the page. `clientHeight` would also leave out what a phone shows
+    // of it where the bar of the browser was.
+    edges: [
+      0,
+      -documentElement.clientWidth,
+      -Math.min(defaultView!.innerHeight, documentElement.scrollHeight - documentElement.scrollTop),
+      0,
+    ],
     scrolled: 0,
   };
   let isStuck = false;
@@ -208,8 +213,13 @@ function viewOf(list: HTMLElement, height = 0): View {
     // The window is all that cuts the page.
     if (node.contains(body)) continue;
     if (overflowY !== 'visible') {
-      view.cutter ??= node;
       const box = node.getBoundingClientRect();
+      const zoom = zoomOf(node);
+      // Its border and its scrollbars are around what is seen in it.
+      box.x += node.clientLeft * zoom;
+      box.y += node.clientTop * zoom;
+      box.width -= (node.offsetWidth - node.clientWidth) * zoom;
+      box.height -= (node.offsetHeight - node.clientHeight) * zoom;
       // A list that scrolls itself may be no higher than its rows. The one that leaves from its end
       // is then seen where the list was.
       if (node === list) box.height = Math.max(box.height, height);
@@ -257,12 +267,15 @@ function hold({ scroller, fits }: View, running: Animation[]): void {
  * in empty copies of the list and of what they were in. There the CSS of the list still reaches them,
  * while the list itself counts only the rows that it has. What makes the copies draw nothing and take
  * no room is in leaving.css. Null, with nothing put anywhere, when that would move something.
+ *
+ * The copy of the list covers what is seen of the list, and cuts off what slides out of there. The
+ * scroller does not always do so: one that is `static` cuts nothing that is `absolute`, and any other
+ * one could then be scrolled to the row, as the page could.
  */
 function putBack(
   rows: HTMLElement[],
   { list, parents, places }: NotedRows,
-  box: DOMRect,
-  view: View,
+  { edges }: View,
   px: (length: number) => string,
 ): HTMLElement | null {
   const copies = new Map<HTMLElement, HTMLElement>();
@@ -282,13 +295,14 @@ function putBack(
   shell.setAttribute('data-flg-leaving', '');
   shell.setAttribute('aria-hidden', 'true');
   shell.setAttribute('inert', '');
-  const lay = (el: HTMLElement, x: number, y: number, width: number, height = 0) => {
+  const lay = (el: HTMLElement, x: number, y: number, width = 0, height = 0) => {
     el.style.cssText += `;left:${px(x)};top:${px(y)};width:${px(width)};height:${px(height)}`;
   };
-  lay(shell, 0, 0, box.width);
+  lay(shell, 0, 0);
+  const [top, right, bottom, left] = edges as [number, number, number, number];
   for (const row of rows) {
     const { x, y, width, height } = places.get(row)!;
-    lay(row, x - box.x, y - box.y, width, height);
+    lay(row, x - left, y - top, width, height);
     copyOf(parents.get(row)!).append(row);
   }
   // After the list, or before it where the page gives a margin to all but the last of its kind, as
@@ -312,15 +326,7 @@ function putBack(
   }
   // What it is placed in may not begin where the list does.
   const at = shell.getBoundingClientRect();
-  lay(shell, box.x - at.x, box.y - at.y, box.width);
-  // A scroller does not cut what has a position when it has none itself. Not where it does: a glass
-  // row inside a `clip-path` blurs nothing of the page in Chromium.
-  if (view.cutter?.contains(shell.offsetParent) === false) {
-    // It lies along the top of the list, with no height.
-    const own = edgesOf(new DOMRect(box.x, box.y, box.width));
-    const cut = own.map((edge, side) => px(view.edges[side]! - edge)).join(' ');
-    shell.style.clipPath = `inset(${cut})`;
-  }
+  lay(shell, left - at.x, top - at.y, -right - left, -bottom - top);
   return shell;
 }
 
@@ -374,7 +380,7 @@ export function slideRows(
   // A change that nobody sees moves nothing, but stops no row half way either.
   if (!noted.moving && ![...gone, ...come, ...moved].some(isShown)) return;
   const fading = gone.filter((row) => leaves?.(row) !== false && isShown(row) && pictureOf(row));
-  const shell = fading[0] ? putBack(fading, noted, box, view, px) : null;
+  const shell = fading[0] ? putBack(fading, noted, view, px) : null;
 
   const running: Animation[] = [];
   const leaving: Animation[] = [];

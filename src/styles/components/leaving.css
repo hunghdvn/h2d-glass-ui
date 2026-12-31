@@ -31,8 +31,8 @@
     position: static !important;
     min-width: 0 !important;
     max-width: none !important;
-    height: 0 !important;
     min-height: 0 !important;
+    max-height: none !important;
     margin: 0 !important;
     border: 0 !important;
     outline: 0 !important;
@@ -47,11 +47,14 @@
   [data-flg-shell]::after {
     content: none !important;
   }
-  /* With `contain`, a row that slides out of it does not make what is around it scroll. */
+  /* The copy of the list covers what is seen of the list. A row that slides out of there is cut off,
+     and gives what is around nothing to scroll to: with `contain` alone, Firefox would scroll to it.
+     `contain` also keeps the `z-index` of a row among the rows. */
   [data-flg-shell][data-flg-leaving] {
     position: absolute !important;
     right: auto !important;
     bottom: auto !important;
+    overflow: clip !important;
     contain: layout !important;
   }
   [data-flg-shell] > :not([data-flg-shell]) {

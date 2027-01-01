@@ -207,10 +207,12 @@ time. This setting takes the place of the one above:
 // app/motion-setting.tsx
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Field, Radio, RadioGroup } from 'h2d-glass-ui';
 
 export function MotionSetting({ saved }: { saved: string }) {
+  const router = useRouter();
   const [motion, setMotion] = useState(saved);
 
   const choose = (next: string) => {
@@ -219,6 +221,8 @@ export function MotionSetting({ saved }: { saved: string }) {
     const page = document.documentElement;
     page.setAttribute('data-flg-motion', next === 'lively' ? 'lively' : 'soft');
     page.setAttribute('data-flg-motion-always', String(next !== 'device'));
+    // Without this, Back and Forward show the setting as it was before.
+    router.refresh();
   };
 
   return (

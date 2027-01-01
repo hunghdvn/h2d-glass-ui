@@ -79,8 +79,11 @@ function correctStarts(was: Starts[0], now: Starts[1], dropped: HTMLElement | nu
       if (gone[0]) down = was.get(gone[0])!.top - place.top;
     }
     if (!gone[0]) continue;
-    const start = new DOMRect(place.x, place.y + down, place.width, place.height);
-    const over = (start.bottom - was.get(gone.at(-1)!)!.bottom) / start.height;
+    // Not under where they ended: the next row begins there, and passes over what starts lower.
+    const end = was.get(gone.at(-1)!)!.bottom;
+    const top = Math.min(place.y + down, end);
+    const start = new DOMRect(place.x, top, place.width, place.height);
+    const over = (start.bottom - end) / start.height;
     const cut = over > 0 && cutOff(Math.min(over, 1));
     was.set(row, Object.assign(start, { opacity: '1', cut }));
   }

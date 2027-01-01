@@ -431,6 +431,15 @@ describe('the rows of a DataGrid slide', () => {
     expect(faded()).toEqual([]);
   });
 
+  it('down for three in the place of one: none begins lower than that one ended', async () => {
+    const change = show({ data: orders(1, 2, 3) });
+    await change({ data: orders(1, 7, 8, 9, 3) });
+    expect(slid()).toEqual({ 'O-3': '0px -80px' });
+    expect(opened()).toEqual({ 'O-8': SHUT, 'O-9': SHUT });
+    expect(openedFrom()).toEqual({ 'O-8': 'translate(0px, 0px)', 'O-9': 'translate(0px, -40px)' });
+    expect(faded()).toEqual([]);
+  });
+
   it('down for a new last one, which opens where it is, also as another is replaced', async () => {
     const change = show({ data: orders(1, 2, 3) });
     await change({ data: orders(1, 7, 3, 8) });

@@ -1,13 +1,15 @@
 import { act, render, screen, within } from '@testing-library/react';
 import { Fragment, Profiler, createRef } from 'react';
-import type { ReactElement, ReactNode } from 'react';
+import type { CSSProperties, ReactElement, ReactNode, Ref } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fakeAnimations } from '../../../tests/fake-animations';
 import { IS_REACT_19 } from '../../internal/react-version';
 import { NOW_TICK_MS } from '../../internal/use-now';
 import { forgetMachineTimeZone } from '../../internal/use-time-zone';
 import { WARN_PREFIX, resetDevWarnings } from '../../internal/warn';
+import { List, ListItem } from '../list/List';
 import { Timeline, TimelineItem } from './Timeline';
 import type { TimelineProps } from './Timeline';
 
@@ -754,6 +756,40 @@ describe('Timeline warnings', () => {
 });
 
 describe('Timeline on the server', () => {
+  it('is the HTML it was before its items could slide', () => {
+    const html = onServer(
+      <Timeline
+        groupBy="day"
+        locale="vi-VN"
+        now={NOW}
+        timeZone={ZONE}
+        labels={VI}
+        aria-label="Hoạt động"
+        className="mine"
+        id="log"
+      >
+        <TimelineItem title="Ghi chú" />
+        <TimelineItem title="Cuộc gọi" time="2026-11-14T09:15:00+07:00" tone="accent">
+          Khách đồng ý.
+        </TimelineItem>
+      </Timeline>,
+    );
+    // React 18 and 19 write an id in different ways.
+    expect(html.replaceAll(/"[^"]+-0"/g, '"day"')).toBe(
+      '<ol role="list" class="flg-timeline mine" data-variant="rail" data-size="md" aria-label="Hoạt động" id="log">' +
+        '<li class="flg-timeline-item" data-tone="neutral"><span class="flg-timeline-mark" aria-hidden="true"></span>' +
+        '<div class="flg-timeline-content"><div class="flg-timeline-head"><span class="flg-timeline-title">Ghi chú</span></div></div></li>' +
+        '<li class="flg-timeline-group"><div id="day" class="flg-timeline-group-label">Hôm nay</div>' +
+        '<ol class="flg-timeline-items" role="list" aria-labelledby="day">' +
+        '<li class="flg-timeline-item" data-tone="accent"><span class="flg-timeline-mark" aria-hidden="true"></span>' +
+        '<div class="flg-timeline-content"><div class="flg-timeline-head"><span class="flg-timeline-title">Cuộc gọi</span>' +
+        '<time class="flg-timeline-time" dateTime="2026-11-14T09:15:00+07:00" title="Thứ Bảy, 14/11/2026 09:15">09:15</time></div>' +
+        '<div class="flg-timeline-meta" data-time-only=""><span class="flg-timeline-meta-time">' +
+        '<time dateTime="2026-11-14T09:15:00+07:00" title="Thứ Bảy, 14/11/2026 09:15">09:15</time></span></div>' +
+        '<div class="flg-timeline-body">Khách đồng ý.</div></div></li></ol></li></ol>',
+    );
+  });
+
   it('writes Today, Yesterday and a distance from a given now and zone, and hydrates', async () => {
     const onRender = vi.fn();
     const tree = (
@@ -863,5 +899,214 @@ describe('Timeline keys', () => {
     );
     expect(screen.getByRole('button', { name: 'Thao tác khác' })).toBe(button);
     expect(button).toHaveFocus();
+  });
+});
+
+describe('the ref of a Timeline', () => {
+  const OneItem = ({ of, title = 'A' }: { of: Ref<HTMLOListElement>; title?: string }) => (
+    <Timeline ref={of}>
+      <TimelineItem title={title} />
+    </Timeline>
+  );
+
+  it('is called with the <ol> once, however often the list renders, and with null when it goes', () => {
+    const calls: (HTMLOListElement | null)[] = [];
+    const ref = (list: HTMLOListElement | null) => {
+      calls.push(list);
+    };
+    const { rerender, unmount } = render(<OneItem of={ref} />);
+    const list = root();
+    expect(calls).toEqual([list]);
+    rerender(<OneItem of={ref} title="B" />);
+    expect(calls).toEqual([list]);
+    unmount();
+    expect(calls).toEqual([list, null]);
+  });
+
+  it('passes from one ref to the next', () => {
+    const [first, second] = [createRef<HTMLOListElement>(), createRef<HTMLOListElement>()];
+    const { rerender } = render(<OneItem of={first} />);
+    expect(first.current).toBe(root());
+    rerender(<OneItem of={second} />);
+    expect([first.current, second.current]).toEqual([null, root()]);
+  });
+});
+
+// How far each row slides is in `list-motion.test.tsx`, and what is seen of it in
+// `MotionTimeline.stories.tsx`.
+describe('the items of a Timeline', () => {
+  let fake: ReturnType<typeof fakeAnimations>;
+  beforeEach(() => {
+    fake = fakeAnimations();
+    // jsdom lays nothing out: all that is a row in some list lies under the one before it, 50px high.
+    // What is in the body of an item moves with it. The first label has no room over it (timeline.css).
+    const ROW = '.flg-timeline-item, .flg-timeline-group > :first-child, .flg-list-item';
+    const FIRST = '.flg-timeline-group:first-child > :first-child';
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      let top = 0;
+      for (const row of root().querySelectorAll(ROW)) {
+        const height = row.matches(FIRST) ? 38 : 50;
+        if (row === this) return new DOMRect(0, top, 300, height);
+        top += height;
+      }
+      return this === root() ? new DOMRect(0, 0, 300, top) : new DOMRect();
+    });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    fake.remove();
+  });
+
+  const THEME = {
+    '--flg-duration-normal': '300ms',
+    '--flg-duration-exit': '180ms',
+    '--flg-stagger': '26ms',
+  } as CSSProperties;
+
+  const CALL = <TimelineItem key="Call" title="Call" time="2026-11-14T10:00:00+07:00" />;
+  const MAIL = <TimelineItem key="Mail" title="Mail" time="2026-11-14T09:00:00+07:00" />;
+  const NOTE = <TimelineItem key="Note" title="Note" time="2026-11-13T11:00:00+07:00" />;
+  const DEAL = <TimelineItem key="Deal" title="Deal" time="2026-11-05T08:00:00+07:00" />;
+
+  const nameOf = (row: Element) =>
+    (row.querySelector('.flg-timeline-title, .flg-timeline-group-label') ?? row).textContent;
+  /** The rows that began to move, by their titles and labels, in the order they began in. */
+  const moved = () => [
+    ...new Set((fake.animate.mock.contexts as unknown as Element[]).map(nameOf)),
+  ];
+  /** What the rows fade in that are gone. */
+  const shells = () => document.querySelectorAll('[data-flg-leaving]');
+
+  function show(items: ReactNode, props: Partial<TimelineProps> = {}) {
+    const listOf = (children: ReactNode) => (
+      <Timeline groupBy="day" now={NOW} timeZone={ZONE} style={THEME} {...props}>
+        {children}
+      </Timeline>
+    );
+    const { rerender } = render(listOf(items));
+    return async (next: ReactNode) => {
+      rerender(listOf(next));
+      await Promise.resolve();
+    };
+  }
+
+  it('do not move as they first show, or when they stay the same', async () => {
+    const change = show([CALL, MAIL, NOTE]);
+    await change([CALL, MAIL, NOTE]);
+    expect(labels()).toEqual(['Today', 'Yesterday']);
+    expect(fake.animate).not.toHaveBeenCalled();
+  });
+
+  it('close the gap that the last one of a day leaves, which fades in copies of the lists it was in', async () => {
+    const change = show([CALL, MAIL, NOTE, DEAL], { variant: 'gutter', size: 'sm' });
+    const mail = item('Mail');
+    await change([CALL, NOTE, DEAL]);
+    // The days under it close up with their labels.
+    expect(moved()).toEqual(['Yesterday', 'Note', '11/05/2026', 'Deal', 'Mail']);
+    expect(labels()).toEqual(['Today', 'Yesterday', '11/05/2026']);
+    expect(shells()).toHaveLength(1);
+    expect(root().nextElementSibling).toBe(shells()[0]);
+    const copy = shells()[0]!.querySelector('ol.flg-timeline')!;
+    expect(copy).toHaveAttribute('data-variant', 'gutter');
+    expect(copy).toHaveAttribute('data-size', 'sm');
+    expect(
+      copy.querySelector(
+        'ol.flg-timeline > li.flg-timeline-group > ol.flg-timeline-items > li.flg-timeline-item',
+      ),
+    ).toBe(mail);
+  });
+
+  it('make room for a new one at the top of a day, whose label stays', async () => {
+    const change = show([MAIL, NOTE]);
+    await change([CALL, MAIL, NOTE]);
+    expect(moved()).toEqual(['Call', 'Mail', 'Yesterday', 'Note']);
+  });
+
+  it('take the label of their day with them when the last one goes', async () => {
+    const change = show([CALL, NOTE, DEAL]);
+    const day = item('Note').closest('.flg-timeline-group')!;
+    const rows = [day.querySelector('.flg-timeline-group-label'), item('Note')];
+    await change([CALL, DEAL]);
+    expect(moved()).toEqual(['11/05/2026', 'Deal', 'Yesterday', 'Note']);
+    expect(shells()).toHaveLength(1);
+    expect([...shells()[0]!.querySelectorAll('.flg-timeline :not([data-flg-shell])')]).toEqual(
+      expect.arrayContaining(rows),
+    );
+  });
+
+  it('keep the label of their day right over them when another day comes before it, or goes', async () => {
+    const change = show([NOTE]);
+    /** Where the rows of yesterday start from. */
+    const starts = () =>
+      fake.animate.mock.calls
+        .filter((_, index) =>
+          ['Yesterday', 'Note'].includes(
+            nameOf(fake.animate.mock.contexts[index] as unknown as Element)!,
+          ),
+        )
+        .map(([frames]) => frames[0]!.translate);
+    await change([CALL, NOTE]);
+    // The label is 12px higher now, and its words are at the bottom of it.
+    expect(starts()).toEqual(['0px -100px', '0px -100px']);
+    fake.animate.mockClear();
+    await change([NOTE]);
+    expect(starts()).toEqual(['0px 100px', '0px 100px']);
+  });
+
+  it('leave one day and come in another when their time changes', async () => {
+    const change = show([CALL, MAIL, NOTE]);
+    const mail = item('Mail');
+    await change([
+      CALL,
+      NOTE,
+      <TimelineItem key="Mail" title="Mail" time="2026-11-13T09:00:00+07:00" />,
+    ]);
+    // React builds the item again in the list of another day.
+    expect(item('Mail')).not.toBe(mail);
+    expect(shells()[0]!.contains(mail)).toBe(true);
+    expect(moved()).toEqual(['Yesterday', 'Note', 'Mail']);
+  });
+
+  it('slide in a Timeline without groups as well', async () => {
+    const change = show([CALL, MAIL, NOTE], { groupBy: 'none' });
+    await change([CALL, NOTE]);
+    expect(moved()).toEqual(['Note', 'Mail']);
+  });
+
+  it('do not count what their bodies hold, be it another Timeline or a List', async () => {
+    const thread = (
+      <TimelineItem key="Thread" title="Thread" time="2026-11-13T12:00:00+07:00">
+        <Timeline groupBy="day" now={NOW} timeZone={ZONE}>
+          <TimelineItem title="Reply" time="2026-11-13T12:30:00+07:00" />
+        </Timeline>
+        <List>
+          <ListItem title="File" />
+        </List>
+      </TimelineItem>
+    );
+    const change = show([CALL, MAIL, thread]);
+    await change([CALL, thread]);
+    // What is in an item goes along with it, and would move twice as far if it slid by itself.
+    expect(moved()).toEqual(['Yesterday', 'Thread', 'Mail']);
+  });
+
+  it('do not move when the zone of the machine is read, which gives them other days', async () => {
+    fakeMachineZone('America/New_York');
+    const tree = (
+      <Timeline groupBy="day" now={NOW} style={THEME}>
+        <TimelineItem title="Call" time="2026-11-14T03:42:00Z" />
+        <TimelineItem title="Mail" time="2026-11-13T22:30:00-05:00" />
+      </Timeline>
+    );
+    const html = onServer(tree);
+    expect(html).toContain('Today');
+    await hydrate(html, tree);
+    await Promise.resolve();
+    // The one of today is another element by now, in the list of yesterday.
+    expect(root().querySelectorAll('.flg-timeline-group')).toHaveLength(1);
+    expect(moved()).toEqual([]);
+    expect(shells()).toHaveLength(0);
   });
 });

@@ -165,6 +165,8 @@ export const RecordPageCrmFlows: Story = {
     await userEvent.click(within(filter).getByText('Tất cả'));
     await waitFor(() => expect(titles()).toHaveLength(6), WAIT);
 
+    // The activities that came back are still opening, each in the place of the one before it.
+    await settled(canvasElement);
     // The "…" of every activity that is over is under its own centre: the CSS of the page covers none.
     const more = page.getAllByRole('button', { name: 'Thao tác khác' });
     await expect(more.length).toBeGreaterThan(0);

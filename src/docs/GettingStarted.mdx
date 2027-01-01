@@ -351,8 +351,7 @@ region beside it:
 
 With `prefers-reduced-motion: reduce` the Skeletons and an indeterminate Progress stand still, and a
 Spinner keeps turning, more slowly: see the [Accessibility](?path=/docs/docs-accessibility--docs)
-page. `data-flg-motion-always` on `<html>` turns that off, for a user who chooses motion in your
-application.
+page.
 
 ## Show data
 
@@ -854,3 +853,9 @@ preference. Set the attribute to force a theme, on `<html>` or on any subtree:
 ```
 
 With next-themes, set `attribute="data-flg-theme"`.
+
+## Motion
+
+The components move when something changes, and you write no code for it. `data-flg-motion="lively"`
+on `<html>` makes them move more. On a device that asks for less motion, changes show at once at
+either level. The [Motion](?path=/docs/docs-motion--docs) page has the rest, with a demo.

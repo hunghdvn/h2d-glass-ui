@@ -60,6 +60,10 @@ is shown as it is, which is how you write `"1,28 tỷ ₫"`, the way people say 
 writes "1,28 T ₫" in `vi-VN`. With `compactDisplay: 'long'` and a `suffix` of your own you get the
 words, "1,28 tỷ". A `value` of `0` is "0", not an empty value.
 
+When a number `value` changes to another number, the Stat counts to it. Give a Stat that shows
+another record the `key` of that record, or it counts from the number of the one before: see
+[Motion](?path=/docs/docs-motion--docs#the-number-of-a-stat).
+
 ## The change
 
 `delta` is a ratio by default: `0.125` is "+12.5%". Pass `deltaFormat` as `Intl` options to write an
@@ -143,10 +147,11 @@ container, not of the window:
 
 ## Server Components
 
-A Stat has no hook, so a Server Component writes it. `renderLink` and a `deltaFormat` function run on
-the server, so the function stays on the server and nothing crosses to the client but the markup. The
-bar is a client component that gets only plain props: pass `valueText`, not a function. `onSelect` is
-a function too, so a Server Component page uses `href`; `onSelect` needs a Client Component.
+A Stat has no hook, so a Server Component writes it. `renderLink` and a `deltaFormat` function run
+on the server, so the function stays on the server and nothing crosses to the client but the markup.
+The number and the bar are client components that get only plain props: pass `valueText`, not a
+function. `onSelect` is a function too, so a Server Component page uses `href`; `onSelect` needs a
+Client Component.
 
 Stat calls `renderLink` while it renders, on the server. So on a Server Component page `renderLink` must
 be a plain function written in (or imported into) the server module, not one exported from a

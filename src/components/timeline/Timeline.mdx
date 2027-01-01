@@ -157,6 +157,12 @@ Pass `timeZone`, the zone of your user, whenever you render on the server; pass 
 text must not change after hydration, as in a test or a printed page. Without `now` a page left open
 past midnight turns "Today" into "Yesterday" within a minute, on its own.
 
+## Items that come and go
+
+With a `key` that stays with its item, a new item opens and the others make room for it. An item
+that moves to another group fades out in the one and opens in the other.
+[Motion](?path=/docs/docs-motion--docs#lists) says when the change shows at once.
+
 ## The mark
 
 `icon` is the icon of the kind of event: a phone for a call, an envelope for an email. An

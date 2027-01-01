@@ -148,6 +148,12 @@ is left (`min-width: 0`) instead of pushing the row wider.
 
 <Canvas of={Stories.LongText} />
 
+## Rows that come and go
+
+Give each row a `key` that stays with it, such as the id of the deal. Then a new row opens, the
+others slide to their new places, and a row that is removed fades out.
+[Motion](?path=/docs/docs-motion--docs#lists) says when a list shows the change at once.
+
 ## Accessibility
 
 - It is a list. The name of a link or button is the title alone; the description and the end cell

@@ -132,7 +132,7 @@ const preview: Preview = {
       storySort: {
         order: [
           'Docs',
-          ['Getting started', 'Theming', 'Accessibility'],
+          ['Getting started', 'Theming', 'Motion', 'Accessibility'],
           'Components',
           'Foundation',
           'Examples',

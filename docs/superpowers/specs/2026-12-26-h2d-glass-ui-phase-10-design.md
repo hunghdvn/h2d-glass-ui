@@ -134,7 +134,7 @@ Chiều cao không nảy, đúng như trang mẫu (đã đo: mức Sống độn
 
 ### 3.6 Danh sách
 
-Một công cụ nội bộ `src/internal/list-motion.tsx`, dùng chung cho List, Timeline, DataGrid, Toaster và Kanban. Trước mỗi commit nó ghi chỗ của từng dòng (so với khung danh sách, hay so với cửa sổ nếu có khung bao cuộn trong commit đó); sau commit nó so lại:
+Một công cụ nội bộ `src/internal/list-motion.tsx`, dùng chung cho List, Timeline, DataGrid, Toaster và Kanban. Trước mỗi commit nó ghi chỗ của từng dòng (so với khung bao gần nhất đã cuộn trong commit đó, là trang thì so với cửa sổ; không khung nào cuộn thì so với khung danh sách); sau commit nó so lại:
 
 - **Dòng mới:** các dòng khác trượt dạt ra, dòng mới hiện dần tại chỗ và lộ ra từ trên xuống (`clip-path`), nhiều dòng thì lệch nhau `--flg-stagger`.
 - **Dòng đổi chỗ:** trượt từ chỗ cũ (`translate`).

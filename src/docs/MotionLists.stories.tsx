@@ -943,56 +943,70 @@ export const KeepsThePlaceInAScroller: Story = {
   },
 };
 
-interface Under extends Scrolled {
+interface Under {
+  rows: Rows;
   /** How high all is that is above the list. */
   above: number;
+  /** What is scrolled is scrolled to here right before this step comes. */
+  from: number;
 }
 
+const THE_END = 1e6;
+const NO_28 = THIRTY.filter((name) => name !== 'Row 28');
 /** In each step, a row comes or goes and what is above the list gets higher or lower, both at once. */
 const AT_ONCE: readonly Under[] = [
-  { rows: THIRTY, above: 180, below: 0 },
-  { rows: ONE_FEWER[1], above: 260, below: 0 },
-  { rows: THIRTY, above: 180, below: 0 },
-  { rows: ONE_FEWER[1], above: 100, below: 0 },
-  { rows: THIRTY, above: 180, below: 0 },
-  { rows: THIRTY.filter((name) => name !== 'Row 28'), above: 260, below: 0 },
-  { rows: THIRTY, above: 180, below: 0 },
-  { rows: THIRTY.filter((name) => name !== 'Row 28'), above: 200, below: 0 },
-  { rows: THIRTY, above: 180, below: 0 },
-  { rows: THIRTY.filter((name) => name !== 'Row 28'), above: 100, below: 0 },
+  { rows: THIRTY, above: 180, from: THE_END },
+  { rows: ONE_FEWER[1], above: 260, from: 400 },
+  { rows: THIRTY, above: 180, from: 400 },
+  { rows: ONE_FEWER[1], above: 100, from: 400 },
+  { rows: THIRTY, above: 180, from: 400 },
+  { rows: NO_28, above: 260, from: THE_END },
+  { rows: THIRTY, above: 180, from: THE_END },
+  { rows: NO_28, above: 200, from: THE_END },
+  { rows: THIRTY, above: 180, from: THE_END },
+  { rows: NO_28, above: 100, from: THE_END },
 ];
 
 /**
  * A row comes or goes in `scroller`, and something above what is seen of it gets higher or lower in
  * the same moment, as a message that comes up. The rows that stay set off from where they are seen,
- * also at the end of the scroller, where it cannot scroll by all that it would.
+ * also at the end of the scroller, where it cannot scroll by all that it would. That is where they
+ * are in the scroller: what is above it may move it in the window, and it takes its rows along.
  */
-const expectSetsOffInPlace = async (frame: HTMLElement, scroller: Element) => {
+const expectSetsOffInPlace = async (
+  frame: HTMLElement,
+  scroller: Element,
+  steps: readonly Under[],
+) => {
   const list = listIn(frame, 'long');
-  const { top, bottom } =
-    scroller === document.documentElement
-      ? { top: 0, bottom: window.innerHeight }
+  /** Where the rows are in what is seen of the scroller, and how high that is. */
+  const read = () => {
+    const isPage = scroller === document.documentElement;
+    const { top, height } = isPage
+      ? new DOMRect(0, 0, window.innerWidth, window.innerHeight)
       : scroller.getBoundingClientRect();
+    const places = rowsOf(list).map((row) => {
+      const at = row.getBoundingClientRect();
+      return [row, new DOMRect(at.x, at.y - top, at.width, at.height)] as const;
+    });
+    return { places, height };
+  };
   for (const level of LEVELS) {
     frame.setAttribute('data-flg-motion', level);
-    for (const step of AT_ONCE.keys()) {
-      const next = (step + 1) % AT_ONCE.length;
-      scroller.scrollTop = step < 4 ? 400 : 1e6;
+    for (const step of steps.keys()) {
+      const next = (step + 1) % steps.length;
+      scroller.scrollTop = steps[next]!.from;
       await afterLayout();
-      const before = new Map(
-        rowsOf(list)
-          .map((row) => [row, row.getBoundingClientRect()] as const)
-          .filter(([, at]) => at.top >= top && at.bottom <= bottom),
-      );
+      const { places, height } = read();
+      const before = new Map(places.filter(([, at]) => at.top >= 0 && at.bottom <= height));
       await expect(before.size).toBeGreaterThan(3);
       change(frame);
       await eventually(() => expect(frame.dataset.step).toBe(String(next)));
       await holdSlides(frame, 0);
-      for (const row of rowsOf(list)) {
+      for (const [row, at] of read().places) {
         const was = before.get(row);
         if (!was) continue;
-        const what = `${level}, step ${next}: ${nameOf(row)}`;
-        await expectSamePlace(row.getBoundingClientRect(), was, what, 0.5);
+        await expectSamePlace(at, was, `${level}, step ${next}: ${nameOf(row)}`, 0.5);
       }
       await finish(frame);
     }
@@ -1005,17 +1019,17 @@ export const SetsOffInPlaceOnThePage: Story = {
   parameters: { stage: 'page' },
   render: () => (
     <Changing steps={AT_ONCE} style={{ width: 300 }}>
-      {({ above, ...rest }) => (
+      {({ above, rows }) => (
         <>
           <div style={{ height: above }} />
-          <LongList {...rest} />
+          <LongList rows={rows} below={0} />
         </>
       )}
     </Changing>
   ),
   play: async ({ canvas, canvasElement }) => {
     await withThePage(canvasElement, (page) =>
-      expectSetsOffInPlace(canvas.getByTestId('frame'), page),
+      expectSetsOffInPlace(canvas.getByTestId('frame'), page, AT_ONCE),
     );
   },
 };
@@ -1025,16 +1039,58 @@ export const SetsOffInPlaceInAScroller: Story = {
   tags: ['no-visual'],
   render: () => (
     <Changing steps={AT_ONCE} style={{ width: 300 }}>
-      {({ above, ...rest }) => (
+      {({ above, rows }) => (
         <div data-testid="scroller" style={{ height: 260, overflow: 'auto' }}>
           <div style={{ height: above }} />
-          <LongList {...rest} />
+          <LongList rows={rows} below={0} />
         </div>
       )}
     </Changing>
   ),
   play: async ({ canvas }) => {
-    await expectSetsOffInPlace(canvas.getByTestId('frame'), canvas.getByTestId('scroller'));
+    await expectSetsOffInPlace(
+      canvas.getByTestId('frame'),
+      canvas.getByTestId('scroller'),
+      AT_ONCE,
+    );
+  },
+};
+
+/** A row over what is seen goes with one that is seen, so that the scroller scrolls by itself. */
+const NO_2_AND_8 = ONE_FEWER[1].filter((name) => name !== 'Row 2');
+const UNDER_A_MESSAGE: readonly Under[] = [
+  { rows: THIRTY, above: 0, from: THE_END },
+  { rows: NO_2_AND_8, above: 80, from: 220 },
+  { rows: THIRTY, above: 0, from: 220 },
+  { rows: NO_28, above: 80, from: THE_END },
+  { rows: THIRTY, above: 80, from: THE_END },
+  { rows: NO_28, above: 0, from: THE_END },
+];
+
+/**
+ * The message is over the box that scrolls, as over a card with a list in it, and moves all of it
+ * in the window while it scrolls by itself. Its rows go along, and none is cut off at its edge.
+ */
+export const SetsOffInPlaceUnderAMessage: Story = {
+  tags: ['no-visual'],
+  render: () => (
+    <Changing steps={UNDER_A_MESSAGE} style={{ width: 300 }}>
+      {({ above, rows }) => (
+        <>
+          <div style={{ height: above }} />
+          <div data-testid="scroller" style={{ height: 260, overflow: 'auto' }}>
+            <LongList rows={rows} below={0} />
+          </div>
+        </>
+      )}
+    </Changing>
+  ),
+  play: async ({ canvas }) => {
+    await expectSetsOffInPlace(
+      canvas.getByTestId('frame'),
+      canvas.getByTestId('scroller'),
+      UNDER_A_MESSAGE,
+    );
   },
 };
 

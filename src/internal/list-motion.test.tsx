@@ -933,7 +933,40 @@ describe('a list whose rows slide', () => {
       });
     });
 
-    it('counts what the page scrolls in the pixels of the window, however it is zoomed', async () => {
+    describe('that is elsewhere in the window after the same commit, or on a scrolled page', () => {
+      // 4 and 5 are where they were in the scroller, and 2 comes down from over its top.
+      const inPlace = { 2: '0px -52px' };
+      it.each([
+        // Where the scroller is, how far it is scrolled, and how far the page is: before and after.
+        ['lower, and back from its end', [100, 104, 0], [140, 52, 0], inPlace],
+        ['higher, and back from its end', [140, 104, 0], [100, 52, 0], inPlace],
+        // The two add up to the same as before.
+        ['back from its end by what the page scrolls', [100, 104, 500], [100, 52, 552], inPlace],
+        // Only the page has scrolled, so the rows start from where they were in the window.
+        [
+          'not scrolled, on a page that is back from its end',
+          [100, 0, 500],
+          [152, 0, 448],
+          { 1: '0px -52px', 2: '0px -52px' },
+        ],
+      ] as const)('%s', async (_, before, after, from) => {
+        const { container, change } = show([1, 2, 3, 4, 5], { around }, before[0] - before[1]);
+        const scroller = container.querySelector('section')!;
+        size(scroller, 156, 260);
+        const at = ([top, scrolled, page]: typeof before | typeof after) => {
+          put(scroller, 20, top, 340, 156);
+          scroller.scrollTop = scrolled;
+          document.documentElement.scrollTop = page;
+        };
+        at(before);
+        const changed = change([1, 2, 4, 5], after[0] - after[1]);
+        at(after);
+        await changed;
+        expect(starts()).toEqual(from);
+      });
+    });
+
+    it('divides how far off a row starts by the zoom of the page', async () => {
       const root = document.documentElement;
       root.style.zoom = '1.25';
       try {
@@ -942,7 +975,7 @@ describe('a list whose rows slide', () => {
         const changed = change([1, 2, 4, 5], 50);
         root.scrollTop = 10;
         await changed;
-        // 50px in the window, which are 40 of the list.
+        // 50px in the window, which are 40 of a `translate` in the list.
         expect(starts()).toMatchObject({ 1: '0px -40px', 2: '0px -40px' });
       } finally {
         root.style.zoom = '';
@@ -1238,7 +1271,7 @@ describe('a list whose rows slide', () => {
       expect(Object.keys(starts())).toEqual(['3', '4']);
       expect(container).toHaveAttribute('data-flg-sliding', '');
 
-      // Unlike the page, it scrolls in the pixels of its own zoom: 26 of them are a row of 52.
+      // A row of 52 in the window is 26 of a `translate` at this zoom.
       container.style.zoom = '2';
       container.scrollTop = 52;
       fake.animate.mockClear();
@@ -1343,7 +1376,7 @@ describe('a list whose rows slide', () => {
       put(scroller, 0, 0, 340, 600);
       scroller.scrollTop = 100;
       const changed = change([1, 2, 4, 5], 25);
-      // 20px of its own are 25 in the window, and so are those of a `translate`.
+      // 25px in the window are 20 of a `translate` at this zoom.
       scroller.scrollTop = 80;
       await changed;
       expect(starts()).toEqual({

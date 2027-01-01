@@ -332,14 +332,15 @@ Kanban the `value` of a card.
 - **Out of sight.** Only rows that are seen move. When all that changed is above or below what is
   seen, nothing moves.
 - **The first time.** A list does not move as it comes onto the page.
-- **Rows that your app places itself**, with `position: absolute` as a virtual list does.
+- **Rows with `position: absolute`**, as many virtual lists have them. Your app places each one.
 - **The List does not see the change.** A List looks at its rows when it gets other `children`. In
   `<List><Rows /></List>`, where `Rows` keeps the deals in a state of its own, the `children` stay
   the same as the deals change. Write the rows, or keep the state, where you write the `<List>`.
 
-A List that you virtualize with padding, or with an empty row at each end, does move. When you
-render only a row or two beyond what is seen, the next ones fade in at the edge while someone
-scrolls. `--flg-duration-normal: 0ms` in the `style` of that List stops it. The List itself has no
+Any other List that you virtualize slides like one that you do not. When you render only a row or
+two beyond what is seen, rows fade in at the edge while someone scrolls. When you move the List
+itself as well, with a `transform`, a `top` or an empty box before it, all its rows slide at each
+step. `--flg-duration-normal: 0ms` in the `style` of that List stops both. The List itself has no
 other use for it, but a control in its rows has: a Switch there changes at once, too.
 
 ### What is different in each

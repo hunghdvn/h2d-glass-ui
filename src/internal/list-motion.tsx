@@ -558,7 +558,7 @@ export class ListMotion extends Component<ListMotionProps> {
     const list = this.props.list();
     // A second change can come before the rows of the first one slide, as from the state that a
     // layout effect sets. They slide once, from where they were seen.
-    if (list && this.props.when !== when) this.noted ??= noteRows(list, this.rowsOf(list));
+    if (list && this.props.when !== when) this.noted ??= noteRows(list, this.props.rowsOf(list));
     return null;
   }
 
@@ -570,19 +570,14 @@ export class ListMotion extends Component<ListMotionProps> {
   componentDidUpdate(): void {
     const { noted } = this;
     if (!noted) return;
-    const rows = this.rowsOf(noted.list);
+    const rows = this.props.rowsOf(noted.list);
     if (rowsChanged(noted, rows)) restRows(rows);
     else this.noted = null;
     queueMicrotask(() => {
       if (this.noted !== noted) return;
       this.noted = null;
-      slideRows(noted, this.rowsOf(noted.list), this.props.options);
+      slideRows(noted, this.props.rowsOf(noted.list), this.props.options);
     });
-  }
-
-  /** Without the copy of a menu that closed as its row went, which fades at the end of the list. */
-  private rowsOf(list: HTMLElement): HTMLElement[] {
-    return this.props.rowsOf(list).filter((row) => !row.hasAttribute('data-flg-leaving'));
   }
 
   render(): ReactNode {

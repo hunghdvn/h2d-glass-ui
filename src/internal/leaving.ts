@@ -387,10 +387,15 @@ export function takeCopy(real: HTMLElement, frame?: HTMLElement): boolean {
   return true;
 }
 
+/** Lists, and what of a table holds other parts of it. */
+const COUNTED = 'ol, ul, dl, table, thead, tbody, tfoot, tr';
+
 /**
  * Puts the copy right after what it is a copy of, where the theme, the level of motion and the
  * tokens of the app still reach it; else at the end of the innermost element around it that is
- * still drawn.
+ * still drawn and is not `COUNTED`. An item that is deleted from its own menu leaves the list as the
+ * only thing that is left around the menu. The copy would be the last child there, and the item that
+ * is the last one by now would look like it only when the copy has gone.
  */
 function insert({ root, source, around }: Copy): void {
   const gone = around.findIndex(
@@ -398,7 +403,12 @@ function insert({ root, source, around }: Copy): void {
       !node.isConnected || (node instanceof Element && getComputedStyle(node).display === 'none'),
   );
   if (gone === -1 && source.isConnected) source.after(root);
-  else (gone === -1 ? around : around.slice(0, gone)).at(-1)?.append(root);
+  else {
+    (gone === -1 ? around : around.slice(0, gone))
+      .filter((node) => !(node instanceof Element && node.matches(COUNTED)))
+      .at(-1)
+      ?.append(root);
+  }
 }
 
 /**

@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect } from 'storybook/test';
-import { eventually, holdSlides, LEVELS, slidesIn } from '../../.storybook/motion';
+import { useState } from 'react';
+import { expect, within } from 'storybook/test';
+import { eventually, expectSamePlace, holdSlides, LEVELS, slidesIn } from '../../.storybook/motion';
 import {
   change,
   Changing,
@@ -8,7 +9,14 @@ import {
   leavingOf,
   MOMENTS,
   openTo,
+  slowly,
 } from '../../.storybook/motion-lists';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from '../components/dropdown-menu/DropdownMenu';
+import { MenuItem } from '../components/menu/Menu';
 import { Timeline, TimelineItem } from '../components/timeline/Timeline';
 import type { TimelineProps } from '../components/timeline/Timeline';
 
@@ -107,7 +115,7 @@ const rowsOf = (list: Element) => [
   ...list.querySelectorAll<HTMLElement>(
     [
       ':scope > .flg-timeline-item',
-      ':scope > .flg-timeline-group > :not(.flg-timeline-items)',
+      ':scope > .flg-timeline-group > :first-child',
       ':scope > .flg-timeline-group > .flg-timeline-items > .flg-timeline-item',
     ].join(),
   ),
@@ -122,8 +130,10 @@ const drawn = (row: HTMLElement) => {
   return {
     text: row.textContent,
     row: row.getBoundingClientRect(),
-    /** The words of a label that is the row itself, and every element in any other row. */
-    parts: [words, ...row.querySelectorAll('*')].map((part) => part.getBoundingClientRect()),
+    /** The words of a label that is the row itself, and every element in any other row but a menu. */
+    parts: [words, ...row.querySelectorAll(':not([popover], [popover] *)')].map((part) =>
+      part.getBoundingClientRect(),
+    ),
     /** Its pieces of the rail. */
     rail: ['::before', '::after']
       .map((pseudo) => {
@@ -283,6 +293,104 @@ export const TimelineRowsInANarrowColumn: Story = {
   ),
   play: async ({ canvas }) => {
     await expectRowsSlide(canvas.getByTestId('frame'));
+  },
+};
+
+/** A Timeline in groups of a day, where each item is deleted from a menu of its own. */
+const Deletable = ({ variant }: { variant: Variant }) => {
+  const [events, setEvents] = useState(START);
+  return (
+    <div data-testid={variant} style={{ width: 480, minHeight: 620, ...slowly }}>
+      <Timeline
+        aria-label={variant}
+        variant={variant}
+        groupBy="day"
+        now="2026-11-14T12:00:00Z"
+        timeZone="UTC"
+      >
+        {events.map(([title, time]) => (
+          <TimelineItem
+            key={title}
+            title={title}
+            time={time}
+            end={
+              <DropdownMenu>
+                <DropdownMenuTrigger size="sm" variant="ghost" aria-label={`Actions of ${title}`}>
+                  …
+                </DropdownMenuTrigger>
+                <DropdownMenuContent>
+                  <MenuItem
+                    onSelect={() => setEvents((all) => all.filter(([other]) => other !== title))}
+                  >
+                    Delete {title}
+                  </MenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            }
+          >
+            Two years, five percent off.
+          </TimelineItem>
+        ))}
+      </Timeline>
+      <p data-testid="below">Below it</p>
+    </div>
+  );
+};
+
+/**
+ * An item is deleted from its own menu. The menu fades where it was, and is not in the list of the
+ * items meanwhile: the last one looks like the last one from the first frame on, and what is under
+ * the Timeline moves once.
+ */
+export const TimelineRowGoesFromItsMenu: Story = {
+  tags: ['no-visual'],
+  render: () => (
+    <div style={{ display: 'flex', gap: 32 }}>
+      {VARIANTS.map((variant) => (
+        <Deletable key={variant} variant={variant} />
+      ))}
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    for (const variant of VARIANTS) {
+      const frame = canvas.getByTestId(variant);
+      const list = within(frame).getByRole('list', { name: variant });
+      const below = () => within(frame).getByTestId('below').getBoundingClientRect().top;
+      // The last of its day, the last of all, and the only one of its day.
+      for (const title of ['Mail', 'Deal', 'Note']) {
+        const what = `${variant}, without ${title}`;
+        within(frame)
+          .getByRole('button', { name: `Actions of ${title}` })
+          .click();
+        const menu = await within(frame).findByRole('menu');
+        // Floating UI has put it in its place.
+        await eventually(() => expect(menu.style.left).not.toBe(''));
+        for (const animation of menu.getAnimations({ subtree: true })) animation.finish();
+        const place = menu.getBoundingClientRect();
+        const before = new Map(rowsOf(list).map((row) => [row, drawn(row)]));
+        within(menu).getByRole('menuitem').click();
+        await holdSlides(frame, 0);
+
+        const rows = rowsOf(list);
+        await expect(rows.map(nameOf), what).not.toContain(title);
+        const leaving = leavingOf(list);
+        await expect(leaving.map(nameOf), what).toContain(title);
+        const wrong = [...rows, ...leaving].flatMap((row) =>
+          differences(drawn(row), before.get(row)!, !rows.includes(row)).map(
+            (difference) => `${nameOf(row)}: ${difference}`,
+          ),
+        );
+        await expect(wrong, `${what}, at first`).toEqual([]);
+        const copy = frame.querySelector('.flg-menu[data-flg-leaving]')!;
+        await expectSamePlace(copy.getBoundingClientRect(), place, `${what}: the menu`, 0.5);
+
+        // What does not slide is as it stays.
+        const looks = () => rows.map((row) => `${row.offsetHeight}px high, ${drawn(row).rail}`);
+        const first = { looks: looks(), below: below() };
+        await finish(frame);
+        await expect({ looks: looks(), below: below() }, `${what}, at last`).toEqual(first);
+      }
+    }
   },
 };
 

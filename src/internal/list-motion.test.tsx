@@ -859,21 +859,6 @@ describe('a list whose rows slide', () => {
     expect(list.getBoundingClientRect).not.toHaveBeenCalled();
   });
 
-  it('takes the copy of a menu that closed with its row for no row', async () => {
-    const { list, rerender, change } = show([1, 2, 3]);
-    rerender(<Rows ids={[1, 3]} />);
-    // Where `leaving.ts` puts it once React has taken the row out of the list.
-    const copy = document.createElement('div');
-    copy.setAttribute('data-flg-leaving', '');
-    list.append(copy);
-    layOut(list);
-    await settled();
-    expect(ran().map(({ row }) => row)).toEqual(['3', '2', '2']);
-    fake.animate.mockClear();
-    await change([3]);
-    expect(ran().map(({ row }) => row)).toEqual(['3', '1', '1']);
-  });
-
   it('forgets where the rows were when they have not changed after all', async () => {
     const { list, change } = show([1, 2, 3, 4]);
     // The same rows from another array, and something in the list has grown since.

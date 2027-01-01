@@ -1092,6 +1092,22 @@ describe('the items of a Timeline', () => {
     expect(moved()).toEqual(['Yesterday', 'Thread', 'Mail']);
   });
 
+  it('do not count the copy of a menu that fades in the group its item was in', async () => {
+    const change = show([CALL, MAIL, NOTE]);
+    const day = item('Call').closest('.flg-timeline-group')!;
+    const menu = document.createElement('div');
+    menu.textContent = 'Delete';
+    menu.getBoundingClientRect = () => new DOMRect(200, 60, 180, 40);
+    const changed = change([CALL, NOTE]);
+    // Where `leaving.ts` puts it when the item is deleted from it.
+    day.append(menu);
+    await changed;
+    expect(moved()).toEqual(['Yesterday', 'Note', 'Mail']);
+    fake.animate.mockClear();
+    await change([CALL]);
+    expect(moved()).toEqual(['Yesterday', 'Note']);
+  });
+
   it('do not move when the zone of the machine is read, which gives them other days', async () => {
     fakeMachineZone('America/New_York');
     const tree = (

@@ -117,16 +117,15 @@ interface Entry {
 
 /**
  * What slides when the items change: each item, and the label of each group, from the top down. Found
- * from the list inwards, and not by a class: the body of an item can hold another Timeline.
+ * from the list inwards, and not by a class: the body of an item can hold another Timeline. A group is
+ * its label and the list of its items; the menu that an item was deleted from may still fade after
+ * them (leaving.ts).
  */
 function rowsOf(list: HTMLElement): HTMLElement[] {
-  const rows = [...list.children].flatMap((child) =>
-    child.matches('.flg-timeline-group')
-      ? [...child.children].flatMap((part) =>
-          part.matches('.flg-timeline-items') ? [...part.children] : part,
-        )
-      : child,
-  );
+  const rows = [...list.children].flatMap((child) => {
+    const [label, items] = child.children;
+    return child.matches('.flg-timeline-group') ? [label!, ...items!.children] : child;
+  });
   return rows as HTMLElement[];
 }
 

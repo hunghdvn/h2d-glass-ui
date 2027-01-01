@@ -785,6 +785,23 @@ describe('where the copy goes', () => {
     expect(wrapper!.lastChild).toBe(copies()[0]);
   });
 
+  it.each([
+    ['a list', '<ul><li data-row></li><li></li></ul>', 'section'],
+    ['a list in a list', '<ol><li id="day"><ol><li data-row></li></ol></li></ol>', '#day'],
+    ['a list of terms', '<dl><div data-row></div><div></div></dl>', 'section'],
+    ['a table', '<table><tbody><tr data-row><td></td></tr></tbody></table>', 'section'],
+    ['a row', '<table><tbody><tr><td data-row></td><td></td></tr></tbody></table>', 'section'],
+    ['a list in a cell', '<table><tr><td><ul><li data-row></li></ul></td></tr></table>', 'td'],
+  ])('around %s that the panel was in a part of, not in it', (_, html, parent) => {
+    document.body.innerHTML = `<section>${html}</section>`;
+    const row = document.querySelector<HTMLElement>('[data-row]')!;
+    const real = popover('', row.querySelector('td') ?? row);
+    expect(takeCopy(real)).toBe(true);
+    row.remove();
+    showCopy(real);
+    expect(copies()[0]!.parentElement).toBe(document.querySelector(parent));
+  });
+
   it('in the shadow root the panel was in', () => {
     const host = document.body.appendChild(document.createElement('div'));
     const root = host.attachShadow({ mode: 'open' });

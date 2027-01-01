@@ -1468,6 +1468,20 @@ describe('a list whose rows slide', () => {
     expect(faded.map(({ row, options }) => [row, options.delay])).toEqual([['7', 26]]);
   });
 
+  it('lets the list correct where a row starts from, and a new one opens there', async () => {
+    const correct = vi.fn<NonNullable<SlideOptions['starts']>>((was, now) => {
+      for (const [row, place] of was) {
+        if (row.textContent === '3') place.y += now.get(row)!.height / 2;
+      }
+    });
+    const { change } = show([1, 3], { options: { starts: correct } });
+    await change([1, 4, 3]);
+    expect(correct).toHaveBeenCalledOnce();
+    // It was drawn at 52px, and is at 104px now.
+    expect(starts()).toEqual({ 3: '0px -26px' });
+    expect(comesFrom()).toEqual({ 4: 'translate(0px, 26px)' });
+  });
+
   it('gives a row in a group the group around it', async () => {
     function Days({ days }: { days: Record<string, readonly string[]> }) {
       const ref = useRef<HTMLOListElement>(null);

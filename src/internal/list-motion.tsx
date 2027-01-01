@@ -58,6 +58,8 @@ export interface NotedRows {
 }
 
 export interface SlideOptions {
+  /** Is told where each row was drawn, and where it is now: it may write another start for one. */
+  starts?: (was: SeenRows, now: SeenRows) => void;
   /** Whether a row that was removed fades where it was. Every one does by default. */
   leaves?: (row: HTMLElement) => boolean;
   /** Whether a new row is uncovered. Every one is by default. */
@@ -374,7 +376,7 @@ function putBack(
 export function slideRows(
   noted: NotedRows,
   rows: readonly HTMLElement[],
-  { leaves, enters, fades, order }: SlideOptions = {},
+  { starts, leaves, enters, fades, order }: SlideOptions = {},
 ): void {
   const { list, was, places } = noted;
   const gone = was.filter((row) => !rows.includes(row));
@@ -421,6 +423,7 @@ export function slideRows(
   }
   const zoom = zoomOf(list);
   const after = seenOf(rows);
+  starts?.(places, after);
   const px = (length: number) => length / zoom + 'px';
   const isShown = (row: HTMLElement) =>
     isSeen(places.get(row), view) || isSeen(after.get(row), view);

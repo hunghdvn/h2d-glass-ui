@@ -52,21 +52,29 @@ const windowOf = (rows: Rows, scrollTop: number) => {
   return { first, shown: rows.slice(first, Math.floor((scrollTop + SEEN) / ROW) + 2) };
 };
 
-const PLACED = {
-  transform: (y: number): CSSProperties => ({ top: 0, transform: `translateY(${y}px)` }),
-  translate: (y: number): CSSProperties => ({ top: 0, translate: `0 ${y}px` }),
-  top: (y: number): CSSProperties => ({ top: y }),
-};
-type Placed = keyof typeof PLACED;
-const WAYS = Object.keys(PLACED) as Placed[];
+/** What puts a row in its place, `y` from the top of the list, when `first` rows above are left out. */
+type Place = (y: number, first: number) => CSSProperties;
 
-/** As the examples of TanStack Virtual and its like write it: each row is where the app puts it. */
-function VirtualList({ rows, by }: { rows: Rows; by: Placed }) {
+/** Out of the flow: each row is where the app puts it, as most examples of virtual lists write it. */
+const PLACED: Record<string, Place> = {
+  transform: (y) => ({ position: 'absolute', top: 0, transform: `translateY(${y}px)` }),
+  translate: (y) => ({ position: 'absolute', top: 0, translate: `0 ${y}px` }),
+  top: (y) => ({ position: 'absolute', top: y }),
+};
+/** In the flow, and all shifted by as much as is left out above, as virtual tables are written. */
+const SHIFTED_DOWN: Record<string, Place> = {
+  'transform in the flow': (_, first) => ({ transform: `translateY(${first * ROW}px)` }),
+  'translate in the flow': (_, first) => ({ translate: `0 ${first * ROW}px` }),
+};
+
+function VirtualList({ rows, by, place }: { rows: Rows; by: string; place: Place }) {
   const [scrollTop, setScrollTop] = useState(0);
   const { first, shown } = windowOf(rows, scrollTop);
   return (
     <div
-      style={{ width: 160, height: SEEN, overflow: 'auto' }}
+      // Rows come in above those that are seen, and take the place of what is left out there: Firefox
+      // would scroll on by their height, with no motion at all as well.
+      style={{ width: 160, height: SEEN, overflow: 'auto', overflowAnchor: 'none' }}
       onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
     >
       <List
@@ -81,12 +89,7 @@ function VirtualList({ rows, by }: { rows: Rows; by: Placed }) {
             title={name}
             // With a button in each row, the keyboard reaches what is out of sight.
             onSelect={() => undefined}
-            style={{
-              position: 'absolute',
-              insetInline: 0,
-              height: ROW,
-              ...PLACED[by]((first + index) * ROW),
-            }}
+            style={{ insetInline: 0, height: ROW, ...place((first + index) * ROW, first) }}
           />
         ))}
       </List>
@@ -104,8 +107,8 @@ export const VirtualRows: Story = {
     <Changing steps={[FIFTY, FIFTY.filter((name) => name !== 'Row 4'), ['New', ...FIFTY]]}>
       {(rows) => (
         <div style={{ display: 'flex', gap: 16 }}>
-          {WAYS.map((by) => (
-            <VirtualList key={by} by={by} rows={rows} />
+          {Object.entries(PLACED).map(([by, place]) => (
+            <VirtualList key={by} by={by} place={place} rows={rows} />
           ))}
         </div>
       )}
@@ -113,7 +116,7 @@ export const VirtualRows: Story = {
   ),
   play: async ({ canvas }) => {
     const frame = canvas.getByTestId('frame');
-    const lists = WAYS.map((by) => listIn(frame, by));
+    const lists = Object.keys(PLACED).map((by) => listIn(frame, by));
     /** All is as without motion: the rows of this window are there, whole and in their places. */
     const expectThere = async (rows: Rows, scrollTop: number, when: string) => {
       const { first, shown } = windowOf(rows, scrollTop);
@@ -155,6 +158,60 @@ export const VirtualRows: Story = {
   },
 };
 
+/**
+ * A virtual list whose rows are in the flow slides like any other: those that come into view while
+ * one scrolls fade in at the edge. They do so at their places, and not where they would be without
+ * the shift that the app gives them, which grows with each row that is left out above.
+ */
+export const VirtualRowsInTheFlow: Story = {
+  tags: ['no-visual'],
+  render: () => (
+    <Changing steps={[FIFTY]}>
+      {(rows) => (
+        <div style={{ display: 'flex', gap: 16 }}>
+          {Object.entries(SHIFTED_DOWN).map(([by, place]) => (
+            <VirtualList key={by} by={by} place={place} rows={rows} />
+          ))}
+        </div>
+      )}
+    </Changing>
+  ),
+  play: async ({ canvas }) => {
+    const frame = canvas.getByTestId('frame');
+    const lists = Object.keys(SHIFTED_DOWN).map((by) => listIn(frame, by));
+    const scrollTo = async (scrollTop: number) => {
+      for (const list of lists) list.parentElement!.scrollTop = scrollTop;
+      const { shown } = windowOf(FIFTY, scrollTop);
+      for (const list of lists) await eventually(() => expect(namesIn(list)).toEqual(shown));
+    };
+    for (const level of LEVELS) {
+      frame.setAttribute('data-flg-motion', level);
+      // Far down, where all of them are others, and no row moves for that.
+      await scrollTo(1400);
+      await finish(frame);
+      for (const scrollTop of [1490, 1400]) {
+        await scrollTo(scrollTop);
+        for (const time of MOMENTS) {
+          await holdSlides(frame, time);
+          for (const list of lists) {
+            const what = `${level}, ${list.ariaLabel}, scrolled to ${scrollTop}, at ${time}`;
+            await expect(slidesIn(list).length, `${what}: rows come in`).toBeGreaterThan(0);
+            const { top } = list.parentElement!.getBoundingClientRect();
+            for (const row of [...rowsOf(list), ...leavingOf(list)]) {
+              const place = top + FIFTY.indexOf(nameOf(row)!) * ROW - scrollTop;
+              const off = Math.abs(row.getBoundingClientRect().top - place);
+              await expect(off, `${what}: ${nameOf(row)}`).toBeLessThanOrEqual(ROW + 0.5);
+            }
+          }
+        }
+        await finish(frame);
+      }
+      await scrollTo(0);
+      await finish(frame);
+    }
+  },
+};
+
 /** What an app shifts a row with: under a finger, or by a class such as `-translate-x-10`. */
 const SHIFTED: Record<string, CSSProperties> = {
   transform: { transform: 'translateX(-40px)' },
@@ -172,8 +229,8 @@ const SHIFTED_LISTS = [
 
 /**
  * A row that the app has shifted sets off from where it is drawn: one that is deleted after it was
- * swiped to the side fades there, and one that stays keeps its shift all the way. So do the rows of a
- * list that is shifted as a whole.
+ * swiped to the side fades there, and one that stays keeps its shift all the way, and so does one that
+ * comes. So do the rows of a list that is shifted as a whole.
  */
 export const ShiftedRows: Story = {
   tags: ['no-visual'],
@@ -236,9 +293,31 @@ export const ShiftedRows: Story = {
       for (const [row, at] of placesOf(lists.flatMap(rowsOf))) {
         await expectSamePlace(last.get(row)!, at, `${level}, at last: ${nameOf(row)}`, 0.5);
       }
+
+      // Ben comes back, from where the one is that is to be under him.
+      const gaps = lists.map((list) => rowsOf(list)[1]!.getBoundingClientRect().top);
       change(frame);
       await holdSlides(frame, 0);
+      for (const [at, list] of lists.entries()) {
+        await expect(namesIn(list)).toEqual(['Ada', 'Ben', 'Cam', 'Dan']);
+        const { top } = rowsOf(list)[1]!.getBoundingClientRect();
+        const what = `${level}, ${list.ariaLabel}: Ben comes from ${top}, not ${gaps[at]}`;
+        await expect(Math.abs(top - gaps[at]!), what).toBeLessThanOrEqual(0.5);
+      }
+      const seen: [number, ReturnType<typeof placesOf>][] = [];
+      for (const time of [0, 1500, PEAK, END]) {
+        await holdSlides(frame, time);
+        seen.push([time, placesOf(lists.flatMap(rowsOf))]);
+      }
       await finish(frame);
+      const there = placesOf(lists.flatMap(rowsOf));
+      for (const [time, places] of seen) {
+        for (const [row, { left }] of places) {
+          const list = row.parentElement!.ariaLabel;
+          const which = `${level}, ${list}, as Ben comes, at ${time}: ${nameOf(row)}`;
+          await expect(Math.abs(left - there.get(row)!.left), which).toBeLessThanOrEqual(0.5);
+        }
+      }
     }
   },
 };

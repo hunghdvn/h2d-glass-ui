@@ -250,8 +250,8 @@ export const RowsCloseUp: Story = {
     const frame = canvas.getByTestId('frame');
     const atRest = frame.innerHTML;
     for (const [level, shift] of [
-      ['soft', '28px'],
-      ['lively', '60px'],
+      ['soft', 28],
+      ['lively', 60],
     ] as const) {
       frame.setAttribute('data-flg-motion', level);
       const lists = VARIANTS.map((variant) => listIn(frame, variant));
@@ -289,8 +289,8 @@ export const RowsCloseUp: Story = {
         }
         await holdSlides(frame, FADED);
         for (const row of lists.flatMap(leavingOf)) {
-          const { opacity, translate } = getComputedStyle(row);
-          await expect([opacity, translate]).toEqual(['0', shift]);
+          const { opacity, transform } = getComputedStyle(row);
+          await expect([opacity, transform]).toEqual(['0', `matrix(1, 0, 0, 1, ${shift}, 0)`]);
         }
         await finish(frame);
       }

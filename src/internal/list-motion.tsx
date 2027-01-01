@@ -95,7 +95,7 @@ function themeOf(list: HTMLElement): Theme | null {
   const style = getComputedStyle(list);
   const read = (name: string) => style.getPropertyValue(name);
   const duration = msOf(read('--flg-duration-normal'));
-  if (duration === 0) return null;
+  if (!duration) return null;
   const timing = (curve: string, fill: FillMode = 'backwards', time = duration): Timing => {
     const one: Timing = { duration: time, easing: read(curve), fill };
     // What `animate` would throw for, as a curve that the engine cannot read, asked before the first
@@ -118,8 +118,7 @@ function themeOf(list: HTMLElement): Theme | null {
 /**
  * How the rows are drawn. One that is not, as with `hidden`, has no place, and is not among them. Nor
  * is one that is out of the flow: the app places each row itself, as a virtual list does, and a row
- * that comes into view there while one scrolls is not new. What moves a row here would take the place
- * of the `transform` that puts it where it is.
+ * that comes into view there while one scrolls is not new.
  */
 function seenOf(rows: readonly HTMLElement[]): SeenRows {
   const seen: SeenRows = new Map();
@@ -225,7 +224,7 @@ function movedRows(was: HTMLElement[], now: HTMLElement[]): HTMLElement[] {
  */
 type Edges = number[];
 
-function edgesOf({ top, right, bottom, left }: DOMRect): Edges {
+function edgesOf({ left, top, right, bottom }: DOMRect): Edges {
   return [top, -right, -bottom, left];
 }
 
@@ -495,29 +494,33 @@ export function slideRows(
     const over =
       bottom - ((to ? after : places).get(below!)?.top ?? bottom + (next ? 0 : 24 * zoom));
     const open = { clipPath: `inset(-24px -24px ${px(Math.min(0, over))})` };
-    const shut = {
-      clipPath: 'inset(-24px -24px 100%)',
-      transform: `translate(${px(x)}, ${px(away - top)})`,
-    };
+    // By `translate`, for a row may have a `transform` of its own: a virtual list that leaves its rows
+    // in the flow shifts them all so, by what it leaves out above them.
+    const start = { translate: `${px(x)} ${px(away - top)}` };
+    const shut = { clipPath: 'inset(-24px -24px 100%)', ...start };
     // One that is not all uncovered yet goes on from there, whether it stays or goes.
     const cut = from?.cut && { clipPath: from.cut };
     if (!to) {
       row.style.opacity = from!.opacity;
       leaving.push(
         row.animate([cut || open, shut], { ...theme.slide, fill: 'forwards' }),
-        row.animate([{ opacity: 0, translate: 'calc(2 * var(--flg-motion-shift)) 0' }], theme.fade),
+        // By `transform`, beside the way that it goes: it has none of its own any more.
+        row.animate(
+          [{ opacity: 0, transform: 'translate(calc(2 * var(--flg-motion-shift)))' }],
+          theme.fade,
+        ),
       );
       continue;
     }
+    // A `translate` of the app's own stays, and this is added to it. Only there: what is added is work
+    // for the main thread.
+    const slide: Timing = /\d/.test(to.translate!)
+      ? { ...theme.slide, composite: 'add' }
+      : theme.slide;
     let move: Animation;
     if (from && !cut) {
       if (running.length >= MOST_MOVING || Math.hypot(away - top, x) < 0.5) continue;
-      move = row.animate(
-        [{ translate: `${px(x)} ${px(away - top)}` }, { translate: '0 0' }],
-        // A `translate` of the app's own stays, and this is added to it. Only there: what is added is
-        // work for the main thread.
-        /\d/.test(to.translate!) ? { ...theme.slide, composite: 'add' } : theme.slide,
-      );
+      move = row.animate([start, { translate: '0 0' }], slide);
     } else {
       if (!from) {
         if (enters?.(row) === false) continue;
@@ -534,8 +537,8 @@ export function slideRows(
       const nextAway = (places.get(below!) ?? places.get(next!))?.top ?? away;
       const late = (999 * over + height + away - nextAway) / 1000;
       move = row.animate(
-        [{ ...shut, ...cut }, { clipPath: `inset(-24px -24px ${px(late)})`, offset: 0.999 }, open],
-        theme.slide,
+        [{ ...shut, ...cut }, { offset: 0.999, clipPath: `inset(-24px -24px ${px(late)})` }, open],
+        slide,
       );
     }
     moves.set(row, move);

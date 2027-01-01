@@ -174,11 +174,12 @@ const copies = () => [
   ...document.querySelectorAll<HTMLElement>('.flg-kanban-drag[data-flg-leaving] > *'),
 ];
 const landing = () => items().filter((one) => one.hasAttribute('data-landing'));
-/** The cards of the lists that are put in motion, by what moves them, and where each starts. */
+/** The cards of the lists that are put in motion, and where each starts: what opens has a clip, too. */
 const inLists = (property: 'translate' | 'clipPath') =>
   Object.fromEntries(
     ran()
-      .filter(({ element, frames }) => element.closest('ol') && frames[0]![property])
+      .filter(({ element, frames: [from] }) => element.closest('ol') && from![property])
+      .filter(({ frames: [from] }) => property === 'clipPath' || !from!.clipPath)
       .map(({ element, frames }) => [nameOf(element), frames[0]![property]]),
   );
 const slid = () => inLists('translate');

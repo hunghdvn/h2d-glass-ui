@@ -134,7 +134,7 @@ const openedFrom = () =>
   Object.fromEntries(
     ran()
       .filter(({ frames }) => frames[0]!.clipPath)
-      .map(({ row, frames }) => [nameOf(row), frames[0]!.transform]),
+      .map(({ row, frames }) => [nameOf(row), frames[0]!.translate]),
   );
 /** The rows that fade in. */
 const faded = () =>
@@ -372,7 +372,7 @@ describe('the rows of a DataGrid slide', () => {
       expect(opened()).toEqual({ 'O-2': SHUT });
       // Where O-5 begins, which is 40px under its place.
       const { frames } = ran().find(({ row }) => nameOf(row) === 'O-2')!;
-      expect(frames[0]!.transform).toBe('translate(0px, 40px)');
+      expect(frames[0]!.translate).toBe('0px 40px');
       // It was seen all along.
       expect(faded()).toEqual([]);
     });
@@ -382,7 +382,7 @@ describe('the rows of a DataGrid slide', () => {
       expect(ids()).toEqual(['O-4', 'O-1', 'O-2', 'O-3', 'O-5']);
       expect(ran().find(({ row }) => nameOf(row) === 'O-4')!.frames[0]).toEqual({
         clipPath: SHUT,
-        transform: 'translate(0px, 0px)',
+        translate: '0px 0px',
       });
       web.animate.mockClear();
       const handle = screen.getByRole('button', { name: 'Reorder O-1' });
@@ -393,7 +393,7 @@ describe('the rows of a DataGrid slide', () => {
       expect(ids()).toEqual(['O-4', 'O-2', 'O-3', 'O-5', 'O-1']);
       expect(ran().find(({ row }) => nameOf(row) === 'O-1')!.frames[0]).toEqual({
         clipPath: SHUT,
-        transform: 'translate(0px, 40px)',
+        translate: '0px 40px',
       });
     });
 
@@ -462,7 +462,7 @@ describe('the rows of a DataGrid slide', () => {
     await change({ data: orders(1, 7, 8, 9, 3) });
     expect(slid()).toEqual({ 'O-3': '0px -80px' });
     expect(opened()).toEqual({ 'O-8': SHUT, 'O-9': SHUT });
-    expect(openedFrom()).toEqual({ 'O-8': 'translate(0px, 0px)', 'O-9': 'translate(0px, -40px)' });
+    expect(openedFrom()).toEqual({ 'O-8': '0px 0px', 'O-9': '0px -40px' });
     expect(faded()).toEqual([]);
   });
 
@@ -471,7 +471,7 @@ describe('the rows of a DataGrid slide', () => {
     await change({ data: orders(1, 7, 3, 8) });
     expect(slid()).toEqual({});
     expect(opened()).toEqual({ 'O-8': SHUT });
-    expect(openedFrom()).toEqual({ 'O-8': 'translate(0px, 0px)' });
+    expect(openedFrom()).toEqual({ 'O-8': '0px 0px' });
     expect(faded()).toEqual(['O-8']);
   });
 });

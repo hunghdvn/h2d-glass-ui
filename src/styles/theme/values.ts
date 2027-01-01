@@ -47,6 +47,8 @@ export type MotionLevel = 'soft' | 'lively';
 /**
  * The two levels of motion (spec phase 10 §3.1). `soft` is on `:root`; `data-flg-motion` chooses a
  * level on any element. `lively` has no `ease` and `ease-exit`: they are the same as in `soft`.
+ * `ease-spring-fade` is `ease-spring` for an `opacity`, which may not pass 1: the browsers say that
+ * it is 1 then, but Firefox draws it in colours that are not there (seen in 155, headless).
  */
 export const motion: Readonly<Record<MotionLevel, TokenMap>> = {
   soft: {
@@ -57,6 +59,7 @@ export const motion: Readonly<Record<MotionLevel, TokenMap>> = {
     stagger: '26ms',
     ease: 'cubic-bezier(0.2, 0, 0, 1)',
     'ease-spring': spring(0.76),
+    'ease-spring-fade': spring(0.76, 1),
     'ease-exit': 'cubic-bezier(0.4, 0, 1, 1)',
     'motion-shift': '14px',
     'motion-scale': '0.92',
@@ -69,6 +72,7 @@ export const motion: Readonly<Record<MotionLevel, TokenMap>> = {
     'duration-count': '1100ms',
     stagger: '65ms',
     'ease-spring': spring(0.48),
+    'ease-spring-fade': spring(0.48, 1),
     'motion-shift': '30px',
     'motion-scale': '0.8',
     'press-scale': '0.92',

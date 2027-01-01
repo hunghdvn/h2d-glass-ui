@@ -62,14 +62,16 @@ Khai trong `src/styles/theme/values.ts`, sinh ra `theme.css`. Giá trị lấy t
 | `--flg-duration-count` | 550ms | 1100ms | 0ms | Số chạy |
 | `--flg-stagger` | 26ms | 65ms | 0ms | Độ lệch giữa hai dòng vào liền nhau |
 | `--flg-ease` | `cubic-bezier(.2, 0, 0, 1)` (giữ) | như Mềm | giữ | Màu, bóng, chiều cao mở gập, Drawer |
-| `--flg-ease-spring` | lò xo, độ tắt .76 | lò xo, độ tắt .48 | giữ | Vị trí, tỉ lệ, và độ mờ của khung đang mở |
+| `--flg-ease-spring` | lò xo, độ tắt .76 | lò xo, độ tắt .48 | giữ | Vị trí và tỉ lệ |
+| `--flg-ease-spring-fade` | lò xo đó, mỗi điểm cắt ở 1 | lò xo đó, mỗi điểm cắt ở 1 | giữ | Độ mờ của thứ đang vào: khung đang mở, dòng mới, nội dung mới |
 | `--flg-ease-exit` | `cubic-bezier(.4, 0, 1, 1)` | như Mềm | giữ | Vật biến mất |
 | `--flg-motion-shift` | 14px | 30px | 0px | Quãng dịch khi vào và ra |
 | `--flg-motion-scale` | .92 | .8 | 1 | Tỉ lệ lúc bắt đầu của overlay |
 | `--flg-press-scale` | .965 | .92 | 1 | Nút khi nhấn |
 
 - `--flg-ease-spring` là một hàm `linear(…)` 33 điểm. `src/styles/theme/spring.ts` tính nó từ độ tắt bằng công thức `spring()` của mockup, có test ghim điểm đầu, điểm cuối và độ vượt. Mọi engine của mốc Safari 17.4 đều có `linear()`.
-- **Nơi không nảy:** Drawer (nảy sẽ hở khe ở mép màn hình), chiều cao mở gập, màu, nền mờ của Dialog và Tooltip. Độ mờ của một khung đang mở (menu, ô nổi, Dialog, Toast) đi cùng lò xo với vị trí, như trang mẫu: khung đục hẳn khi chạm đỉnh nảy.
+- **`--flg-ease-spring-fade` chỉ dành cho `opacity`.** Lò xo vượt quá 1. Trình duyệt nào cũng báo `opacity` trên 1 là 1, và Chromium vẽ đúng như vậy, nhưng Firefox (thấy ở bản 155 chạy không cửa sổ) vẽ ra màu không có thật: trắng, vàng hay hồng trên trang sáng, loé sáng hay xanh lá trên trang tối, trong khoảng 0,1 giây ở mức Mềm. Nên mọi thứ mờ dần vào theo lò xo đều dùng đúng các điểm đó, cắt ở 1. Hình của Chromium như cũ, trừ lúc lò xo vừa đi qua 1: vì cắt từng điểm chứ không cắt đường nối giữa hai điểm, độ mờ thấp hơn tối đa 0,003 (Mềm) hay 0,03 (Sống động), trong một hai khung hình. Trong CSS đó là một animation riêng, vì không engine nào đọc biến trong `animation-timing-function` của một keyframe. `src/styles/spring.test.ts` chặn `opacity` chạy trên lò xo. Ứng dụng chỉ đổi `--flg-ease-spring` thì độ mờ vẫn theo đường cong của thư viện.
+- **Nơi không nảy:** Drawer (nảy sẽ hở khe ở mép màn hình), chiều cao mở gập, màu, nền mờ của Dialog và Tooltip. Độ mờ của một khung đang mở (menu, ô nổi, Dialog, Toast) đi cùng lò xo với vị trí, cắt ở 1, như trang mẫu: khung đục hẳn khi chạm đỉnh nảy.
 - `spinner-duration` không đổi.
 
 ### 3.2 Hai thuộc tính

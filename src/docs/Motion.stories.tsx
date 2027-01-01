@@ -140,7 +140,8 @@ const slow = { '--flg-duration-normal': '10s' } as CSSProperties;
 const freeze = async (panel: Element, time: number) => {
   await waitFor(() => expect(panel).toHaveAttribute('data-side'));
   const animations = panel.getAnimations();
-  await expect(animations).toHaveLength(1);
+  // The fade has a curve of its own.
+  await expect(animations).toHaveLength(2);
   for (const animation of animations) {
     animation.pause();
     animation.currentTime = time;

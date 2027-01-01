@@ -105,6 +105,11 @@ How long things move, how far, and along which curve are tokens too. There are t
 An empty cell keeps the value it had: `lively` has the curves of `soft`, reduced motion has the curves
 of the level, and the two levels have the `--flg-spinner-duration` of the base tokens.
 
+`--flg-ease-spring` goes past its end and comes back, so it is for a place or a size.
+`--flg-ease-spring-fade` is the same curve for an `opacity`, and stops at 1: Firefox can draw an
+opacity above 1 in wrong colours. What comes in uses both, so set both when you choose another
+curve.
+
 The value `"false"` counts as no attribute, so `data-flg-motion-always={wanted}` works in React.
 
 Make `data-flg-motion-always` a choice of each user rather than a default of the application: motion

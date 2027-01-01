@@ -62,7 +62,7 @@
     overflow: hidden;
     outline: none;
     transition:
-      opacity var(--flg-duration-normal) var(--flg-ease-spring),
+      opacity var(--flg-duration-normal) var(--flg-ease-spring-fade),
       translate var(--flg-duration-normal) var(--flg-ease-spring),
       scale var(--flg-duration-normal) var(--flg-ease-spring);
   }

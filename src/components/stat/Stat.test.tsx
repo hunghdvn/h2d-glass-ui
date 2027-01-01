@@ -403,6 +403,16 @@ describe('the number of a Stat that changes', () => {
       for (const callback of due) callback(0);
     });
   };
+  /** The browser has begun with the last count, and has it this far until it is told another time. */
+  const begin = (startTime: number, progress: number) => {
+    const animation = web.animations.at(-1)!;
+    const timing = animation.effect.getComputedTiming.mockReturnValue({ progress });
+    animation.startTime = startTime;
+    animation.timeline.currentTime = 700;
+    Object.defineProperty(animation, 'currentTime', {
+      set: (time: number) => timing.mockReturnValue({ progress: time / 550 }),
+    });
+  };
   /** No animation runs any more, and no frame is asked for. */
   const expectStopped = () => {
     for (const { cancel } of web.animations) expect(cancel).toHaveBeenCalled();
@@ -546,6 +556,12 @@ describe('the number of a Stat that changes', () => {
     draw(0.5);
     draw(null);
     expectAtRest({ value: 100 });
+
+    // Before its first frame, too. It began 550ms ago then, as the browser tells it.
+    rerender(stat({ value: 200 }));
+    begin(-550, 1);
+    draw(1);
+    expectAtRest({ value: 200 });
   });
 
   it('comes near a value that changes at each frame, in steps smaller than what is seen', () => {
@@ -571,6 +587,29 @@ describe('the number of a Stat that changes', () => {
     second!.timeline.currentTime = 1016;
     rerender(stat({ value: 300 }));
     expect(web.animations[2]!.startTime).toBe(1016);
+  });
+
+  // WebKit can begin it at a time before the commit, and a commit that builds a page takes a while.
+  it.each([
+    ['is half over', 0.5],
+    ['is over', 1],
+  ])('begins with its first frame, also when the browser says that it %s by then', (_, late) => {
+    const { rerender } = render(stat({ value: 0 }));
+    rerender(stat({ value: 1000 }));
+    begin(0, late);
+    draw(late);
+    expect([isCounting(), seen()]).toEqual([true, '0']);
+    // From there on, it is as far as the browser says.
+    draw(0.5);
+    expect(seen()).toBe('938');
+    draw(1);
+
+    // Another value, before a frame was drawn: nobody has seen a number on the way.
+    rerender(stat({ value: 2000 }));
+    begin(0, late);
+    rerender(stat({ value: 3000 }));
+    expect(seen()).toBe('1,000');
+    expect(web.animations.at(-1)!.startTime).toBe(700);
   });
 
   const SUDDEN: [string, Partial<StatProps>, (() => void)?][] = [

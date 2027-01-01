@@ -70,24 +70,29 @@ export function StatNumber({ value, format, locale, noValue, suffix }: StatNumbe
 
     // An animation begins with a later frame, and a number that changes at every frame would never
     // get on: a count that takes over from another one goes on at the time of that one. The first
-    // one does wait. On a page where nothing moved, the time of the timeline can be seconds old.
+    // one cannot. On a page where nothing moved, the time of the timeline can be seconds old.
     let isInTime = from.time !== null;
+    const before = count.timeline?.currentTime;
     if (isInTime) count.startTime = from.time;
     // Two decimals of a percent are its whole numbers: from 100% to 200% there would be none else.
     const decimals = Math.max(from.decimals, end.decimals, isPercent ? 2 : 0);
     place.current = { ...from, decimals };
     const move = () => {
+      // In WebKit the time at a commit is the one from before React began with it, and the animation
+      // begins there. Most of a count would be over unseen after a commit that took long: it begins
+      // when it is first looked at. One that was paused or ended by then has another start, or none.
+      if (!isInTime && count.startTime === before) count.currentTime = 0;
+      isInTime ||= count.startTime !== null;
       // Null when something has cancelled it: the count is over then, too.
       const progress = count.effect?.getComputedTiming().progress ?? 1;
       const eased = 1 - (1 - progress) ** 4;
       const number = from.number + (end.number - from.number) * eased;
-      isInTime ||= count.startTime !== null;
       const time = isInTime ? (count.timeline?.currentTime ?? null) : null;
       place.current = progress === 1 ? end : { number, decimals, time };
     };
     let frame = requestAnimationFrame(function step() {
-      isInTime = true;
       move();
+      isInTime = true;
       draw.current();
       if (place.current === end) {
         count.cancel();

@@ -5,6 +5,7 @@ import { flushSync } from 'react-dom';
 import { expect } from 'storybook/test';
 import { END, eventually, expectSamePlace, holdSlides, LEVELS } from '../../.storybook/motion';
 import { change, Changing, finish } from '../../.storybook/motion-lists';
+import { realUserEventFor } from '../../.storybook/real-input';
 import { Button } from '../components/button/Button';
 import { Stat } from '../components/stat/Stat';
 import type { StatProps } from '../components/stat/Stat';
@@ -210,5 +211,55 @@ export const NumberFollowsOneThatNeverRests: Story = {
         expect(number.innerHTML).toBe(Number(card.dataset.value).toLocaleString('en-US'));
       }
     });
+  },
+};
+
+/** What a page draws with the new numbers, and takes 200ms for. */
+function Month({ isNew }: { isNew: boolean }) {
+  const end = performance.now() + (isNew ? 200 : 0);
+  while (performance.now() < end);
+  return isNew ? 'December' : 'November';
+}
+
+/**
+ * The count begins with its first frame, however long the page takes to draw what came with the new
+ * number. In WebKit an animation begins before that work: at the first frame, the long count would be
+ * on its way already, and the short one over.
+ */
+export const CountBeginsAfterASlowChange: Story = {
+  tags: ['no-visual'],
+  render: function Render() {
+    const [isNew, setIsNew] = useState(false);
+    return (
+      <div style={{ display: 'grid', gap: 16, width: 200 }}>
+        <Button onClick={() => setIsNew((was) => !was)}>
+          <Month isNew={isNew} />
+        </Button>
+        {['10s', '100ms'].map((time) => (
+          <div key={time} style={{ '--flg-duration-count': time } as CSSProperties}>
+            <Stat label={time} value={isNew ? 1000 : 0} data-testid={time} />
+          </div>
+        ))}
+      </div>
+    );
+  },
+  play: async ({ canvas }) => {
+    // After a `click()` of the test, an animation is in time in WebKit, too.
+    const real = await realUserEventFor('a count after a slow change');
+    if (!real) return;
+    const cards = ['10s', '100ms'].map((time) => canvas.getByTestId(time));
+    const firstFrame = new Promise<ReturnType<typeof readIn>>((resolve) => {
+      const observer = new MutationObserver(() => {
+        observer.disconnect();
+        // Asked for after the count has asked for the same frame: it has drawn what will be seen.
+        requestAnimationFrame(() => resolve(cards.flatMap(readIn)));
+      });
+      observer.observe(cards[0]!, { childList: true, subtree: true });
+    });
+    await real.click(canvas.getByRole('button', { name: 'November' }));
+    const first = { seen: '0', told: '1,000' };
+    await expect(await firstFrame).toEqual([first, first]);
+    await eventually(() => expect(readIn(cards[1]!)).toEqual([{ seen: '1,000', told: '1,000' }]));
+    await finish(canvas.getByTestId('10s'));
   },
 };

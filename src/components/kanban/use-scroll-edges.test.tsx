@@ -329,6 +329,49 @@ describe('useScrollEdges', () => {
     for (const name of [...EDGES, ...GROUP]) expect(box).not.toHaveAttribute(name);
   });
 
+  it('takes no row that still slides for something to scroll to', async () => {
+    fakeResizeObservers();
+    // 90px of rows, where a row that comes from 100px further down makes the content 190px long.
+    const sizes = mockLayout({ box: 100, content: 80 });
+    const { rerender } = render(<Probe />);
+    const box = screen.getByTestId('box');
+    const list = box.querySelector('ol')!;
+    box.style.paddingBottom = '8px';
+    box.getBoundingClientRect = () => new DOMRect(0, 50, 100, 100);
+    let height = 82;
+    list.getBoundingClientRect = () => new DOMRect(0, 50, 100, height);
+    box.setAttribute('data-flg-sliding', '');
+    sizes.content = 190;
+    rerender(<Probe items={2} />);
+    await nextFrame();
+    for (const name of [...EDGES, ...GROUP]) expect(box).not.toHaveAttribute(name);
+    // With more rows than there is room for it is as ever, also while they slide.
+    height = 182;
+    rerender(<Probe items={4} />);
+    await nextFrame();
+    expect(box).toHaveAttribute('data-overflow');
+    expect(box).toHaveAttribute('data-at-start');
+    expect(box).not.toHaveAttribute('data-at-end');
+    box.scrollTop = 90;
+    list.getBoundingClientRect = () => new DOMRect(0, -40, 100, height);
+    fireEvent.scroll(box);
+    await nextFrame();
+    expect(box).toHaveAttribute('data-at-end');
+  });
+
+  it('counts no link in what only fades as something that Tab reaches', async () => {
+    fakeResizeObservers();
+    mockLayout({ box: 100, content: 300 });
+    render(<Probe />);
+    const box = screen.getByTestId('box');
+    const gone = document.createElement('div');
+    gone.setAttribute('data-flg-leaving', '');
+    gone.innerHTML = '<a href="#x">x</a>';
+    box.append(gone);
+    await afterChange();
+    expect(box).toHaveAttribute('tabindex', '0');
+  });
+
   it('marks nothing while the box fits, nor in the HTML from the server', () => {
     fakeResizeObservers();
     mockLayout({ box: 100, content: 80 });

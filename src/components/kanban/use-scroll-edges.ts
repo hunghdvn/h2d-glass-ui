@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import type { RefObject } from 'react';
 import { isTabbableKind, TABBABLE_KIND_ATTRIBUTES } from '../../internal/focus';
+import { zoomOf } from '../../internal/layout-scale';
 import { useIsoLayoutEffect } from '../../internal/use-iso-layout-effect';
 
 export interface ScrollEdgesOptions {
@@ -13,15 +14,35 @@ export interface ScrollEdgesOptions {
 const GROUP = ['tabindex', 'role', 'aria-labelledby', 'aria-label'] as const;
 
 /**
- * Whether anything inside `box` is a Tab stop (`isTabbableKind`, as `getTabbableKinds` reads
- * them), stopping at the first: a column of links answers at its first card. `tabIndex` is read
- * first, as it is cheap and every Tab stop has one of 0 or more.
+ * Whether anything inside `box` is a Tab stop (`isTabbableKind`, as `getTabbableKinds` reads them),
+ * stopping at the first: a column of links answers at its first card. `tabIndex` is read first, as
+ * it is cheap and every Tab stop has one of 0 or more. What only fades there, as a card that was
+ * deleted, is none.
  */
 function holdsTabStop(box: HTMLElement): boolean {
   for (const element of box.getElementsByTagName('*')) {
-    if ((element as HTMLElement).tabIndex >= 0 && isTabbableKind(element)) return true;
+    if (
+      (element as HTMLElement).tabIndex >= 0 &&
+      isTabbableKind(element) &&
+      !element.closest('[data-flg-leaving]')
+    ) {
+      return true;
+    }
   }
   return false;
+}
+
+/**
+ * How long what is in `box` is from top to bottom, where `content`, the last thing in it, lies. A
+ * card that slides up to its place makes `scrollHeight` longer than that, and nothing says when it
+ * has arrived (`list-motion.tsx`).
+ */
+function heightAtRest(box: HTMLElement, content: HTMLElement): number {
+  const zoom = zoomOf(box);
+  const end = content.getBoundingClientRect().bottom - box.getBoundingClientRect().top;
+  const padding = Number.parseFloat(getComputedStyle(box).paddingBottom) || 0;
+  const height = end / zoom - box.clientTop + box.scrollTop + padding;
+  return Math.max(box.clientHeight, Math.round(height));
 }
 
 /**
@@ -70,7 +91,10 @@ export function useScrollEdges(
     let tabbable: boolean | null = null;
     const look = (all: boolean) => {
       const { axis, name } = optionsRef.current;
-      const size = axis === 'x' ? box.scrollWidth : box.scrollHeight;
+      let size = axis === 'x' ? box.scrollWidth : box.scrollHeight;
+      if (axis === 'y' && content && box.hasAttribute('data-flg-sliding')) {
+        size = heightAtRest(box, content);
+      }
       const room = axis === 'x' ? box.clientWidth : box.clientHeight;
       const scrolled = axis === 'x' ? box.scrollLeft : box.scrollTop;
       // 1px is rounding, not something to scroll (as in Tabs and Table).

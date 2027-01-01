@@ -30,6 +30,12 @@
     "limit": "4111 B"
   },
   {
+    "name": "JS (Stat)",
+    "path": "dist/index.js",
+    "import": "{ Stat }",
+    "limit": "5970 B"
+  },
+  {
     "name": "CSS (core.css)",
     "path": "dist/core.css",
     "rolldown": false,

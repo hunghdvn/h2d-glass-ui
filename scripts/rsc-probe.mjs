@@ -597,20 +597,25 @@ const CASES = [
         throw new Error('renderLink did not run on the server');
     },
   },
-  // Stat has no hook and no 'use client'. It hands the client Progress plain props: valueText is a
-  // string, getValueText never appears. renderLink and a function deltaFormat run here, on the server.
+  // Stat has no hook and no 'use client'. It hands the client StatNumber and Progress plain props:
+  // valueText is a string, getValueText never appears. renderLink and a function deltaFormat run here,
+  // on the server.
   {
     label:
-      'Stat with format, delta, trend, href with renderLink and a progress with valueText hands Progress plain props',
+      'Stat with format, suffix, delta, trend, href with renderLink and a progress with valueText hands StatNumber and Progress plain props',
     file: '../dist/components/stat/Stat.js',
     exportName: 'Stat',
-    clients: [{ file: '../dist/components/progress/Progress.js', exportName: 'Progress' }],
+    clients: [
+      { file: '../dist/components/stat/StatNumber.js', exportName: 'StatNumber' },
+      { file: '../dist/components/progress/Progress.js', exportName: 'Progress' },
+    ],
     element: (C) =>
       createElement(C, {
         label: 'Revenue',
         value: 1280000000,
         locale: 'vi-VN',
         format: { style: 'currency', currency: 'VND', notation: 'compact' },
+        suffix: '/ 2 tỷ ₫',
         delta: 0.125,
         trend: [1, 3, 2],
         href: '/revenue',
@@ -619,7 +624,18 @@ const CASES = [
       }),
     expect: { type: 'div', className: 'flg-stat flg-surface' },
     check: (tree) => {
-      const bar = findNode(tree, (n) => typeof n.type !== 'string');
+      const number = findNode(tree, (n) => n.type?.name === 'StatNumber');
+      const wanted = {
+        value: 1280000000,
+        format: { style: 'currency', currency: 'VND', notation: 'compact' },
+        locale: 'vi-VN',
+        noValue: '\u2014',
+        suffix: '/ 2 tỷ ₫',
+      };
+      if (JSON.stringify(number?.props) !== JSON.stringify(wanted)) {
+        throw new Error(`StatNumber was handed ${JSON.stringify(number?.props)}`);
+      }
+      const bar = findNode(tree, (n) => n.type?.name === 'Progress');
       if (!bar) throw new Error('the client reference of Progress was not returned');
       const p = bar.props;
       if (p.valueText !== 'còn 75%') throw new Error('valueText did not pass through');
@@ -637,7 +653,10 @@ const CASES = [
     label: 'Stat loading keeps the link and shows skeletons',
     file: '../dist/components/stat/Stat.js',
     exportName: 'Stat',
-    clients: [{ file: '../dist/components/progress/Progress.js', exportName: 'Progress' }],
+    clients: [
+      { file: '../dist/components/stat/StatNumber.js', exportName: 'StatNumber' },
+      { file: '../dist/components/progress/Progress.js', exportName: 'Progress' },
+    ],
     element: (C) =>
       createElement(C, { label: 'Revenue', value: 1, href: '/revenue', loading: true }),
     expect: { type: 'div', className: 'flg-stat flg-surface' },

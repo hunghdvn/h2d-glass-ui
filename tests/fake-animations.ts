@@ -11,10 +11,17 @@ function fakeAnimation() {
   // As in a browser: one that is cancelled is no error when nobody waits for it.
   finished.catch(() => undefined);
   const effect = {
-    getComputedTiming: vi.fn(() => ({ progress: 0 })),
+    getComputedTiming: vi.fn((): { progress: number | null } => ({ progress: 0 })),
     setKeyframes: vi.fn(),
   };
-  return { effect, finished, finish: settle, cancel: vi.fn(() => fail(new Error('cancelled'))) };
+  return {
+    effect,
+    finished,
+    finish: settle,
+    cancel: vi.fn(() => fail(new Error('cancelled'))),
+    startTime: null as number | null,
+    timeline: { currentTime: 0 },
+  };
 }
 
 /**

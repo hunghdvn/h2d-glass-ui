@@ -1,0 +1,135 @@
+'use client';
+import { useRef, useState } from 'react';
+import type { ReactNode } from 'react';
+import { hasContent } from '../../internal/has-content';
+import { msOf } from '../../internal/motion';
+import { decimalsOf, isNumber } from '../../internal/number';
+import { useIsoLayoutEffect } from '../../internal/use-iso-layout-effect';
+import { formatCountedNumber, formatStatValue } from './stat-format';
+
+/** All of them plain: a Server Component hands them over. */
+interface StatNumberProps {
+  value: ReactNode;
+  format: Intl.NumberFormatOptions | undefined;
+  locale: string;
+  noValue: string;
+  suffix: ReactNode;
+}
+
+/** Where a count is. */
+interface Place {
+  /** Not rounded: when it changes at every frame, steps too small to be seen add up. */
+  number: number;
+  /** How many decimals of it are seen. */
+  decimals: number;
+  /** When it was there, on the timeline of the page. Null at rest, and before the first frame. */
+  time: CSSNumberish | null;
+}
+
+const seenOf = ({ number, decimals }: Place) => Number(number.toFixed(decimals));
+
+/**
+ * An animation that changes nothing: it says how far the count has come. What waits for the motion
+ * of a page, or stops it, does so with the count as well. Null when nothing will move: 0ms (reduced
+ * motion), no Web Animations, or a page that is hidden.
+ */
+function startCount(element: HTMLElement): Animation | null {
+  if (element.ownerDocument.hidden || typeof element.animate !== 'function') return null;
+  const duration = msOf(getComputedStyle(element).getPropertyValue('--flg-duration-count'));
+  return duration === 0 ? null : element.animate([], { duration, fill: 'both' });
+}
+
+/**
+ * The value of a Stat, with its suffix. When a number changes, it counts from the one that is seen
+ * to the new one (spec phase 10 §3.7). It is all of a Stat that needs the client for that: a Server
+ * Component writes the rest, and the number counts when the page is refreshed.
+ */
+export function StatNumber({ value, format, locale, noValue, suffix }: StatNumberProps) {
+  const target = isNumber(value) ? value : null;
+  const isPercent = format?.style === 'percent';
+  const root = useRef<HTMLSpanElement>(null);
+  const running = useRef<HTMLSpanElement>(null);
+  /** Null for what is no number, and until this is on the page: nobody has seen a number before. */
+  const place = useRef<Place | null>(null);
+  const draw = useRef(() => {});
+  const [isCounting, setIsCounting] = useState(false);
+
+  useIsoLayoutEffect(() => {
+    const from = place.current;
+    const end =
+      target === null ? null : { number: target, decimals: decimalsOf(target), time: null };
+    place.current = end;
+    const distance = from && end ? end.number - seenOf(from) : 0;
+    // The translation of a browser puts elements of its own in place of the text. For a count, React
+    // takes the text out, and throws when it is not there: the whole app would go with it.
+    const isTranslated = !running.current && root.current?.firstChild?.nodeType !== Node.TEXT_NODE;
+    const count =
+      distance && Number.isFinite(distance) && !isTranslated ? startCount(root.current!) : null;
+    setIsCounting(Boolean(count));
+    if (!from || !end || !count) return;
+
+    // An animation begins with a later frame, and a number that changes at every frame would never
+    // get on: a count that takes over from another one goes on at the time of that one. The first
+    // one does wait. On a page where nothing moved, the time of the timeline can be seconds old.
+    let isInTime = from.time !== null;
+    if (isInTime) count.startTime = from.time;
+    // Two decimals of a percent are its whole numbers: from 100% to 200% there would be none else.
+    const decimals = Math.max(from.decimals, end.decimals, isPercent ? 2 : 0);
+    place.current = { ...from, decimals };
+    const move = () => {
+      // Null when something has cancelled it: the count is over then, too.
+      const progress = count.effect?.getComputedTiming().progress ?? 1;
+      const eased = 1 - (1 - progress) ** 4;
+      const number = from.number + (end.number - from.number) * eased;
+      isInTime ||= count.startTime !== null;
+      const time = isInTime ? (count.timeline?.currentTime ?? null) : null;
+      place.current = progress === 1 ? end : { number, decimals, time };
+    };
+    let frame = requestAnimationFrame(function step() {
+      isInTime = true;
+      move();
+      draw.current();
+      if (place.current === end) {
+        count.cancel();
+        setIsCounting(false);
+      } else {
+        frame = requestAnimationFrame(step);
+      }
+    });
+    return () => {
+      move();
+      cancelAnimationFrame(frame);
+      count.cancel();
+    };
+  }, [target, isPercent]);
+
+  // The frames are not drawn by React: it holds a state that they set for as long as it builds
+  // something in the background, such as a deferred table beside the number, which would stand still.
+  // It leaves alone what is written into an element that it gave no content. After each commit, the
+  // count goes on in the format and the locale of that one.
+  useIsoLayoutEffect(() => {
+    draw.current = () => {
+      if (!running.current || !place.current) return;
+      running.current.textContent = formatCountedNumber(seenOf(place.current), locale, format);
+    };
+    draw.current();
+  });
+
+  const text = formatStatValue(value, locale, format, noValue);
+  return (
+    <span ref={root} className="flg-stat-value">
+      {isCounting ? (
+        <>
+          <span ref={running} aria-hidden="true" />
+          {/* `off`: a live region says the number once, when it is there to stay. */}
+          <span className="flg-visually-hidden" aria-live="off">
+            {text}
+          </span>
+        </>
+      ) : (
+        text
+      )}
+      {hasContent(suffix) ? <span className="flg-stat-suffix"> {suffix}</span> : null}
+    </span>
+  );
+}

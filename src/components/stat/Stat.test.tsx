@@ -1,12 +1,14 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { createRef } from 'react';
-import type { ReactElement } from 'react';
+import * as ReactModule from 'react';
+import { Profiler, StrictMode, Suspense, createRef } from 'react';
+import type { CSSProperties, ReactElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { hydrateRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fakeAnimations } from '../../../tests/fake-animations';
 import { WARN_PREFIX, resetDevWarnings } from '../../internal/warn';
 import { Stat } from './Stat';
-import type { StatLinkProps } from './Stat';
+import type { StatLinkProps, StatProps } from './Stat';
 
 const K1 = {
   label: 'Doanh thu tháng 11',
@@ -330,6 +332,13 @@ describe('Stat', () => {
     );
     const host = document.createElement('div');
     host.innerHTML = renderToString(element);
+    // React 18 warns about a layout effect in a server render, which is the test's jsdom: a real
+    // server has no document, and the library takes a plain effect there. Anything else still fails.
+    const others = consoleError.mock.calls.filter(
+      ([message]) => !String(message).includes('useLayoutEffect does nothing on the server'),
+    );
+    expect(others).toEqual([]);
+    consoleError.mockClear();
     document.body.append(host);
     let root: ReturnType<typeof hydrateRoot> | undefined;
     await act(async () => {
@@ -339,5 +348,410 @@ describe('Stat', () => {
     act(() => root!.unmount());
     host.remove();
     consoleError.mockRestore();
+  });
+});
+
+// React 19.2 has <Activity>; React 18 has not, so the test that uses it runs on React 19 only. A
+// namespace import, so that the missing export is undefined rather than an error on React 18.
+const Activity = (ReactModule as { Activity?: typeof ReactModule.Activity }).Activity;
+
+// How it looks on its way, and that it goes at all in a browser, is in `MotionStat.stories.tsx`.
+describe('the number of a Stat that changes', () => {
+  let web: ReturnType<typeof fakeAnimations>;
+  /** What waits for the next frame, which only a test draws. */
+  let frames: Map<number, FrameRequestCallback>;
+  beforeEach(() => {
+    web = fakeAnimations();
+    frames = new Map();
+    let last = 0;
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((callback) => {
+      last += 1;
+      frames.set(last, callback);
+      return last;
+    });
+    vi.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation((id) => void frames.delete(id));
+  });
+  afterEach(() => web.remove());
+
+  const COUNTS = { '--flg-duration-count': '550ms' } as CSSProperties;
+  const PERCENT = { style: 'percent', maximumFractionDigits: 1 } as const;
+  const stat = (props: Partial<StatProps>) => (
+    <div style={COUNTS}>
+      <Stat label="x" value={null} {...props} />
+    </div>
+  );
+  const number = () => document.querySelector<HTMLElement>('.flg-stat-value')!;
+  /** What the eye sees of it: not what is there for a screen reader alone. */
+  const seen = () => {
+    const copy = number().cloneNode(true) as HTMLElement;
+    copy.querySelector('.flg-visually-hidden')?.remove();
+    return copy.textContent;
+  };
+  /** What a screen reader reads of it. */
+  const told = () => {
+    const copy = number().cloneNode(true) as HTMLElement;
+    copy.querySelector('[aria-hidden]')?.remove();
+    return copy.textContent;
+  };
+  const isCounting = () => number().querySelector('[aria-hidden]') !== null;
+  /** Draws a frame in which the last count has come this far. */
+  const draw = (progress: number | null) => {
+    web.animations.at(-1)!.effect.getComputedTiming.mockReturnValue({ progress });
+    act(() => {
+      const due = [...frames.values()];
+      frames.clear();
+      for (const callback of due) callback(0);
+    });
+  };
+  /** No animation runs any more, and no frame is asked for. */
+  const expectStopped = () => {
+    for (const { cancel } of web.animations) expect(cancel).toHaveBeenCalled();
+    expect(frames.size).toBe(0);
+  };
+  /** Nothing is left of any count: it reads as a Stat that always had this value. */
+  const expectAtRest = (props: Partial<StatProps>) => {
+    expectStopped();
+    const html = number().outerHTML;
+    const other = render(stat(props));
+    expect(html).toBe(other.container.querySelector('.flg-stat-value')!.outerHTML);
+    other.unmount();
+  };
+
+  it('counts from the one that is there, and says the new one to a screen reader', () => {
+    const at = (value: number): Partial<StatProps> => ({
+      value,
+      format: PERCENT,
+      locale: 'vi-VN',
+      suffix: '/ tháng',
+    });
+    const { rerender } = render(stat(at(0.028)));
+    const element = number();
+    const suffix = element.querySelector('.flg-stat-suffix');
+    rerender(stat(at(0.5)));
+    expect(web.animate).toHaveBeenCalledExactlyOnceWith([], { duration: 550, fill: 'both' });
+    expect(web.animate.mock.contexts).toEqual([element]);
+    expect(seen()).toBe('2,8% / tháng');
+    expect(told()).toBe('50% / tháng');
+    draw(0.5);
+    expect(seen()).toBe('47,1% / tháng');
+    expect(told()).toBe('50% / tháng');
+    draw(1);
+    expectAtRest(at(0.5));
+    // What an app has in the suffix, as a button with the focus, stays as it is.
+    expect(number()).toBe(element);
+    expect(element.querySelector('.flg-stat-suffix')).toBe(suffix);
+  });
+
+  it('shows whole numbers between two whole numbers', () => {
+    const { rerender } = render(stat({ value: 1200 }));
+    rerender(stat({ value: 1350 }));
+    const all: string[] = [];
+    for (let progress = 0; progress < 1; progress += 0.04) {
+      draw(progress);
+      all.push(seen()!);
+    }
+    expect(all.filter((one) => !/^1,\d{3}$/.test(one))).toEqual([]);
+    expect([all[0], all.at(-1)]).toEqual(['1,200', '1,350']);
+    expect(all).toEqual([...all].sort());
+  });
+
+  it.each([
+    ['a very small number', 0, 9e-7, { maximumFractionDigits: 8 }, '0.0000008', '0.0000009'],
+    ['a very large number', 1e21, 5e21, { notation: 'scientific' }, '4.75E21', '5E21'],
+    ['a percent', 1, 2, { style: 'percent' }, '194%', '200%'],
+    ['a currency', 1200, 1350, { style: 'currency', currency: 'USD' }, '$1,341.00', '$1,350.00'],
+    ['a compact number', 1.2e6, 3e6, { notation: 'compact' }, '2.9M', '3M'],
+    ['a unit', 3, 9.5, { style: 'unit', unit: 'hour' }, '9.1 hr', '9.5 hr'],
+    ['decimals that are always there', 1, 2, { minimumFractionDigits: 2 }, '2.00', '2.00'],
+    ['significant digits', 1234, 5678, { maximumSignificantDigits: 2 }, '5,400', '5,700'],
+  ] as const)('writes %s with the format of the Stat', (_, from, to, format, half, end) => {
+    const { rerender } = render(stat({ value: from, format }));
+    rerender(stat({ value: to, format: { ...format } }));
+    draw(0.5);
+    expect([seen(), told()]).toEqual([half, end]);
+    draw(1);
+    expectAtRest({ value: to, format });
+    expect(seen()).toBe(end);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('warns once about a format that Intl refuses', () => {
+    const format = { style: 'currency' } as const;
+    const { rerender } = render(stat({ value: 1, format }));
+    rerender(stat({ value: 9, format: { ...format } }));
+    for (const progress of [0, 0.1, 0.2, 0.5]) draw(progress);
+    expect(seen()).toBe('9');
+    draw(1);
+    expect(warn).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['from below to zero', -5, 0, {}],
+    ['through zero', -0.4, 0.4, {}],
+    ['between two that are written without decimals', -5, 0.25, { maximumFractionDigits: 0 }],
+    ['in percent', -0.05, 0, { style: 'percent' }],
+  ] as const)('never shows minus zero %s', (_, from, to, format) => {
+    const { rerender } = render(stat({ value: from, format }));
+    rerender(stat({ value: to, format }));
+    const all = new Set<string>();
+    for (let progress = 0; progress < 1; progress += 0.02) {
+      draw(progress);
+      all.add(seen()!);
+    }
+    expect([...all].filter((one) => /^-0(\.0+)?%?$/.test(one))).toEqual([]);
+    expect([...all].some((one) => /^0%?$/.test(one))).toBe(true);
+  });
+
+  it('shows a number at once that is further away than a number can be', () => {
+    const { rerender } = render(stat({ value: -Number.MAX_VALUE }));
+    rerender(stat({ value: Number.MAX_VALUE }));
+    expectAtRest({ value: Number.MAX_VALUE });
+    expect(web.animate).not.toHaveBeenCalled();
+  });
+
+  it('goes on from the number that is seen when it changes again', () => {
+    const { rerender } = render(stat({ value: 0 }));
+    rerender(stat({ value: 100 }));
+    draw(0.5);
+    expect(seen()).toBe('94');
+    rerender(stat({ value: 1000 }));
+    expect([seen(), told()]).toEqual(['94', '1,000']);
+    expect(web.animations).toHaveLength(2);
+    expect(web.animations[0]!.cancel).toHaveBeenCalled();
+    draw(0.5);
+    expect(seen()).toBe('943');
+
+    // Back to where it came from, and then to what is seen by chance.
+    rerender(stat({ value: 0 }));
+    expect([seen(), told()]).toEqual(['943', '0']);
+    draw(0.5);
+    expect(seen()).toBe('59');
+    rerender(stat({ value: 59 }));
+    expect(web.animations).toHaveLength(3);
+    expectAtRest({ value: 59 });
+  });
+
+  it('is at the new value when it has come there, for the count after it', () => {
+    const { rerender } = render(stat({ value: 0 }));
+    rerender(stat({ value: 100 }));
+    draw(0.5);
+    draw(1);
+    rerender(stat({ value: 200 }));
+    expect(seen()).toBe('100');
+  });
+
+  it('is at the new value when something else ends or cancels all that moves', () => {
+    const { rerender } = render(stat({ value: 0 }));
+    rerender(stat({ value: 100 }));
+    draw(0.5);
+    draw(null);
+    expectAtRest({ value: 100 });
+  });
+
+  it('comes near a value that changes at each frame, in steps smaller than what is seen', () => {
+    const { rerender } = render(stat({ value: 0 }));
+    for (let frame = 0; frame < 80; frame += 1) {
+      rerender(stat({ value: 3 + (frame % 2) }));
+      web.animations.at(-1)!.effect.getComputedTiming.mockReturnValue({ progress: 0.03 });
+    }
+    expect(seen()).toMatch(/^[34]$/);
+    // And nothing piles up.
+    expect(web.animations.filter(({ cancel }) => !cancel.mock.calls.length).length).toBeLessThan(2);
+    expect(frames.size).toBeLessThan(2);
+  });
+
+  // An animation begins with the next frame, so none would get on if each of them waited for it.
+  it('goes on at the time of the count that it takes over from', () => {
+    const { rerender } = render(stat({ value: 0 }));
+    rerender(stat({ value: 100 }));
+    rerender(stat({ value: 200 }));
+    const [, second] = web.animations;
+    expect(second!.startTime).toBeNull();
+    second!.startTime = 1000;
+    second!.timeline.currentTime = 1016;
+    rerender(stat({ value: 300 }));
+    expect(web.animations[2]!.startTime).toBe(1016);
+  });
+
+  const SUDDEN: [string, Partial<StatProps>, (() => void)?][] = [
+    ['nothing', { value: null }],
+    ['words', { value: 'Hôm nay' }],
+    ['an element', { value: <em>12</em> }],
+    ['a number that is not finite', { value: Number.NaN }],
+    [
+      'a number, on a page that is hidden',
+      { value: 7 },
+      () => vi.spyOn(document, 'hidden', 'get').mockReturnValue(true),
+    ],
+    ['a number, without motion', { value: 7, style: { '--flg-duration-count': '0ms' } as never }],
+    ['a number, where nothing can be animated', { value: 7 }, () => web.remove()],
+  ];
+  it.each(SUDDEN)('shows %s at once, at rest and during a count', (_, props, before) => {
+    const { rerender } = render(stat({ value: 1200 }));
+    rerender(stat({ value: 1350 }));
+    draw(0.3);
+    expect(isCounting()).toBe(true);
+    before?.();
+    rerender(stat(props));
+    expect(isCounting()).toBe(false);
+    expectAtRest(props);
+    expect(web.animations).toHaveLength(1);
+
+    // And the other way round, which begins with no number, or from rest.
+    rerender(stat({ ...props, value: 8 }));
+    expect(isCounting()).toBe(false);
+    expect(seen()).toBe('8');
+    expect(web.animations).toHaveLength(1);
+  });
+
+  it('does not count when it appears, after loading, or for another format or locale', () => {
+    const { rerender } = render(stat({ value: 1200 }));
+    rerender(stat({ value: 1200, format: { minimumFractionDigits: 2 } }));
+    rerender(stat({ value: 1200, format: { style: 'percent' } }));
+    rerender(stat({ value: 1200, format: { style: 'percent' }, locale: 'de-DE' }));
+    expect(seen()).toBe('120.000\u00a0%');
+    rerender(stat({ value: 1200, loading: true }));
+    rerender(stat({ value: 1350 }));
+    expect(seen()).toBe('1,350');
+    expect(web.animate).not.toHaveBeenCalled();
+  });
+
+  it('goes on in the format and the locale that it gets on its way', () => {
+    const { rerender } = render(stat({ value: 0 }));
+    rerender(stat({ value: 1000 }));
+    draw(0.5);
+    rerender(stat({ value: 1000, locale: 'de-DE', format: { minimumFractionDigits: 1 } }));
+    expect([seen(), told()]).toEqual(['938,0', '1.000,0']);
+    draw(0.6);
+    expect(seen()).toBe('974,0');
+    expect(web.animations).toHaveLength(1);
+  });
+
+  // A screen reader says what is added to such a region. With the number twice in it, once hidden and
+  // once as it stays, it would say it twice.
+  it('says the number once in a live region, when it has come there', () => {
+    const region = (value: number) => <div role="status">{stat({ value, suffix: 'deals' })}</div>;
+    const { rerender, container } = render(region(1200));
+    const observer = new MutationObserver(() => {});
+    observer.observe(container, { childList: true, characterData: true, subtree: true });
+    /** The text that came into the region since the last time, but for what is no part of it. */
+    const additions = () =>
+      observer
+        .takeRecords()
+        .flatMap(({ type, target, addedNodes }) =>
+          type === 'characterData' ? [target] : [...addedNodes],
+        )
+        .filter((node) => {
+          const element = node instanceof Element ? node : node.parentElement;
+          return element?.isConnected && !element.closest('[aria-hidden], [aria-live="off"]');
+        })
+        .map((node) => node.textContent);
+    rerender(region(1350));
+    draw(0.3);
+    draw(0.6);
+    expect(told()).toBe('1,350 deals');
+    expect(additions()).toEqual([]);
+    draw(1);
+    expect(additions()).toEqual(['1,350']);
+  });
+
+  // React would hold them for as long as it builds something in the background.
+  it('draws its frames without React', () => {
+    const commits = vi.fn();
+    const page = (value: number) => (
+      <Profiler id="stat" onRender={commits}>
+        {stat({ value })}
+      </Profiler>
+    );
+    const { rerender } = render(page(0));
+    rerender(page(1000));
+    commits.mockClear();
+    for (const progress of [0.1, 0.2, 0.3, 0.4, 0.5]) draw(progress);
+    expect(seen()).toBe('938');
+    expect(commits).not.toHaveBeenCalled();
+  });
+
+  // The translation of a browser puts elements of its own where the text was. React then fails to take
+  // the text out, and the app with it.
+  it('shows the number as ever on a page that was translated', () => {
+    const { rerender } = render(stat({ value: 1200 }));
+    const text = number().firstChild as Text;
+    const font = document.createElement('font');
+    text.replaceWith(font);
+    font.append('1 200');
+    rerender(stat({ value: 1350 }));
+    expect(number().innerHTML).toBe('<font>1 200</font>');
+    expect(web.animate).not.toHaveBeenCalled();
+  });
+
+  it('leaves nothing behind when it goes in the middle of a count', () => {
+    const error = vi.spyOn(console, 'error');
+    const { rerender, unmount } = render(stat({ value: 0 }));
+    rerender(stat({ value: 100 }));
+    draw(0.5);
+    unmount();
+    expectStopped();
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  it('counts once in StrictMode', () => {
+    const page = (value: number) => <StrictMode>{stat({ value })}</StrictMode>;
+    const { rerender } = render(page(0));
+    expect(web.animate).not.toHaveBeenCalled();
+    rerender(page(100));
+    expect(web.animate).toHaveBeenCalledOnce();
+    draw(0.5);
+    expect(seen()).toBe('94');
+    draw(1);
+    expectAtRest({ value: 100 });
+  });
+
+  /** Hides what is in it, and keeps its state. */
+  const HIDES: [string, ((isHidden: boolean, child: ReactElement) => ReactElement)?][] = [
+    [
+      'an Activity',
+      Activity &&
+        ((isHidden, child) => <Activity mode={isHidden ? 'hidden' : 'visible'}>{child}</Activity>),
+    ],
+    [
+      'a Suspense',
+      (isHidden, child) => (
+        <Suspense fallback="Wait">
+          {child}
+          {isHidden ? <Waits /> : null}
+        </Suspense>
+      ),
+    ],
+  ];
+  const forever = new Promise<never>(() => {});
+  function Waits(): never {
+    // What a component throws that waits for data.
+    throw forever;
+  }
+  it.each(HIDES.filter(([, hide]) => hide))('stops while %s hides it', async (_, hide) => {
+    const page = (value: number, isHidden: boolean) => hide!(isHidden, stat({ value }));
+    const { rerender } = render(page(0, false));
+    rerender(page(100, false));
+    draw(0.5);
+    await act(async () => rerender(page(100, true)));
+    expectStopped();
+
+    // It goes on from there once it is seen again.
+    await act(async () => rerender(page(100, false)));
+    expect([seen(), told()]).toEqual(['94', '100']);
+    draw(1);
+    expectAtRest({ value: 100 });
+  });
+
+  it.skipIf(!Activity)('does not count from a number that nobody has seen yet', async () => {
+    const Hideable = Activity!;
+    const page = (value: number, mode: 'hidden' | 'visible') => (
+      <Hideable mode={mode}>{stat({ value })}</Hideable>
+    );
+    const { rerender } = render(page(0, 'hidden'));
+    await act(async () => rerender(page(100, 'hidden')));
+    await act(async () => rerender(page(100, 'visible')));
+    expect(seen()).toBe('100');
+    expect(web.animate).not.toHaveBeenCalled();
   });
 });

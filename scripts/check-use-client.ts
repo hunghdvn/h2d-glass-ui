@@ -31,6 +31,7 @@ const CLIENT_MODULES: readonly string[] = [
   'src/components/accordion/Accordion.tsx',
   'src/components/pagination/Pagination.tsx',
   'src/components/progress/Progress.tsx',
+  'src/components/stat/StatNumber.tsx',
   'src/components/rating/Rating.tsx',
   'src/components/description-list/DescriptionList.tsx',
   'src/components/inline-edit/InlineEdit.tsx',

@@ -35,6 +35,20 @@ function write(
   }
 }
 
+/** A finite number, written as a Stat does. */
+function formatStatNumber(
+  value: number,
+  locale: string,
+  format: Intl.NumberFormatOptions | undefined,
+): string {
+  return write(
+    value,
+    locale,
+    format,
+    '<Stat> format is not a set of options Intl.NumberFormat takes; the number is written with none.',
+  );
+}
+
 /** A finite number written with Intl; null and undefined as `noValue`; anything else as it is. */
 export function formatStatValue(
   value: ReactNode,
@@ -48,14 +62,22 @@ export function formatStatValue(
       devWarn('<Stat> value is not a finite number; labels.noValue is shown.');
       return noValue;
     }
-    return write(
-      value,
-      locale,
-      format,
-      '<Stat> format is not a set of options Intl.NumberFormat takes; the number is written with none.',
-    );
+    return formatStatNumber(value, locale, format);
   }
   return value;
+}
+
+/**
+ * A number on the way from one to another. One that is rounded to zero from below is zero: "-0" would
+ * be seen for a moment between two numbers that both read well.
+ */
+export function formatCountedNumber(
+  value: number,
+  locale: string,
+  format: Intl.NumberFormatOptions | undefined,
+): string {
+  const text = formatStatNumber(value, locale, format);
+  return text === formatStatNumber(-0, locale, format) ? formatStatNumber(0, locale, format) : text;
 }
 
 export function formatDelta(

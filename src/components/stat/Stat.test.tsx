@@ -481,6 +481,13 @@ describe('the number of a Stat that changes', () => {
     ['a percent', 0.028, 0.5, PERCENT, /^\d+\.\d%$/],
     ['two that have as many', 1.25, 9.75, undefined, /^\d\.\d\d$/],
     ['a sum', 0.7 * 3, 5, undefined, /^\d\.\d$/],
+    [
+      'a sum of money',
+      0.1 + 0.2,
+      0.7 * 3,
+      { style: 'currency', currency: 'USD' },
+      /^\$[012]\.\d0$/,
+    ],
     ['all that there are', 0.1 + 0.2, 1, { maximumFractionDigits: 20 }, /^\d\.\d$/],
     ['one that is rounded', 1.2004, 5, undefined, /^\d\.\d$/],
     ['two that are rounded', 0.50012, 0.60034, PERCENT, /^\d\d%$/],
@@ -550,6 +557,14 @@ describe('the number of a Stat that changes', () => {
     ['a unit', 3, 9.5, { style: 'unit', unit: 'hour' }, '9.1 hr', '9.5 hr'],
     ['decimals that are always there', 1, 2, { minimumFractionDigits: 2 }, '2.00', '2.00'],
     ['significant digits', 1234, 5678, { maximumSignificantDigits: 2 }, '5,400', '5,700'],
+    [
+      'significant digits without the zeros of a whole number',
+      1,
+      17,
+      { minimumSignificantDigits: 3, trailingZeroDisplay: 'stripIfInteger' },
+      '16',
+      '17',
+    ],
   ] as const)('writes %s with the format of the Stat', (_, from, to, format, half, end) => {
     const { rerender } = render(stat({ value: from, format }));
     rerender(stat({ value: to, format: { ...format } }));

@@ -206,6 +206,10 @@ export interface RowsContextValue<TRow = unknown> {
    * window (`VirtualContext`) is drawn.
    */
   rows: readonly FlatRow<TRow>[];
+  /**
+   * Which page they are, and of what size: the rows of another one come at once, and none slides.
+   */
+  page: string;
   /** A unique React key for each of `rows`, in the same order. */
   rowReactKeys: readonly string[];
   /** The keys whose detail is open, on every page: it tells a detail that has just been opened. */
@@ -224,6 +228,7 @@ export interface RowsContextValue<TRow = unknown> {
 
 export const RowsContext = createContext<RowsContextValue>({
   rows: [],
+  page: '',
   rowReactKeys: [],
   expandedRows: [],
   placeholder: 'empty',

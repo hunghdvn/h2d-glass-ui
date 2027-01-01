@@ -1,5 +1,6 @@
 import { useCallback, useContext, useMemo, useRef } from 'react';
 import type { ReactElement, RefObject } from 'react';
+import { ListMotion } from '../../../internal/list-motion';
 import { play } from '../../../internal/motion';
 import { useIsoLayoutEffect } from '../../../internal/use-iso-layout-effect';
 import { useWriteOnCommit } from '../../../internal/use-write-on-commit';
@@ -15,6 +16,7 @@ import {
 import { firstRowIndex, headRowCount } from '../grid-dom';
 import { useDetailIds } from '../hooks/use-detail-ids';
 import { useDraggedRow } from '../hooks/use-drag-view';
+import { useRowMotion } from '../hooks/use-row-motion';
 import { useVirtualRows } from '../hooks/use-virtual-rows';
 import type { DataGridKey } from '../types';
 import { DataRow } from './DataRow';
@@ -87,11 +89,16 @@ function useDetailMotion(
  *
  * With no row there is no data to draw: the skeleton rows of a grid that loads, or the one row of
  * an empty grid, which say so in the place of the rows, or hold what `empty` draws.
+ *
+ * One `ListMotion` is around the body whatever stands in it, so that a grid that loads keeps its
+ * body.
  */
 export function Body() {
-  const { variant, layoutColumns, filler, virtual, filterRow, rowReorder } = useGridContext();
+  const { variant, layoutColumns, filler, virtual, filterRow, rowReorder, grouped } =
+    useGridContext();
   const draggedRow = useDraggedRow(rowReorder?.view);
-  const { rows, rowReactKeys, expandedRows, placeholder, emptyContent } = useContext(RowsContext);
+  const { rows, page, rowReactKeys, expandedRows, placeholder, emptyContent } =
+    useContext(RowsContext);
   const { chosen } = useContext(SelectionViewContext);
   const active = useContext(ActiveContext);
   const edited = useContext(EditViewContext);
@@ -143,6 +150,13 @@ export function Body() {
     link?.current.drawn();
   }, [windowRows.parts, link]);
   const parts = windowOf ? windowRows.parts : null;
+
+  const motion = useRowMotion({
+    bodyRef,
+    rows,
+    view: parts === null && placeholder === null ? [page, ...grouped].join() : null,
+    isLoading: placeholder === 'skeleton',
+  });
 
   // The stripe of `striped` is on every other data row: a group row never shifts it, so each data row
   // knows its place among the data rows of the list. Without a group row this is its index.
@@ -209,16 +223,16 @@ export function Body() {
     );
   };
 
-  if (placeholder !== null) {
-    return (
-      <tbody ref={bodyRef} className="flg-table-body">
-        {placeholder === 'skeleton' ? <SkeletonRows /> : <EmptyRow content={emptyContent} />}
-      </tbody>
-    );
-  }
-
   const children: (ReactElement | null)[] = [];
-  if (parts === null) {
+  if (placeholder !== null) {
+    children.push(
+      placeholder === 'skeleton' ? (
+        <SkeletonRows key={placeholder} />
+      ) : (
+        <EmptyRow key={placeholder} content={emptyContent} />
+      ),
+    );
+  } else if (parts === null) {
     for (let index = 0; index < rows.length; index++) children.push(row(index));
   } else {
     parts.forEach((part, at) => {
@@ -234,8 +248,10 @@ export function Body() {
     });
   }
   return (
-    <tbody ref={bodyRef} className="flg-table-body">
-      {children}
-    </tbody>
+    <ListMotion {...motion}>
+      <tbody ref={bodyRef} className="flg-table-body">
+        {children}
+      </tbody>
+    </ListMotion>
   );
 }

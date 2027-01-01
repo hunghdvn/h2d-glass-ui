@@ -134,10 +134,12 @@ export function StatNumber({ value, format, locale, noValue, suffix }: StatNumbe
     draw.current();
   });
 
+  // What is no number is at rest from the start, and `isCounting` says so one commit later: in the span
+  // of a count until then, a component would be mounted twice.
   const text = formatStatValue(value, locale, format, noValue);
   return (
     <span ref={root} className="flg-stat-value">
-      {isCounting ? (
+      {isCounting && target !== null ? (
         <>
           <span ref={running} aria-hidden="true" />
           {/* `off`: a live region says the number once, when it is there to stay. */}

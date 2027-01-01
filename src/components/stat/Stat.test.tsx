@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import * as ReactModule from 'react';
-import { Profiler, StrictMode, Suspense, createRef } from 'react';
+import { Profiler, StrictMode, Suspense, createRef, useEffect } from 'react';
 import type { CSSProperties, ReactElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { hydrateRoot } from 'react-dom/client';
@@ -720,6 +720,24 @@ describe('the number of a Stat that changes', () => {
     expect(isCounting()).toBe(false);
     expect(seen()).toBe('8');
     expect(web.animations).toHaveLength(1);
+  });
+
+  // Such as a component that asks for data: what it does when it appears would be done twice.
+  it('mounts a component once that comes in the middle of a count', () => {
+    const calls: string[] = [];
+    function Probe() {
+      useEffect(() => {
+        calls.push('mount');
+        return () => void calls.push('unmount');
+      }, []);
+      return <b>12</b>;
+    }
+    const { rerender } = render(stat({ value: 1200 }));
+    rerender(stat({ value: 1350 }));
+    draw(0.3);
+    rerender(stat({ value: <Probe /> }));
+    expect(seen()).toBe('12');
+    expect(calls).toEqual(['mount']);
   });
 
   it('does not count when it appears, after loading, or for another format or locale', () => {

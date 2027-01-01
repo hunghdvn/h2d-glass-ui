@@ -306,7 +306,10 @@ export class BoardMotion extends Component<BoardMotionProps> {
         const isLeaving = now.has(key) ? sameOn(after, now.get(key)!) !== next : !next?.loading;
         if (!isLeaving || noted.from.has(key)) continue;
         view ??= viewOf(root);
-        noted.from.set(key, endAt(item.getBoundingClientRect(), body, view));
+        // An earlier change has put the cards of this column in their places: it knows where this
+        // one was seen.
+        const seen = noted.columns.get(section)?.rows.places.get(item);
+        noted.from.set(key, endAt(seen ?? item.getBoundingClientRect(), body, view));
       }
     }
   }

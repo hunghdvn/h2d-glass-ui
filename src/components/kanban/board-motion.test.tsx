@@ -844,6 +844,14 @@ describe('changes that come close together', () => {
     expect(opened()).toEqual([]);
   });
 
+  it('let a card that leaves in the second fly from where it was seen, too', async () => {
+    // `a` has just gone, which puts `b` in its place before the page is drawn.
+    await showAnswered([['a', 'b'], ['c'], ['d']], [['b'], ['c'], ['d']], [[], ['b', 'c'], ['d']]);
+    expect(copies().map(nameOf)).toEqual(['b']);
+    expect(flight()).toEqual([`10px ${LIST_TOP + CARD_STEP}px`, contactAt(0)]);
+    expect(faded()).toEqual(['a']);
+  });
+
   it('move none when more than 8 cards cross, come or go in all of them together', async () => {
     const some = (name: string) => Array.from({ length: 5 }, (_, at) => `${name}${at}`);
     await showAnswered(

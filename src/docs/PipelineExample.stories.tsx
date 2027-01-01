@@ -196,9 +196,11 @@ export const PipelineShortWindow: Story = {
 const titleOf = (item: Element) =>
   item.querySelector<HTMLElement>(':scope > .flg-kanban-card-head > .flg-kanban-card-title')!;
 
-/** The titles of the cards of an open column, in order. */
+/** The titles of the cards of an open column, in order, without one that is gone and only fades. */
 const titlesIn = (root: Element, name: string) =>
-  all(column(root, name), '.flg-kanban-card-title').map((title) => title.textContent);
+  all(column(root, name), '.flg-kanban-card-title:not([data-flg-leaving] *)').map(
+    (title) => title.textContent,
+  );
 
 const summaryOf = (root: Element, name: string) =>
   column(root, name).querySelector('.flg-kanban-column-summary')?.textContent;

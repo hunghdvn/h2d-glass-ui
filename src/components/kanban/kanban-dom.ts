@@ -7,11 +7,15 @@ import type { NavPoint } from './kanban-nav';
  * board drawn inside a card is never taken for this one.
  */
 
-/** The children of `parent` that match `selector`. */
+/**
+ * The children of `parent` that match `selector`, without what only fades there: the copy of a menu
+ * that has closed looks the same.
+ */
 function childrenOf(parent: Element | null | undefined, selector: string): HTMLElement[] {
   if (!parent) return [];
-  return Array.from(parent.children).filter((child): child is HTMLElement =>
-    child.matches(selector),
+  return Array.from(parent.children).filter(
+    (child): child is HTMLElement =>
+      child.matches(selector) && !child.hasAttribute('data-flg-leaving'),
   );
 }
 
@@ -49,6 +53,11 @@ export function itemAt(
 export function listOf(section: HTMLElement): HTMLElement | null {
   const body = childrenOf(section, '.flg-kanban-column-body')[0];
   return childrenOf(body, 'ol.flg-kanban-cards')[0] ?? null;
+}
+
+/** What an open column with no card shows in the place of them. */
+export function emptyCellOf(section: HTMLElement): HTMLElement | null {
+  return childrenOf(bodyOf(section), '.flg-kanban-empty')[0] ?? null;
 }
 
 /** The slot of a drag at the end of the list of an open column of a movable board. */

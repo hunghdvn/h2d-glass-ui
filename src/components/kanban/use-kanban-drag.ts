@@ -48,6 +48,8 @@ export interface KanbanDragOptions {
   /** Read through a ref when a drag starts. */
   canMove: KanbanCanMove | undefined;
   labels: KanbanLabels;
+  /** Puts every card that still moves in its place, before a drag measures the board. */
+  onLift: () => void;
   /** The board's `perform(…, 'drop')`. */
   onDrop: (move: KanbanCardMove, at: CardAt) => void;
 }
@@ -55,6 +57,11 @@ export interface KanbanDragOptions {
 export interface KanbanDrag {
   /** A card is being dragged; it changes when a drag starts and when it ends, never between. */
   dragging: boolean;
+  /**
+   * Whether the drag has the board for itself: from its start until the card that was dropped has
+   * flown home. It says what is so at this moment, which is ahead of the last render.
+   */
+  busy: () => boolean;
   /** The press on the board, after the app's own and the move menu's. */
   onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => void;
 }
@@ -176,6 +183,8 @@ export function useKanbanDrag(options: KanbanDragOptions): KanbanDrag {
     if (!root || !popover || !at || !item) return;
     const corner = item.getBoundingClientRect();
     const grab = { x: info.startX - corner.left, y: info.startY - corner.top };
+    // After the corner is read: the card is held where it was drawn, also half way to its place.
+    latest.current.onLift();
     const answers = new Map<KanbanKey, true | string>();
     const measured = measure(root, board, at, grab, answers, askOf(canMove, devWarn));
     if (!measured) return;
@@ -339,6 +348,8 @@ export function useKanbanDrag(options: KanbanDragOptions): KanbanDrag {
     [ground],
   );
 
+  const busy = useCallback(() => session.current !== null || flight.current !== null, []);
+
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     // A new press on the board ends a flight at once (spec §3.4 `landing`).
     ground();
@@ -363,5 +374,5 @@ export function useKanbanDrag(options: KanbanDragOptions): KanbanDrag {
     drag.onPointerDown(event);
   };
 
-  return { dragging, onPointerDown };
+  return { dragging, busy, onPointerDown };
 }

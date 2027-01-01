@@ -602,6 +602,15 @@ describe('the rows of a DataGrid do not move', () => {
       expect(ids()).toEqual(now);
     });
 
+    it('whose rows still slide, and are in their places then', async () => {
+      const change = show({ data: upTo(4) });
+      await change({ data: orders(1, 3, 4) });
+      expect(slid()).toEqual({ 'O-3': '0px 40px', 'O-4': '0px 40px' });
+      await change({ data: orders(1, 3, 4), sort: by('qty', 'desc') });
+      expect(ids()).toEqual(['O-4', 'O-3', 'O-1']);
+      for (const { cancel } of web.animations) expect(cancel).toHaveBeenCalled();
+    });
+
     it('whose server sends the rows later', async () => {
       // An app that makes its rows in each render gives new ones with the sort, and the next ones later.
       const answer = (...ats: number[]) => orders(...ats);

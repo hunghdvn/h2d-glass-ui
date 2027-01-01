@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import type { ComponentProps, RefObject } from 'react';
-import { enterRows } from '../../../internal/list-motion';
+import { enterRows, restRows } from '../../../internal/list-motion';
 import type { ListMotion, SlideOptions } from '../../../internal/list-motion';
 import { useIsoLayoutEffect } from '../../../internal/use-iso-layout-effect';
 import type { FlatRow } from '../engine/flatten';
@@ -115,9 +115,13 @@ export function useRowMotion({
     // The rows of a server come later than the view that asks for them. Until there are others, which
     // show at once, those that are there are of the view before.
     const isWaiting = view?.remote && before.view && sameList(keysOf(rows), keysOf(before.rows));
-    last.current = { view: isWaiting ? before.view : view, rows, isLoading };
+    const shown = isWaiting ? before.view : view;
+    last.current = { view: shown, rows, isLoading };
     const body = bodyRef.current;
-    if (!before.isLoading || !view || !body) return;
+    if (!body) return;
+    // Those of them that still slide from the change before would be drawn beside their places.
+    if (shown !== before.view) restRows(rowsOf(body.parentElement as HTMLTableElement));
+    if (!before.isLoading || !view) return;
     // What the grid or the app scrolls to in this commit is measured first, where it stays.
     queueMicrotask(() => enterRows(body, [...body.rows]));
   }, [bodyRef, rows, view, isLoading]);

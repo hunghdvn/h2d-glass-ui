@@ -71,7 +71,7 @@ const staggered = new WeakMap<Element, Animation[]>();
 
 /** Once each of them has ended. A cancelled one counts as ended. */
 export const ended = (animations: Animation[]) =>
-  Promise.all(animations.map((one) => one.finished.catch(() => undefined)));
+  Promise.allSettled(animations.map((one) => one.finished));
 
 /** Where an item is in its panel, past any positioned wrapper between them. Layout, not paint. */
 function topWithin(item: HTMLElement, panel: HTMLElement): number {

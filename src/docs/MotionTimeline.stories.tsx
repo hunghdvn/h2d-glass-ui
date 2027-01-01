@@ -300,46 +300,79 @@ export const TimelineRowsInANarrowColumn: Story = {
   },
 };
 
-/** A Timeline in groups of a day, where each item is deleted from a menu of its own. */
-const Deletable = ({ variant }: { variant: Variant }) => {
+interface DeletableProps {
+  /** What it is found by. */
+  name: string;
+  variant?: Variant;
+  /** The class of the box that the Timeline is the last one in. */
+  box?: string;
+}
+
+/**
+ * A Timeline in groups of a day, where each item is deleted from a menu of its own, and the first one
+ * with a button as well.
+ */
+const Deletable = ({ name, variant, box }: DeletableProps) => {
   const [events, setEvents] = useState(START);
+  const timeline = (
+    <Timeline
+      aria-label={name}
+      variant={variant}
+      groupBy="day"
+      now="2026-11-14T12:00:00Z"
+      timeZone="UTC"
+    >
+      {events.map(([title, time]) => (
+        <TimelineItem
+          key={title}
+          title={title}
+          time={time}
+          end={
+            <DropdownMenu>
+              <DropdownMenuTrigger size="sm" variant="ghost" aria-label={`Actions of ${title}`}>
+                …
+              </DropdownMenuTrigger>
+              <DropdownMenuContent>
+                <MenuItem
+                  onSelect={() => setEvents((all) => all.filter(([other]) => other !== title))}
+                >
+                  Delete {title}
+                </MenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          }
+        >
+          Two years, five percent off.
+        </TimelineItem>
+      ))}
+    </Timeline>
+  );
   return (
-    <div data-testid={variant} style={{ width: 480, minHeight: 620, ...slowly }}>
-      <Timeline
-        aria-label={variant}
-        variant={variant}
-        groupBy="day"
-        now="2026-11-14T12:00:00Z"
-        timeZone="UTC"
-      >
-        {events.map(([title, time]) => (
-          <TimelineItem
-            key={title}
-            title={title}
-            time={time}
-            end={
-              <DropdownMenu>
-                <DropdownMenuTrigger size="sm" variant="ghost" aria-label={`Actions of ${title}`}>
-                  …
-                </DropdownMenuTrigger>
-                <DropdownMenuContent>
-                  <MenuItem
-                    onSelect={() => setEvents((all) => all.filter(([other]) => other !== title))}
-                  >
-                    Delete {title}
-                  </MenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            }
-          >
-            Two years, five percent off.
-          </TimelineItem>
-        ))}
-      </Timeline>
-      <p data-testid="below">Below it</p>
+    <div data-testid={name} style={{ width: 480, minHeight: 620, ...slowly }}>
+      <Button size="sm" onClick={() => setEvents((all) => all.slice(1))}>
+        Delete the first
+      </Button>
+      <div className={box}>
+        <p style={{ marginBlockStart: 0 }}>Activity</p>
+        {timeline}
+      </div>
+      <div data-testid="below">Below it</div>
     </div>
   );
 };
+
+/** Opens the menu of an item, and gives it when it is in its place. */
+const openMenuOf = async (frame: HTMLElement, title: string) => {
+  within(frame)
+    .getByRole('button', { name: `Actions of ${title}` })
+    .click();
+  const menu = await within(frame).findByRole('menu');
+  await eventually(() => expect(menu.style.left).not.toBe(''));
+  for (const animation of menu.getAnimations({ subtree: true })) animation.finish();
+  return menu;
+};
+const topOfBelow = (frame: HTMLElement) =>
+  within(frame).getByTestId('below').getBoundingClientRect().top;
 
 /**
  * An item is deleted from its own menu. The menu fades where it was, and is not in the list of the
@@ -351,7 +384,7 @@ export const TimelineRowGoesFromItsMenu: Story = {
   render: () => (
     <div style={{ display: 'flex', gap: 32 }}>
       {VARIANTS.map((variant) => (
-        <Deletable key={variant} variant={variant} />
+        <Deletable key={variant} name={variant} variant={variant} />
       ))}
     </div>
   ),
@@ -359,17 +392,10 @@ export const TimelineRowGoesFromItsMenu: Story = {
     for (const variant of VARIANTS) {
       const frame = canvas.getByTestId(variant);
       const list = within(frame).getByRole('list', { name: variant });
-      const below = () => within(frame).getByTestId('below').getBoundingClientRect().top;
       // The last of its day, the last of all, and the only one of its day.
       for (const title of ['Mail', 'Deal', 'Note']) {
         const what = `${variant}, without ${title}`;
-        within(frame)
-          .getByRole('button', { name: `Actions of ${title}` })
-          .click();
-        const menu = await within(frame).findByRole('menu');
-        // Floating UI has put it in its place.
-        await eventually(() => expect(menu.style.left).not.toBe(''));
-        for (const animation of menu.getAnimations({ subtree: true })) animation.finish();
+        const menu = await openMenuOf(frame, title);
         const place = menu.getBoundingClientRect();
         const before = new Map(rowsOf(list).map((row) => [row, drawn(row)]));
         within(menu).getByRole('menuitem').click();
@@ -390,10 +416,65 @@ export const TimelineRowGoesFromItsMenu: Story = {
 
         // What does not slide is as it stays.
         const looks = () => rows.map((row) => `${row.offsetHeight}px high, ${drawn(row).rail}`);
-        const first = { looks: looks(), below: below() };
+        const first = { looks: looks(), below: topOfBelow(frame) };
         await finish(frame);
-        await expect({ looks: looks(), below: below() }, `${what}, at last`).toEqual(first);
+        await expect({ looks: looks(), below: topOfBelow(frame) }, `${what}, at last`).toEqual(
+          first,
+        );
       }
+    }
+  },
+};
+
+/** How an app spaces out what is in a box: `space-y` of Tailwind, by its version. */
+const SPACED = {
+  'tailwind-4': ':not(:last-child) { margin-block-end: 16px }',
+  'tailwind-3': ':not([hidden]) ~ :not([hidden]) { margin-block-start: 16px }',
+};
+
+/**
+ * A Timeline is the last in a box, and for that has no margin. It is the last one for the page also
+ * while an item and a menu fade beside it: the margin would go out of the box, and what is under it
+ * would move twice.
+ */
+export const TimelineIsTheLastInItsBox: Story = {
+  tags: ['no-visual'],
+  render: () => (
+    <div style={{ display: 'flex', gap: 32 }}>
+      {Object.entries(SPACED).map(([name, rule]) => (
+        <div key={name}>
+          <style>{`.${name} > ${rule}`}</style>
+          <Deletable name={name} box={name} />
+        </div>
+      ))}
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    for (const name of Object.keys(SPACED)) {
+      const frame = canvas.getByTestId(name);
+      const list = within(frame).getByRole('list', { name });
+      const layout = () =>
+        [list, list.parentElement!, within(frame).getByTestId('below')].map((one) =>
+          one.getBoundingClientRect().toJSON(),
+        );
+      const expectItGoes = async (title: string, place?: DOMRect) => {
+        await holdSlides(frame, 0);
+        await expect(leavingOf(list).map(nameOf), name).toContain(title);
+        const copy = frame.querySelector('.flg-menu[data-flg-leaving]');
+        if (place) {
+          await expectSamePlace(copy!.getBoundingClientRect(), place, `${name}: the menu`, 0.5);
+        }
+        const first = layout();
+        await finish(frame);
+        await expect(layout(), `${name}, without ${title}`).toEqual(first);
+      };
+
+      within(frame).getByRole('button', { name: 'Delete the first' }).click();
+      await expectItGoes('Call');
+      const menu = await openMenuOf(frame, 'Note');
+      const place = menu.getBoundingClientRect();
+      within(menu).getByRole('menuitem').click();
+      await expectItGoes('Note', place);
     }
   },
 };

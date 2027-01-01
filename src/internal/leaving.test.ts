@@ -196,6 +196,19 @@ describe('the copy', () => {
     expect(copy.style.height).toBe('40.5px');
   });
 
+  it('keeps the margin of the panel, whatever the page gives to what is in its new place', () => {
+    // A rule of the app always wins: the styles of the library are in a layer.
+    sheet.textContent = '.panel { margin: 0; } #box > * ~ * { margin-top: 16px; }';
+    document.body.innerHTML = '<section id="box"><p></p><ul><li></li></ul></section>';
+    const real = popover('', document.querySelector('li')!);
+    real.className = 'panel';
+    expect(takeCopy(real)).toBe(true);
+    real.parentElement!.remove();
+    showCopy(real);
+    expect(copies()[0]!.parentElement!.localName).toBe('section');
+    expect(getComputedStyle(copies()[0]!).marginTop).toBe('0px');
+  });
+
   it('names nothing on the page, and is named by nothing', () => {
     const names = [
       ...['id', 'name', 'form', 'for', 'list', 'autofocus', 'tabindex', 'aria-live'],
@@ -800,6 +813,56 @@ describe('where the copy goes', () => {
     row.remove();
     showCopy(real);
     expect(copies()[0]!.parentElement).toBe(document.querySelector(parent));
+  });
+
+  it.each([
+    ['before', 'what is not the last', ':not(:last-child) { margin-bottom: 16px }', ['copy', 'UL']],
+    ['after', 'what has another before it', '* ~ * { margin-top: 16px }', ['UL', 'copy']],
+    [
+      'before',
+      'all but the outer sides of the first and the last',
+      `* { margin: 16px 0 }
+       section > :first-child { margin-top: 0 }
+       section > :last-child { margin-bottom: 0 }`,
+      ['copy', 'UL'],
+    ],
+  ])('%s what is the last there by now, where %s has a margin', (_, __, rule, end) => {
+    sheet.textContent = `section > ${rule}`;
+    document.body.innerHTML = '<section><h2></h2><ul><li></li><li></li></ul></section>';
+    const row = document.querySelector('li')!;
+    const real = popover('', row);
+    expect(takeCopy(real)).toBe(true);
+    row.remove();
+    showCopy(real);
+    const inBox = [...document.querySelector('section')!.children].map((one) =>
+      one === copies()[0] ? 'copy' : one.tagName,
+    );
+    expect(inBox).toEqual(['H2', ...end]);
+  });
+
+  it('before what would be drawn elsewhere with the copy after it', () => {
+    document.body.innerHTML = '<section><h2></h2><ul><li></li></ul></section>';
+    const [section, list, row] = ['section', 'ul', 'li'].map((name) =>
+      document.querySelector<HTMLElement>(name)!,
+    );
+    list!.getBoundingClientRect = () =>
+      new DOMRect(0, section!.lastElementChild === list ? 20 : 36, 340, 52);
+    const real = popover('', row);
+    expect(takeCopy(real)).toBe(true);
+    row!.remove();
+    showCopy(real);
+    expect(list!.previousElementSibling).toBe(copies()[0]);
+  });
+
+  it('asks for no margin when the panel is still there', () => {
+    const real = popover();
+    expect(takeCopy(real)).toBe(true);
+    const asked = vi.spyOn(window, 'getComputedStyle');
+    const measured = vi.spyOn(Element.prototype, 'getBoundingClientRect');
+    showCopy(real);
+    expect(real.nextSibling).toBe(copies()[0]);
+    expect(measured).not.toHaveBeenCalled();
+    expect(asked.mock.calls.map(([element]) => element)).not.toContain(real);
   });
 
   it('in the shadow root the panel was in', () => {

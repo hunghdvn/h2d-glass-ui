@@ -236,11 +236,12 @@ function holdMoving(real: HTMLElement, copy: HTMLElement): Moving[] {
 
 /**
  * Gives the copy the size of `real` from its style. The rectangle is smaller while a panel opens,
- * and `offsetWidth` is rounded, which can break the text in another place.
+ * and `offsetWidth` is rounded, which can break the text in another place. Its margin too: the page may
+ * give another one to what is where the copy will be, which would push it out of its place.
  */
 function pin(copy: HTMLElement, real: HTMLElement): void {
-  const { width, height } = getComputedStyle(real);
-  Object.assign(copy.style, { width, height });
+  const { width, height, margin } = getComputedStyle(real);
+  Object.assign(copy.style, { width, height, margin });
 }
 
 /** A copy of `frame` with nothing in it but `copy`, at the place of `real`. */
@@ -387,28 +388,51 @@ export function takeCopy(real: HTMLElement, frame?: HTMLElement): boolean {
   return true;
 }
 
+/**
+ * Puts a copy right after `element`, or before it where the page gives a margin to all but the last
+ * in a box, as `space-y` of Tailwind does. Neither may move `element` or what it is in, nor give it
+ * another margin: one that goes out of the box moves only what is around that. False when both do.
+ */
+export function putBeside(copy: Element, element: Element): boolean {
+  const layout = () =>
+    JSON.stringify([
+      element.getBoundingClientRect(),
+      element.parentElement?.getBoundingClientRect(),
+      getComputedStyle(element).margin,
+    ]);
+  const before = layout();
+  element.after(copy);
+  if (layout() === before) return true;
+  element.before(copy);
+  return layout() === before;
+}
+
 /** Lists, and what of a table holds other parts of it. */
 const COUNTED = 'ol, ul, dl, table, thead, tbody, tfoot, tr';
 
 /**
  * Puts the copy right after what it is a copy of, where the theme, the level of motion and the
- * tokens of the app still reach it; else at the end of the innermost element around it that is
- * still drawn and is not `COUNTED`. An item that is deleted from its own menu leaves the list as the
- * only thing that is left around the menu. The copy would be the last child there, and the item that
- * is the last one by now would look like it only when the copy has gone.
+ * tokens of the app still reach it; else beside what is last in the innermost element around it that
+ * is still drawn and is not `COUNTED`. An item that is deleted from its own menu leaves the list as
+ * the only thing that is left around the menu. The copy would be the last child there, and the item
+ * that is the last one by now would look like it only when the copy has gone.
  */
 function insert({ root, source, around }: Copy): void {
   const gone = around.findIndex(
     (node) =>
       !node.isConnected || (node instanceof Element && getComputedStyle(node).display === 'none'),
   );
-  if (gone === -1 && source.isConnected) source.after(root);
-  else {
-    (gone === -1 ? around : around.slice(0, gone))
-      .filter((node) => !(node instanceof Element && node.matches(COUNTED)))
-      .at(-1)
-      ?.append(root);
+  if (gone === -1 && source.isConnected) {
+    source.after(root);
+    return;
   }
+  const box = (gone === -1 ? around : around.slice(0, gone))
+    .filter((node) => !(node instanceof Element && node.matches(COUNTED)))
+    .at(-1);
+  const last = box?.lastElementChild;
+  // Where both places move something, it stays in the second one: it has to fade somewhere.
+  if (last) putBeside(root, last);
+  else box?.append(root);
 }
 
 /**

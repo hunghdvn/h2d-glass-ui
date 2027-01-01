@@ -1409,6 +1409,21 @@ describe('a list whose rows slide', () => {
       expect(shells()[0]!.style.zIndex).toBe(zIndex);
     });
 
+    it.each([
+      // A margin goes out of a box that has no edge there: then only what is under the box moves.
+      ['before it', 'what is not the last', ':not(:last-child) { margin-bottom: 16px }', false],
+      ['after it', 'what has another before it', '* ~ * { margin-top: 16px }', true],
+    ])('%s, where %s has a margin that moves neither', async (_, __, rule, isAfter) => {
+      const sheet = document.head.appendChild(document.createElement('style'));
+      sheet.textContent = `div > ${rule}`;
+      try {
+        const { list } = await removed(() => false);
+        expect(isAfter ? list.nextSibling : list.previousSibling).toBe(shells()[0]);
+      } finally {
+        sheet.remove();
+      }
+    });
+
     it('nowhere, when either would move what is around the list', async () => {
       const { box } = await removed((_, around) => around.childElementCount > 1);
       expect(box.childElementCount).toBe(1);

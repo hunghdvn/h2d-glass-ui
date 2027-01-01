@@ -7,7 +7,7 @@
 import { Component } from 'react';
 import type { ReactNode } from 'react';
 import { zoomOf } from './layout-scale';
-import { pictureOf, strip } from './leaving';
+import { pictureOf, putBeside, strip } from './leaving';
 import { ended, msOf, play } from './motion';
 
 /** The rows of a longer list do not move: to measure them all would hold the page up. */
@@ -331,7 +331,7 @@ function putBack(
   shell.setAttribute('aria-hidden', 'true');
   shell.setAttribute('inert', '');
   const lay = (el: HTMLElement, x: number, y: number, width: number, height: number) => {
-    el.style.cssText += `;left:${px(x)};top:${px(y)};width:${px(width)};height:${px(height)}`;
+    Object.assign(el.style, { left: px(x), top: px(y), width: px(width), height: px(height) });
   };
   const [top, right, bottom, left] = edges as [number, number, number, number];
   lay(copyOf(list), box.x - left, box.y - top, old.width, old.height);
@@ -343,16 +343,7 @@ function putBack(
     }
     copyOf(parents.get(row)!).append(isGone ? row : cutter.cloneNode());
   }
-  // After the list, or before it where the page gives a margin to all but the last of its kind, as
-  // `space-y` of Tailwind does. Neither may move the list, or what it is in.
-  const layout = () =>
-    JSON.stringify([list, list.parentElement ?? list].map((el) => el.getBoundingClientRect()));
-  const before = layout();
-  const isIn = (['after', 'before'] as const).some((where) => {
-    list[where](shell);
-    return layout() === before;
-  });
-  if (!isIn) {
+  if (!putBeside(shell, list)) {
     shell.remove();
     return null;
   }

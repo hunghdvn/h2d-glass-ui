@@ -423,7 +423,7 @@ describe('the rows of a DataGrid slide', () => {
     }
   });
 
-  it('only until a grid in a detail scrolls to one of its own, and with it all around it', async () => {
+  it('only until a grid in a detail scrolls to one of its own, as do those around it', async () => {
     const atRest: number[] = [];
     Element.prototype.scrollIntoView = () => {
       atRest.push(web.animations.filter(({ cancel }) => cancel.mock.calls.length > 0).length);
@@ -612,7 +612,8 @@ describe('the rows of a DataGrid do not move', () => {
     });
 
     it('whose server sends the rows later', async () => {
-      // An app that makes its rows in each render gives new ones with the sort, and the next ones later.
+      // An app that makes its rows in each render gives new ones with the sort, and the next ones
+      // later.
       const answer = (...ats: number[]) => orders(...ats);
       const server = { remote: true, totalCount: 12, paging: {}, page: { index: 0, size: 5 } };
       const change = show({ ...server, data: answer(1, 2, 3, 4, 5) });

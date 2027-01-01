@@ -98,9 +98,9 @@ function correctStarts(was: Starts[0], now: Starts[1], dropped: HTMLElement | nu
 
 /**
  * How the rows of the body move (spec phase 10 §3.6): what `<ListMotion>` around it is given. They
- * slide as a few of them come or go and as one changes places, when the data changes or what is open
- * in it: with another view they are others at once. In the place of the skeleton they come in one
- * after another.
+ * slide as a few of them come or go and as one changes places, when the data changes or what is
+ * open in it: with another view they are others at once. In the place of the skeleton they come in
+ * one after another.
  */
 export function useRowMotion({
   bodyRef,
@@ -112,8 +112,8 @@ export function useRowMotion({
   const last = useRef({ view, rows, isLoading });
   useIsoLayoutEffect(() => {
     const before = last.current;
-    // The rows of a server come later than the view that asks for them. Until there are others, which
-    // show at once, those that are there are of the view before.
+    // The rows of a server come later than the view that asks for them. Until there are others,
+    // which show at once, those that are there are of the view before.
     const isWaiting = view?.remote && before.view && sameList(keysOf(rows), keysOf(before.rows));
     const shown = isWaiting ? before.view : view;
     last.current = { view: shown, rows, isLoading };

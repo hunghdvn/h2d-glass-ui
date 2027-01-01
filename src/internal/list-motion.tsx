@@ -31,7 +31,7 @@ interface Seen extends DOMRect {
 
 type SeenRows = Map<HTMLElement, Seen>;
 
-/** A box that a list is in and goes along with. */
+/** A list, or a box that it is in and goes along with. */
 interface Frame {
   element: HTMLElement;
   /** Where it was in the window. */
@@ -51,7 +51,7 @@ export interface NotedRows {
   places: SeenRows;
   /** What each row was in, and each group around it, up to the list. */
   parents: Map<HTMLElement, HTMLElement>;
-  /** What the list was in, as `framesOf` says. */
+  /** The list and what it was in, as `framesOf` says. */
   frames: Frame[];
   /** Whether a row was on its way already. */
   moving: boolean;
@@ -127,17 +127,16 @@ function boxOf(element: HTMLElement): DOMRect {
 }
 
 /**
- * What a list goes along with, from the inside out. A box that is `fixed` or `sticky` is the last
- * of them: the page behind a dialog or a stuck sidebar does not move it. (A sticky box that is not
- * stuck does move: its rows then go along with the page at once, as they do without motion.)
+ * A list, which may scroll itself, and what it goes along with, from the inside out. A box that is
+ * `fixed` or `sticky` is the last of them: the page behind a dialog or a stuck sidebar does not
+ * move it. (A sticky box that is not stuck does move: its rows then go along with the page at once,
+ * as they do without motion.)
  */
 function framesOf(list: HTMLElement): Frame[] {
   const frames: Frame[] = [];
-  let element: HTMLElement | null = list;
-  while (!/fixed|sticky/.test(getComputedStyle(element).position)) {
-    element = element.parentElement;
-    if (!element) break;
+  for (let element: HTMLElement | null = list; element; element = element.parentElement) {
     frames.push({ element, box: boxOf(element), scrollTop: element.scrollTop });
+    if (/fixed|sticky/.test(getComputedStyle(element).position)) break;
   }
   return frames;
 }
@@ -393,11 +392,11 @@ export function slideRows(
   // browser work the whole list out again.
   const box = list.getBoundingClientRect();
   const view = viewOf(list, noted.box.height);
-  // The rows start from where they were seen in the innermost box that has scrolled in this change.
-  // The browser scrolls it by as much as what is above the list in it has got higher or lower, so
-  // that nobody sees the list move, and back from its end when a row has gone. At its end or its
-  // start it may do only a part of that, and the rows slide by what is left. When nothing has
-  // scrolled, they go along with the list itself.
+  // The rows start from where they were seen in the innermost box that has scrolled in this change,
+  // be it the list itself. The browser scrolls it by as much as what is above them in it has got
+  // higher or lower, so that nobody sees them move, and back from its end when a row has gone. At
+  // its end or its start it may do only a part of that, and the rows slide by what is left. When
+  // nothing has scrolled, they go along with the top of the list.
   const frame = noted.frames.find(({ element, scrollTop }) => element.scrollTop !== scrollTop);
   let down = box.y - noted.box.y;
   if (frame) {

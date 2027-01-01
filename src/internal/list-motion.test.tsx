@@ -1327,6 +1327,28 @@ describe('a list whose rows slide', () => {
       for (const shell of shells()) expect(shell.querySelector('[data-flg-sliding]')).toBeNull();
     });
 
+    it.each([
+      // The top and the bottom edge of the list, and how far it is scrolled: before and after.
+      ['back from its end', [100, 256, 104], [100, 256, 52]],
+      ['lower, and back from its end', [100, 256, 104], [140, 296, 52]],
+      ['with its top edge alone lower', [100, 256, 104], [140, 256, 92]],
+      ['with its top edge alone higher', [140, 256, 144], [100, 256, 52]],
+    ] as const)('may be the scroller itself, %s', async (_, before, after) => {
+      const { list, change } = show([1, 2, 3, 4, 5], { theme: SCROLLS });
+      const at = ([top, bottom, scrolled]: typeof before | typeof after) => {
+        layOut(list, top - scrolled);
+        size(list, bottom - top, list.childElementCount * 52);
+        put(list, 20, top, 340, bottom - top);
+        list.scrollTop = scrolled;
+      };
+      at(before);
+      const changed = change([1, 2, 4, 5]);
+      at(after);
+      await changed;
+      // 4 and 5 are where they were in the list, and 2 comes down from over its top.
+      expect(starts()).toEqual({ 2: '0px -52px' });
+    });
+
     it('may be the scroller itself, and is seen as high as it was when its last row leaves', async () => {
       const { list, change } = show([1, 2, 3], { theme: SCROLLS });
       size(list, 104, 104);

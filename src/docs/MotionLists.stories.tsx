@@ -1110,18 +1110,34 @@ const IN_A_COLUMN: readonly Under[] = [
   { rows: [...UP_TO_31, 'Row 32'], above: 0, from: THE_END, toEnd: true },
 ];
 
+interface ColumnProps extends Under {
+  /** The list scrolls itself, with no box around it. */
+  isScroller?: boolean;
+}
+
 /** A list in what a message leaves of a column of a fixed height, as in a chat. */
-const Column = ({ rows, above, toEnd }: Under) => {
+const Column = ({ rows, above, toEnd, isScroller }: ColumnProps) => {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    if (toEnd) ref.current!.scrollTop = THE_END;
+    if (toEnd) within(ref.current!).getByTestId('scroller').scrollTop = THE_END;
   }, [rows, toEnd]);
+  const scroller = {
+    'data-testid': 'scroller',
+    style: { flex: 1, minHeight: 0, overflow: 'auto' },
+  };
+  const list = (
+    <People
+      aria-label="long"
+      surface={false}
+      rows={rows}
+      onPress={pressed}
+      {...(isScroller && scroller)}
+    />
+  );
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: 340 }}>
+    <div ref={ref} style={{ display: 'flex', flexDirection: 'column', height: 340 }}>
       <div style={{ flex: 'none', height: above }} />
-      <div ref={ref} data-testid="scroller" style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
-        <LongList rows={rows} below={0} />
-      </div>
+      {isScroller ? list : <div {...scroller}>{list}</div>}
     </div>
   );
 };
@@ -1144,6 +1160,17 @@ export const SetsOffInPlaceInAColumn: Story = {
       IN_A_COLUMN,
     );
   },
+};
+
+/** The same where no box is around the list, which scrolls itself. */
+export const SetsOffInPlaceAsTheScroller: Story = {
+  tags: ['no-visual'],
+  render: () => (
+    <Changing steps={IN_A_COLUMN} style={{ width: 300 }}>
+      {(step) => <Column {...step} isScroller />}
+    </Changing>
+  ),
+  play: SetsOffInPlaceInAColumn.play!,
 };
 
 /** As the CSS of a Timeline: how a row is laid out goes by the width of its list. */

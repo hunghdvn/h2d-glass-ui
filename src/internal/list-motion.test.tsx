@@ -937,29 +937,44 @@ describe('a list whose rows slide', () => {
       // 4 and 5 are where they were in the scroller, and 2 comes down from over its top.
       const inPlace = { 2: '0px -52px' };
       it.each([
-        // Where the scroller is, how far it is scrolled, and how far the page is: before and after.
-        ['lower, and back from its end', [100, 104, 0], [140, 52, 0], inPlace],
-        ['higher, and back from its end', [140, 104, 0], [100, 52, 0], inPlace],
+        // The top and the bottom of the scroller, how far it is scrolled, and how far the page is.
+        ['lower, and back from its end', [100, 256, 104, 0], [140, 296, 52, 0], inPlace],
+        ['higher, and back from its end', [140, 296, 104, 0], [100, 256, 52, 0], inPlace],
+        // It fills what is left of a column. At its end, its rows hang from the edge that stays.
+        ['with its top edge alone lower', [100, 256, 104, 0], [140, 256, 92, 0], inPlace],
+        ['with its top edge alone higher', [140, 256, 144, 0], [100, 256, 52, 0], inPlace],
+        // 4 and 5 come up to that edge from where they were in the window, as the top edge stays.
+        [
+          'with its bottom edge alone higher',
+          [100, 256, 104, 0],
+          [100, 216, 92, 0],
+          { 2: '0px -12px', 4: '0px 40px', 5: '0px 40px' },
+        ],
         // The two add up to the same as before.
-        ['back from its end by what the page scrolls', [100, 104, 500], [100, 52, 552], inPlace],
+        [
+          'back from its end by what the page scrolls',
+          [100, 256, 104, 500],
+          [100, 256, 52, 552],
+          inPlace,
+        ],
         // Only the page has scrolled, so the rows start from where they were in the window.
         [
           'not scrolled, on a page that is back from its end',
-          [100, 0, 500],
-          [152, 0, 448],
+          [100, 256, 0, 500],
+          [152, 308, 0, 448],
           { 1: '0px -52px', 2: '0px -52px' },
         ],
       ] as const)('%s', async (_, before, after, from) => {
-        const { container, change } = show([1, 2, 3, 4, 5], { around }, before[0] - before[1]);
+        const { container, change } = show([1, 2, 3, 4, 5], { around }, before[0] - before[2]);
         const scroller = container.querySelector('section')!;
-        size(scroller, 156, 260);
-        const at = ([top, scrolled, page]: typeof before | typeof after) => {
-          put(scroller, 20, top, 340, 156);
+        const at = ([top, bottom, scrolled, page]: typeof before | typeof after) => {
+          size(scroller, bottom - top, 260);
+          put(scroller, 20, top, 340, bottom - top);
           scroller.scrollTop = scrolled;
           document.documentElement.scrollTop = page;
         };
         at(before);
-        const changed = change([1, 2, 4, 5], after[0] - after[1]);
+        const changed = change([1, 2, 4, 5], after[0] - after[2]);
         at(after);
         await changed;
         expect(starts()).toEqual(from);

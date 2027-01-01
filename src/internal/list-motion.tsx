@@ -35,7 +35,7 @@ type SeenRows = Map<HTMLElement, Seen>;
 interface Frame {
   element: HTMLElement;
   /** Where it was in the window. */
-  top: number;
+  box: DOMRect;
   /** How far it was scrolled. */
   scrollTop: number;
 }
@@ -121,8 +121,9 @@ function setMove(row: HTMLElement, move: Animation | null): void {
 }
 
 /** Where a box is in the window. The page is seen through all of it, and so is never elsewhere. */
-function topOf(element: HTMLElement): number {
-  return element.contains(element.ownerDocument.body) ? 0 : element.getBoundingClientRect().y;
+function boxOf(element: HTMLElement): DOMRect {
+  const isPage = element.contains(element.ownerDocument.body);
+  return isPage ? new DOMRect() : element.getBoundingClientRect();
 }
 
 /**
@@ -136,7 +137,7 @@ function framesOf(list: HTMLElement): Frame[] {
   while (!/fixed|sticky/.test(getComputedStyle(element).position)) {
     element = element.parentElement;
     if (!element) break;
-    frames.push({ element, top: topOf(element), scrollTop: element.scrollTop });
+    frames.push({ element, box: boxOf(element), scrollTop: element.scrollTop });
   }
   return frames;
 }
@@ -395,12 +396,20 @@ export function slideRows(
   // The rows start from where they were seen in the innermost box that has scrolled in this change.
   // The browser scrolls it by as much as what is above the list in it has got higher or lower, so
   // that nobody sees the list move, and back from its end when a row has gone. At its end or its
-  // start it may do only a part of that, and the rows slide by what is left. The box itself may be
-  // elsewhere in the window by now, as under a message that came up above it: its rows go along
-  // with it at once, and are not cut off at its edge. When nothing has scrolled, they go along with
-  // the list itself.
+  // start it may do only a part of that, and the rows slide by what is left. When nothing has
+  // scrolled, they go along with the list itself.
   const frame = noted.frames.find(({ element, scrollTop }) => element.scrollTop !== scrollTop);
-  const down = frame ? topOf(frame.element) - frame.top : box.y - noted.box.y;
+  let down = box.y - noted.box.y;
+  if (frame) {
+    // The rows go along with the edge of the box that has moved less in the window. A message that
+    // came up above the box has pushed it down: both edges moved alike, and rows that did not go
+    // along would be cut off there. Or the box fills what the message leaves of a column, and is
+    // resized: its top edge alone moved, and the rows at its end have stayed with the other one.
+    const now = boxOf(frame.element);
+    const top = now.top - frame.box.top;
+    const bottom = now.bottom - frame.box.bottom;
+    down = Math.abs(top) < Math.abs(bottom) ? top : bottom;
+  }
   for (const place of places.values()) {
     place.x += box.x - noted.box.x;
     place.y += down;

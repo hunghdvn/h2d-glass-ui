@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { expect, fn, within } from 'storybook/test';
 import {
@@ -949,6 +949,8 @@ interface Under {
   above: number;
   /** What is scrolled is scrolled to here right before this step comes. */
   from: number;
+  /** The app scrolls to the end with this step. */
+  toEnd?: boolean;
 }
 
 const THE_END = 1e6;
@@ -970,8 +972,9 @@ const AT_ONCE: readonly Under[] = [
 /**
  * A row comes or goes in `scroller`, and something above what is seen of it gets higher or lower in
  * the same moment, as a message that comes up. The rows that stay set off from where they are seen,
- * also at the end of the scroller, where it cannot scroll by all that it would. That is where they
- * are in the scroller: what is above it may move it in the window, and it takes its rows along.
+ * also at the end of the scroller, where it cannot scroll by all that it would. What is above the
+ * scroller may push it down in the window, and it takes its rows along; or it makes the scroller
+ * less high, and the rows stay with the bottom edge. So they are measured from that edge.
  */
 const expectSetsOffInPlace = async (
   frame: HTMLElement,
@@ -979,15 +982,15 @@ const expectSetsOffInPlace = async (
   steps: readonly Under[],
 ) => {
   const list = listIn(frame, 'long');
-  /** Where the rows are in what is seen of the scroller, and how high that is. */
+  /** Where the rows are, from the bottom edge of the scroller, and how high that is. */
   const read = () => {
     const isPage = scroller === document.documentElement;
-    const { top, height } = isPage
+    const { bottom, height } = isPage
       ? new DOMRect(0, 0, window.innerWidth, window.innerHeight)
       : scroller.getBoundingClientRect();
     const places = rowsOf(list).map((row) => {
       const at = row.getBoundingClientRect();
-      return [row, new DOMRect(at.x, at.y - top, at.width, at.height)] as const;
+      return [row, new DOMRect(at.x, at.y - bottom, at.width, at.height)] as const;
     });
     return { places, height };
   };
@@ -997,15 +1000,19 @@ const expectSetsOffInPlace = async (
       const next = (step + 1) % steps.length;
       scroller.scrollTop = steps[next]!.from;
       await afterLayout();
-      const { places, height } = read();
-      const before = new Map(places.filter(([, at]) => at.top >= 0 && at.bottom <= height));
-      await expect(before.size).toBeGreaterThan(3);
+      const before = read();
       change(frame);
       await eventually(() => expect(frame.dataset.step).toBe(String(next)));
       await holdSlides(frame, 0);
-      for (const [row, at] of read().places) {
-        const was = before.get(row);
-        if (!was) continue;
+      const after = read();
+      // Of those that were seen, a scroller that is less high now hides the first ones.
+      const height = Math.min(before.height, after.height);
+      const seen = before.places.filter(([, at]) => at.top >= -height && at.bottom <= 0);
+      await expect(seen.length).toBeGreaterThan(3);
+      const now = new Map(after.places);
+      for (const [row, was] of seen) {
+        const at = now.get(row);
+        if (!at) continue;
         await expectSamePlace(at, was, `${level}, step ${next}: ${nameOf(row)}`, 0.5);
       }
       await finish(frame);
@@ -1090,6 +1097,51 @@ export const SetsOffInPlaceUnderAMessage: Story = {
       canvas.getByTestId('frame'),
       canvas.getByTestId('scroller'),
       UNDER_A_MESSAGE,
+    );
+  },
+};
+
+const UP_TO_31 = [...NO_28, 'Row 31'];
+/** At the end, a row goes as the message closes, or one comes that the app scrolls to. */
+const IN_A_COLUMN: readonly Under[] = [
+  { rows: THIRTY, above: 80, from: THE_END, toEnd: true },
+  { rows: NO_28, above: 0, from: THE_END },
+  { rows: UP_TO_31, above: 80, from: THE_END, toEnd: true },
+  { rows: [...UP_TO_31, 'Row 32'], above: 0, from: THE_END, toEnd: true },
+];
+
+/** A list in what a message leaves of a column of a fixed height, as in a chat. */
+const Column = ({ rows, above, toEnd }: Under) => {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (toEnd) ref.current!.scrollTop = THE_END;
+  }, [rows, toEnd]);
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', height: 340 }}>
+      <div style={{ flex: 'none', height: above }} />
+      <div ref={ref} data-testid="scroller" style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
+        <LongList rows={rows} below={0} />
+      </div>
+    </div>
+  );
+};
+
+/**
+ * The message takes its room from the box that scrolls, whose bottom edge stays. At its end, the
+ * last rows have not moved in the window then, and they set off from where they are.
+ */
+export const SetsOffInPlaceInAColumn: Story = {
+  tags: ['no-visual'],
+  render: () => (
+    <Changing steps={IN_A_COLUMN} style={{ width: 300 }}>
+      {(step) => <Column {...step} />}
+    </Changing>
+  ),
+  play: async ({ canvas }) => {
+    await expectSetsOffInPlace(
+      canvas.getByTestId('frame'),
+      canvas.getByTestId('scroller'),
+      IN_A_COLUMN,
     );
   },
 };

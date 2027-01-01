@@ -678,7 +678,9 @@ describe('a choice in the move menu', () => {
     );
     expect(link('n2').closest('section')).toBe(region('Chốt thắng'));
     expect(document.activeElement).toBe(link('n2'));
-    expect(scrolled).toEqual([[item('n2'), { block: 'nearest', inline: 'nearest' }]]);
+    expect(scrolled).toEqual(
+      [item('n2'), link('n2')].map((one) => [one, { block: 'nearest', inline: 'nearest' }]),
+    );
     expect(marked()).toEqual([item('n2')]);
   });
 });

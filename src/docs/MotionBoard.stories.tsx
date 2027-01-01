@@ -90,8 +90,8 @@ interface BoardProps {
   isPlain?: boolean;
   /** Columns that collapse. */
   isCollapsible?: boolean;
-  /** The name of one card that is 160px taller than the others. */
-  tall?: string;
+  /** How many px taller than the others some cards are. */
+  tall?: Record<string, number>;
   style?: CSSProperties;
 }
 
@@ -160,7 +160,7 @@ function Board({
                   href={isReadOnly || isPlain ? undefined : `#${one}`}
                   description="A card"
                 >
-                  {one === tall ? <div style={{ height: 160 }} /> : null}
+                  {tall?.[one] ? <div style={{ height: tall[one] }} /> : null}
                   {isPlain ? <button type="button">Call {one}</button> : null}
                 </KanbanCard>
               ))}
@@ -385,6 +385,9 @@ const FAR = {
   start: { A: ['a'], B: many('b', 20) },
   next: { A: [], B: [...many('b', 20), 'a'] },
 };
+
+/** A card that is taller than its column, beside one that scrolls. */
+const TALL = { start: { B: ['b'], C: many('c', 12) }, tall: { b: 300 } };
 
 /** What is drawn of a copy: its box without what its `clip-path` cuts off. */
 function drawnOf(copy: HTMLElement) {
@@ -808,7 +811,13 @@ export const FocusOnACardOnItsWay: Story = {
   tags: ['no-visual'],
   render: () => (
     <div style={{ display: 'flex', gap: 16 }}>
-      <Board name="tall" height={420} start={{ A: many('a', 12) }} tall="a3" style={NARROW} />
+      <Board
+        name="tall"
+        height={420}
+        start={{ A: many('a', 12) }}
+        tall={{ a3: 160 }}
+        style={NARROW}
+      />
       <Board name="even" height={300} start={{ B: many('b', 12) }} style={NARROW} />
       <Board name="menu" height={300} start={{ C: many('c', 12) }} style={NARROW} />
     </div>
@@ -848,6 +857,58 @@ async function expectInTheMiddle(root: HTMLElement, what: string) {
   const own = centreOf(document.activeElement!.closest('section')!);
   await expect(Math.abs(own.x - row.x), `${what}: off the middle`).toBeLessThanOrEqual(1);
 }
+
+/**
+ * A card that is taller than what is seen of its column comes into sight by the end that is the
+ * nearest, and that is not enough when the other end has the focus: its title is in sight as well.
+ */
+export const FocusOnACardTallerThanItsColumn: Story = {
+  tags: ['no-visual'],
+  parameters: TWO_BOARDS,
+  render: () => (
+    <div style={{ display: 'grid', gap: 16 }}>
+      <Board name="a" height={300} start={{ A: many('a', 6) }} tall={{ a5: 300 }} style={NARROW} />
+      <Board name="b" height={300} {...TALL} />
+      <Board name="phone" height={300} {...TALL} style={NARROW} />
+      <Board
+        name="page"
+        start={{ D: many('d', 3) }}
+        tall={{ d2: window.innerHeight }}
+        style={NARROW}
+      />
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    const real = await realUserEventFor('FocusOnACardTallerThanItsColumn: keys of a keyboard');
+    if (!real) return;
+    for (const [name, from, keys, to] of [
+      // From below: the card that is the last one by then.
+      ['a', 'a6', '{Delete}', 'a5'],
+      ['page', 'd3', '{Delete}', 'd2'],
+      // To the top of a column that is scrolled to its end.
+      ['b', 'b', moveKeys('ArrowRight'), 'b'],
+      ['phone', 'b', moveKeys('ArrowRight'), 'b'],
+    ] as const) {
+      const root = rootOf(canvas.getByTestId(name));
+      for (const section of all(root, 'section')) bodyOf(section).scrollTop = 10_000;
+      linkOf(card(root, from))!.focus();
+      await settle();
+      await real.keyboard(keys);
+      await holdSlides(root, 0);
+      await settle();
+      await finish(canvas.getByTestId(name));
+      await settle();
+      const link = linkOf(card(root, to))!;
+      await expect(link, name).toHaveFocus();
+      await staysInside(link, bodyOf(link.closest('section')!), 0, `${name}: the title`);
+      await expect(box(link).top, `${name}: the title in the window`).toBeGreaterThanOrEqual(0);
+      await expect(box(link).bottom, `${name}: the title in the window`).toBeLessThanOrEqual(
+        window.innerHeight,
+      );
+      if (name !== 'b') await expectInTheMiddle(root, name);
+    }
+  },
+};
 
 /**
  * The app moves the card that has the focus to a place that is out of sight, as when a save fails
@@ -950,7 +1011,7 @@ export const TabGoesWhereTheCardsStay: Story = {
           height={420}
           start={{ [name.toUpperCase()]: many(name, 12) }}
           next={{ [name.toUpperCase()]: many(name, 12).slice(1) }}
-          tall={`${name}1`}
+          tall={{ [`${name}1`]: 160 }}
           isPlain
           style={NARROW}
         />

@@ -1352,14 +1352,22 @@ describe('focus', () => {
       focus.mockRestore();
       delete (Element.prototype as Partial<Element>).scrollIntoView;
     });
-    /** Changes the board, which gives the focus to `target` and shows `seen`. */
-    const expectShown = (change: () => void, target: () => HTMLElement, seen = target) => {
+    /** Changes the board, which focuses `target` and shows `around`, its card, and then that. */
+    const expectShown = (
+      change: () => void,
+      target: () => HTMLElement,
+      around?: () => HTMLElement,
+    ) => {
       calls.length = 0;
       focus.mockClear();
       change();
       expect(document.activeElement).toBe(target());
       expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
-      expect(calls).toEqual([['scroll', seen(), { block: 'nearest', inline: 'nearest' }]]);
+      // The title after its card, of which only one end may be in sight by then.
+      const shown = around ? [around(), target()] : [target()];
+      expect(calls).toEqual(
+        shown.map((one) => ['scroll', one, { block: 'nearest', inline: 'nearest' }]),
+      );
     };
     const inner = (
       <Kanban aria-label="Inner">

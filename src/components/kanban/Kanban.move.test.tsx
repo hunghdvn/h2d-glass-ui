@@ -702,8 +702,13 @@ describe('focus after a move', () => {
     link(N1).focus();
     moveKey(link(N1), 'ArrowDown');
     expect(document.activeElement).toBe(link(N1));
-    expect(scrolled).toEqual([item(N1)]);
+    expect(scrolled).toEqual([item(N1), link(N1)]);
     expect(marked()).toEqual([item(N1)]);
+    // A plain card has the focus itself: there is nothing more to show.
+    scrolled.length = 0;
+    item('p1').focus();
+    moveKey(item('p1'), 'ArrowDown');
+    expect(scrolled).toEqual([item('p1')]);
   });
 
   it('leaves the focus where it is when the app does not move the card', () => {
@@ -954,7 +959,7 @@ describe('focus after a move', () => {
       expect(link(N1)).toBe(before);
       expect(item('n2').nextElementSibling).toBe(item(N1));
       expect(document.activeElement).toBe(link(N1));
-      expect(scrolled).toEqual([item(N1)]);
+      expect(scrolled).toEqual([item(N1), link(N1)]);
       expect(marked()).toEqual([item(N1)]);
     });
   });

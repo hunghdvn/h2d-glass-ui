@@ -107,24 +107,27 @@ function heldAt(
 }
 
 /**
- * Focuses `element` and scrolls it into view the least it takes, with its whole card when it is the
- * focus point of one. `focus()` itself does not do it: WebKit would scroll some milliseconds later,
- * when the cards of this commit are on their way already. It would measure them where they slide
- * past, and a card would fly to where its place was before the scroll. And no browser scrolls for
- * an element that has the focus already. `quiet`: a drop leaves the page where the user put it, so
- * nothing scrolls. Returns whether `element` has the focus.
+ * Focuses `element` and scrolls it into view the least it takes, with its whole card, or as much of
+ * that as there is room for, when it is the focus point of one. `focus()` itself does not do it:
+ * WebKit would scroll some milliseconds later, when the cards of this commit are on their way
+ * already. It would measure them where they slide past, and a card would fly to where its place was
+ * before the scroll. And no browser scrolls for an element that has the focus already. `quiet`: a
+ * drop leaves the page where the user put it, so nothing scrolls. Returns whether `element` has the
+ * focus.
  */
 function focusOn(element: HTMLElement, quiet = false): boolean {
   element.focus({ preventScroll: true });
   if (element.ownerDocument.activeElement !== element) return false;
-  if (!quiet) {
+  // jsdom has no scrollIntoView.
+  if (!quiet && typeof element.scrollIntoView === 'function') {
     // The card around a button may be the card of another board, which this one is drawn in.
     const item = element.closest<HTMLElement>('li.flg-kanban-card');
-    const seen = item && focusPointOf(item) === element ? item : element;
-    // jsdom has no scrollIntoView.
-    if (typeof seen.scrollIntoView === 'function') {
-      seen.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (item && item !== element && focusPointOf(item) === element) {
+      item.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
+    // After its card: one that is taller than its column comes into view from below with its end,
+    // and the title is at its start.
+    element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
   return true;
 }

@@ -430,9 +430,10 @@ function insert({ root, source, around }: Copy): void {
     .filter((node) => !(node instanceof Element && node.matches(COUNTED)))
     .at(-1);
   const last = box?.lastElementChild;
-  // Where both places move something, it stays in the second one: it has to fade somewhere.
-  if (last) putBeside(root, last);
-  else box?.append(root);
+  if (!last) box?.append(root);
+  // Where both places move something there is none for it, and it cannot be shown: the menu is gone at
+  // once, as a row is there (list-motion.tsx). No fade is worth a page that jumps.
+  else if (!putBeside(root, last)) root.remove();
 }
 
 /**
@@ -450,7 +451,7 @@ export function showCopy(real: HTMLElement): void {
   // React is in a commit now, and an error would take the whole app off the page. No fade is worth
   // that: without one the panel is gone at once.
   try {
-    // Throws when nothing around it is left on the page, or while the browser hides another popover.
+    // Throws when there is no place for it on the page, or while the browser hides another popover.
     insert(copy);
     root.showPopover();
     // Only what is drawn scrolls. At once, also where the app asks the page to scroll smoothly.

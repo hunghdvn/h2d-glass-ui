@@ -61,12 +61,13 @@ let animate: ReturnType<typeof vi.fn>;
 let sheet: HTMLStyleElement;
 
 // jsdom has no popover, no Web Animations, no layout and no `scrollTo`, so they are put on for each
-// test and taken off again. A box that the browser has just made is not scrolled: `showPopover` says
-// so.
+// test and taken off again. A box that the browser has just made is not scrolled, and it makes none
+// for what is not on the page: `showPopover` says so.
 beforeEach(() => {
   opening = [];
   leaving = [animation('flg-leave-fade')];
   showPopover = vi.fn(function (this: HTMLElement) {
+    if (!this.isConnected) throw new DOMException('', 'InvalidStateError');
     for (const element of [this, ...this.querySelectorAll('*')]) {
       element.scrollTop = 0;
       element.scrollLeft = 0;
@@ -852,6 +853,23 @@ describe('where the copy goes', () => {
     row!.remove();
     showCopy(real);
     expect(list!.previousElementSibling).toBe(copies()[0]);
+  });
+
+  it('nowhere, where either place would move what is there', () => {
+    // The list is the first in its box and the last, and has no margin on either side for that.
+    sheet.textContent = `section > * { margin: 16px 0 }
+      section > :first-child { margin-top: 0 }
+      section > :last-child { margin-bottom: 0 }`;
+    document.body.innerHTML = '<section><ul><li></li><li></li></ul></section>';
+    const row = document.querySelector('li')!;
+    const real = popover('', row);
+    expect(takeCopy(real)).toBe(true);
+    row.remove();
+    expect(() => showCopy(real)).not.toThrow();
+    expect(document.body.innerHTML).toBe('<section><ul><li></li></ul></section>');
+    // It is forgotten as well, or the panel would never have another one.
+    document.querySelector('li')!.append(real);
+    expect(takeCopy(real)).toBe(true);
   });
 
   it('asks for no margin when the panel is still there', () => {

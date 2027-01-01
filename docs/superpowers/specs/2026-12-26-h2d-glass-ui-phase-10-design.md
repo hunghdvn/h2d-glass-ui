@@ -144,7 +144,7 @@ Một công cụ nội bộ `src/internal/list-motion.tsx`, dùng chung cho List
 
 **Dòng đang mờ đi** không lên lớp trên cùng: nó nằm trong một bản sao nông của danh sách (để CSS dạng `.flg-list > .flg-list-item` vẫn đúng), đặt tuyệt đối ngay sau danh sách thật. Nếu CSS của ứng dụng (như `space-y` của Tailwind) làm bố cục nhích vì phần tử thêm vào thì nó được đặt ngay trước danh sách; vẫn nhích thì bỏ nó. Nhờ vậy nó bị cắt theo vùng cuộn, nằm dưới một Dialog đang mở, và không làm lệch `:last-child` hay phép đếm dòng của danh sách thật.
 
-**Không chạy khi:** lần hiện đầu tiên; hơn 8 dòng vào hoặc ra cùng lúc (lọc, chuyển trang, tải dữ liệu); danh sách có hơn 200 dòng; cả danh sách bị thay (không dòng nào ở lại); không dòng nào đổi trong phần đang thấy; thời lượng là 0. Chỉ dòng đang thấy mới chạy, tối đa 60.
+**Không chạy khi:** lần hiện đầu tiên; hơn 8 dòng vào hoặc ra cùng lúc (lọc, chuyển trang, tải dữ liệu); danh sách có hơn 200 dòng; cả danh sách bị thay (không dòng nào ở lại); không dòng nào đổi trong phần đang thấy; dòng do ứng dụng tự đặt chỗ (`position: absolute` hay `fixed`, như danh sách ảo hoá); thời lượng là 0. Chỉ dòng đang thấy mới chạy, tối đa 60.
 
 **Cuộn:** trong lúc trượt, mọi khung cuộn bao quanh danh sách và cả trang tắt neo cuộn, chỉ trên Firefox; riêng khung cuộn gần nhất ẩn thanh cuộn dọc khi nội dung vừa khít, trên mọi trình duyệt. Các dòng về chỗ nghỉ ngay sau commit, trước khi component tự cuộn hay đặt focus; chuyển động bắt đầu sau đó, trong cùng khung hình.
 
@@ -153,7 +153,7 @@ Một công cụ nội bộ `src/internal/list-motion.tsx`, dùng chung cho List
 | List | `List` vẫn viết được trong Server Component; thẻ `<ul>` do một component client nội bộ vẽ, nên List của trang server cũng trượt khi dữ liệu được làm mới. HTML không đổi |
 | Timeline | Từng nhóm ngày là một danh sách; mục chuyển nhóm coi như xoá rồi thêm |
 | DataGrid | Dòng thêm, xoá, và **một** dòng đổi chỗ. Thứ tự của nhiều hơn một dòng đổi thì không. Đổi sắp xếp, bộ lọc, tìm kiếm, nhóm hay trang thì hiện ngay, không trượt. Bảng ảo hoá không bao giờ. Dòng bị xoá biến mất ngay, không có bản sao |
-| Kanban | Thẻ dời bằng phím, bằng menu hay do ứng dụng bay từ chỗ cũ sang chỗ mới, tìm theo khoá. Sang cột khác thì bay bằng bản sao ở lớp trên cùng như `launch()`, vì thân cột cắt phần tràn; bản sao bị cắt đúng theo phần đang thấy của cột. Không bay khi bảng nằm dưới một Dialog đang mở hay còn đang mờ đi: thẻ lộ ra ở cột mới. Hơn 8 thẻ sang cột khác, vào hoặc ra cùng lúc thì cả bảng hiện ngay. Cú bấm chỉ kết thúc thẻ đang bay, thẻ đang trượt thì trượt tiếp. Kéo bằng con trỏ giữ nguyên bộ máy giai đoạn 9. Chỉ thẻ đang thấy, tối đa 60 |
+| Kanban | Thẻ dời bằng phím, bằng menu hay do ứng dụng bay từ chỗ cũ sang chỗ mới, tìm theo khoá. Sang cột khác thì bay bằng bản sao ở lớp trên cùng như `launch()`, vì thân cột cắt phần tràn; bản sao bị cắt đúng theo phần đang thấy của cột. Không bay khi bảng nằm dưới một Dialog đang mở hay còn đang mờ đi, hoặc khi trong thẻ có thứ mà bản sao sẽ tải hay chạy lại (`iframe`, `video`, custom element…): thẻ lộ ra ở cột mới. `<canvas>` trong thẻ được vẽ lại vào bản sao ở mỗi khung hình. Hơn 8 thẻ sang cột khác, vào hoặc ra cùng lúc thì cả bảng hiện ngay. Cú bấm chỉ kết thúc thẻ đang bay, thẻ đang trượt thì trượt tiếp. Kéo bằng con trỏ giữ nguyên bộ máy giai đoạn 9. Chỉ thẻ đang thấy, tối đa 60 |
 
 ### 3.7 Phần còn lại
 

@@ -332,9 +332,15 @@ Kanban the `value` of a card.
 - **Out of sight.** Only rows that are seen move. When all that changed is above or below what is
   seen, nothing moves.
 - **The first time.** A list does not move as it comes onto the page.
+- **Rows that your app places itself**, with `position: absolute` as a virtual list does.
 - **The List does not see the change.** A List looks at its rows when it gets other `children`. In
   `<List><Rows /></List>`, where `Rows` keeps the deals in a state of its own, the `children` stay
   the same as the deals change. Write the rows, or keep the state, where you write the `<List>`.
+
+A List that you virtualize with padding, or with an empty row at each end, does move. When you
+render only a row or two beyond what is seen, the next ones fade in at the edge while someone
+scrolls. `--flg-duration-normal: 0ms` in the `style` of that List stops it. The List itself has no
+other use for it, but a control in its rows has: a Switch there changes at once, too.
 
 ### What is different in each
 
@@ -348,7 +354,9 @@ Kanban the `value` of a card.
   where it was dropped.
 - **Kanban** lets a card fly to its new column when it is moved with the keys, with its menu or by
   your app. A card that is dragged goes with the pointer. When the board is under an open Dialog, no
-  card flies. The limit of 8 counts all cards of the board that change their column, come or go.
+  card flies. Nor does one with an `iframe`, a `video` or a custom element in it, which a copy would
+  load or start again: it opens in its new column. The limit of 8 counts all cards of the board that
+  change their column, come or go.
 
 ### Give the focus to a row that has just changed
 

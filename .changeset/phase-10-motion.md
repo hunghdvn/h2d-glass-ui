@@ -42,6 +42,8 @@ What you may have to change:
 
 - **What closes or is removed can still be found for a moment.** It is closed or gone for your app at once, and a picture of it fades for up to half a second. The picture is `inert` and hidden from screen readers, and has `data-flg-leaving` on itself or on an element around it. CSS that counts children can count it: write `:nth-last-child(1 of :not([data-flg-leaving]))` instead of `:last-child`. A query for rows by a class of your own, or a test that looks for a text, can find it: leave out `[data-flg-leaving]` and what is in it. Or let your tests ask for less motion: then there is none.
 - **A Stat has two numbers in its text while it counts**, the one that is seen and the new one for screen readers. A test that reads it waits until the text is the new number alone.
+- **A List that you virtualize with padding, or with an empty row at each end, slides like any other.** With only a row or two beyond what is seen, the next ones fade in at the edge while someone scrolls. Set `--flg-duration-normal: 0ms` in the `style` of that List. Rows that you place with `position: absolute`, as many virtual lists do, show at once and need nothing.
+- **A Kanban scrolls less for a card that gets the focus after a move.** A card that is out of sight came to the middle of its column in Chromium and Firefox. It comes to the nearest edge now, as it does in Safari, also on a device that asks for less motion.
 - **In a SegmentedControl, and in Tabs that are `segmented` or `pill`, the background that slides is an element of its own**, the first one in the row for that time. CSS with `:first-child` or `:nth-child` is off by one then.
 - **A Button uses its `::before` while it is pressed.** If you draw something with it, use `::after`.
 - **A popover, a menu, a tooltip or a picker that opens has two CSS animations**, `flg-float-in` and `flg-float-fade`, where it had transitions. `getAnimations()` gives both, and `animationend` comes twice.
@@ -57,4 +59,5 @@ Fixes:
 - Esc pressed just as a Tooltip shows in a Dialog closes the Tooltip alone. Before, it closed the Dialog as well.
 - A submenu that opens on the left stays open while the pointer goes to it at an angle. One that is closed right after it has opened does not open again by itself.
 - A Tooltip that reaches past the last tab does not make the Tabs scroll.
+- What a `<canvas>` in a card of a Kanban shows, such as a small chart, stays there while the card is dragged.
 - A double click on the edge of a column of a DataGrid leaves out an open popover when it fits the column to its cells.

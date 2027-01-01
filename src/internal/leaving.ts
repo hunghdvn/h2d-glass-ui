@@ -44,6 +44,12 @@ const MOST = 1500;
 const UNFIT = 'iframe, video, audio, object, embed, [is]';
 
 /**
+ * What `pictureOf` empties: each `SHELL`, and a `<dialog>` in any state. The dialog has to be the last
+ * one here, for `SHELL` adds `:modal` to it.
+ */
+const EMPTIED = '[popover], .flg-toast-host, .flg-select-native, dialog';
+
+/**
  * What is copied without anything in it. A closed menu or tooltip stays in the DOM, and may hold a
  * thousand options. An open one, and a modal `<dialog>` such as a confirmation, is in the top
  * layer, where its copy would not be: that of the dialog would be drawn inside this panel. The tag
@@ -51,7 +57,7 @@ const UNFIT = 'iframe, video, audio, object, embed, [is]';
  * is not modal is part of the panel, and is copied with it. The hidden `<select>` behind a Select
  * has an option for each of its items as well, and is never drawn.
  */
-const SHELL = '[popover], .flg-toast-host, dialog:modal, .flg-select-native';
+const SHELL = `${EMPTIED}:modal`;
 
 /**
  * What no element of a copy keeps, beside its `id`: what the page knows it by, and what it points
@@ -104,7 +110,7 @@ export function strip(element: Element): void {
 export function pictureOf(el: HTMLElement): boolean {
   if (el.isConnected) return false;
   // A dialog that was open in it is not modal any more, and would show inside of it.
-  for (const shell of el.querySelectorAll(`${SHELL}, dialog`)) {
+  for (const shell of el.querySelectorAll(EMPTIED)) {
     shell.removeAttribute('open');
     shell.replaceChildren();
   }

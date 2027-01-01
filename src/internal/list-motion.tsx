@@ -25,6 +25,8 @@ const SLIDING = 'data-flg-sliding';
 /** A row as it is drawn: where it is in the window, and how much is seen of it. */
 interface Seen extends DOMRect {
   opacity: string;
+  /** Its own `translate`. Asked of rows at rest alone: of one that slides, it is that of the slide. */
+  translate?: string;
   /** Its `clip-path` while it is uncovered. An app may have one of its own, which is not this. */
   cut: string | false;
 }
@@ -113,14 +115,27 @@ function themeOf(list: HTMLElement): Theme | null {
   }
 }
 
-/** How the rows are drawn. One that is not, as with `hidden`, has no place, and is not among them. */
+/**
+ * How the rows are drawn. One that is not, as with `hidden`, has no place, and is not among them. Nor
+ * is one that is out of the flow: the app places each row itself, as a virtual list does, and a row
+ * that comes into view there while one scrolls is not new. What moves a row here would take the place
+ * of the `transform` that puts it where it is.
+ */
 function seenOf(rows: readonly HTMLElement[]): SeenRows {
   const seen: SeenRows = new Map();
   for (const row of rows) {
-    const { clipPath, opacity } = getComputedStyle(row);
-    const cut = clipPath.startsWith('inset(-24px -24px ') && clipPath;
+    const { clipPath, opacity, translate, position } = getComputedStyle(row);
     const box = row.getBoundingClientRect();
-    if (box.width) seen.set(row, Object.assign(box, { opacity, cut }));
+    if (box.width && !/fixed|absolute/.test(position)) {
+      seen.set(
+        row,
+        Object.assign(box, {
+          opacity,
+          translate,
+          cut: clipPath.startsWith('inset(-24px -24px ') && clipPath,
+        }),
+      );
+    }
   }
   return seen;
 }
@@ -162,10 +177,8 @@ function framesOf(list: HTMLElement): Frame[] {
 export function noteRows(list: HTMLElement, rows: readonly HTMLElement[]): NotedRows | null {
   if (rows.length > MOST_ROWS || !themeOf(list)) return null;
   const parents = new Map<HTMLElement, HTMLElement>();
-  for (const row of rows) {
-    for (let node = row; node !== list; node = node.parentElement!) {
-      parents.set(node, node.parentElement!);
-    }
+  for (let node of rows) {
+    for (; node !== list; node = node.parentElement!) parents.set(node, node.parentElement!);
   }
   return {
     list,
@@ -242,7 +255,7 @@ function viewOf(list: HTMLElement, height = 0): View {
         // Rows that slide in it already make it longer than it is, and it is `hidden` while it is held
         // as one that fits. So it still does, unless the list alone is too long for it by now.
         const { scrollHeight } = held ? list : node;
-        view.fits = /auto|fits/.test(held || overflowY) && scrollHeight <= node.clientHeight;
+        view.fits = scrollHeight <= node.clientHeight && /auto|fits/.test(held || overflowY);
       }
       view.scrollers.push(node);
     }
@@ -282,11 +295,13 @@ const holds = new WeakMap<HTMLElement, Promise<void>>();
  * moment where the whole list fits.
  */
 function hold({ scrollers, fits }: View, running: Animation[]): void {
-  for (const [index, scroller] of scrollers.entries()) {
+  for (const scroller of scrollers) {
     // Whether it fits is known of the first one alone. What another list has said of one further out
     // stays.
-    const further = scroller.getAttribute(SLIDING) ?? '';
-    scroller.setAttribute(SLIDING, index ? further : fits ? 'fits' : '');
+    scroller.setAttribute(
+      SLIDING,
+      (scroller !== scrollers[0] ? scroller.getAttribute(SLIDING) : fits && 'fits') || '',
+    );
     const over: Promise<void> = Promise.all([holds.get(scroller), ended(running)]).then(() => {
       // Rows that have begun to slide in it since then hold it too, and let go of it.
       if (holds.get(scroller) === over) scroller.removeAttribute(SLIDING);
@@ -332,21 +347,30 @@ function putBack(
   const cutter = list.ownerDocument.createElement('div');
   cutter.setAttribute('data-flg-shell', '');
   const shell = cutter.cloneNode() as HTMLElement;
-  shell.append(cutter);
   cutter.append(copyOf(list));
+  shell.append(cutter);
   shell.setAttribute('data-flg-leaving', '');
-  shell.setAttribute('aria-hidden', 'true');
   shell.setAttribute('inert', '');
+  shell.setAttribute('aria-hidden', 'true');
   const lay = (el: HTMLElement, x: number, y: number, width: number, height: number) => {
-    Object.assign(el.style, { left: px(x), top: px(y), width: px(width), height: px(height) });
+    Object.assign(el.style, {
+      left: px(x),
+      top: px(y),
+      width: px(width),
+      height: px(height),
+      // What the app has shifted it by, as a row that was swiped to the side, is in its place already.
+      // So is its `scale`, which leaving.css takes off: nothing here moves it by that.
+      translate: 'none',
+      transform: 'none',
+    });
   };
   const [top, right, bottom, left] = edges as [number, number, number, number];
   lay(copyOf(list), box.x - left, box.y - top, old.width, old.height);
   for (const row of was) {
     const isGone = rows.includes(row);
     if (isGone) {
-      const { x, y, width, height } = places.get(row)!;
-      lay(row, x - box.x, y - box.y, width, height);
+      const at = places.get(row)!;
+      lay(row, at.x - box.x, at.y - box.y, at.width, at.height);
     }
     copyOf(parents.get(row)!).append(isGone ? row : cutter.cloneNode());
   }
@@ -389,8 +413,9 @@ export function slideRows(
   const theme = themeOf(list);
   if (!theme || !list.isConnected || rows.length > MOST_ROWS) return;
   if (
-    gone.length > MOST_CHANGES ||
-    come.length > MOST_CHANGES ||
+    // One more than may change at once.
+    gone[MOST_CHANGES] ||
+    come[MOST_CHANGES] ||
     // Another list, as the next page of a table is.
     (gone[0] && come[0] && !stayed[0])
   ) {
@@ -409,7 +434,7 @@ export function slideRows(
   // higher or lower, so that nobody sees them move, and back from its end when a row has gone. At
   // its end or its start it may do only a part of that, and the rows slide by what is left. When
   // nothing has scrolled, they go along with the top of the list.
-  const frame = noted.frames.find(({ element, scrollTop }) => element.scrollTop !== scrollTop);
+  const frame = noted.frames.find((one) => one.element.scrollTop !== one.scrollTop);
   let down = box.y - noted.box.y;
   if (frame) {
     // The rows go along with the edge of the box that has moved less in the window. A message that
@@ -488,7 +513,9 @@ export function slideRows(
       if (running.length >= MOST_MOVING || Math.hypot(away - top, x) < 0.5) continue;
       move = row.animate(
         [{ translate: `${px(x)} ${px(away - top)}` }, { translate: '0 0' }],
-        theme.slide,
+        // A `translate` of the app's own stays, and this is added to it. Only there: what is added is
+        // work for the main thread.
+        /\d/.test(to.translate!) ? { ...theme.slide, composite: 'add' } : theme.slide,
       );
     } else {
       if (!from) {
@@ -581,8 +608,8 @@ export class ListMotion extends Component<ListMotionProps> {
     const { noted } = this;
     if (!noted) return;
     const rows = this.props.rowsOf(noted.list);
-    if (rowsChanged(noted, rows)) restRows(rows);
-    else this.noted = null;
+    if (isSame(noted.was, rows)) this.noted = null;
+    else restRows(rows);
     queueMicrotask(() => {
       if (this.noted !== noted) return;
       this.noted = null;

@@ -32,8 +32,9 @@
   }
   /* A row that has left its list, in empty copies of the list and of the group it was in: there the
      CSS of the list still reaches it. The copies draw nothing and take no room, nor do the two boxes
-     around them, and the row lies where it was drawn, by its own `style`. `!important` for what an app
-     says of its list. */
+     around them, and the row lies where it was drawn, by its own `style`. What the app has shifted or
+     scaled the list or the row by is in that place already. `!important` for what an app says of its
+     list. */
   [data-flg-shell] {
     position: static !important;
     min-width: 0 !important;
@@ -49,6 +50,9 @@
     box-shadow: none !important;
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
+    transform: none !important;
+    translate: none !important;
+    scale: none !important;
   }
   [data-flg-shell]::before,
   [data-flg-shell]::after {
@@ -75,9 +79,15 @@
   [data-flg-leaving] > [data-flg-shell] {
     overflow: clip !important;
   }
+  /* It is as large as it was drawn: one that was scaled down is less high than a row may be. */
   [data-flg-shell] > :not([data-flg-shell]) {
     box-sizing: border-box !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    min-height: 0 !important;
+    max-height: none !important;
     margin: 0 !important;
+    scale: none !important;
   }
   @keyframes flg-leave-fade {
     to {

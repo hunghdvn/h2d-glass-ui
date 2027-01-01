@@ -84,7 +84,7 @@ export const List = forwardRef<HTMLUListElement, ListProps>(function List(
       ref={ref}
       // Safari drops the list semantics of a list with `list-style: none`, so the role says it again.
       role="list"
-      className={clsx('flg-list', variant === 'inset' && !flat && 'flg-surface', className)}
+      className={clsx('flg-list', surface && variant === 'inset' && 'flg-surface', className)}
       data-variant={variant}
       data-size={size}
       data-surface={flat ? 'false' : undefined}
@@ -178,7 +178,7 @@ export const ListItem = forwardRef<HTMLLIElement, ListItemProps>(function ListIt
       data-disabled={dataAttr(interactive && disabled)}
       // A screen reader reads `aria-current` from the element that has the focus, so a row with a
       // link or button has it there, and the rest of the rows on the <li>.
-      {...(interactive ? undefined : currentMark)}
+      {...(!interactive && currentMark)}
       {...props}
     >
       {hasContent(start) ? <span className="flg-list-item-start">{start}</span> : null}

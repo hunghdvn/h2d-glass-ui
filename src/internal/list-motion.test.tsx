@@ -743,6 +743,81 @@ describe('a list whose rows slide', () => {
     expect(starts()).toEqual({ 11: '0px 52px' });
   });
 
+  describe('when the app places or shifts rows itself', () => {
+    /** Says it of each of these rows before the next change, and so of those that stay after it. */
+    const style = (list: HTMLElement, css: string, ids: readonly number[]) => {
+      for (const id of ids) rowIn(list, id).style.cssText += css;
+    };
+
+    it.each(['absolute', 'fixed'])('moves none that is `%s`, as in a virtual list', async (at) => {
+      function Virtual({ ids }: { ids: readonly number[] }) {
+        const ref = useRef<HTMLUListElement>(null);
+        return (
+          <ListMotion
+            when={ids}
+            list={() => ref.current}
+            rowsOf={(list) => [...list.children] as HTMLElement[]}
+          >
+            <ul ref={ref} style={THEME}>
+              {ids.map((id) => (
+                <li
+                  key={id}
+                  style={{ position: at as 'absolute', transform: `translateY(${id}px)` }}
+                >
+                  {id}
+                </li>
+              ))}
+            </ul>
+          </ListMotion>
+        );
+      }
+      const { container, rerender } = render(<Virtual ids={[1, 2, 3, 4]} />);
+      const list = container.querySelector('ul')!;
+      layOut(list);
+      // As one scrolls: the first row goes, and another one comes at the end.
+      rerender(<Virtual ids={[2, 3, 4, 5]} />);
+      layOut(list);
+      await settled();
+      expect(fake.animate).not.toHaveBeenCalled();
+      expect(shells()).toEqual([]);
+      expect(document.querySelector('[data-flg-sliding]')).toBeNull();
+    });
+
+    it('moves the others around one that it has taken out of the list', async () => {
+      const { list, change } = show([1, 2, 3, 4, 5]);
+      // As one that is dragged, at the place of the third one by now.
+      style(list, 'position: fixed', [4]);
+      await change([1, 3, 4, 5]);
+      expect(starts()).toEqual({ 3: '0px 52px', 5: '0px 52px' });
+      expect(left().map((row) => row.textContent)).toEqual(['2']);
+    });
+
+    it('puts a row back where it was drawn, without what it was shifted by', async () => {
+      const { list, change } = show([1, 2, 3]);
+      style(list, 'transform: translateX(-80px); translate: -20px', [2]);
+      put(rowIn(list, 2), -80, 52, 340, 52);
+      await change([1, 3]);
+      expect(left()[0]).toHaveStyle({ left: '-100px', top: '52px', width: '340px' });
+      expect(left()[0]!.style.transform).toBe('none');
+      expect(left()[0]!.style.translate).toBe('none');
+    });
+
+    it('slides a row with a `translate` of its own from that to that', async () => {
+      const { list, change } = show([1, 2, 3, 4]);
+      style(list, 'translate: -80px', [3]);
+      await change([1, 3, 4]);
+      expect(starts()).toEqual({ 3: '0px 52px', 4: '0px 52px' });
+      const composites = ran()
+        .filter(({ row }) => row !== '2')
+        .map(({ row, options }) => [row, options.composite]);
+      // Only where there is something to add to: this alone is work for the main thread.
+      expect(composites).toEqual([
+        ['3', 'add'],
+        ['4', undefined],
+      ]);
+    });
+  });
+
   it('slides a row to the side alone', async () => {
     const { list, rerender } = show([1, 2]);
     /** Side by side. */

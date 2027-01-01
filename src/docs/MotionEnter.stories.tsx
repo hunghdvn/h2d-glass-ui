@@ -124,21 +124,13 @@ export const ContentEnters: Story = {
       const animations = slidesIn(blocks);
       stopAt(animations, 0);
       await expect(lookOf(blocks), level).toEqual(four(['0', `0px ${shift}`]));
-      // The rise is on the spring of all that comes in, which `lively` takes past its place.
+      // On the spring of all that comes in, which `lively` takes past its place: a block is opaque
+      // by then, as a panel is.
       stopEachAt(blocks, PEAK);
-      for (const [, translate] of lookOf(blocks)) {
+      for (const [opacity, translate] of lookOf(blocks)) {
         const y = Number.parseFloat(translate!.split(' ')[1]!);
         await expect(y, level).toBeLessThan(level === 'lively' ? -5 : 4);
-      }
-      // The fade is not: in Firefox, a block that is more than opaque can turn white. No style
-      // tells, but a fade on the spring would stand still at 1, and go back from it.
-      let seen = four(0);
-      for (const time of [500, 1500, 2500, 4000, 5500, 7000, 8500, 9500]) {
-        stopEachAt(blocks, time);
-        const now = lookOf(blocks).map(([opacity]) => Number(opacity));
-        const what = `${level}, at ${time}: ${now}, was ${seen}`;
-        for (const [at, one] of now.entries()) await expect(one, what).toBeGreaterThan(seen[at]!);
-        seen = now;
+        await expect(Number(opacity), level).toBeCloseTo(level === 'lively' ? 1 : 0.773, 3);
       }
       stopAt(animations, END);
     }

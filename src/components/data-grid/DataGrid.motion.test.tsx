@@ -128,6 +128,13 @@ const opened = () =>
       .filter(({ frames }) => frames[0]!.clipPath)
       .map(({ row, frames }) => [nameOf(row), frames[0]!.clipPath]),
   );
+/** The same rows, and how far from their places they are at first. */
+const openedFrom = () =>
+  Object.fromEntries(
+    ran()
+      .filter(({ frames }) => frames[0]!.clipPath)
+      .map(({ row, frames }) => [nameOf(row), frames[0]!.transform]),
+  );
 /** The rows that fade in. */
 const faded = () =>
   ran()
@@ -422,6 +429,15 @@ describe('the rows of a DataGrid slide', () => {
     expect(slid()).toEqual({ 'O-3': '0px -40px' });
     expect(opened()).toEqual({ 'O-8': 'inset(-24px -24px 100%)' });
     expect(faded()).toEqual([]);
+  });
+
+  it('down for a new last one, which opens where it is, also as another is replaced', async () => {
+    const change = show({ data: orders(1, 2, 3) });
+    await change({ data: orders(1, 7, 3, 8) });
+    expect(slid()).toEqual({});
+    expect(opened()).toEqual({ 'O-8': SHUT });
+    expect(openedFrom()).toEqual({ 'O-8': 'translate(0px, 0px)' });
+    expect(faded()).toEqual(['O-8']);
   });
 });
 

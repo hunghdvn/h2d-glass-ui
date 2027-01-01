@@ -84,6 +84,13 @@ function correctStarts(was: Starts[0], now: Starts[1], dropped: HTMLElement | nu
     const cut = over > 0 && cutOff(Math.min(over, 1));
     was.set(row, Object.assign(start, { opacity: '1', cut }));
   }
+  // A new last row opens at the bottom of the last one that was there, which is the last in `was`.
+  const last = before.at(-1);
+  const end = last && was.get(last);
+  if (end) {
+    was.delete(last);
+    was.set(last, end);
+  }
 }
 
 /**

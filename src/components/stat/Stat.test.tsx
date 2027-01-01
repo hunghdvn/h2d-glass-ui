@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import * as ReactModule from 'react';
-import { Profiler, StrictMode, Suspense, createRef, useEffect, version } from 'react';
+import { Profiler, StrictMode, Suspense, createRef, useEffect } from 'react';
 import type { CSSProperties, ReactElement, ReactNode } from 'react';
 import { renderToString } from 'react-dom/server';
 import { hydrateRoot } from 'react-dom/client';
@@ -452,47 +452,92 @@ describe('the number of a Stat that changes', () => {
     expect(element.querySelector('.flg-stat-suffix')).toBe(suffix);
   });
 
-  // A server and a browser do not write every number of every language alike: in Spanish, 1280 million
-  // euros are "1280\u00a0M\u00a0€" in Node and "1280\u00a0M€" in Safari.
-  it.each([
-    ['', undefined],
-    [' and its suffix', 'nhân sự'],
-  ])(
-    'takes a number%s that the server has written in another way, and counts from it',
-    async (_, suffix) => {
-      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-      const onRecoverableError = vi.fn();
-      const html = renderToString(stat({ value: 1280, suffix }));
-      expect(html).toContain('1,280');
-      expect(html).not.toMatch(/hydration/i);
+  describe('on a page that a server has written', () => {
+    /** Takes over `html`, which a server has written, with the Stat that the browser writes. */
+    const hydrate = async (html: string, props: Partial<StatProps>) => {
+      const reported = vi.fn();
+      vi.spyOn(console, 'error').mockImplementation(reported);
       const host = document.body.appendChild(document.createElement('div'));
-      host.innerHTML = html.replace('1,280', '1.280');
-      consoleError.mockClear();
-      const served = number();
+      host.innerHTML = html;
+      const written: string[] = [];
+      const observer = new MutationObserver((records) => {
+        written.push(...records.map(({ type }) => type));
+      });
+      observer.observe(host, { characterData: true, childList: true, subtree: true });
       let root: ReturnType<typeof hydrateRoot>;
       await act(async () => {
-        root = hydrateRoot(host, stat({ value: 1280, suffix }), { onRecoverableError });
+        root = hydrateRoot(host, stat(props), { onRecoverableError: reported });
       });
       onTestFinished(() => {
         act(() => root.unmount());
         host.remove();
       });
-      expect(onRecoverableError).not.toHaveBeenCalled();
-      expect(consoleError).not.toHaveBeenCalled();
-      // React 18 writes the text of the browser over that of the server, and React 19 leaves it.
-      expect(served.firstChild!.textContent).toBe(version.startsWith('18.') ? '1,280' : '1.280');
+      return {
+        reported,
+        written,
+        rerender: (next: Partial<StatProps>) => act(() => root.render(stat(next))),
+      };
+    };
+    const servedWith = (props: Partial<StatProps>) => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      return renderToString(stat(props));
+    };
 
-      act(() => root.render(stat({ value: 1290, suffix })));
+    // A server and a browser do not write every number of every language alike: in Spanish, 1280
+    // million euros are "1280\u00a0M\u00a0€" in Node and "1280\u00a0M€" in Safari.
+    it.each([
+      ['', undefined],
+      [' and its suffix', 'nhân sự'],
+    ])('writes a number%s as the browser does, and counts from it', async (_, suffix) => {
+      const around = suffix ? ` ${suffix}` : '';
+      const html = servedWith({ value: 1280, suffix });
+      expect(html).toContain('1,280');
+      expect(html).not.toMatch(/hydration/i);
+      const { reported, written, rerender } = await hydrate(html.replace('1,280', '1.280'), {
+        value: 1280,
+        suffix,
+      });
+      expect(reported).not.toHaveBeenCalled();
+      expect(number().textContent).toBe(`1,280${around}`);
+      expect(written).toEqual(['characterData']);
+
+      const served = number();
+      rerender({ value: 1290, suffix });
       expect(number()).toBe(served);
       expect(web.animate).toHaveBeenCalledOnce();
       draw(0);
-      expect(seen()).toBe(suffix ? '1,280 nhân sự' : '1,280');
+      expect(seen()).toBe(`1,280${around}`);
       draw(1);
       expectStopped();
       expect(isCounting()).toBe(false);
-      expect(served.textContent).toBe(suffix ? '1,290 nhân sự' : '1,290');
-    },
-  );
+      expect(served.textContent).toBe(`1,290${around}`);
+    });
+
+    it('shows the number of the browser when the server had another one, with no count', async () => {
+      const html = servedWith({ value: 0, suffix: 'days' });
+      const { reported } = await hydrate(html, { value: 1234, suffix: 'days' });
+      expect(number().textContent).toBe('1,234 days');
+      expect(reported).not.toHaveBeenCalled();
+      expect(web.animate).not.toHaveBeenCalled();
+    });
+
+    it('leaves a text of the app to React, which reports one that differs and puts it right', async () => {
+      const { reported } = await hydrate(servedWith({ value: '0 deals' }), { value: '12 deals' });
+      expect(reported).toHaveBeenCalled();
+      expect(number().textContent).toBe('12 deals');
+    });
+
+    it('writes nothing when both read alike, nor after a later commit', async () => {
+      const props = { value: 1280, suffix: 'deals' };
+      const { reported, written, rerender } = await hydrate(servedWith(props), props);
+      expect(reported).not.toHaveBeenCalled();
+      expect(written).toEqual([]);
+      // An extension of the browser has written in it since.
+      number().firstChild!.nodeValue = '1 280';
+      rerender({ ...props, comparison: 'this month' });
+      expect(number().textContent).toBe('1 280 deals');
+    });
+  });
 
   it('shows whole numbers between two whole numbers', () => {
     const { rerender } = render(stat({ value: 1200 }));

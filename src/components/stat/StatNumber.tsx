@@ -166,10 +166,20 @@ export function StatNumber({ value, format, locale, noValue, suffix }: StatNumbe
   // What is no number is at rest from the start, and `isCounting` says so one commit later: in the span
   // of a count until then, a component would be mounted twice.
   const text = formatStatValue(value, locale, format, noValue);
+
+  // A server and a browser may write one number in two ways, each by its own data of the languages.
+  // React is not to report that, nor to build the page again for it. But then React 19 leaves what the
+  // server wrote, also when that is another number, as one that the browser keeps. So it is written
+  // here, as React 18 does by itself. Once: what changes that text later, such as an extension of the
+  // browser, may do so. What is no number is the app's own, and a difference in it is to be known.
+  useIsoLayoutEffect(() => {
+    const first = root.current?.firstChild;
+    if (target === null || first?.nodeType !== Node.TEXT_NODE) return;
+    if (first.nodeValue !== text) first.nodeValue = String(text);
+  }, []);
+
   return (
-    // A server and a browser may write one number in two ways, each by its own data of the languages:
-    // both are right, and React is not to report it, nor to build the whole page again for it.
-    <span ref={root} className="flg-stat-value" suppressHydrationWarning>
+    <span ref={root} className="flg-stat-value" suppressHydrationWarning={target !== null}>
       {isCounting && target !== null ? (
         <>
           <span ref={running} aria-hidden="true" />

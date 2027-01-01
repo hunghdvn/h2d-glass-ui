@@ -1,10 +1,10 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import * as ReactModule from 'react';
-import { Profiler, StrictMode, Suspense, createRef, useEffect } from 'react';
+import { Profiler, StrictMode, Suspense, createRef, useEffect, version } from 'react';
 import type { CSSProperties, ReactElement, ReactNode } from 'react';
 import { renderToString } from 'react-dom/server';
 import { hydrateRoot } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { fakeAnimations } from '../../../tests/fake-animations';
 import { WARN_PREFIX, resetDevWarnings } from '../../internal/warn';
 import { Stat } from './Stat';
@@ -451,6 +451,48 @@ describe('the number of a Stat that changes', () => {
     expect(number()).toBe(element);
     expect(element.querySelector('.flg-stat-suffix')).toBe(suffix);
   });
+
+  // A server and a browser do not write every number of every language alike: in Spanish, 1280 million
+  // euros are "1280\u00a0M\u00a0€" in Node and "1280\u00a0M€" in Safari.
+  it.each([
+    ['', undefined],
+    [' and its suffix', 'nhân sự'],
+  ])(
+    'takes a number%s that the server has written in another way, and counts from it',
+    async (_, suffix) => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const onRecoverableError = vi.fn();
+      const html = renderToString(stat({ value: 1280, suffix }));
+      expect(html).toContain('1,280');
+      expect(html).not.toMatch(/hydration/i);
+      const host = document.body.appendChild(document.createElement('div'));
+      host.innerHTML = html.replace('1,280', '1.280');
+      consoleError.mockClear();
+      const served = number();
+      let root: ReturnType<typeof hydrateRoot>;
+      await act(async () => {
+        root = hydrateRoot(host, stat({ value: 1280, suffix }), { onRecoverableError });
+      });
+      onTestFinished(() => {
+        act(() => root.unmount());
+        host.remove();
+      });
+      expect(onRecoverableError).not.toHaveBeenCalled();
+      expect(consoleError).not.toHaveBeenCalled();
+      // React 18 writes the text of the browser over that of the server, and React 19 leaves it.
+      expect(served.firstChild!.textContent).toBe(version.startsWith('18.') ? '1,280' : '1.280');
+
+      act(() => root.render(stat({ value: 1290, suffix })));
+      expect(number()).toBe(served);
+      expect(web.animate).toHaveBeenCalledOnce();
+      draw(0);
+      expect(seen()).toBe(suffix ? '1,280 nhân sự' : '1,280');
+      draw(1);
+      expectStopped();
+      expect(isCounting()).toBe(false);
+      expect(served.textContent).toBe(suffix ? '1,290 nhân sự' : '1,290');
+    },
+  );
 
   it('shows whole numbers between two whole numbers', () => {
     const { rerender } = render(stat({ value: 1200 }));

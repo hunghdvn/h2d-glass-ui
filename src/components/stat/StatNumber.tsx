@@ -167,7 +167,9 @@ export function StatNumber({ value, format, locale, noValue, suffix }: StatNumbe
   // of a count until then, a component would be mounted twice.
   const text = formatStatValue(value, locale, format, noValue);
   return (
-    <span ref={root} className="flg-stat-value">
+    // A server and a browser may write one number in two ways, each by its own data of the languages:
+    // both are right, and React is not to report it, nor to build the whole page again for it.
+    <span ref={root} className="flg-stat-value" suppressHydrationWarning>
       {isCounting && target !== null ? (
         <>
           <span ref={running} aria-hidden="true" />

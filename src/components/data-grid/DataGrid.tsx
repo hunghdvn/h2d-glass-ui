@@ -1040,17 +1040,16 @@ function DataGridImpl<TRow>(
   const activates = onRowActivate !== undefined;
   // A list written inline that names the same keys draws no body.
   const expandedKept = useKept(state.expandedRows, sameKeySet);
-  const pageShown = `${result.pageIndex}/${size}`;
   const rowsShown = useMemo<RowsContextValue<TRow>>(
     () => ({
       rows,
-      page: pageShown,
+      view: result.view,
       rowReactKeys,
       expandedRows: expandedKept,
       placeholder,
       emptyContent,
     }),
-    [rows, pageShown, rowReactKeys, expandedKept, placeholder, emptyContent],
+    [rows, result.view, rowReactKeys, expandedKept, placeholder, emptyContent],
   );
   const context = useGridContextValue({
     columns: columnsShown,

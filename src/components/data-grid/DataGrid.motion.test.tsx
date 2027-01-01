@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { StrictMode, useLayoutEffect, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -235,6 +235,82 @@ describe('the rows of a DataGrid slide', () => {
     expect(ran()).toEqual([]);
   });
 
+  describe('as the data changes, in a grid', () => {
+    const circular: { self?: unknown } = {};
+    circular.self = circular;
+    const broken = {
+      toJSON: () => {
+        throw new Error('no JSON');
+      },
+      toString: () => {
+        throw new Error('no text');
+      },
+    };
+
+    /** As an app writes them in its JSX: another object in every render. */
+    const inline = (value: unknown): OrdersProps => ({
+      sort: [{ field: 'qty', direction: 'asc' }],
+      filter: { search: 'O', columns: { status: { operator: '=', value } } },
+      grouping: [],
+    });
+
+    it.each<[string, () => unknown]>([
+      ['a day', () => new Date(2027, 0, 1)],
+      ['a range of days', () => [new Date(2027, 0, 1), null]],
+      ['a bigint', () => 12n],
+      ['an object that holds itself', () => circular],
+      ['an object that cannot be written', () => broken],
+    ])('that is sorted and filtered, by %s', async (_what, value) => {
+      const server = { remote: true, totalCount: 4 };
+      const change = show({ ...server, ...inline(value()) });
+      await change({ ...inline(value()), data: orders(1, 3, 4) });
+      expect(slid()).toEqual({ 'O-3': '0px 40px', 'O-4': '0px 40px' });
+      // By another one, they are another view.
+      await change({ ...inline('x'), data: orders(1, 4) });
+      expect(ran()).toEqual([]);
+    });
+
+    it('whose sort or filter was changed before and moved nothing', async () => {
+      const change = show();
+      await change({ sort: [{ field: 'qty', direction: 'asc' }], filter: { search: 'O' } });
+      expect(ran()).toEqual([]);
+      await change({ ...inline(null), filter: { search: 'O' }, data: orders(1, 3, 4) });
+      expect(slid()).toEqual({ 'O-3': '0px 40px', 'O-4': '0px 40px' });
+    });
+
+    it('that is sorted by what was edited', async () => {
+      Element.prototype.scrollIntoView = () => {};
+      function Edited() {
+        const [data, setData] = useState(upTo(4));
+        const onSaving: OrdersProps['onSaving'] = ([saved]) => {
+          if (saved?.type !== 'update') return;
+          setData((all) =>
+            all.map((row) => (row.id === saved.key ? { ...row, ...saved.data } : row)),
+          );
+        };
+        return gridOf({
+          data,
+          sort: [{ field: 'qty', direction: 'asc' }],
+          editing: { mode: 'cell' },
+          onSaving,
+        });
+      }
+      try {
+        render(<Edited />);
+        act(() => body().querySelector<HTMLElement>('tr:nth-child(2) > td:nth-child(3)')!.focus());
+        fireEvent.keyDown(document.activeElement!, { key: 'F2' });
+        fireEvent.change(document.activeElement!, { target: { value: '9' } });
+        web.animate.mockClear();
+        fireEvent.keyDown(document.activeElement!, { key: 'Enter' });
+        await begun();
+        expect(ids()).toEqual(['O-1', 'O-3', 'O-4', 'O-2']);
+        expect(slid()).toEqual({ 'O-3': '0px 40px', 'O-4': '0px 40px', 'O-2': '0px -80px' });
+      } finally {
+        Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+      }
+    });
+  });
+
   describe('that is dropped', () => {
     beforeEach(() => {
       // The size of the frame that the pointer is over.
@@ -351,8 +427,12 @@ describe('the rows of a DataGrid slide', () => {
 
 describe('the rows of a DataGrid do not move', () => {
   afterEach(() => {
-    expect(ran()).toEqual([]);
-    expect(document.querySelector('[data-flg-leaving]')).toBeNull();
+    const moved = ran();
+    const leaving = document.querySelector('[data-flg-leaving]');
+    // An error here would leave the grid to the next test.
+    cleanup();
+    expect(moved).toEqual([]);
+    expect(leaving).toBeNull();
   });
 
   it('as they first show, or when the app gives the same ones again', async () => {
@@ -367,6 +447,137 @@ describe('the rows of a DataGrid do not move', () => {
     const change = show();
     await change({ sort: [{ field: 'qty', direction: 'desc' }] });
     expect(ids()).toEqual(['O-4', 'O-3', 'O-2', 'O-1']);
+  });
+
+  describe('when another view of the data is asked for, in a grid', () => {
+    /** On the first page of 5, a few of them stay, and in the same order. */
+    const MIXED = upTo(12).map((row) => ({ ...row, qty: [6, 1, 9, 3, 8][row.qty % 5]! }));
+    const FIRST = ['O-1', 'O-2', 'O-3', 'O-4', 'O-5'];
+    const paged = { data: MIXED, paging: {}, page: { index: 0, size: 5 } };
+    const by = (field: string, direction: 'asc' | 'desc' = 'asc') => [{ field, direction }];
+    const LAYOUT = { order: ['id', 'status', 'qty'], widths: {}, pinned: {} };
+    const grouped = [order(1, 'A'), order(2, 'B'), order(3, 'C'), order(4, 'C')];
+
+    it.each<[string, OrdersProps, OrdersProps, string[], string[]]>([
+      [
+        'that is sorted, with pages',
+        paged,
+        { sort: by('qty') },
+        FIRST,
+        ['O-1', 'O-6', 'O-11', 'O-3', 'O-8'],
+      ],
+      [
+        'that is sorted by another column, where only one changes places',
+        { data: [order(1, 'C'), order(2, 'A'), order(3, 'B')], sort: by('qty') },
+        { sort: by('status') },
+        ['O-1', 'O-2', 'O-3'],
+        ['O-2', 'O-3', 'O-1'],
+      ],
+      [
+        'that is sorted the other way, where only one changes places',
+        { data: [order(1, 'A'), order(2, 'B'), order(3, '')], sort: by('status') },
+        { sort: by('status', 'desc') },
+        ['O-1', 'O-2', 'O-3'],
+        ['O-2', 'O-1', 'O-3'],
+      ],
+      [
+        'that is filtered, with pages',
+        paged,
+        { filter: { columns: { qty: { operator: '>=', value: 6 } } } },
+        FIRST,
+        ['O-2', 'O-4', 'O-5', 'O-7', 'O-9'],
+      ],
+      [
+        'whose conditions are put aside',
+        { ...paged, filter: { columns: { qty: { operator: '>=', value: 6 } } } },
+        { filter: { columns: { qty: { operator: '>=', value: 6 } }, enabled: false } },
+        ['O-2', 'O-4', 'O-5', 'O-7', 'O-9'],
+        FIRST,
+      ],
+      ['that is searched, with pages', paged, { filter: { search: '3' } }, FIRST, ['O-3', 'O-8']],
+      [
+        'that is searched for more, where a few go',
+        { data: upTo(12), filter: { search: '1' } },
+        { filter: { search: '12' } },
+        ['O-1', 'O-10', 'O-11', 'O-12'],
+        ['O-12'],
+      ],
+      [
+        'whose groups come the other way round',
+        { ...paged, data: grouped, grouping: by('status') },
+        { grouping: by('status', 'desc') },
+        ['A', 'O-1', 'B', 'O-2', 'C'],
+        ['C', 'O-3', 'O-4', 'B', 'O-2'],
+      ],
+      [
+        'that is sorted by a column that is hidden then',
+        { ...paged, sort: by('qty'), columnLayout: { ...LAYOUT, hidden: [] } },
+        { columnLayout: { ...LAYOUT, hidden: ['qty'] } },
+        ['O-1', 'O-6', 'O-11', 'O-3', 'O-8'],
+        FIRST,
+      ],
+      [
+        'that is searched in a column that is hidden then',
+        {
+          data: [order(1, '2'), order(2)],
+          filter: { search: '2' },
+          columnLayout: { ...LAYOUT, hidden: ['qty'] },
+        },
+        { columnLayout: { ...LAYOUT, hidden: ['qty', 'status'] } },
+        ['O-1', 'O-2'],
+        ['O-2'],
+      ],
+      [
+        'that has no pages then',
+        { ...paged, data: MIXED.slice(0, 8) },
+        { paging: false },
+        FIRST,
+        ['O-1', 'O-2', 'O-3', 'O-4', 'O-5', 'O-6', 'O-7', 'O-8'],
+      ],
+      [
+        'that sorts as another language does',
+        {
+          data: [order(1, 'z'), order(2, 'ä'), order(3, 'zz')],
+          locale: 'sv',
+          sort: by('status'),
+        },
+        { locale: 'de' },
+        ['O-1', 'O-3', 'O-2'],
+        ['O-2', 'O-1', 'O-3'],
+      ],
+    ])('%s', async (_what, before, after, was, now) => {
+      const change = show(before);
+      expect(ids()).toEqual(was);
+      await change(after);
+      expect(ids()).toEqual(now);
+    });
+
+    it('whose server sends the rows later', async () => {
+      // An app that makes its rows in each render gives new ones with the sort, and the next ones later.
+      const answer = (...ats: number[]) => orders(...ats);
+      const server = { remote: true, totalCount: 12, paging: {}, page: { index: 0, size: 5 } };
+      const change = show({ ...server, data: answer(1, 2, 3, 4, 5) });
+      await change({ data: answer(1, 2, 3, 4, 5), sort: by('qty') });
+      expect(ran()).toEqual([]);
+      await change({ data: answer(1, 6, 3, 8, 5), sort: by('qty') });
+      expect(ids()).toEqual(['O-1', 'O-6', 'O-3', 'O-8', 'O-5']);
+      expect(ran()).toEqual([]);
+      const next = { sort: by('qty'), filter: { search: 'O' } };
+      await change({ ...next, data: answer(1, 6, 3, 8, 5) });
+      await change({ ...next, data: answer(1, 3, 5, 7, 9) });
+      expect(ids()).toEqual(['O-1', 'O-3', 'O-5', 'O-7', 'O-9']);
+      expect(ran()).toEqual([]);
+      // Also when a detail is opened while they are on their way.
+      const open = {
+        page: { index: 1, size: 5 },
+        renderDetail: () => <p>More</p>,
+        expandedRows: ['O-1'],
+      };
+      await change({ ...next, data: answer(1, 3, 5, 7, 9), ...open, expandedRows: [] });
+      await change({ ...next, data: answer(1, 3, 5, 7, 9), ...open });
+      await change({ ...next, data: answer(3, 7, 9, 11, 12), ...open });
+      expect(ids()).toEqual(['O-3', 'O-7', 'O-9', 'O-11', 'O-12']);
+    });
   });
 
   it('when a filter takes more than 8 of them, or gives them back', async () => {

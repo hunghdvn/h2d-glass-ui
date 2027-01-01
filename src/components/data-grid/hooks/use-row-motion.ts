@@ -3,16 +3,19 @@ import type { ComponentProps, RefObject } from 'react';
 import { enterRows } from '../../../internal/list-motion';
 import type { ListMotion, SlideOptions } from '../../../internal/list-motion';
 import { useIsoLayoutEffect } from '../../../internal/use-iso-layout-effect';
+import type { FlatRow } from '../engine/flatten';
+import type { RowsView } from '../engine/pipeline';
+import { sameList } from '../engine/selection';
 
 interface RowMotionInput {
   bodyRef: RefObject<HTMLTableSectionElement | null>;
   /** The rows of the list: another value whenever they may have changed. */
-  rows: readonly unknown[];
+  rows: readonly FlatRow<unknown>[];
   /**
-   * Which view of the data they are: the page and the groups. `null` in a virtual grid, whose rows
-   * come and go with the scrolling, and where something stands in the place of the rows.
+   * What they are asked for with. `null` in a virtual grid, whose rows come and go with the
+   * scrolling, and where something stands in the place of the rows.
    */
-  view: string | null;
+  view: RowsView | null;
   /** Whether that is the skeleton. */
   isLoading: boolean;
 }
@@ -26,6 +29,10 @@ const rowsOf = ({ tBodies, tFoot }: HTMLTableElement): HTMLElement[] => [
   ...tBodies[0]!.rows,
   ...(tFoot?.rows ?? []),
 ];
+
+/** The rows of the data, by their keys, whatever is open of them. */
+const keysOf = (rows: readonly FlatRow<unknown>[]) =>
+  rows.filter(({ kind }) => kind !== 'detail').map(({ key }) => key);
 
 type Starts = Parameters<NonNullable<SlideOptions['starts']>>;
 
@@ -81,8 +88,9 @@ function correctStarts(was: Starts[0], now: Starts[1], dropped: HTMLElement | nu
 
 /**
  * How the rows of the body move (spec phase 10 §3.6): what `<ListMotion>` around it is given. They
- * slide as a few of them come or go and as one changes places, and only within one view of the
- * data. In the place of the skeleton they come in one after another.
+ * slide as a few of them come or go and as one changes places, when the data changes or what is open
+ * in it: with another view they are others at once. In the place of the skeleton they come in one
+ * after another.
  */
 export function useRowMotion({
   bodyRef,
@@ -90,18 +98,19 @@ export function useRowMotion({
   view,
   isLoading,
 }: RowMotionInput): Omit<ComponentProps<typeof ListMotion>, 'children'> {
-  // What was there with the last rows. They may come later than the page that they are on, so the
-  // effect goes by them, and not by `view`. `list` is asked for before it runs.
-  const last = useRef({ view, isLoading });
-  const isDrawn = view !== null;
+  // What was there before this commit. `list` is asked for before the effect runs.
+  const last = useRef({ view, rows, isLoading });
   useIsoLayoutEffect(() => {
-    const wasLoading = last.current.isLoading;
-    last.current = { view, isLoading };
+    const before = last.current;
+    // The rows of a server come later than the view that asks for them. Until there are others, which
+    // show at once, those that are there are of the view before.
+    const isWaiting = view?.remote && before.view && sameList(keysOf(rows), keysOf(before.rows));
+    last.current = { view: isWaiting ? before.view : view, rows, isLoading };
     const body = bodyRef.current;
-    if (!wasLoading || !isDrawn || !body) return;
+    if (!before.isLoading || !view || !body) return;
     // What the grid or the app scrolls to in this commit is measured first, where it stays.
     queueMicrotask(() => enterRows(body, [...body.rows]));
-  }, [bodyRef, rows, isDrawn, isLoading]);
+  }, [bodyRef, rows, view, isLoading]);
 
   // The row that was in the hand right before a commit, and the rows that came with that commit: it
   // was dropped there when they are the ones that slide and it is in the hand no more.
@@ -110,7 +119,7 @@ export function useRowMotion({
     when: rows,
     list: () => {
       const body = bodyRef.current;
-      if (!body || !isDrawn || view !== last.current.view) return null;
+      if (!body || !view || view !== last.current.view) return null;
       const row = body.querySelector<HTMLElement>(':scope > [data-drag-source]');
       if (row) dragged.current = { row, rows };
       // The table, which the totals are in too.

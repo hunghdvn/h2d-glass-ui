@@ -94,10 +94,9 @@ function useDetailMotion(
  * body.
  */
 export function Body() {
-  const { variant, layoutColumns, filler, virtual, filterRow, rowReorder, grouped } =
-    useGridContext();
+  const { variant, layoutColumns, filler, virtual, filterRow, rowReorder } = useGridContext();
   const draggedRow = useDraggedRow(rowReorder?.view);
-  const { rows, page, rowReactKeys, expandedRows, placeholder, emptyContent } =
+  const { rows, view, rowReactKeys, expandedRows, placeholder, emptyContent } =
     useContext(RowsContext);
   const { chosen } = useContext(SelectionViewContext);
   const active = useContext(ActiveContext);
@@ -154,7 +153,7 @@ export function Body() {
   const motion = useRowMotion({
     bodyRef,
     rows,
-    view: parts === null && placeholder === null ? [page, ...grouped].join() : null,
+    view: parts === null && placeholder === null ? view : null,
     isLoading: placeholder === 'skeleton',
   });
 

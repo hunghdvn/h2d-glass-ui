@@ -150,7 +150,7 @@ Một công cụ nội bộ `src/internal/list-motion.tsx`, dùng chung cho List
 |---|---|
 | List | `List` vẫn viết được trong Server Component; thẻ `<ul>` do một component client nội bộ vẽ, nên List của trang server cũng trượt khi dữ liệu được làm mới. HTML không đổi |
 | Timeline | Từng nhóm ngày là một danh sách; mục chuyển nhóm coi như xoá rồi thêm |
-| DataGrid | Dòng thêm, xoá, và **một** dòng đổi chỗ. Thứ tự của nhiều hơn một dòng đổi (sắp xếp) thì không. Bảng ảo hoá không bao giờ. Dòng bị xoá biến mất ngay, không có bản sao |
+| DataGrid | Dòng thêm, xoá, và **một** dòng đổi chỗ. Thứ tự của nhiều hơn một dòng đổi thì không. Đổi sắp xếp, bộ lọc, tìm kiếm, nhóm hay trang thì hiện ngay, không trượt. Bảng ảo hoá không bao giờ. Dòng bị xoá biến mất ngay, không có bản sao |
 | Kanban | Thẻ dời bằng phím, bằng menu hay do ứng dụng bay từ chỗ cũ sang chỗ mới, tìm theo khoá. Sang cột khác thì bay bằng bản sao ở lớp trên cùng như `launch()`, vì thân cột cắt phần tràn; không bay khi bảng nằm dưới một Dialog. Kéo bằng con trỏ giữ nguyên bộ máy giai đoạn 9. Chỉ thẻ đang thấy, tối đa 60 |
 
 ### 3.7 Phần còn lại

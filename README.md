@@ -47,7 +47,7 @@ themes, in plain CSS with no runtime styling, ready for React Server Components.
 - **Accessible.** Keyboard and screen-reader behaviour target WCAG 2.2 AA (see
   [Accessibility](#accessibility)).
 - **Small.** Two runtime dependencies (`@floating-ui/dom` and `clsx`). Every export together is about
-  152 kB of JavaScript (107 kB of it the data grid) and 27 kB of CSS, minified and compressed with
+  164 kB of JavaScript (114 kB of it the data grid) and 29 kB of CSS, minified and compressed with
   Brotli, and the JavaScript tree-shakes to what you import: an app that does not import the data
   grid does not load it. Size limits are checked in CI.
 

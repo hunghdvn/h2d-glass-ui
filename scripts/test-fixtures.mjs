@@ -626,7 +626,11 @@ const waitUntil = (page, what, predicate, arg) =>
     .waitForFunction(predicate, arg, { timeout: 15_000 })
     .catch(() => Promise.reject(new Error(`timed out waiting for ${what}`)));
 
-/** Waits until no row or card is on its way: where one is can be read after that. */
+/**
+ * Waits until no row or card is on its way: where one is can be read after that. It does not see the
+ * slides of a list in a `position: fixed` box in which nothing scrolls, as a Popover is: they mark no
+ * element.
+ */
 const waitUntilAtRest = (page) =>
   waitUntil(
     page,

@@ -286,6 +286,9 @@ function hold({ scrollers, fits }: View, running: Animation[]): void {
  * while the list itself counts only the rows that it has. What makes the copies draw nothing and take
  * no room is in leaving.css. Null, with nothing put anywhere, when that would move something.
  *
+ * A row is where it was among the others, which are empty in there: CSS may say how the first one
+ * looks, or the last, or every other one.
+ *
  * The copy of the list is as large as the list was and where it is: its CSS may go by that. The box
  * around it covers what is seen of the list, and cuts off what slides out of there, which a scroller
  * does not do that is `static`. The one around both is empty, for all that the page and a scroller
@@ -293,7 +296,7 @@ function hold({ scrollers, fits }: View, running: Animation[]): void {
  */
 function putBack(
   rows: HTMLElement[],
-  { list, box: was, parents, places }: NotedRows,
+  { list, was, box: old, parents, places }: NotedRows,
   box: DOMRect,
   { edges }: View,
   px: (length: number) => string,
@@ -323,11 +326,14 @@ function putBack(
     el.style.cssText += `;left:${px(x)};top:${px(y)};width:${px(width)};height:${px(height)}`;
   };
   const [top, right, bottom, left] = edges as [number, number, number, number];
-  lay(copyOf(list), box.x - left, box.y - top, was.width, was.height);
-  for (const row of rows) {
-    const { x, y, width, height } = places.get(row)!;
-    lay(row, x - box.x, y - box.y, width, height);
-    copyOf(parents.get(row)!).append(row);
+  lay(copyOf(list), box.x - left, box.y - top, old.width, old.height);
+  for (const row of was) {
+    const isGone = rows.includes(row);
+    if (isGone) {
+      const { x, y, width, height } = places.get(row)!;
+      lay(row, x - box.x, y - box.y, width, height);
+    }
+    copyOf(parents.get(row)!).append(isGone ? row : cutter.cloneNode());
   }
   // After the list, or before it where the page gives a margin to all but the last of its kind, as
   // `space-y` of Tailwind does. Neither may move the list, or what it is in.

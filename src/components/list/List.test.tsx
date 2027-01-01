@@ -240,7 +240,7 @@ describe('the rows of a List', () => {
     const copy = shell.querySelector('ul')!;
     expect(copy).toHaveClass('flg-list', 'flg-surface');
     expect(copy).toHaveAttribute('data-variant', 'inset');
-    expect([...copy.children]).toEqual([ben]);
+    expect([...copy.querySelectorAll('li')]).toEqual([ben]);
     // Only the list itself is read, and found.
     expect(screen.getAllByRole('list')).toEqual([list]);
   });

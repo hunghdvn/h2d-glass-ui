@@ -476,17 +476,19 @@ in these places:
 
   Its other queries, by label or by test id, have no such setting: wait until the copy is gone, or
   look for a role instead. In Playwright, `getByText` finds two while a card flies to another
-  column, and the test fails with "strict mode violation". Look for a role, or leave out the copies:
+  column or a tooltip closes, and the test fails with "strict mode violation". Look for a role, or
+  leave out the copies:
 
   ```ts
-  page.getByText('An Phat').and(page.locator(':not([data-flg-leaving] *)'));
+  const real = page.locator(':not([data-flg-leaving], [data-flg-leaving] *)');
+  await expect(page.getByText('An Phat').and(real)).toBeVisible();
   ```
 
 - **What folds is still visible** right after a NavGroup or the sheet of an AppShell has closed, and
   the close button of the sheet is still found by its role. With Testing Library, put the `expect`
   in a `waitFor`. In Playwright, `await expect(locator).not.toBeVisible()` waits by itself, and
-  `isVisible()` does not. For Playwright an Accordion item that closes is still visible too; for
-  jest-dom it is not.
+  `isVisible()` does not. For Playwright an Accordion item that closes is still visible too, except
+  in WebKit; for jest-dom it is not.
 - **What comes in starts at `opacity: 0`**, such as the panel of a new tab. `toBeVisible()` of
   jest-dom can fail at that moment: put it in a `waitFor` too. For Playwright such a panel is
   visible from the start.

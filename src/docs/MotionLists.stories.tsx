@@ -16,7 +16,6 @@ import {
   Changing,
   column,
   expectNoneCovered,
-  expectNotMovedYet,
   FADED,
   finish,
   leavingOf,
@@ -25,7 +24,6 @@ import {
   nameOf,
   openTo,
   overlap,
-  placesOf,
   slowly,
 } from '../../.storybook/motion-lists';
 import type { Rows } from '../../.storybook/motion-lists';
@@ -66,6 +64,32 @@ function People({ rows, onPress, ...props }: PeopleProps) {
 }
 
 const rowsOf = (list: Element) => [...list.children] as HTMLElement[];
+
+/** Where rows are drawn, and the words in them. */
+const placesOf = (rows: readonly HTMLElement[]) =>
+  new Map(
+    rows.map((row) => [
+      row,
+      {
+        row: row.getBoundingClientRect(),
+        title: row.querySelector('.flg-list-item-title')!.getBoundingClientRect(),
+      },
+    ]),
+  );
+
+/** Of each row of a list that was there before, whether it is where it was. */
+const expectNotMovedYet = async (
+  rows: readonly HTMLElement[],
+  before: ReturnType<typeof placesOf>,
+  what: string,
+) => {
+  for (const [row, now] of placesOf(rows)) {
+    const was = before.get(row);
+    if (!was) continue;
+    await expectSamePlace(now.row, was.row, `${what}: ${nameOf(row)}`, 0.5);
+    await expectSamePlace(now.title, was.title, `${what}: the words of ${nameOf(row)}`, 0.5);
+  }
+};
 
 /** Each has room for five rows, so none of them moves another as it grows. */
 const ThreeLooks = ({ rows }: { rows: Rows }) => (

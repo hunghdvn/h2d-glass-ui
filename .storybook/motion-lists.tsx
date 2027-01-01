@@ -6,7 +6,7 @@ import { useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { expect, within } from 'storybook/test';
 import { Button } from '../src/components/button/Button';
-import { END, endStopped, eventually, expectSamePlace, PEAK, slidesIn } from './motion';
+import { END, endStopped, eventually, PEAK, slidesIn } from './motion';
 
 /**
  * Long enough that no slide is over before a story has read it, and a second between two rows that
@@ -76,18 +76,6 @@ export const leavingOf = (list: Element) => [
 ];
 export const nameOf = (row: Element) => row.textContent;
 
-/** Where rows are drawn, and the words in them. */
-export const placesOf = (rows: readonly HTMLElement[]) =>
-  new Map(
-    rows.map((row) => [
-      row,
-      {
-        row: row.getBoundingClientRect(),
-        title: row.querySelector('.flg-list-item-title')!.getBoundingClientRect(),
-      },
-    ]),
-  );
-
 /** One term of the length that a row is cut by: `45%`, or `- 1.2e-5px` in a `calc()`. */
 const TERM = /([+-]?) ?(-?[\d.]+(?:e[+-]?\d+)?)(px|%)/g;
 
@@ -128,20 +116,6 @@ export const expectNoneCovered = async (rows: readonly HTMLElement[], what: stri
         `${what}: ${nameOf(one)} and ${nameOf(other)}`,
       ).toBeLessThanOrEqual(1);
     }
-  }
-};
-
-/** Of each row of a list that was there before, whether it is where it was. */
-export const expectNotMovedYet = async (
-  rows: readonly HTMLElement[],
-  before: ReturnType<typeof placesOf>,
-  what: string,
-) => {
-  for (const [row, now] of placesOf(rows)) {
-    const was = before.get(row);
-    if (!was) continue;
-    await expectSamePlace(now.row, was.row, `${what}: ${nameOf(row)}`, 0.5);
-    await expectSamePlace(now.title, was.title, `${what}: the words of ${nameOf(row)}`, 0.5);
   }
 };
 

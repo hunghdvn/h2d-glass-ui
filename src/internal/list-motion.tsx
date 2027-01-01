@@ -40,7 +40,7 @@ interface Frame {
   scrollTop: number;
 }
 
-/** What `noteRows` writes down. All but `list` is for this file alone. */
+/** What `noteRows` writes down. All but `list` and `places` is for this file alone. */
 export interface NotedRows {
   list: HTMLElement;
   /**

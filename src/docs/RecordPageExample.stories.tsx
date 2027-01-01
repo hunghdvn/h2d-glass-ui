@@ -260,7 +260,11 @@ export const RecordPageDeleteAll: Story = {
   ),
   play: async ({ canvasElement }) => {
     const page = within(canvasElement);
-    const menus = () => Array.from(canvasElement.querySelectorAll<HTMLElement>('[data-activity]'));
+    // Without those of an activity that still fades: the next one is deleted before it is gone.
+    const menus = () =>
+      Array.from(
+        canvasElement.querySelectorAll<HTMLElement>('[data-activity]:not([data-flg-leaving] *)'),
+      );
     const deleteAt = async (at: number) => {
       menus()[at]!.focus();
       await userEvent.keyboard('{Enter}');
@@ -288,7 +292,11 @@ export const RecordPageDeleteAll: Story = {
       () => expect(document.activeElement).toBe(page.getByRole('textbox', { name: 'Ghi chú mới' })),
       WAIT,
     );
-    await expect(canvasElement.querySelectorAll('.flg-timeline-item')).toHaveLength(1);
+    // And once nothing fades any more, it is the only one.
+    await waitFor(
+      () => expect(canvasElement.querySelectorAll('.flg-timeline-item')).toHaveLength(1),
+      WAIT,
+    );
   },
 };
 

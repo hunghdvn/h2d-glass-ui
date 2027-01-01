@@ -244,13 +244,17 @@ function Activities() {
     setText('');
   };
   const shown = items.filter((one) => filter === 'all' || one.kind === filter);
-  const remove = (id: string) => {
-    const menus = Array.from(
-      listRef.current?.querySelectorAll<HTMLElement>('[data-activity]') ?? [],
+  // Without that of an activity that was just deleted: it still fades beside the list, and takes no
+  // focus.
+  const menus = () =>
+    Array.from(
+      listRef.current?.querySelectorAll<HTMLElement>('[data-activity]:not([data-flg-leaving] *)') ??
+        [],
     );
+  const remove = (id: string) => {
     focusAfter.current = Math.max(
       0,
-      menus.findIndex((menu) => menu.dataset.activity === id),
+      menus().findIndex((menu) => menu.dataset.activity === id),
     );
     setItems((all) => all.filter((one) => one.id !== id));
   };
@@ -258,10 +262,8 @@ function Activities() {
     const at = focusAfter.current;
     if (at === undefined) return;
     focusAfter.current = undefined;
-    const menus = Array.from(
-      listRef.current?.querySelectorAll<HTMLElement>('[data-activity]') ?? [],
-    );
-    (menus[Math.min(at, menus.length - 1)] ?? noteRef.current)?.focus();
+    const left = menus();
+    (left[Math.min(at, left.length - 1)] ?? noteRef.current)?.focus();
   }, [items]);
 
   return (

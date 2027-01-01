@@ -167,7 +167,7 @@ Một công cụ nội bộ `src/internal/list-motion.tsx`, dùng chung cho List
 
 ### 3.8 Hiệu năng
 
-- Chỉ chạy `translate`, `scale`, `transform` và `opacity`, trừ chiều cao mở gập, bề rộng của dấu chọn, nét của dấu ✓ (`stroke-dashoffset`, §3.7) và phần cắt của dòng vào, ra (`clip-path`, §3.6). Không bao giờ chạy `backdrop-filter`.
+- Chỉ chạy `translate`, `scale`, `transform` và `opacity`, trừ chiều cao mở gập, bề rộng của dấu chọn, nét của dấu ✓ (`stroke-dashoffset`, §3.7) và phần cắt của dòng vào, ra và của thẻ Kanban đang bay (`clip-path`, §3.6). Không bao giờ chạy `backdrop-filter`.
 - Chụp bản sao một Dialog 300 phần tử: ≤ 4 ms trong Chromium, đo và ghi vào PR của Plan B.
 - `KanbanPerf500` và phép đo 10.000 hàng của DataGrid giữ nguyên ngân sách; chạy lại ở Plan C.
 - Remote Desktop không đo tự động được. Chủ dự án xem bản dựng của mỗi plan trên trang docs trước khi merge.

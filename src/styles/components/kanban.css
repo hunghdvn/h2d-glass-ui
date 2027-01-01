@@ -872,6 +872,16 @@
     .flg-kanban-column {
       scroll-snap-align: center;
     }
+    /* Once a button of a column is scrolled into view, the row snaps to the column that is the
+       nearest to its middle by then, which is to be the one of the button: so most of that column
+       comes into view with its collapse button, which is at its far end, and a strip comes near the
+       middle. */
+    .flg-kanban-column-actions > [data-collapse] {
+      scroll-margin-left: 60cqi;
+    }
+    .flg-kanban-strip-button {
+      scroll-margin-inline: 35cqi;
+    }
   }
   /* While a card is dragged the row does not snap: snapping would pull back each step that the
      drag scrolls it by. Once the card is let go the row snaps to the nearest column again. */

@@ -83,10 +83,17 @@ interface BoardProps {
   asks?: boolean;
   /** Cards that nothing can be done with: Tab reaches none of them. */
   isReadOnly?: boolean;
+  /** Columns that collapse. */
+  isCollapsible?: boolean;
+  /** The name of one card that is 160px taller than the others. */
+  tall?: string;
   style?: CSSProperties;
 }
 
-/** A board with an app that moves its cards. Every card is a link, and takes the focus so. */
+/**
+ * A board with an app that moves its cards, and deletes the one that has the focus with the Delete
+ * key. Every card is a link, and takes the focus so.
+ */
 function Board({
   name = 'frame',
   start,
@@ -96,6 +103,8 @@ function Board({
   isFast,
   asks,
   isReadOnly,
+  isCollapsible,
+  tall,
   style,
 }: BoardProps) {
   const [lanes, setLanes] = useState(start);
@@ -122,9 +131,21 @@ function Board({
                   else setLanes((now) => after(now, move));
                 }
           }
+          onKeyDown={(event) => {
+            if (event.key !== 'Delete') return;
+            const gone = (event.target as Element).getAttribute('href')?.slice(1);
+            setLanes((now) =>
+              Object.fromEntries(
+                Object.entries(now).map(([title, names]) => [
+                  title,
+                  names.filter((one) => one !== gone),
+                ]),
+              ),
+            );
+          }}
         >
           {Object.entries(lanes).map(([title, names]) => (
-            <KanbanColumn key={title} value={title} title={title}>
+            <KanbanColumn key={title} value={title} title={title} collapsible={isCollapsible}>
               {names.map((one) => (
                 <KanbanCard
                   key={one}
@@ -132,7 +153,9 @@ function Board({
                   title={one}
                   href={isReadOnly ? undefined : `#${one}`}
                   description="A card"
-                />
+                >
+                  {one === tall ? <div style={{ height: 160 }} /> : null}
+                </KanbanCard>
               ))}
             </KanbanColumn>
           ))}
@@ -158,7 +181,7 @@ function Board({
 }
 
 /**
- * A board of each level: their columns are regions of the same names, which a page would not have.
+ * More boards than one: their columns are regions of the same names, which a page would not have.
  */
 const TWO_BOARDS = {
   a11y: { config: { rules: [{ id: 'landmark-unique', enabled: false }] } },
@@ -273,7 +296,7 @@ async function itemOfMenu(root: HTMLElement, title: string, name: string) {
   const menu = await within(root).findByRole('menu');
   await eventually(() => expect(menu.contains(document.activeElement)).toBe(true));
   for (const animation of slidesIn(root)) animation.finish();
-  return within(menu).getByRole('menuitemradio', { name: new RegExp(`^${name}`) });
+  return within(menu).getByText(name).closest<HTMLElement>('.flg-menu-item')!;
 }
 
 const TODO = { 'To do': ['a', 'b', 'c'], Doing: ['d', 'e'], Done: [] };
@@ -347,6 +370,14 @@ export const CardFliesZoomedAndOnAPhone: Story = {
 /** `a1`, `a2` and so on. */
 const many = (name: string, count: number) =>
   Array.from({ length: count }, (_, at) => `${name}${at + 1}`);
+
+/** So narrow a board shows one column, which it snaps to the middle, and the edges of two more. */
+const NARROW: CSSProperties = { width: 220 };
+/** A card that the app moves from the top of one column far down another. */
+const FAR = {
+  start: { A: ['a'], B: many('b', 20) },
+  next: { A: [], B: [...many('b', 20), 'a'] },
+};
 
 /** What is drawn of a copy: its box without what its `clip-path` cuts off. */
 function drawnOf(copy: HTMLElement) {
@@ -722,5 +753,176 @@ export const ColumnsOfFewCards: Story = {
     await settle();
     await expect(body.scrollHeight).toBeLessThanOrEqual(body.clientHeight + 1);
     await expect(body).not.toHaveAttribute('data-overflow');
+  },
+};
+
+/** What scrolls sideways or down to show a card, and how far each has scrolled. */
+const scrollsOf = (item: HTMLElement) => {
+  const scrolls: [Element, number, number][] = [];
+  for (let at = item.parentElement; at; at = at.parentElement) {
+    scrolls.push([at, at.scrollLeft, at.scrollTop]);
+  }
+  return scrolls;
+};
+const scrollBack = (scrolls: ReturnType<typeof scrollsOf>) => {
+  for (const [at, left, top] of scrolls) at.scrollTo({ left, top, behavior: 'instant' });
+};
+
+/**
+ * All has scrolled just as far as it takes to show the card, from `before`: as it would have with
+ * no card on its way. WebKit scrolls for a focus some milliseconds after it, so this waits for that
+ * before it ends what moves, and looks then.
+ */
+async function expectShown(
+  frame: HTMLElement,
+  title: string,
+  before: ReturnType<typeof scrollsOf>,
+  what: string,
+) {
+  await settle();
+  await finish(frame);
+  await settle();
+  const item = card(frame, title);
+  await staysInside(item, bodyOf(item.closest('section')!), 0, `${what}: the card`);
+  const at = scrollsOf(item).map(([, ...scrolled]) => scrolled);
+  scrollBack(before);
+  item.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  await expect(at, `${what}: how far all has scrolled`).toEqual(
+    scrollsOf(item).map(([, ...scrolled]) => scrolled),
+  );
+}
+
+/**
+ * The focus goes to the card under one that was deleted, which is still on its way up. The column
+ * scrolls to where that card stays, and where all of it is seen there, not at all. The same goes
+ * for a card that its menu moves within the column.
+ */
+export const FocusOnACardOnItsWay: Story = {
+  tags: ['no-visual'],
+  render: () => (
+    <div style={{ display: 'flex', gap: 16 }}>
+      <Board name="tall" height={420} start={{ A: many('a', 12) }} tall="a3" style={NARROW} />
+      <Board name="even" height={300} start={{ B: many('b', 12) }} style={NARROW} />
+      <Board name="menu" height={300} start={{ C: many('c', 12) }} style={NARROW} />
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    const real = await realUserEventFor('FocusOnACardOnItsWay: a key of a real keyboard');
+    if (!real) return;
+    for (const [name, gone, next] of [
+      ['tall', 'a3', 'a4'],
+      ['even', 'b4', 'b5'],
+    ] as const) {
+      const frame = canvas.getByTestId(name);
+      linkOf(card(frame, gone))!.focus();
+      await settle();
+      const before = scrollsOf(card(frame, next));
+      await real.keyboard('{Delete}');
+      await holdSlides(rootOf(frame), 0);
+      await expect(linkOf(card(rootOf(frame), next)), name).toHaveFocus();
+      await expectShown(frame, next, before, name);
+    }
+    const frame = canvas.getByTestId('menu');
+    const down = await itemOfMenu(rootOf(frame), 'c4', 'Move down');
+    const before = scrollsOf(card(frame, 'c4'));
+    down.click();
+    await holdSlides(rootOf(frame), 0);
+    await expect(linkOf(card(frame, 'c4'))).toHaveFocus();
+    await expectShown(frame, 'c4', before, 'the menu');
+  },
+};
+
+/**
+ * The column of what has the focus is in the middle of its row, where a board under 600px snaps one
+ * to, as on a phone.
+ */
+async function expectInTheMiddle(root: HTMLElement, what: string) {
+  const row = centreOf(root.querySelector('.flg-kanban-scroller')!);
+  const own = centreOf(document.activeElement!.closest('section')!);
+  await expect(Math.abs(own.x - row.x), `${what}: off the middle`).toBeLessThanOrEqual(1);
+}
+
+/**
+ * The app moves the card that has the focus to a place that is out of sight, as when a save fails
+ * and the card goes back. A column, the row of columns or the page scrolls there, and the card
+ * flies to where it is then: nothing jumps as it lands.
+ */
+export const FocusedCardFliesOutOfSight: Story = {
+  tags: ['no-visual'],
+  parameters: TWO_BOARDS,
+  render: () => (
+    <div style={{ display: 'flex', alignItems: 'start', gap: 16, height: 1800 }}>
+      <Board name="column" height={300} {...FAR} style={NARROW} />
+      <Board name="page" {...FAR} style={NARROW} />
+      <Board
+        name="row"
+        height={300}
+        start={{ A: ['a', 'b'], B: ['c'], C: ['d'] }}
+        next={{ A: ['b'], B: ['c'], C: ['d', 'a'] }}
+        style={NARROW}
+      />
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    const page = document.scrollingElement!;
+    for (const name of ['column', 'page', 'row']) {
+      const frame = canvas.getByTestId(name);
+      const root = rootOf(frame);
+      page.scrollTop = 0;
+      linkOf(card(root, 'a'))!.focus({ preventScroll: true });
+      await settle();
+      const before = scrollsOf(card(root, 'a'));
+      change(frame);
+      await holdSlides(root, 0);
+      await settle();
+      const [copy] = flying(root) as [HTMLElement];
+      await expect(linkOf(card(root, 'a')), name).toHaveFocus();
+      await expect(
+        scrollsOf(card(root, 'a')).map(([, ...scrolled]) => scrolled),
+        `${name}: something has scrolled`,
+      ).not.toEqual(before.map(([, ...scrolled]) => scrolled));
+      stopAt(slidesIn(root), END);
+      await expectSamePlace(box(copy), box(card(root, 'a')), `${name}: as it lands`, 0.5);
+      await finish(frame);
+      await expectInTheMiddle(root, name);
+    }
+    page.scrollTop = 0;
+  },
+};
+
+/**
+ * On a phone the row of columns has been scrolled away from what has the focus. When that goes, the
+ * focus goes to a button of its column, and the row to that column: not back to the one that was in
+ * the middle, nor to a strip between the two.
+ */
+export const FocusBringsItsColumnOnAPhone: Story = {
+  tags: ['no-visual'],
+  render: () => (
+    <Board
+      start={{ A: ['a'], B: ['b'], C: ['c'], D: ['d'] }}
+      next={{ A: [], B: ['b'], C: ['c'], D: ['d'] }}
+      isCollapsible
+      style={{ width: 358 }}
+    />
+  ),
+  play: async ({ canvas }) => {
+    const frame = canvas.getByTestId('frame');
+    const root = rootOf(frame);
+    const button = (name: string) => within(root).getByRole('button', { name });
+    const expectBrought = async (from: HTMLElement, act: () => void, to: string) => {
+      from.focus({ preventScroll: true });
+      column(root, 'D').scrollIntoView({ inline: 'center', block: 'nearest' });
+      await settle();
+      act();
+      await finish(frame);
+      await settle();
+      await expect(button(to)).toHaveFocus();
+      await expectInTheMiddle(root, to);
+    };
+    const collapse = button('Collapse B');
+    await expectBrought(collapse, () => collapse.click(), 'B, 1 card');
+    await expectBrought(linkOf(card(root, 'a'))!, () => change(frame), 'Collapse A');
+    const strip = button('B, 1 card');
+    await expectBrought(strip, () => strip.click(), 'Collapse B');
   },
 };

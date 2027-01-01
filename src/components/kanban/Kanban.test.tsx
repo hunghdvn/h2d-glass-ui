@@ -1340,6 +1340,96 @@ describe('focus', () => {
     expect(document.activeElement).toBe(within(container).getByRole('region', { name: 'A' }));
   });
 
+  it('scrolls what it gives the focus to into view itself, the whole card when it is one', () => {
+    // The browser may scroll for a focus some milliseconds after it, when cards are on their way
+    // already (WebKit). jsdom has no scrollIntoView: it is noted here.
+    const calls: [string, Element, unknown][] = [];
+    Element.prototype.scrollIntoView = function (this: Element, options?: unknown) {
+      calls.push(['scroll', this, options]);
+    };
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    onTestFinished(() => {
+      focus.mockRestore();
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    });
+    /** Changes the board, which gives the focus to `target` and shows `seen`. */
+    const expectShown = (change: () => void, target: () => HTMLElement, seen = target) => {
+      calls.length = 0;
+      focus.mockClear();
+      change();
+      expect(document.activeElement).toBe(target());
+      expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+      expect(calls).toEqual([['scroll', seen(), { block: 'nearest', inline: 'nearest' }]]);
+    };
+    const inner = (
+      <Kanban aria-label="Inner">
+        <KanbanColumn value="i" title="I" collapsible>
+          {links(['i1'])}
+        </KanbanColumn>
+      </Kanban>
+    );
+    const board = (a: string[], b: string[], isCollapsed = false) => (
+      <Kanban aria-label="Shown">
+        <KanbanColumn
+          value="a"
+          title="A"
+          collapsible
+          collapsed={isCollapsed}
+          onCollapsedChange={() => {}}
+        >
+          {links(a)}
+        </KanbanColumn>
+        <KanbanColumn value="b" title="B">
+          {links(b)}
+        </KanbanColumn>
+        <KanbanColumn value="c" title="C">
+          <KanbanCard value="around" title="around" href="#around">
+            {inner}
+          </KanbanCard>
+        </KanbanColumn>
+      </Kanban>
+    );
+    const { container, rerender } = render(board(['a1', 'a2'], ['b1']));
+    const on = within(container);
+    const link = (name: string) => on.getByRole('link', { name });
+    const cardOf = (name: string) => link(name).closest<HTMLElement>('li')!;
+    focusOn(link('a1'));
+    expectShown(
+      () => rerender(board(['a2'], ['b1'])),
+      () => link('a2'),
+      () => cardOf('a2'),
+    );
+    expectShown(
+      () => rerender(board([], ['b1', 'a2'])),
+      () => link('a2'),
+      () => cardOf('a2'),
+    );
+    expectShown(
+      () => rerender(board([], ['b1'])),
+      () => link('b1'),
+      () => cardOf('b1'),
+    );
+    expectShown(
+      () => rerender(board([], [])),
+      () => on.getByRole('region', { name: 'B' }),
+    );
+    focusOn(on.getByRole('button', { name: 'Collapse A' }));
+    expectShown(
+      () => rerender(board([], [], true)),
+      () => on.getByRole('button', { name: 'A, 0 cards' }),
+    );
+    expectShown(
+      () => rerender(board([], [], false)),
+      () => on.getByRole('button', { name: 'Collapse A' }),
+    );
+    // The button of a board inside a card: the button, not the card around that board.
+    focusOn(on.getByRole('button', { name: 'Collapse I' }));
+    expectShown(
+      () => fireEvent.click(on.getByRole('button', { name: 'Collapse I' })),
+      () => on.getByRole('button', { name: 'I, 1 card' }),
+    );
+  });
+
   it('leaves the focus on the page when it had left the board before the card went', async () => {
     const board = (ids: string[]) => (
       <Kanban aria-label="Away">

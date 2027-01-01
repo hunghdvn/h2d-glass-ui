@@ -15,7 +15,7 @@ import type { ButtonHTMLAttributes, HTMLAttributes, KeyboardEvent } from 'react'
 import { composeEventHandlers } from '../../internal/compose-event-handlers';
 import { scaleOfPanel } from '../../internal/layout-scale';
 import { mergeRefs } from '../../internal/merge-refs';
-import { ended, play } from '../../internal/motion';
+import { ended, enterFrom } from '../../internal/motion';
 import { px } from '../../internal/number';
 import { focusNext } from '../../internal/roving';
 import type { Orientation } from '../../internal/roving';
@@ -125,10 +125,7 @@ function slideIn(tab: HTMLElement, after: boolean, vertical: boolean): Animation
   const panel = root.getElementById?.(tab.getAttribute('aria-controls') ?? '');
   if (!panel) return null;
   const shift = `calc(${after ? 1.6 : -1.6} * var(--flg-motion-shift))`;
-  // No end: that is the panel's own place and opacity, which the app may have set. The start has to
-  // say that it is one, as a keyframe that is alone is taken for the end.
-  const start = { offset: 0, opacity: 0, translate: vertical ? `0 ${shift}` : `${shift} 0` };
-  return play(panel, [start], { easing: 'spring' });
+  return enterFrom(panel, vertical ? `0 ${shift}` : `${shift} 0`);
 }
 
 /**

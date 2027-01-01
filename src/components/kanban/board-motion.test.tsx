@@ -156,7 +156,8 @@ const THEME = {
   '--flg-duration-exit': '180ms',
   '--flg-stagger': '26ms',
   '--flg-ease': 'ease',
-  '--flg-ease-spring': 'linear(0, 1)',
+  '--flg-ease-spring': 'linear(0, 1.1, 1)',
+  '--flg-ease-spring-fade': 'linear(0, 1, 1)',
   '--flg-ease-exit': 'ease-in',
 } as CSSProperties;
 

@@ -8,7 +8,7 @@ import { Component } from 'react';
 import type { ReactNode } from 'react';
 import { zoomOf } from './layout-scale';
 import { pictureOf, putBeside, strip } from './leaving';
-import { ended, msOf, play } from './motion';
+import { ended, enterFrames, msOf, play } from './motion';
 
 /** The rows of a longer list do not move: to measure them all would hold the page up. */
 const MOST_ROWS = 200;
@@ -80,6 +80,8 @@ type Timing = KeyframeAnimationOptions;
 /** How the theme around a list moves things: what `animate` takes. */
 interface Theme {
   slide: Timing;
+  /** As `slide`, for the opacity of what comes, which may not pass its end. */
+  appear: Timing;
   fade: Timing;
   /** Milliseconds between two rows that come. */
   stagger: number;
@@ -92,18 +94,23 @@ function themeOf(list: HTMLElement): Theme | null {
   const read = (name: string) => style.getPropertyValue(name);
   const duration = msOf(read('--flg-duration-normal'));
   if (duration === 0) return null;
-  const exit = 1.3 * msOf(read('--flg-duration-exit'));
-  const slide: Timing = { duration, easing: read('--flg-ease-spring'), fill: 'backwards' };
-  const fade: Timing = { duration: exit, easing: read('--flg-ease-exit'), fill: 'forwards' };
-  try {
+  const timing = (curve: string, fill: FillMode = 'backwards', time = duration): Timing => {
+    const one: Timing = { duration: time, easing: read(curve), fill };
     // What `animate` would throw for, as a curve that the engine cannot read, asked before the first
     // row moves: the change then shows without moving.
-    new KeyframeEffect(null, null, slide);
-    new KeyframeEffect(null, null, fade);
+    new KeyframeEffect(null, null, one);
+    return one;
+  };
+  try {
+    return {
+      slide: timing('--flg-ease-spring'),
+      appear: timing('--flg-ease-spring-fade'),
+      fade: timing('--flg-ease-exit', 'forwards', 1.3 * msOf(read('--flg-duration-exit'))),
+      stagger: msOf(read('--flg-stagger')),
+    };
   } catch {
     return null;
   }
-  return { slide, fade, stagger: msOf(read('--flg-stagger')) };
 }
 
 /** How the rows are drawn. One that is not, as with `hidden`, has no place, and is not among them. */
@@ -487,8 +494,8 @@ export function slideRows(
       if (!from) {
         if (enters?.(row) === false) continue;
         // Only what fades waits for its turn. The rows under a new one do not wait to move down.
-        const timing = { ...theme.slide, delay: uncovered++ * theme.stagger };
-        if (fades?.(row) !== false) row.animate([{ opacity: 0 }, {}], timing);
+        const delay = uncovered++ * theme.stagger;
+        if (fades?.(row) !== false) row.animate([{ opacity: 0 }, {}], { ...theme.appear, delay });
       }
       // A thousandth of the way back from `over` to how far apart the two edges were at the start: the
       // bottom of this row, and the top of the one under it, which opens in the gap if it is new. A
@@ -523,10 +530,14 @@ export function enterRows(list: HTMLElement, rows: readonly HTMLElement[]): void
   const view = viewOf(list);
   const seen = rows.filter((row) => isSeen(row.getBoundingClientRect(), view));
   const running = seen.slice(0, MOST_MOVING).map((row, index) => {
-    const frames = [{ opacity: 0, translate: '0 var(--flg-motion-shift)' }, { translate: '0 0' }];
+    const frames = enterFrames(
+      '0 var(--flg-motion-shift)',
+      theme.slide.easing!,
+      theme.appear.easing!,
+    );
     // A long list is there soon enough: those further down come together.
     const delay = Math.min(index, 8) * theme.stagger;
-    const move = row.animate(frames, { ...theme.slide, delay });
+    const move = row.animate(frames, { ...theme.slide, easing: 'linear', delay });
     setMove(row, move);
     return move;
   });

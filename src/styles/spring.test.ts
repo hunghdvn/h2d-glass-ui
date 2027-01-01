@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest';
 // The curve of `--flg-ease-spring` passes its end, so only what may do that runs on it: a place and
 // a size. An `opacity` may not. Chromium draws one above 1 as 1, and Firefox as colours that are
 // not there (spec phase 10 §3.1): its computed value is 1 in both, so no story sees it. It has
-// `--flg-ease-spring-fade`. The check is on the stylesheets.
+// `--flg-ease-spring-fade`. The check is on the stylesheets; that of the scripts is in
+// `tests/fake-animations.ts`.
 
 const STYLES = resolve(process.cwd(), 'src/styles');
 /** What may pass its end. */

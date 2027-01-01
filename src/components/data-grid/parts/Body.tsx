@@ -1,7 +1,7 @@
 import { useCallback, useContext, useMemo, useRef } from 'react';
 import type { ReactElement, RefObject } from 'react';
 import { ListMotion } from '../../../internal/list-motion';
-import { play } from '../../../internal/motion';
+import { enterFrom } from '../../../internal/motion';
 import { useIsoLayoutEffect } from '../../../internal/use-iso-layout-effect';
 import { useWriteOnCommit } from '../../../internal/use-write-on-commit';
 import { EditContext, EditMarksContext, EditViewContext } from '../edit-context';
@@ -56,13 +56,8 @@ function useDetailMotion(
         `[id="${detailId(flat.key)}"] .flg-data-grid-detail-content`,
       );
       if (!content) continue;
-      const motion = play(
-        content,
-        [{ opacity: 0, translate: '0 calc(-1 * var(--flg-motion-shift))' }, { translate: '0 0' }],
-        { easing: 'spring' },
-      );
       // Reduced motion, or an engine that cannot: the same for every one of them.
-      if (!motion) return;
+      if (!enterFrom(content, '0 calc(-1 * var(--flg-motion-shift))')) return;
     }
   }, [bodyRef, rows, expandedRows, detailId]);
   // An `<Activity>` that shows the grid again opens nothing.

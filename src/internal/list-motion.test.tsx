@@ -189,6 +189,7 @@ const THEME = {
   '--flg-duration-exit': '180ms',
   '--flg-stagger': '26ms',
   '--flg-ease-spring': 'linear(0, 1.1, 1)',
+  '--flg-ease-spring-fade': 'linear(0, 1, 1)',
   '--flg-ease-exit': 'cubic-bezier(0.4, 0, 1, 1)',
 } as CSSProperties;
 
@@ -497,7 +498,11 @@ describe('a list whose rows slide', () => {
       ['7', [{ opacity: 0 }, {}]],
     ]);
     expect(fades.map(({ options }) => options.delay)).toEqual([0, 26]);
-    expect(fades[0]!.options).toMatchObject({ duration: 300, fill: 'backwards' });
+    expect(fades[0]!.options).toMatchObject({
+      duration: 300,
+      easing: 'linear(0, 1, 1)',
+      fill: 'backwards',
+    });
     expect(come).toHaveLength(4);
     expect(shells()).toEqual([]);
   });
@@ -1677,7 +1682,7 @@ describe('a list whose rows slide', () => {
     });
   });
 
-  it.each(['--flg-ease-spring', '--flg-ease-exit'])(
+  it.each(['--flg-ease-spring', '--flg-ease-spring-fade', '--flg-ease-exit'])(
     'shows the change without moving when the engine cannot read %s',
     async (name) => {
       // It throws, for `animate` as well.
@@ -1767,10 +1772,14 @@ describe('a list whose rows slide', () => {
       // Those that are seen.
       expect(ran().map(({ row }) => row)).toEqual(upTo(11).map(String));
       expect(ran()[0]!.frames).toEqual([
-        { opacity: 0, translate: '0 var(--flg-motion-shift)' },
-        { translate: '0 0' },
+        { offset: 0, opacity: 0, easing: 'linear(0, 1, 1)' },
+        { offset: 0, translate: '0 var(--flg-motion-shift)', easing: 'linear(0, 1.1, 1)' },
       ]);
-      expect(ran()[0]!.options).toMatchObject({ duration: 300, fill: 'backwards' });
+      expect(ran()[0]!.options).toMatchObject({
+        duration: 300,
+        easing: 'linear',
+        fill: 'backwards',
+      });
       const delays = ran().map(({ options }) => options.delay);
       expect(delays).toEqual([0, 26, 52, 78, 104, 130, 156, 182, 208, 208, 208]);
       // They start below their places.

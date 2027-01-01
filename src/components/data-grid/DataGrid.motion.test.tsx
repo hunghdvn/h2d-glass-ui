@@ -67,7 +67,8 @@ const THEME = {
   '--flg-duration-normal': '300ms',
   '--flg-duration-exit': '180ms',
   '--flg-stagger': '26ms',
-  '--flg-ease-spring': 'linear(0, 1)',
+  '--flg-ease-spring': 'linear(0, 1.1, 1)',
+  '--flg-ease-spring-fade': 'linear(0, 1, 1)',
 } as CSSProperties;
 
 type OrdersProps = Partial<DataGridProps<Order>>;
@@ -748,8 +749,8 @@ describe('the rows of a DataGrid that take the place of the skeleton', () => {
     expect(ran().map(({ row }) => nameOf(row))).toEqual(upTo(12).map(({ id }) => id));
     for (const { frames } of ran()) {
       expect(frames).toEqual([
-        { opacity: 0, translate: '0 var(--flg-motion-shift)' },
-        { translate: '0 0' },
+        { offset: 0, opacity: 0, easing: 'linear(0, 1, 1)' },
+        { offset: 0, translate: '0 var(--flg-motion-shift)', easing: 'linear(0, 1.1, 1)' },
       ]);
     }
     expect(ran().map(({ options }) => options.delay)).toEqual([

@@ -1,23 +1,25 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fakeAnimations } from '../../tests/fake-animations';
 import { growIn, msOf, play, pop, staggerIn } from './motion';
 
 const FRAMES = [{ scale: '1' }, { scale: '2' }];
+let web: ReturnType<typeof fakeAnimations>;
 let animate: ReturnType<typeof vi.fn>;
 
-// jsdom has no Web Animations, so the method is put on for each test and taken off again.
 beforeEach(() => {
-  animate = vi.fn(() => ({}));
-  Element.prototype.animate = animate as unknown as Element['animate'];
+  web = fakeAnimations();
+  animate = web.animate as unknown as typeof animate;
 });
 afterEach(() => {
-  delete (Element.prototype as { animate?: unknown }).animate;
+  web.remove();
   document.body.replaceChildren();
 });
 
 function themed(duration = '300ms') {
   const el = document.body.appendChild(document.createElement('div'));
   el.style.setProperty('--flg-duration-normal', duration);
-  el.style.setProperty('--flg-ease-spring', 'linear(0, 1)');
+  el.style.setProperty('--flg-ease-spring', 'linear(0, 1.1, 1)');
+  el.style.setProperty('--flg-ease-spring-fade', 'linear(0, 1, 1)');
   return el;
 }
 
@@ -59,7 +61,7 @@ describe('play', () => {
     expect(animate).toHaveBeenCalledWith(FRAMES, {
       duration: 300,
       delay: 0,
-      easing: 'linear(0, 1)',
+      easing: 'linear(0, 1.1, 1)',
       fill: 'backwards',
     });
   });
@@ -108,7 +110,7 @@ describe('pop and growIn', () => {
     growIn(themed());
     expect(animate).toHaveBeenCalledWith(
       [{ scale: 'var(--flg-press-scale)' }, { scale: '1' }],
-      expect.objectContaining({ easing: 'linear(0, 1)' }),
+      expect.objectContaining({ easing: 'linear(0, 1.1, 1)' }),
     );
   });
 
@@ -172,10 +174,13 @@ describe('staggerIn', () => {
     staggerIn(panel);
     expect(animated()).toEqual(items.slice(0, 8));
     delays().forEach((delay, at) => expect(delay).toBeCloseTo(at * 18.2));
-    // No opacity at the end: a disabled item ends at the dimmed one of its own.
+    // Nothing at the end: a disabled item ends at the dimmed opacity of its own.
     expect(animate).toHaveBeenCalledWith(
-      [{ opacity: 0, translate: '0 var(--flg-motion-shift)' }, { translate: '0 0' }],
-      expect.objectContaining({ easing: 'linear(0, 1)', fill: 'backwards' }),
+      [
+        { offset: 0, opacity: 0, easing: 'linear(0, 1, 1)' },
+        { offset: 0, translate: '0 var(--flg-motion-shift)', easing: 'linear(0, 1.1, 1)' },
+      ],
+      expect.objectContaining({ easing: 'linear', fill: 'backwards' }),
     );
   });
 

@@ -809,7 +809,11 @@ describe('Tabs that move', () => {
   });
 
   const themeOf = (duration: string) =>
-    ({ '--flg-duration-normal': duration, '--flg-ease-spring': 'linear(0, 1)' }) as CSSProperties;
+    ({
+      '--flg-duration-normal': duration,
+      '--flg-ease-spring': 'linear(0, 1.1, 1)',
+      '--flg-ease-spring-fade': 'linear(0, 1, 1)',
+    }) as CSSProperties;
   const moving = themeOf('300ms');
   /** Renders the example with this theme, and puts its tabs side by side, 100px each. */
   function show(props: Omit<TabsProps, 'children'>, theme = moving) {
@@ -833,13 +837,18 @@ describe('Tabs that move', () => {
       unmount: view.unmount,
     };
   }
-  /** What was animated, and how it starts. */
+  /** What was animated, and how. */
   const moves = () =>
     motion.animate.mock.calls.map(([frames, options], index) => ({
       what: motion.animate.mock.contexts[index],
       part: options.pseudoElement,
-      from: frames[0],
+      frames,
     }));
+  /** A panel comes from there and from nothing, and has no end: that is its own place. */
+  const panelFrom = (translate: string) => [
+    { offset: 0, opacity: 0, easing: 'linear(0, 1, 1)' },
+    { offset: 0, translate, easing: 'linear(0, 1.1, 1)' },
+  ];
 
   it('slides the bar to the new tab, and its panel in from the side of the tab', () => {
     const { select } = show({});
@@ -850,34 +859,31 @@ describe('Tabs that move', () => {
       {
         what: tab('Settings'),
         part: '::after',
-        from: { translate: '-300px 0px', width: '0px' },
+        frames: [
+          { translate: '-300px 0px', width: '0px' },
+          { translate: '0 0', width: '0px' },
+        ],
       },
       {
         what: screen.getByRole('tabpanel', { name: 'Settings' }),
         part: undefined,
-        from: { offset: 0, opacity: 0, translate: 'calc(1.6 * var(--flg-motion-shift)) 0' },
+        frames: panelFrom('calc(1.6 * var(--flg-motion-shift)) 0'),
       },
     ]);
     select('members');
     expect(moves()[3]).toEqual({
       what: screen.getByRole('tabpanel', { name: 'Members' }),
       part: undefined,
-      from: { offset: 0, opacity: 0, translate: 'calc(-1.6 * var(--flg-motion-shift)) 0' },
+      frames: panelFrom('calc(-1.6 * var(--flg-motion-shift)) 0'),
     });
   });
 
   it('brings the panel in from above or below when the tabs are in a column', () => {
     const { select } = show({ orientation: 'vertical' });
     select('settings');
-    expect(moves()[1]?.from?.translate).toBe('0 calc(1.6 * var(--flg-motion-shift))');
+    expect(moves()[1]?.frames).toEqual(panelFrom('0 calc(1.6 * var(--flg-motion-shift))'));
     select('overview');
-    expect(moves()[3]?.from?.translate).toBe('0 calc(-1.6 * var(--flg-motion-shift))');
-  });
-
-  it('leaves the end of the way to the panel, which may have a place of its own', () => {
-    const { select } = show({});
-    select('settings');
-    expect(motion.animate.mock.calls[1]![0]).toHaveLength(1);
+    expect(moves()[3]?.frames).toEqual(panelFrom('0 calc(-1.6 * var(--flg-motion-shift))'));
   });
 
   it('is marked until the last of what moves in it has ended', async () => {

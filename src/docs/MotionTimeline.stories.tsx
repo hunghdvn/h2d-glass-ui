@@ -17,6 +17,7 @@ import {
   DropdownMenuTrigger,
 } from '../components/dropdown-menu/DropdownMenu';
 import { MenuItem } from '../components/menu/Menu';
+import { Button } from '../components/button/Button';
 import { Timeline, TimelineItem } from '../components/timeline/Timeline';
 import type { TimelineProps } from '../components/timeline/Timeline';
 
@@ -34,8 +35,8 @@ type Story = StoryObj<typeof meta>;
 const VARIANTS = ['rail', 'gutter', 'cards'] as const;
 type Variant = (typeof VARIANTS)[number];
 
-/** An event: its title, and when it was. */
-type Event = readonly [title: string, time: string];
+/** An event: its title, when it was, and what is at the end of its item. */
+type Event = readonly [title: string, time: string, end?: string];
 
 const LEAD: Event = ['Lead', '2026-11-15T08:00:00Z'];
 const CHAT: Event = ['Chat', '2026-11-14T11:30:00Z'];
@@ -44,6 +45,8 @@ const MAIL: Event = ['Mail', '2026-11-14T09:15:00Z'];
 const NOTE: Event = ['Note', '2026-11-13T16:20:00Z'];
 const VISIT: Event = ['Visit', '2026-11-12T11:05:00Z'];
 const DEAL: Event = ['Deal', '2026-11-12T08:30:00Z'];
+const OFFER: Event = ['Offer', '2026-11-13T09:00:00Z', 'Open'];
+const FAIR: Event = ['Fair', '2026-11-13'];
 /** The same item two days earlier, between the same neighbours. */
 const OLDER_MAIL: Event = ['Mail', '2026-11-12T12:00:00Z'];
 
@@ -94,12 +97,13 @@ interface ActivityProps extends Omit<TimelineProps, 'children'> {
 const Activity = ({ events, width, ...props }: ActivityProps) => (
   <div style={{ width }}>
     <Timeline now="2026-11-14T12:00:00Z" timeZone="UTC" {...props}>
-      {events.map(([title, time]) => (
+      {events.map(([title, time, end]) => (
         <TimelineItem
           key={title}
           title={title}
           time={time}
           meta="Ada Lovelace"
+          end={end && <Button size="sm">{end}</Button>}
           // In `cards`, the mark of this tone glows.
           tone={title === 'Call' ? 'accent' : undefined}
         >
@@ -390,6 +394,59 @@ export const TimelineRowGoesFromItsMenu: Story = {
         await finish(frame);
         await expect({ looks: looks(), below: below() }, `${what}, at last`).toEqual(first);
       }
+    }
+  },
+};
+
+/** The only item with something at its end goes, and then the only one that has a date for a time. */
+const ONLY_ONES: readonly (readonly Event[])[] = [
+  [CALL, MAIL, NOTE, OFFER, FAIR, DEAL],
+  [CALL, MAIL, NOTE, FAIR, DEAL],
+  [CALL, MAIL, NOTE, DEAL],
+];
+
+/**
+ * The columns of all the items go by what the items hold: one for what is at their ends, and a wider
+ * one for the times when one of those is a date. The item that it was for keeps it as it goes, and the
+ * others have it no more.
+ */
+export const TimelineRowKeepsItsColumns: Story = {
+  tags: ['no-visual'],
+  render: () => (
+    <Changing steps={ONLY_ONES}>
+      {(events) => (
+        <div style={{ display: 'flex', gap: 32, height: 900 }}>
+          <Activity aria-label="wide" variant="cards" events={events} width={560} />
+          <Activity aria-label="narrow" variant="cards" events={events} width={300} />
+          <Activity
+            aria-label="times"
+            variant="gutter"
+            timeFormat="time"
+            events={events}
+            width={300}
+          />
+        </div>
+      )}
+    </Changing>
+  ),
+  play: async ({ canvas }) => {
+    const frame = canvas.getByTestId('frame');
+    const lists = canvas.getAllByRole('list');
+    for (const gone of ['Offer', 'Fair']) {
+      const before = lists.map((list) => new Map(rowsOf(list).map((row) => [row, drawn(row)])));
+      const had = lists.map((list) => [list.dataset.hasEnd, list.dataset.dates]);
+      change(frame);
+      await holdSlides(frame, 0);
+      for (const [index, list] of lists.entries()) {
+        const what = `${list.ariaLabel}: ${gone}, at first`;
+        const leaving = leavingOf(list);
+        await expect(leaving.map(nameOf), what).toEqual([gone]);
+        const then = before[index]!.get(leaving[0]!)!;
+        await expect(differences(drawn(leaving[0]!), then, true), what).toEqual([]);
+      }
+      // The others have another column by now, or this would say nothing.
+      await expect(lists.map((list) => [list.dataset.hasEnd, list.dataset.dates])).not.toEqual(had);
+      await finish(frame);
     }
   },
 };

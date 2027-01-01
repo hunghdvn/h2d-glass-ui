@@ -43,6 +43,11 @@ interface Frame {
 /** What `noteRows` writes down. All but `list` is for this file alone. */
 export interface NotedRows {
   list: HTMLElement;
+  /**
+   * The list with nothing in it. The change may give the list other attributes too, as when no row
+   * needs a column any more, and those that go are still laid out by these.
+   */
+  bare: HTMLElement;
   /** Every row that it had, drawn or not. */
   was: readonly HTMLElement[];
   /** Where the list was, in the window. */
@@ -157,6 +162,7 @@ export function noteRows(list: HTMLElement, rows: readonly HTMLElement[]): Noted
   }
   return {
     list,
+    bare: list.cloneNode() as HTMLElement,
     was: rows,
     box: list.getBoundingClientRect(),
     places: seenOf(rows),
@@ -298,7 +304,7 @@ function hold({ scrollers, fits }: View, running: Animation[]): void {
  */
 function putBack(
   rows: HTMLElement[],
-  { list, was, box: old, parents, places }: NotedRows,
+  { list, bare, was, box: old, parents, places }: NotedRows,
   box: DOMRect,
   { edges }: View,
   px: (length: number) => string,
@@ -307,7 +313,7 @@ function putBack(
   const copyOf = (element: HTMLElement): HTMLElement => {
     let copy = copies.get(element);
     if (!copy) {
-      copy = element.cloneNode() as HTMLElement;
+      copy = element === list ? bare : (element.cloneNode() as HTMLElement);
       strip(copy);
       copy.setAttribute('data-flg-shell', '');
       copy.removeAttribute(SLIDING);

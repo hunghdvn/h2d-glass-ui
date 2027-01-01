@@ -230,7 +230,13 @@ describe('a list whose rows slide', () => {
         rowsOf={(list) => [...list.children] as HTMLElement[]}
         {...(options && { options })}
       >
-        <ul ref={ref} id="list" className="rows" style={{ ...THEME, ...theme }}>
+        <ul
+          ref={ref}
+          id="list"
+          className="rows"
+          data-count={ids.length}
+          style={{ ...THEME, ...theme }}
+        >
           {ids.map((id) => (
             <li key={id} id={`row-${id}`}>
               <input name="note" aria-label={`Note ${id}`} />
@@ -393,6 +399,14 @@ describe('a list whose rows slide', () => {
     for (const one of copy().querySelectorAll(':scope > [data-flg-shell]')) {
       expect(one.outerHTML).toBe('<div data-flg-shell=""></div>');
     }
+  });
+
+  it('draws a row that goes by what the list said of itself when it had it', async () => {
+    const { list, change } = show([1, 2, 3]);
+    await change([1, 2]);
+    // As a list that has a column for as long as one of its rows needs it.
+    expect(list).toHaveAttribute('data-count', '2');
+    expect(copy()).toHaveAttribute('data-count', '3');
   });
 
   it('takes a row that goes along with the next one that stays, or with the end', async () => {

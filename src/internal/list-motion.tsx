@@ -42,7 +42,7 @@ export interface NotedRows {
   places: SeenRows;
   /** What each row was in, and each group around it, up to the list. */
   parents: Map<HTMLElement, HTMLElement>;
-  /** How far down all that moves the list along was scrolled, as in `View`. */
+  /** How far all that moves the list along was scrolled, as in `View`. */
   scrolled: number;
   /** Whether a row was on its way already. */
   moving: boolean;
@@ -180,9 +180,9 @@ interface View {
   /** Whether the first of them has nothing to scroll. Of the page, nobody asks that. */
   fits?: boolean;
   /**
-   * How far down all that moves the list along is scrolled, in the pixels of the window. The page
-   * behind a dialog or a stuck sidebar does not. (A sticky box that is not stuck does move: its rows
-   * then go along with the page at once, as they do without motion.)
+   * How far all that moves the list along is scrolled, added up: it says whether something has. The
+   * page behind a dialog or a stuck sidebar does not move it. (A sticky box that is not stuck does
+   * move: its rows then go along with the page at once, as they do without motion.)
    */
   scrolled: number;
 }
@@ -198,11 +198,7 @@ function viewOf(list: HTMLElement, height = 0): View {
   let isStuck = false;
   for (let node: HTMLElement | null = list; node; node = node.parentElement) {
     const { overflowY, position } = getComputedStyle(node);
-    const { scrollTop } = node;
-    // What scrolls counts in the pixels of its own zoom, but for the page, whatever its zoom is.
-    if (scrollTop !== 0 && node !== list && !isStuck) {
-      view.scrolled += scrollTop * (node === documentElement ? 1 : zoomOf(node));
-    }
+    if (node !== list && !isStuck) view.scrolled += node.scrollTop;
     isStuck ||= position === 'sticky';
     const isPage = node.contains(body);
     const held = node.getAttribute(SLIDING);
@@ -376,10 +372,12 @@ export function slideRows(
   // browser work the whole list out again.
   const box = list.getBoundingClientRect();
   const view = viewOf(list, noted.box.height);
-  // The rows are where they were in the list, wherever that has gone on the page. But when what is
-  // around it has scrolled in this change, as back from its end when a row has gone, they start from
-  // where they were in the window.
-  const down = box.y - noted.box.y - noted.scrolled + view.scrolled;
+  // When nothing around the list has scrolled in this change, the rows go along with the list at once,
+  // wherever that has gone, and start from where they were in it. When something has, they start from
+  // where they were in the window: the browser scrolls by as much as what is above the list has got
+  // higher or lower, so that nobody sees the list move, and back from its end when a row has gone. At
+  // its end or its start it may do only a part of that, and the rows slide by what is left.
+  const down = view.scrolled === noted.scrolled ? box.y - noted.box.y : 0;
   for (const place of places.values()) {
     place.x += box.x - noted.box.x;
     place.y += down;

@@ -896,10 +896,41 @@ describe('a list whose rows slide', () => {
     it('counts the scrolling of the page as well', async () => {
       const { change } = show([1, 2, 3, 4, 5]);
       document.documentElement.scrollTop = 60;
-      const changed = change([1, 2, 4, 5]);
+      const changed = change([1, 2, 4, 5], 52);
       document.documentElement.scrollTop = 8;
       await changed;
       expect(starts()).toEqual({ 1: '0px -52px', 2: '0px -52px' });
+    });
+
+    describe('with something above the list that changes in the same commit, and the page', () => {
+      const closing = { 4: '0px 52px', 5: '0px 52px' };
+      const back = { 1: '0px -52px', 2: '0px -52px' };
+      it.each([
+        // Where the list is in the window and how far the page is scrolled, before and after.
+        ['higher, makes up for all of it', [100, 500], [100, 580], closing],
+        ['higher, makes up for a part, as it came to its end', [100, 500], [152, 528], back],
+        ['higher, scrolls back from its end', [100, 500], [152, 468], back],
+        ['lower, makes up for all of it', [100, 500], [100, 420], closing],
+        ['lower, makes up for more, back from its end', [100, 500], [152, 368], back],
+        ['not at all, scrolls back from its end', [100, 500], [152, 448], back],
+        // A part of the 80px only: all that is seen is 50px higher after it, and slides there.
+        [
+          'lower, makes up for a part, as it came to its start',
+          [100, 30],
+          [50, 0],
+          { 1: '0px 50px', 2: '0px 50px', 4: '0px 102px', 5: '0px 102px' },
+        ],
+        // The rows go along with the list, as all that is around it does.
+        ['higher, scrolls by nothing', [100, 0], [180, 0], closing],
+        ['lower, scrolls by nothing', [180, 0], [100, 0], closing],
+      ] as const)('%s', async (_, before, after, from) => {
+        const { change } = show([1, 2, 3, 4, 5], {}, before[0]);
+        document.documentElement.scrollTop = before[1];
+        const changed = change([1, 2, 4, 5], after[0]);
+        document.documentElement.scrollTop = after[1];
+        await changed;
+        expect(starts()).toEqual(from);
+      });
     });
 
     it('counts what the page scrolls in the pixels of the window, however it is zoomed', async () => {
@@ -908,7 +939,7 @@ describe('a list whose rows slide', () => {
       try {
         const { change } = show([1, 2, 3, 4, 5]);
         root.scrollTop = 60;
-        const changed = change([1, 2, 4, 5]);
+        const changed = change([1, 2, 4, 5], 50);
         root.scrollTop = 10;
         await changed;
         // 50px in the window, which are 40 of the list.
@@ -1194,8 +1225,8 @@ describe('a list whose rows slide', () => {
       size(container, 156, 520);
       const { rerender } = render(<Rows ids={upTo(10)} />, { container });
       const list = container.querySelector('ul')!;
-      const change = async (ids: readonly number[]) => {
-        layOut(list, -52);
+      const change = async (ids: readonly number[], top = -52) => {
+        layOut(list, top);
         rerender(<Rows ids={ids} />);
         layOut(list, -52);
         await settled();
@@ -1209,10 +1240,13 @@ describe('a list whose rows slide', () => {
 
       // Unlike the page, it scrolls in the pixels of its own zoom: 26 of them are a row of 52.
       container.style.zoom = '2';
-      container.scrollTop = 26;
+      container.scrollTop = 52;
       fake.animate.mockClear();
-      const changed = change(upTo(10).filter((id) => id !== 6 && id !== 2 && id !== 3));
-      container.scrollTop = 0;
+      const changed = change(
+        upTo(10).filter((id) => id !== 6 && id !== 2 && id !== 3),
+        -104,
+      );
+      container.scrollTop = 26;
       await changed;
       // Those under the one that went are where they were, and the first is above what is seen.
       expect(starts()).toEqual({ 1: '0px -26px' });
@@ -1308,7 +1342,7 @@ describe('a list whose rows slide', () => {
       const scroller = container.querySelector('section')!;
       put(scroller, 0, 0, 340, 600);
       scroller.scrollTop = 100;
-      const changed = change([1, 2, 4, 5]);
+      const changed = change([1, 2, 4, 5], 25);
       // 20px of its own are 25 in the window, and so are those of a `translate`.
       scroller.scrollTop = 80;
       await changed;

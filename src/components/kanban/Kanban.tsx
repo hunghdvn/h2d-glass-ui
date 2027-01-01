@@ -297,6 +297,10 @@ export const Kanban = forwardRef<HTMLDivElement, KanbanProps>(function Kanban(
       }
       spaceInDrag.current = false;
     }
+    // From wherever it is on the board, the browser takes the focus on with it, and scrolls to
+    // where it finds that drawn: the cards that are still on their way are put in their places
+    // first.
+    if (event.key === 'Tab') motionRef.current?.rest();
     if (menu.onKeyDown(event)) return;
     if (event.defaultPrevented || event.nativeEvent.isComposing) return;
     // The move keys: the modifier of the platform (⌘ on Apple systems, else Control) and Shift
@@ -324,7 +328,7 @@ export const Kanban = forwardRef<HTMLDivElement, KanbanProps>(function Kanban(
     const at = pointOf(root, event.target);
     if (at === null) return;
     // What is beside a card, and where the browser scrolls to for the focus, goes by where the
-    // cards are drawn: those that are still on their way are put in their places first.
+    // cards are drawn, as for Tab.
     if (NAV_KEYS.includes(event.key)) motionRef.current?.rest();
     let target: NavPoint | null;
     if (at.card !== null) {

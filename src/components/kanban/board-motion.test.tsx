@@ -798,6 +798,26 @@ describe('the other cards', () => {
     }
     expect(copies()).toEqual([]);
   });
+
+  it.each([
+    ['a card', () => item('n2').querySelector('a')!, {}],
+    ['a card, going back', () => item('n2').querySelector('a')!, { shiftKey: true }],
+    ['a control of the app in a card', () => screen.getByText('Gọi'), {}],
+    ['one, going back', () => screen.getByText('Gọi'), { shiftKey: true }],
+    ['the strip of a column', () => screen.getByRole('button', { name: /^Chốt thua/ }), {}],
+  ])('go to their places before Tab leaves %s', async (_, from, held) => {
+    const { change } = show();
+    act(() => from().focus());
+    await change(moveTo('p1', 'negotiation', 0));
+    expect(slid()).toMatchObject({ n3: '0px -96px' });
+    expect(copies()).toHaveLength(1);
+    // The browser moves the focus, and scrolls to where it finds it: the board cancels nothing.
+    expect(fireEvent.keyDown(from(), { key: 'Tab', ...held })).toBe(true);
+    for (const { element, animation } of ran()) {
+      if (element.closest('ol')) expect(animation.cancel).toHaveBeenCalled();
+    }
+    expect(copies()).toEqual([]);
+  });
 });
 
 describe('changes that come close together', () => {

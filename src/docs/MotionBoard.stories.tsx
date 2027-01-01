@@ -83,6 +83,11 @@ interface BoardProps {
   asks?: boolean;
   /** Cards that nothing can be done with: Tab reaches none of them. */
   isReadOnly?: boolean;
+  /**
+   * Cards that take the focus themselves, in place of a link that Safari's Tab passes, each with a
+   * button of the app.
+   */
+  isPlain?: boolean;
   /** Columns that collapse. */
   isCollapsible?: boolean;
   /** The name of one card that is 160px taller than the others. */
@@ -103,6 +108,7 @@ function Board({
   isFast,
   asks,
   isReadOnly,
+  isPlain,
   isCollapsible,
   tall,
   style,
@@ -151,10 +157,11 @@ function Board({
                   key={one}
                   value={one}
                   title={one}
-                  href={isReadOnly ? undefined : `#${one}`}
+                  href={isReadOnly || isPlain ? undefined : `#${one}`}
                   description="A card"
                 >
                   {one === tall ? <div style={{ height: 160 }} /> : null}
+                  {isPlain ? <button type="button">Call {one}</button> : null}
                 </KanbanCard>
               ))}
             </KanbanColumn>
@@ -924,5 +931,52 @@ export const FocusBringsItsColumnOnAPhone: Story = {
     await expectBrought(linkOf(card(root, 'a'))!, () => change(frame), 'Collapse A');
     const strip = button('B, 1 card');
     await expectBrought(strip, () => strip.click(), 'Collapse B');
+  },
+};
+
+/**
+ * Tab right after a card went, while those under it are still far below their places: the focus
+ * goes to where the next one stays, in sight, and the column does not scroll to where it is on its
+ * way.
+ */
+export const TabGoesWhereTheCardsStay: Story = {
+  tags: ['no-visual'],
+  render: () => (
+    <div style={{ display: 'flex', gap: 16 }}>
+      {['a', 'b', 'c'].map((name) => (
+        <Board
+          key={name}
+          name={name}
+          height={420}
+          start={{ [name.toUpperCase()]: many(name, 12) }}
+          next={{ [name.toUpperCase()]: many(name, 12).slice(1) }}
+          tall={`${name}1`}
+          isPlain
+          style={NARROW}
+        />
+      ))}
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    const real = await realUserEventFor('TabGoesWhereTheCardsStay: a key of a real keyboard');
+    if (!real) return;
+    const own = (title: string) => card(canvas.getByTestId(title[0]!), title);
+    const call = (title: string) =>
+      within(own(title)).getByRole('button', { name: `Call ${title}` });
+    for (const [what, from, keys, title, to] of [
+      ['from a card', () => own('a3'), '{Tab}', 'a3', call],
+      ['from a control in a card', () => call('b2'), '{Tab}', 'b3', own],
+      ['back', () => own('c4'), '{Shift>}{Tab}{/Shift}', 'c3', call],
+    ] as const) {
+      const frame = canvas.getByTestId(title[0]!);
+      from().focus({ preventScroll: true });
+      await settle();
+      const before = scrollsOf(own(title));
+      change(frame);
+      await holdSlides(rootOf(frame), 0);
+      await real.keyboard(keys);
+      await expect(to(title), what).toHaveFocus();
+      await expectShown(frame, title, before, what);
+    }
   },
 };

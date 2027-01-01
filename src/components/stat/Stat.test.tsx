@@ -498,6 +498,26 @@ describe('the number of a Stat that changes', () => {
       { style: 'currency', currency: 'USD', trailingZeroDisplay: 'stripIfInteger' },
       /^\$1,\d{3}\.\d\d$/,
     ],
+    [
+      'an increment of one, which is none',
+      1.5,
+      20,
+      {
+        style: 'currency',
+        currency: 'USD',
+        roundingIncrement: 1,
+        trailingZeroDisplay: 'stripIfInteger',
+      },
+      /^\$\d+\.\d\d$/,
+    ],
+    // Each of these digits is two units of a string.
+    [
+      'digits beyond the basic plane',
+      12.345,
+      5,
+      { numberingSystem: 'mathsans' },
+      /^\p{Nd}+\.\p{Nd}{3}$/u,
+    ],
   ] as const)('keeps its decimals on the way, as many as an end shows: %s', (...row) => {
     const [, from, to, format, looksRight] = row;
     const at = (value: number) => ({ value, format });
@@ -564,6 +584,19 @@ describe('the number of a Stat that changes', () => {
       { minimumSignificantDigits: 3, trailingZeroDisplay: 'stripIfInteger' },
       '16',
       '17',
+    ],
+    [
+      'steps of half a dollar without the zeros of a whole number',
+      1,
+      20,
+      {
+        style: 'currency',
+        currency: 'USD',
+        roundingIncrement: 50,
+        trailingZeroDisplay: 'stripIfInteger',
+      },
+      '$19',
+      '$20',
     ],
   ] as const)('writes %s with the format of the Stat', (_, from, to, format, half, end) => {
     const { rerender } = render(stat({ value: from, format }));

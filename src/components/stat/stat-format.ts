@@ -78,7 +78,8 @@ function writtenDecimals(
 ): number | null {
   try {
     const parts = numberFormat(locale, format).formatToParts(Number(value.toPrecision(15)));
-    return parts.find(({ type }) => type === 'fraction')?.value.length ?? 0;
+    // Spread, it is counted in characters: some digits are two units of a string.
+    return [...(parts.find(({ type }) => type === 'fraction')?.value ?? '')].length;
   } catch {
     return null;
   }
@@ -98,16 +99,19 @@ export function longerOf(
  * The format for the numbers between two: always with as many decimals as the one of the two that has
  * more. With one less for a moment, as in 48%, the sign and the suffix would move to the left and
  * back. Significant digits and other notations (999, 1.2K) have another number of decimals at each
- * size, and stay as they are.
+ * size, and stay as they are. So does an increment, which is one of the last decimal: 50 cents would
+ * be 50 dollars without decimals.
  */
 function formatBetween(
   ends: readonly [number, number],
   locale: string,
   format: Intl.NumberFormatOptions | undefined,
 ): Intl.NumberFormatOptions | undefined {
-  const { notation, minimumSignificantDigits, maximumSignificantDigits } = format ?? {};
+  const { notation, minimumSignificantDigits, maximumSignificantDigits, roundingIncrement } =
+    format ?? {};
   if (notation && notation !== 'standard') return format;
   if (minimumSignificantDigits ?? maximumSignificantDigits) return format;
+  if (roundingIncrement && roundingIncrement !== 1) return format;
   const decimals = writtenDecimals(longerOf(ends, locale, format), locale, format);
   if (decimals === null) return format;
   return {

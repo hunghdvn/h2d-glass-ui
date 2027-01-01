@@ -734,6 +734,56 @@ describe('the number of a Stat that changes', () => {
     expect(web.animate).not.toHaveBeenCalled();
   });
 
+  // Half a second of wrong money is worse than no count: 1,280,000,000 dong as as many dollars.
+  const USD = { style: 'currency', currency: 'USD' } as const;
+  const UNLIKE: [string, Partial<StatProps>, Partial<StatProps>][] = [
+    [
+      'currency',
+      { value: 1_280_000_000, format: { style: 'currency', currency: 'VND' } },
+      { value: 51_200, format: USD },
+    ],
+    ['style', { value: 1200 }, { value: 0.5, format: { style: 'percent' } }],
+    [
+      'number of decimals',
+      { value: 1200, format: USD },
+      { value: 9, format: { ...USD, maximumFractionDigits: 0 } },
+    ],
+    ['locale', { value: 1200 }, { value: 1350, locale: 'de-DE' }],
+  ];
+  it.each(UNLIKE)('shows a number at once that comes with another %s', (_, before, after) => {
+    const { rerender } = render(stat(before));
+    rerender(stat(after));
+    expectAtRest(after);
+    expect(web.animate).not.toHaveBeenCalled();
+
+    // And in the middle of a count, too.
+    rerender(stat({ ...after, value: 77_000 }));
+    draw(0.3);
+    expect(isCounting()).toBe(true);
+    rerender(stat(before));
+    expectAtRest(before);
+    expect(web.animate).toHaveBeenCalledOnce();
+
+    // The next one comes from a number that was seen.
+    rerender(stat({ ...before, value: 2 }));
+    expect(isCounting()).toBe(true);
+  });
+
+  it('counts to a number with other options when the one that is there reads the same in them', () => {
+    const { rerender } = render(stat({ value: 1200 }));
+    rerender(stat({ value: 1350.5, format: { maximumFractionDigits: 1 }, locale: 'en' }));
+    expect(seen()).toBe('1,200.0');
+    draw(0.5);
+    expect(seen()).toBe('1,341.1');
+    // The next one takes over from what is seen, whatever has changed since the count began.
+    rerender(stat({ value: 1350.5, format: USD }));
+    expect(seen()).toBe('$1,341.10');
+    rerender(stat({ value: 9, format: { ...USD } }));
+    expect([isCounting(), seen()]).toEqual([true, '$1,341.10']);
+    rerender(stat({ value: 8 }));
+    expectAtRest({ value: 8 });
+  });
+
   it('goes on in the format and the locale that it gets on its way', () => {
     const { rerender } = render(stat({ value: 0 }));
     rerender(stat({ value: 1000 }));

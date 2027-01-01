@@ -100,7 +100,7 @@ export function longerOf(
  * back. Significant digits and other notations (999, 1.2K) have another number of decimals at each
  * size, and stay as they are.
  */
-export function formatOfCount(
+function formatBetween(
   ends: readonly [number, number],
   locale: string,
   format: Intl.NumberFormatOptions | undefined,
@@ -118,17 +118,38 @@ export function formatOfCount(
   };
 }
 
+/** A number on the way from one to another. */
+export interface CountedNumber {
+  /** Not rounded: when it changes at every frame, steps too small to be seen add up. */
+  number: number;
+  /** How many decimals it is rounded to. */
+  decimals: number;
+  /** What it goes between, or where it stays. */
+  ends: readonly [number, number];
+}
+
+/** It as it is seen. Two decimals of a percent are its whole numbers: 100% to 200% have none else. */
+export function roundedNumber(
+  { number, decimals }: CountedNumber,
+  format: Intl.NumberFormatOptions | undefined,
+): number {
+  return Number(number.toFixed(format?.style === 'percent' ? Math.max(decimals, 2) : decimals));
+}
+
 /**
- * A number on the way from one to another. One that is rounded to zero from below is zero: "-0" would
- * be seen for a moment between two numbers that both read well.
+ * It as it is written. One that is rounded to zero from below is zero: "-0" would be seen for a moment
+ * between two numbers that both read well.
  */
 export function formatCountedNumber(
-  value: number,
+  counted: CountedNumber,
   locale: string,
   format: Intl.NumberFormatOptions | undefined,
 ): string {
-  const text = formatStatNumber(value, locale, format);
-  return text === formatStatNumber(-0, locale, format) ? formatStatNumber(0, locale, format) : text;
+  const options = formatBetween(counted.ends, locale, format);
+  const text = formatStatNumber(roundedNumber(counted, format), locale, options);
+  return text === formatStatNumber(-0, locale, options)
+    ? formatStatNumber(0, locale, options)
+    : text;
 }
 
 export function formatDelta(

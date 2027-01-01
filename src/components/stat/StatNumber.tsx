@@ -5,7 +5,8 @@ import { hasContent } from '../../internal/has-content';
 import { msOf } from '../../internal/motion';
 import { decimalsOf, isNumber } from '../../internal/number';
 import { useIsoLayoutEffect } from '../../internal/use-iso-layout-effect';
-import { formatCountedNumber, formatOfCount, formatStatValue, longerOf } from './stat-format';
+import { formatCountedNumber, formatStatValue, longerOf, roundedNumber } from './stat-format';
+import type { CountedNumber } from './stat-format';
 
 /** All of them plain: a Server Component hands them over. */
 interface StatNumberProps {
@@ -17,13 +18,7 @@ interface StatNumberProps {
 }
 
 /** Where a count is. */
-interface Place {
-  /** Not rounded: when it changes at every frame, steps too small to be seen add up. */
-  number: number;
-  /** How many decimals it is rounded to. */
-  decimals: number;
-  /** What it goes between, or where it stays. */
-  ends: readonly [number, number];
+interface Place extends CountedNumber {
   /** When it was there, on the timeline of the page. Null at rest, and before the first frame. */
   time: CSSNumberish | null;
 }
@@ -35,10 +30,6 @@ const atRest = (number: number): Place => ({
   ends: [number, number],
   time: null,
 });
-
-/** Two decimals of a percent are its whole numbers: from 100% to 200% there would be none else. */
-const seenOf = ({ number, decimals }: Place, isPercent: boolean) =>
-  Number(number.toFixed(isPercent ? Math.max(decimals, 2) : decimals));
 
 /**
  * An animation that changes nothing: it says how far the count has come. What waits for the motion
@@ -58,11 +49,12 @@ function startCount(element: HTMLElement): Animation | null {
  */
 export function StatNumber({ value, format, locale, noValue, suffix }: StatNumberProps) {
   const target = isNumber(value) ? value : null;
-  const isPercent = format?.style === 'percent';
   const root = useRef<HTMLSpanElement>(null);
   const running = useRef<HTMLSpanElement>(null);
   /** Null for what is no number, and until this is on the page: nobody has seen a number before. */
   const place = useRef<Place | null>(null);
+  /** How the number on the page is written. */
+  const look = useRef({ locale, format });
   const draw = useRef(() => {});
   const [isCounting, setIsCounting] = useState(false);
 
@@ -70,12 +62,21 @@ export function StatNumber({ value, format, locale, noValue, suffix }: StatNumbe
     const from = place.current;
     const end = target === null ? null : atRest(target);
     place.current = end;
-    const distance = from && end ? end.number - seenOf(from, isPercent) : 0;
+    const distance = from && end ? end.number - roundedNumber(from, format) : 0;
+    // In another currency or style, the one on the page would be a number that nobody has seen: a
+    // billion dong as a billion dollars.
+    const { current: last } = look;
+    const readsAlike =
+      from &&
+      formatCountedNumber(from, locale, format) ===
+        formatCountedNumber(from, last.locale, last.format);
     // The translation of a browser puts elements of its own in place of the text. For a count, React
     // takes the text out, and throws when it is not there: the whole app would go with it.
     const isTranslated = !running.current && root.current?.firstChild?.nodeType !== Node.TEXT_NODE;
     const count =
-      distance && Number.isFinite(distance) && !isTranslated ? startCount(root.current!) : null;
+      distance && Number.isFinite(distance) && readsAlike && !isTranslated
+        ? startCount(root.current!)
+        : null;
     setIsCounting(Boolean(count));
     if (!from || !end || !count) return;
 
@@ -125,14 +126,10 @@ export function StatNumber({ value, format, locale, noValue, suffix }: StatNumbe
   // It leaves alone what is written into an element that it gave no content. After each commit, the
   // count goes on in the format and the locale of that one.
   useIsoLayoutEffect(() => {
-    const element = running.current;
-    const ends = place.current?.ends;
-    if (!element || !ends) return;
-    const formatNow = formatOfCount(ends, locale, format);
+    look.current = { locale, format };
     draw.current = () => {
-      if (!place.current) return;
-      const number = seenOf(place.current, isPercent);
-      element.textContent = formatCountedNumber(number, locale, formatNow);
+      if (!running.current || !place.current) return;
+      running.current.textContent = formatCountedNumber(place.current, locale, format);
     };
     draw.current();
   });

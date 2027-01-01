@@ -123,6 +123,18 @@ describe('returnFocus', () => {
     unregisterFirst();
   });
 
+  it('takes the fallback for a target that is on the page again only to fade', () => {
+    // A row that was deleted, as the one whose button opened the dialog that closes now: it is
+    // `inert`, and a browser gives it no focus.
+    const row = document.createElement('div');
+    row.setAttribute('data-flg-leaving', '');
+    document.body.append(row);
+    const target = button('Target', row);
+    const fallback = button('Fallback');
+    returnFocus(target, null, fallback);
+    expect(document.activeElement).toBe(fallback);
+  });
+
   it('hands the fallback on the same way when the target has left the document', () => {
     const trigger = button('Menu');
     const menu = popover();

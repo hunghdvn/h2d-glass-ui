@@ -465,6 +465,17 @@ describe('the number of a Stat that changes', () => {
     expect(all).toEqual([...all].sort());
   });
 
+  it('shows as many decimals as the two numbers have, without the noise of floating point', () => {
+    const { rerender } = render(stat({ value: 0.1 + 0.2 }));
+    rerender(stat({ value: 0.7 * 3 }));
+    const all: string[] = [];
+    for (let progress = 0; progress < 1; progress += 0.04) {
+      draw(progress);
+      all.push(seen()!);
+    }
+    expect(all.filter((one) => !/^[012](\.\d)?$/.test(one))).toEqual([]);
+  });
+
   it.each([
     ['a very small number', 0, 9e-7, { maximumFractionDigits: 8 }, '0.0000008', '0.0000009'],
     ['a very large number', 1e21, 5e21, { notation: 'scientific' }, '4.75E21', '5E21'],

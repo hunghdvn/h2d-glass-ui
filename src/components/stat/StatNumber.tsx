@@ -26,6 +26,13 @@ interface Place {
   time: CSSNumberish | null;
 }
 
+/** Its decimals are those of 15 digits: `0.1 + 0.2` has one, and 16 more of noise. */
+const atRest = (number: number): Place => ({
+  number,
+  decimals: decimalsOf(Number(number.toPrecision(15))),
+  time: null,
+});
+
 const seenOf = ({ number, decimals }: Place) => Number(number.toFixed(decimals));
 
 /**
@@ -56,8 +63,7 @@ export function StatNumber({ value, format, locale, noValue, suffix }: StatNumbe
 
   useIsoLayoutEffect(() => {
     const from = place.current;
-    const end =
-      target === null ? null : { number: target, decimals: decimalsOf(target), time: null };
+    const end = target === null ? null : atRest(target);
     place.current = end;
     const distance = from && end ? end.number - seenOf(from) : 0;
     // The translation of a browser puts elements of its own in place of the text. For a count, React

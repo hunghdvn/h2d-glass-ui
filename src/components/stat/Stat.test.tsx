@@ -874,6 +874,29 @@ describe('the number of a Stat that changes', () => {
     expect(web.animate).not.toHaveBeenCalled();
   });
 
+  it('goes on and comes to rest on a page that is translated during a count', () => {
+    const error = vi.spyOn(console, 'error');
+    const at = (value: number) => ({ value, suffix: 'deals' });
+    const { rerender } = render(stat(at(1200)));
+    rerender(stat(at(1350)));
+    draw(0.3);
+    const suffix = number().querySelector('.flg-stat-suffix')!;
+    for (const element of number().children) {
+      const font = document.createElement('font');
+      font.append(element.textContent);
+      element.replaceChildren(font);
+    }
+    draw(0.5);
+    expect([seen(), told()]).toEqual(['1,341 deals', '1,350 deals']);
+    rerender(stat(at(1400)));
+    draw(0.5);
+    expect([seen(), told()]).toEqual(['1,396 deals', '1,400 deals']);
+    draw(1);
+    expectStopped();
+    expect(number().innerHTML).toBe(`1,400${suffix.outerHTML}`);
+    expect(error).not.toHaveBeenCalled();
+  });
+
   it('leaves nothing behind when it goes in the middle of a count', () => {
     const error = vi.spyOn(console, 'error');
     const { rerender, unmount } = render(stat({ value: 0 }));

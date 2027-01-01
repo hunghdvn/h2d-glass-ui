@@ -1232,8 +1232,10 @@ async function checkMotion(browser, url) {
     window.seenMotion = seen;
     const { animate } = Element.prototype;
     Element.prototype.animate = function (keyframes, options) {
-      const moves = JSON.stringify(keyframes).includes('"translate"');
-      if (moves && this.matches('.flg-list > li') && !this.closest('[data-flg-leaving]')) {
+      const moved = JSON.stringify(keyframes);
+      // A row that comes opens by a clip, from where the row above it is, and does not slide.
+      const slides = moved.includes('"translate"') && !moved.includes('"clipPath"');
+      if (slides && this.matches('.flg-list > li') && !this.closest('[data-flg-leaving]')) {
         seen.slides.push(this.querySelector('.flg-list-item-title')?.textContent);
       }
       return animate.call(this, keyframes, options);

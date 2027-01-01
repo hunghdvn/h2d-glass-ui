@@ -33,8 +33,8 @@
   /* A row that has left its list, in empty copies of the list and of the group it was in: there the
      CSS of the list still reaches it. The copies draw nothing and take no room, nor do the two boxes
      around them, and the row lies where it was drawn, by its own `style`. What the app has shifted or
-     scaled the list or the row by is in that place already. `!important` for what an app says of its
-     list. */
+     scaled the list, a group or the row by is in that place already. `!important` for what an app says
+     of its list. */
   [data-flg-shell] {
     position: static !important;
     min-width: 0 !important;
@@ -50,9 +50,13 @@
     box-shadow: none !important;
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
-    transform: none !important;
     translate: none !important;
     scale: none !important;
+  }
+  /* The same boxes. In the rule above, the build would join the three into one `transform`: it would
+     leave their `scale` on, and the row would lie by its group and not by the list. */
+  [data-flg-shell]:is([data-flg-leaving], [data-flg-leaving] *) {
+    transform: none !important;
   }
   [data-flg-shell]::before,
   [data-flg-shell]::after {

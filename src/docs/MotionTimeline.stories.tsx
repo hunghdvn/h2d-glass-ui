@@ -481,6 +481,65 @@ export const TimelineIsTheLastInItsBox: Story = {
   },
 };
 
+/** What an app lays the groups of a Timeline out with, by CSS of its own. */
+const MOVED_GROUPS = {
+  transform: 'transform: translate(-20px, 10px)',
+  translate: 'translate: -20px 10px',
+  scale: 'scale: 0.9',
+  room: 'margin-block-end: 20px',
+};
+
+/**
+ * An item that goes lies where it was drawn, also when the app has shifted or scaled the group that it
+ * was in: the empty copy of the group, which it fades in, is neither shifted nor scaled.
+ */
+export const TimelineGroupsThatTheAppHasMoved: Story = {
+  tags: ['no-visual'],
+  render: () => (
+    <Changing
+      steps={[
+        [CALL, MAIL, NOTE, OFFER, VISIT, DEAL],
+        [CALL, NOTE, OFFER, VISIT, DEAL],
+        [CALL, NOTE, VISIT, DEAL],
+        [CALL, NOTE, VISIT],
+      ]}
+    >
+      {(events) => (
+        <div style={{ display: 'flex', gap: 24 }}>
+          {Object.entries(MOVED_GROUPS).map(([name, rule]) => (
+            <div key={name} className={`moved-${name}`}>
+              <style>{`.moved-${name} .flg-timeline-group { ${rule} }`}</style>
+              <Activity aria-label={name} groupBy="day" events={events} width={220} />
+            </div>
+          ))}
+        </div>
+      )}
+    </Changing>
+  ),
+  play: async ({ canvas }) => {
+    const frame = canvas.getByTestId('frame');
+    const lists = Object.keys(MOVED_GROUPS).map((name) =>
+      within(frame).getByRole('list', { name }),
+    );
+    for (const title of ['Mail', 'Offer', 'Deal']) {
+      const places = lists.map((list) =>
+        rowsOf(list)
+          .find((row) => nameOf(row) === title)!
+          .getBoundingClientRect(),
+      );
+      change(frame);
+      await holdSlides(frame, 0);
+      for (const [index, list] of lists.entries()) {
+        const leaving = leavingOf(list);
+        await expect(leaving.map(nameOf), list.ariaLabel!).toEqual([title]);
+        const now = leaving[0]!.getBoundingClientRect();
+        await expectSamePlace(now, places[index]!, `${list.ariaLabel}: ${title}`, 0.5);
+      }
+      await finish(frame);
+    }
+  },
+};
+
 /** The only item with something at its end goes, and then the only one that has a date for a time. */
 const ONLY_ONES: readonly (readonly Event[])[] = [
   [CALL, MAIL, NOTE, OFFER, FAIR, DEAL],

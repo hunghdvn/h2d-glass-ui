@@ -11,15 +11,24 @@ import {
   PEAK,
   slidesIn,
 } from '../../.storybook/motion';
-import { change, Changing, finish, leavingOf, listIn, nameOf } from '../../.storybook/motion-lists';
+import {
+  change,
+  Changing,
+  finish,
+  leavingOf,
+  listIn,
+  MOMENTS,
+  nameOf,
+  openTo,
+} from '../../.storybook/motion-lists';
 import type { Rows } from '../../.storybook/motion-lists';
 import { pointerAway } from '../../.storybook/real-input';
 import { afterLayout } from '../../.storybook/viewport';
 import { List, ListItem } from '../components/list/List';
 
 // What the rows of a list do when the app says itself where they are (spec phase 10 §3.6): it places
-// each of them, as a virtual list does, or shifts one, as under a finger. Rows that are under one
-// another by themselves are in `MotionLists.stories.tsx`.
+// each of them, as a virtual list does, or shifts one, as under a finger, or lays the list out as a
+// grid. Rows that are under one another by themselves are in `MotionLists.stories.tsx`.
 // `no-visual`: nothing here is a look at rest.
 const meta = {
   title: 'Foundation/Motion placed rows',
@@ -227,6 +236,69 @@ export const ShiftedRows: Story = {
       for (const [row, at] of placesOf(lists.flatMap(rowsOf))) {
         await expectSamePlace(last.get(row)!, at, `${level}, at last: ${nameOf(row)}`, 0.5);
       }
+      change(frame);
+      await holdSlides(frame, 0);
+      await finish(frame);
+    }
+  },
+};
+
+/**
+ * A list may be laid out as a grid of cards. The card after a new one is beside it then, and not under
+ * it: nothing pushes it down, so that does not cut the new one off. It opens as a row of a list does.
+ */
+export const CardsSideBySide: Story = {
+  tags: ['no-visual'],
+  render: () => (
+    <Changing
+      steps={[
+        ['Ada', 'Ben', 'Cam', 'Dan', 'Eve'],
+        ['Ada', 'New', 'Ben', 'Cam', 'Dan', 'Eve', 'Last'],
+      ]}
+      style={{ width: 420, height: 320, alignContent: 'start' }}
+    >
+      {(rows) => (
+        <List
+          variant="cards"
+          style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12 }}
+        >
+          {rows.map((name) => (
+            <ListItem key={name} title={name} />
+          ))}
+        </List>
+      )}
+    </Changing>
+  ),
+  play: async ({ canvas }) => {
+    const frame = canvas.getByTestId('frame');
+    const list = listIn(frame);
+    for (const level of LEVELS) {
+      frame.setAttribute('data-flg-motion', level);
+      change(frame);
+      await holdSlides(frame, 0);
+      const come = rowsOf(list).filter((row) => /New|Last/.test(nameOf(row)));
+      await expect(come.map(nameOf)).toEqual(['New', 'Last']);
+      const [ada, added, ben] = rowsOf(list).map((row) => row.getBoundingClientRect());
+      await expect(added!.top).toBe(ada!.top);
+      await expect(added!.left).toBeGreaterThan(ada!.right);
+      await expect(ben!.width).toBe(added!.width);
+      const open: Record<string, number[]> = { New: [], Last: [] };
+      for (const time of MOMENTS) {
+        await holdSlides(frame, time);
+        for (const row of come) {
+          const { top, height } = row.getBoundingClientRect();
+          open[nameOf(row)]!.push((openTo(row) - top) / height);
+        }
+      }
+      // Both on the spring: shut at first, and whole from where that reaches its end.
+      for (const [name, parts] of Object.entries(open)) {
+        const what = `${level}: ${name} is open to ${parts.map((part) => part.toFixed(2)).join(', ')}`;
+        await expect(parts[0], what).toBeLessThanOrEqual(0.01);
+        await expect(parts[2], what).toBeGreaterThan(0.1);
+        await expect(parts[3], what).toBeGreaterThan(parts[2]!);
+        for (const part of parts.slice(5)) await expect(part, what).toBeGreaterThan(0.95);
+      }
+      await finish(frame);
       change(frame);
       await holdSlides(frame, 0);
       await finish(frame);

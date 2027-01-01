@@ -475,9 +475,10 @@ export function slideRows(
     const x = from && to ? from.x - to.x : 0;
     const { top, bottom, height } = (to ?? from)!;
     const column = to ? rows : was;
+    // In a list that is laid out as a grid, those that follow are beside it first.
     const below = column
       .slice(column.indexOf(row) + 1)
-      .find((one) => (to ? after : places).has(one));
+      .find((one) => ((to ? after : places).get(one)?.top as number) > top);
     // A new row opens in the gap that the rows under it leave as they move down: where the one began
     // that was under the last row above. So several new ones open from one place, each pushing the
     // next. A row that is gone closes the other way, where the next one begins that stays. With none

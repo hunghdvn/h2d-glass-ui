@@ -816,6 +816,28 @@ describe('a list whose rows slide', () => {
         ['4', undefined],
       ]);
     });
+
+    it('cuts a new card off at the next one that begins under it, and not at one beside it', async () => {
+      const { list, rerender } = show([1, 2, 3, 4]);
+      /** Three abreast, 6px apart. */
+      const inGrid = () => {
+        for (const [index, row] of [...list.children].entries()) {
+          put(row as HTMLElement, (index % 3) * 106, Math.floor(index / 3) * 58, 100, 52);
+        }
+      };
+      inGrid();
+      rerender(<Rows ids={[1, 8, 2, 3, 4, 9]} />);
+      inGrid();
+      await settled();
+      expect(cuts()).toEqual({
+        8: [CLOSED, 'inset(-24px -24px -6px)'],
+        9: [CLOSED, 'inset(-24px -24px -24px)'],
+      });
+      const { frames } = ran().find(({ row, frames: [from] }) => row === '8' && from!.clipPath)!;
+      const late = Number.parseFloat(String(frames[1]!.clipPath).slice(17));
+      // It is all but open right before the end, and not shut until then.
+      expect(late).toBeCloseTo(-6, 0);
+    });
   });
 
   it('slides a row to the side alone', async () => {

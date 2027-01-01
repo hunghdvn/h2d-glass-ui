@@ -559,13 +559,17 @@ describe('the number of a Stat that changes', () => {
 
   it('makes a format for a count, and none for a frame', () => {
     const { rerender } = render(stat({ value: 1.5, locale: 'sv-SE' }));
+    const takenApart = vi.spyOn(Intl.NumberFormat.prototype, 'formatToParts');
     const made = vi.spyOn(Intl, 'NumberFormat');
     rerender(stat({ value: 20, locale: 'sv-SE' }));
     expect(seen()).toBe('1,5');
     expect(made).toHaveBeenCalledOnce();
+    expect(takenApart).toHaveBeenCalled();
+    takenApart.mockClear();
     for (let progress = 0; progress < 1; progress += 0.02) draw(progress);
     expect(seen()).toBe('20,0');
     expect(made).toHaveBeenCalledOnce();
+    expect(takenApart).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -924,6 +928,20 @@ describe('the number of a Stat that changes', () => {
     rerender(stat({ value: 1000, format: { style: 'percent' } }));
     expect(seen()).toBe('97,440%');
     expect(web.animations).toHaveLength(1);
+  });
+
+  // React can take a while to take the count off the page.
+  it('reads as it does at rest from its last frame on', () => {
+    const { rerender } = render(stat({ value: 0.028, format: PERCENT }));
+    rerender(stat({ value: 0.5, format: PERCENT }));
+    draw(0.999);
+    expect(seen()).toBe('50.0%');
+    web.animations[0]!.effect.getComputedTiming.mockReturnValue({ progress: 1 });
+    act(() => {
+      for (const callback of frames.values()) callback(0);
+      expect([isCounting(), seen()]).toEqual([true, '50%']);
+    });
+    expectAtRest({ value: 0.5, format: PERCENT });
   });
 
   // A screen reader says what is added to such a region. With the number twice in it, once hidden and

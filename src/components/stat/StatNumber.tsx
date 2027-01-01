@@ -5,7 +5,13 @@ import { hasContent } from '../../internal/has-content';
 import { msOf } from '../../internal/motion';
 import { decimalsOf, isNumber } from '../../internal/number';
 import { useIsoLayoutEffect } from '../../internal/use-iso-layout-effect';
-import { formatCountedNumber, formatStatValue, longerOf, roundedNumber } from './stat-format';
+import {
+  formatBetween,
+  formatCountedNumber,
+  formatStatValue,
+  longerOf,
+  roundedNumber,
+} from './stat-format';
 import type { CountedNumber } from './stat-format';
 
 /** All of them plain: a Server Component hands them over. */
@@ -74,11 +80,12 @@ export function StatNumber({ value, format, locale, noValue, suffix }: StatNumbe
     // In another unit or format, the one on the page would be a number that nobody has seen: a billion
     // dong as a billion dollars, or 950 million as 950 billion, when the unit is in the suffix.
     const { current: last } = look;
+    const readIn = (at: Place, by: Look) =>
+      formatCountedNumber(at, by.locale, formatBetween(at.ends, by.locale, by.format));
     const readsAlike =
       from &&
       after.current?.textContent === last.suffix &&
-      formatCountedNumber(from, locale, format) ===
-        formatCountedNumber(from, last.locale, last.format);
+      readIn(from, { locale, format }) === readIn(from, last);
     // The translation of a browser puts elements of its own in place of the text. For a count, React
     // takes the text out, and throws when it is not there: the whole app would go with it.
     const isTranslated = !running.current && root.current?.firstChild?.nodeType !== Node.TEXT_NODE;
@@ -143,9 +150,15 @@ export function StatNumber({ value, format, locale, noValue, suffix }: StatNumbe
     const suffixNow = after.current?.textContent;
     if (suffixNow !== look.current.suffix) finish.current();
     look.current = { locale, format, suffix: suffixNow };
+    let ends: Place['ends'] | undefined;
+    let between = format;
     draw.current = () => {
-      if (!running.current || !place.current) return;
-      running.current.textContent = formatCountedNumber(place.current, locale, format);
+      const { current: at } = place;
+      if (!running.current || !at) return;
+      // Once for a count, and once more at its end: it takes longer than to write a number.
+      if (at.ends !== ends) between = formatBetween(at.ends, locale, format);
+      ends = at.ends;
+      running.current.textContent = formatCountedNumber(at, locale, between);
     };
     draw.current();
   });

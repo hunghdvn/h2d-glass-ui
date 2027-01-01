@@ -102,7 +102,7 @@ export function longerOf(
  * size, and stay as they are. So does an increment, which is one of the last decimal: 50 cents would
  * be 50 dollars without decimals.
  */
-function formatBetween(
+export function formatBetween(
   ends: readonly [number, number],
   locale: string,
   format: Intl.NumberFormatOptions | undefined,
@@ -141,19 +141,16 @@ export function roundedNumber(
 }
 
 /**
- * It as it is written. One that is rounded to zero from below is zero: "-0" would be seen for a moment
- * between two numbers that both read well.
+ * It as it is written, in the format between its ends. One that is rounded to zero from below is zero:
+ * "-0" would be seen for a moment between two numbers that both read well.
  */
 export function formatCountedNumber(
   counted: CountedNumber,
   locale: string,
   format: Intl.NumberFormatOptions | undefined,
 ): string {
-  const options = formatBetween(counted.ends, locale, format);
-  const text = formatStatNumber(roundedNumber(counted, format), locale, options);
-  return text === formatStatNumber(-0, locale, options)
-    ? formatStatNumber(0, locale, options)
-    : text;
+  const text = formatStatNumber(roundedNumber(counted, format), locale, format);
+  return text === formatStatNumber(-0, locale, format) ? formatStatNumber(0, locale, format) : text;
 }
 
 export function formatDelta(

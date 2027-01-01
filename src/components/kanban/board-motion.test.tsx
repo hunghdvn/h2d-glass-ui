@@ -35,6 +35,8 @@ const LIST_TOP = 100;
 let web: ReturnType<typeof fakeAnimations>;
 let showing: Set<Element>;
 let bodyBottom: number;
+/** The body of a column ends below its cards instead, as on a board that is given no height. */
+let hasNoHeight: boolean;
 let flown: number;
 /** How far the body of the column with this name is scrolled. */
 let scrolled: Record<string, number>;
@@ -66,6 +68,16 @@ function copyBox(copy: Element): DOMRect {
   return new DOMRect(x + flown * (toX - x), y + flown * (toY - y), width, CARD_HEIGHT);
 }
 
+/** Where a column ends, or the row of them, which is as tall as the tallest one. */
+function bottomOf(element: Element): number {
+  if (!hasNoHeight) return bodyBottom;
+  const sections = element.matches('section')
+    ? [element]
+    : [...element.querySelectorAll('section')];
+  const counts = sections.map((one) => one.querySelectorAll('ol > li.flg-kanban-card').length);
+  return LIST_TOP + Math.max(...counts) * CARD_STEP;
+}
+
 function leftOf(section: Element): number {
   let left = 0;
   for (const sibling of section.parentElement!.children) {
@@ -83,6 +95,7 @@ beforeEach(() => {
   before = 0;
   showing = new Set();
   bodyBottom = 1000;
+  hasNoHeight = false;
   flown = 0;
   scrolled = {};
   HTMLElement.prototype.checkVisibility = () => true;
@@ -95,7 +108,7 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = () => {};
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
     if (this.matches('.flg-kanban, .flg-kanban-scroller'))
-      return new DOMRect(0, 0, 2000, bodyBottom);
+      return new DOMRect(0, 0, 2000, bottomOf(this));
     if (this.parentElement?.matches('.flg-kanban-drag')) return copyBox(this);
     const section = this.closest('section.flg-kanban-column');
     if (!section) return new DOMRect();
@@ -105,10 +118,10 @@ beforeEach(() => {
         left,
         0,
         section.matches('.flg-kanban-strip') ? 44 : COLUMN_WIDTH,
-        bodyBottom,
+        bottomOf(section),
       );
     if (this.matches('.flg-kanban-column-body')) {
-      return new DOMRect(left, 60, COLUMN_WIDTH, bodyBottom - 60);
+      return new DOMRect(left, 60, COLUMN_WIDTH, bottomOf(section) - 60);
     }
     const cell = section.querySelector('.flg-kanban-empty');
     const title = section.querySelector('.flg-kanban-column-title')?.textContent ?? '';
@@ -870,6 +883,20 @@ describe('changes that come close together', () => {
     expect(copies().map(nameOf)).toEqual(['b']);
     expect(flight()).toEqual([`10px ${LIST_TOP + CARD_STEP}px`, contactAt(0)]);
     expect(faded()).toEqual(['a']);
+  });
+
+  it('let it fly from there also where the column ended below, as tall as its cards', async () => {
+    hasNoHeight = true;
+    await showAnswered(
+      [['a', 'b', 'c'], ['d'], []],
+      [['b', 'c'], ['d'], []],
+      [['b'], ['c', 'd'], []],
+    );
+    expect(copies().map(nameOf)).toEqual(['c']);
+    expect(flight()).toEqual([`10px ${LIST_TOP + 2 * CARD_STEP}px`, contactAt(0)]);
+    // Nor is it cut: all of it was seen.
+    const [from] = ran().findLast(({ element }) => element === copies()[0])!.frames;
+    expect(from).not.toHaveProperty('clipPath');
   });
 
   it('move none when more than 8 cards cross, come or go in all of them together', async () => {

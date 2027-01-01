@@ -66,13 +66,23 @@ interface Launch {
   width: number;
 }
 
+/** What is written down of a column whose cards changed, as it was before the first change. */
+interface NotedColumn {
+  rows: NotedRows;
+  /** The key of each row. */
+  keys: Map<HTMLElement, KanbanKey>;
+  /** Where its body was, and what was seen of the row of columns: what its cards were seen in. */
+  body: DOMRect;
+  view: View;
+}
+
 /** What is written down for changes that the cards have not moved for yet. */
 interface Noted {
   /** The board before the first of them. */
   board: Board;
   timing: KeyframeAnimationOptions;
-  /** The open columns whose cards changed: their rows, and the key of each. */
-  columns: Map<HTMLElement, { rows: NotedRows; keys: Map<HTMLElement, KanbanKey> }>;
+  /** The open columns whose cards changed. */
+  columns: Map<HTMLElement, NotedColumn>;
   /** Where each card was seen that has left its column. */
   from: Map<KanbanKey, End>;
 }
@@ -287,29 +297,29 @@ export class BoardMotion extends Component<BoardMotionProps> {
     }
     const noted = (this.noted ??= { board: first, timing, columns: new Map(), from: new Map() });
     const sections = columnSections(root);
-    let view: View | undefined;
+    const view = viewOf(root);
     for (const [index, column] of before.columns.entries()) {
       const next = sameOn(after, column);
       const section = sections[index];
       if (!section || !isDrawn(column) || (isDrawn(next) && hasSameCards(column, next))) continue;
       const items = cardItems(section);
+      const body = bodyOf(section)!.getBoundingClientRect();
       if (isDrawn(next) && !noted.columns.has(section)) {
         const rows = noteRows(listOf(section)!, items);
         const keys = new Map(items.map((item, at) => [item, column.cards[at]!.key]));
-        if (rows) noted.columns.set(section, { rows, keys });
+        if (rows) noted.columns.set(section, { rows, keys, body, view });
       }
-      const body = bodyOf(section)!.getBoundingClientRect();
+      // An earlier change has put the cards of this column in their places, and the column may be
+      // shorter since, or have scrolled: they were seen where that change found them.
+      const seen = noted.columns.get(section);
       for (const [at, item] of items.entries()) {
         const { key } = column.cards[at]!;
         // One that is gone may be back in another column before the cards move. Not so with all
         // those that a skeleton takes the place of.
         const isLeaving = now.has(key) ? sameOn(after, now.get(key)!) !== next : !next?.loading;
         if (!isLeaving || noted.from.has(key)) continue;
-        view ??= viewOf(root);
-        // An earlier change has put the cards of this column in their places: it knows where this
-        // one was seen.
-        const seen = noted.columns.get(section)?.rows.places.get(item);
-        noted.from.set(key, endAt(seen ?? item.getBoundingClientRect(), body, view));
+        const place = seen?.rows.places.get(item) ?? item.getBoundingClientRect();
+        noted.from.set(key, endAt(place, seen?.body ?? body, seen?.view ?? view));
       }
     }
   }

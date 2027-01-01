@@ -104,7 +104,7 @@ function Panel({ level, title, deals, onChange, period, onPeriodChange }: PanelP
   );
 }
 
-/** On `<html>`, with any value but `"false"`, it runs the motion also where the device asks for less. */
+/** On `<html>`, and not `"false"`, it runs the motion also where the device asks for less. */
 const ALWAYS = 'data-flg-motion-always';
 /** The value that the switch writes: another one was written by somebody else. */
 const OURS = 'demo';
@@ -155,7 +155,7 @@ function RunTheMotion() {
   );
 }
 
-/** The same content twice, one at each level of motion, and one set of buttons that changes both. */
+/** The same content twice, once at each level of motion. One set of buttons changes both. */
 export function MotionDemo() {
   const [deals, setDeals] = useState<readonly Deal[]>(() => [104, 103, 102, 101].map(dealOf));
   const lastId = useRef(104);

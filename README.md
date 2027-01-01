@@ -21,6 +21,8 @@ themes, in plain CSS with no runtime styling, ready for React Server Components.
   ·
   <a href="https://hunghdvn.github.io/h2d-glass-ui/?path=/docs/docs-theming--docs">Theming</a>
   ·
+  <a href="https://hunghdvn.github.io/h2d-glass-ui/?path=/docs/docs-motion--docs">Motion</a>
+  ·
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
@@ -126,7 +128,8 @@ attribute declares the theme again:
 ```
 
 The [Theming](https://hunghdvn.github.io/h2d-glass-ui/?path=/docs/docs-theming--docs) page lists
-every token, with its values in the light, dark, higher-contrast and solid modes.
+the tokens, with their values in the light, dark, higher-contrast and solid modes. Those for motion
+are on the [Motion](https://hunghdvn.github.io/h2d-glass-ui/?path=/docs/docs-motion--docs) page.
 
 ## Accessibility
 

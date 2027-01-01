@@ -27,7 +27,7 @@ import {
   slowly,
 } from '../../.storybook/motion-lists';
 import type { Rows } from '../../.storybook/motion-lists';
-import { realUserEventFor, settled } from '../../.storybook/real-input';
+import { pointerAway, realUserEventFor, settled } from '../../.storybook/real-input';
 import { afterLayout } from '../../.storybook/viewport';
 import { Button } from '../components/button/Button';
 import { Dialog, DialogContent, DialogTitle } from '../components/dialog/Dialog';
@@ -40,6 +40,7 @@ import type { ListProps } from '../components/list/List';
 // `no-visual`: nothing here is a look at rest.
 const meta = {
   title: 'Foundation/Motion lists',
+  beforeEach: pointerAway,
 } satisfies Meta;
 
 export default meta;

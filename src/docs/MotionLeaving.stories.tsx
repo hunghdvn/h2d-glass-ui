@@ -6,7 +6,7 @@ import { expect, fn, spyOn, userEvent, within } from 'storybook/test';
 import { restoreEmulatedMedia } from '../../.storybook/emulated-media';
 import { CopyIcon } from '../../.storybook/icons';
 import { eventually, expectSamePlace } from '../../.storybook/motion';
-import { realUserEventFor, settled } from '../../.storybook/real-input';
+import { pointerAway, realUserEventFor, settled } from '../../.storybook/real-input';
 import { afterLayout, withViewport } from '../../.storybook/viewport';
 import {
   Accordion,
@@ -84,6 +84,7 @@ const meta = {
   title: 'Foundation/Motion leaving',
   tags: ['no-visual'],
   parameters: { stage: 'viewport' },
+  beforeEach: pointerAway,
 } satisfies Meta;
 
 export default meta;

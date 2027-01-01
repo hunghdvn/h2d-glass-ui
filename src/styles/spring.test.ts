@@ -25,13 +25,22 @@ function partsOf(list: string): string[] {
   return parts.map((part) => part.trim());
 }
 
-/** What runs on the spring in a stylesheet and may not pass its end, as it is written there. */
-function fadesOnSpring(css: string): string[] {
-  const plain = css.replace(/\/\*[\s\S]*?\*\//g, '');
-  const declarations = [...plain.matchAll(/([\w-]+)\s*:\s*([^;{}]+)[;}]/g)].map(
-    ([, name, value]) => ({ name: name!, value: value!.replace(/\s+/g, ' ').trim() }),
-  );
-  // The variables that are the spring, as the one that the panels give their curve in.
+/** A stylesheet without its comments. */
+const plainOf = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+const declarationsOf = (plain: string) =>
+  [...plain.matchAll(/([\w-]+)\s*:\s*([^;{}]+)[;}]/g)].map(([, name, value]) => ({
+    name: name!,
+    value: value!.replace(/\s+/g, ' ').trim(),
+  }));
+
+/**
+ * What a value has to be read with: the variables that are the spring, as the one that the panels
+ * give their curve in, and what each `@keyframes` changes. Both may be in another stylesheet than
+ * what uses them, so the stylesheets are read together.
+ */
+function knownOf(css: string) {
+  const plain = plainOf(css);
+  const declarations = declarationsOf(plain);
   const springs = new Set(['--flg-ease-spring']);
   const isOnSpring = (value: string) =>
     [...value.matchAll(/var\(\s*(--[\w-]+)/g)].some(([, name]) => springs.has(name!));
@@ -41,7 +50,6 @@ function fadesOnSpring(css: string): string[] {
       if (name.startsWith('--') && isOnSpring(value)) springs.add(name);
     }
   }
-  /** What each `@keyframes` changes. */
   const keyframes = new Map(
     [...plain.matchAll(/@keyframes\s+([\w-]+)\s*\{((?:[^{}]*\{[^{}]*\})*)/g)].map(
       ([, name, body]) => [
@@ -50,17 +58,21 @@ function fadesOnSpring(css: string): string[] {
       ],
     ),
   );
-  return declarations
-    .filter(({ name }) => /^(transition|animation)/.test(name))
+  return { isOnSpring, keyframes };
+}
+
+/** What runs on the spring in a stylesheet and may not pass its end, as it is written there. */
+function fadesOnSpring(css: string, { isOnSpring, keyframes } = knownOf(css)): string[] {
+  return declarationsOf(plainOf(css))
+    .filter(({ name }) => /^(-webkit-)?(transition|animation)/.test(name))
     .flatMap(({ name, value }) =>
       partsOf(value)
         .filter(isOnSpring)
         .filter((part) => {
           const words = part.split(' ');
-          const changed =
-            name === 'transition'
-              ? [words[0]!]
-              : words.flatMap((word) => keyframes.get(word) ?? []);
+          const changed = name.endsWith('transition')
+            ? [words[0]!]
+            : words.flatMap((word) => keyframes.get(word) ?? []);
           // Nothing is known of what a curve is for that is written apart from it.
           return changed.length === 0 || changed.some((property) => !MOVES.has(property));
         })
@@ -75,6 +87,7 @@ describe('what runs on the spring', () => {
     for (const [css, found] of [
       [`.a { transition: scale ${spring}, opacity ${spring}; }`, `transition: opacity ${spring}`],
       [`.a { transition: ${spring}; }`, `transition: ${spring}`],
+      [`.a { -webkit-transition: opacity ${spring}; }`, `-webkit-transition: opacity ${spring}`],
       [`.a { transition-timing-function: var(--flg-ease-spring); }`, /^transition-timing/],
       [`.a { animation: in ${spring}; } ${faded}`, `animation: in ${spring}`],
       [
@@ -94,15 +107,27 @@ describe('what runs on the spring', () => {
     ).toEqual([]);
   });
 
+  it('follows a variable and a `@keyframes` into another stylesheet', () => {
+    const known = knownOf(`.b { --b: var(--flg-ease-spring); }
+      @keyframes in { from { opacity: 0; } } @keyframes up { from { translate: 0 9px; } }`);
+    const sheet = `.a { transition: opacity 1s var(--b); }
+      .c { animation: up 1s var(--b), in 1s var(--b); }`;
+    expect(fadesOnSpring(sheet, known)).toEqual([
+      'transition: opacity 1s var(--b)',
+      'animation: in 1s var(--b)',
+    ]);
+  });
+
   it('is a place or a size, in every stylesheet', () => {
     const files = readdirSync(STYLES, { recursive: true, encoding: 'utf8' })
       .map((name) => join(STYLES, name))
       .filter((path) => path.endsWith('.css'));
     const all = files.map((path) => readFileSync(path, 'utf8'));
     expect(all.filter((css) => css.includes('var(--flg-ease-spring)')).length).toBeGreaterThan(5);
+    const known = knownOf(all.join('\n'));
     expect(
       files.flatMap((path, at) =>
-        fadesOnSpring(all[at]!).map(
+        fadesOnSpring(all[at]!, known).map(
           (one) => `${relative(STYLES, path).replaceAll('\\', '/')}: ${one}`,
         ),
       ),

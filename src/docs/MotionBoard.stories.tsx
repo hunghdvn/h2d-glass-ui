@@ -36,7 +36,7 @@ import {
 } from '../../.storybook/motion';
 import { change, finish, leavingOf, MOMENTS, slowly } from '../../.storybook/motion-lists';
 import { onPlatform } from '../../.storybook/platform';
-import { realUserEventFor, settled } from '../../.storybook/real-input';
+import { pointerAway, realUserEventFor, settled } from '../../.storybook/real-input';
 import { afterLayout, withViewport } from '../../.storybook/viewport';
 import { Button } from '../components/button/Button';
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from '../components/dialog/Dialog';
@@ -50,7 +50,7 @@ import { zoomOf } from '../internal/layout-scale';
 // `no-visual`: nothing here is a look at rest.
 const meta = {
   title: 'Foundation/Motion board',
-  beforeEach: [onPlatform('other'), letGo],
+  beforeEach: [onPlatform('other'), letGo, pointerAway],
 } satisfies Meta;
 
 export default meta;

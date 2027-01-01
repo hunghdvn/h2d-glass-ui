@@ -5,6 +5,7 @@ import { expect } from 'storybook/test';
 import { restoreEmulatedMedia } from '../../.storybook/emulated-media';
 import { END, eventually, LEVELS, PEAK, slidesIn, stopAt } from '../../.storybook/motion';
 import { change, Changing, finish } from '../../.storybook/motion-lists';
+import { pointerAway } from '../../.storybook/real-input';
 import { Card, CardContent } from '../components/card/Card';
 import { Skeleton } from '../components/skeleton/Skeleton';
 
@@ -13,6 +14,7 @@ import { Skeleton } from '../components/skeleton/Skeleton';
 // `no-visual`: at rest, nothing is left of it.
 const meta = {
   title: 'Foundation/Motion enter',
+  beforeEach: pointerAway,
 } satisfies Meta;
 
 export default meta;

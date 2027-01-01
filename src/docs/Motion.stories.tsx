@@ -3,7 +3,7 @@ import { useState } from 'react';
 import type { CSSProperties } from 'react';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import { restoreEmulatedMedia } from '../../.storybook/emulated-media';
-import { realFinger, realUserEventFor, settled } from '../../.storybook/real-input';
+import { pointerAway, realFinger, realUserEventFor, settled } from '../../.storybook/real-input';
 import { afterLayout, withViewport } from '../../.storybook/viewport';
 import { Button } from '../components/button/Button';
 import { Combobox, ComboboxItem } from '../components/combobox/Combobox';
@@ -42,6 +42,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../components/tooltip/T
 const meta = {
   title: 'Foundation/Motion',
   tags: ['no-visual'],
+  beforeEach: pointerAway,
 } satisfies Meta;
 
 export default meta;

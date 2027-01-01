@@ -23,7 +23,7 @@ import {
 } from '../../.storybook/motion-lists';
 import type { Rows } from '../../.storybook/motion-lists';
 import { onPlatform } from '../../.storybook/platform';
-import { settled } from '../../.storybook/real-input';
+import { pointerAway, settled } from '../../.storybook/real-input';
 import { DataGrid } from '../components/data-grid';
 import type { DataGridColumn, DataGridProps } from '../components/data-grid';
 import {
@@ -39,6 +39,7 @@ import { MenuItem } from '../components/menu/Menu';
 // `DataGrid.motion.test.tsx`. `no-visual`: nothing here is a look at rest.
 const meta = {
   title: 'Foundation/Motion grid',
+  beforeEach: pointerAway,
 } satisfies Meta;
 
 export default meta;
@@ -77,6 +78,8 @@ const NARROW: DataGridColumn<Order>[] = [
   { field: 'id', caption: 'Order', rowHeader: true },
   { field: 'customer' },
 ];
+/** And one that has a total. */
+const WITH_TOTAL = [...NARROW, COLUMNS.at(-1)!];
 
 type OrdersProps = Partial<Omit<DataGridProps<Order>, 'data'>> & { ids: Rows };
 
@@ -323,7 +326,7 @@ export const TotalsUnderTheRows: Story = {
                 <Orders
                   ids={ids}
                   {...{ height }}
-                  columns={[...NARROW, COLUMNS.at(-1)!]}
+                  columns={WITH_TOTAL}
                   summary={{ total: [{ column: 'total', type: 'sum' }] }}
                 />
               )}
@@ -387,6 +390,7 @@ export const DetailAndForm: Story = {
                 <p style={{ margin: 0, height: 60 }}>What was in {order.id}.</p>
               )}
               editing={{ mode: 'form', allowUpdating: true }}
+              onSaving={() => {}}
             />
           </div>
         </div>
@@ -635,6 +639,7 @@ export const HeldKeysKeepTheRowInSight: Story = {
               columns={NARROW}
               height={300}
               editing={{ mode: 'form', allowUpdating: true }}
+              onSaving={() => {}}
             />
           </div>
         </div>

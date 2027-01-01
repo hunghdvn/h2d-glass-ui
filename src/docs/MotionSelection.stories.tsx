@@ -14,7 +14,7 @@ import {
 } from '../../.storybook/motion';
 import { paintedPixels } from '../../.storybook/painted-pixel';
 import type { Rgb } from '../../.storybook/painted-pixel';
-import { realUserEventFor, settled } from '../../.storybook/real-input';
+import { pointerAway, realUserEventFor, settled } from '../../.storybook/real-input';
 import { afterLayout } from '../../.storybook/viewport';
 import {
   Accordion,
@@ -39,6 +39,7 @@ import type { TabsProps } from '../components/tabs/Tabs';
 const meta = {
   title: 'Foundation/Motion selection',
   tags: ['no-visual'],
+  beforeEach: pointerAway,
 } satisfies Meta;
 
 export default meta;

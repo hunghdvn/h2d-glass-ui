@@ -33,6 +33,18 @@ export async function realUserEventFor(part: string): Promise<RealUserEvent | nu
   return null;
 }
 
+/**
+ * A `beforeEach`: the real pointer goes to the corner of the page, where no story draws anything. It
+ * stays where the story before left it, also from one file to the next, and what comes to lie under
+ * it then looks as it does under a pointer: a card that can be pressed is 1px higher, an item of a
+ * Timeline in `gutter` has a band. Where that is depends on the order of the files, so a story that
+ * compares places or looks begins with this.
+ */
+export async function pointerAway(): Promise<void> {
+  const real = await realUserEvent();
+  await real?.hover(document.body, { force: true, position: { x: 0, y: 0 } });
+}
+
 /** A point in the story's own viewport, in CSS pixels, as `getBoundingClientRect` gives it. */
 export interface FramePoint {
   x: number;

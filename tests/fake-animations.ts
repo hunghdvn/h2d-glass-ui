@@ -27,7 +27,8 @@ function fakeAnimation() {
 /**
  * No `opacity` runs on the spring of the theme, which passes 1: Firefox draws one above 1 in
  * colours that are not there, and its computed value is 1, so no browser test sees it (spec phase
- * 10 §3.1). `soft`, because what calls `animate` may catch what it throws.
+ * 10 §3.1). `soft`, because what calls `animate` may catch what it throws. It does not see a test
+ * that gives its page no `--flg-ease-spring`, nor one with an `animate` of its own.
  */
 function expectNoFadeOnSpring(
   el: Element,

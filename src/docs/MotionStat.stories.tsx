@@ -5,7 +5,7 @@ import { flushSync } from 'react-dom';
 import { expect } from 'storybook/test';
 import { END, eventually, expectSamePlace, holdSlides, LEVELS } from '../../.storybook/motion';
 import { change, Changing, finish } from '../../.storybook/motion-lists';
-import { realUserEventFor, settled } from '../../.storybook/real-input';
+import { pointerAway, realUserEventFor, settled } from '../../.storybook/real-input';
 import { Button } from '../components/button/Button';
 import { Stat } from '../components/stat/Stat';
 import type { StatProps } from '../components/stat/Stat';
@@ -15,6 +15,7 @@ import type { StatProps } from '../components/stat/Stat';
 // `no-visual`: nothing here is a look at rest.
 const meta = {
   title: 'Foundation/Motion stat',
+  beforeEach: pointerAway,
 } satisfies Meta;
 
 export default meta;

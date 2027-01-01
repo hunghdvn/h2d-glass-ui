@@ -11,6 +11,7 @@ import {
   openTo,
   slowly,
 } from '../../.storybook/motion-lists';
+import { pointerAway } from '../../.storybook/real-input';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -27,6 +28,7 @@ import type { TimelineProps } from '../components/timeline/Timeline';
 // `no-visual`: nothing here is a look at rest.
 const meta = {
   title: 'Foundation/Motion timeline',
+  beforeEach: pointerAway,
 } satisfies Meta;
 
 export default meta;

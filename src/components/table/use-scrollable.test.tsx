@@ -29,6 +29,7 @@ function fakeResizeObservers() {
 
 /** The sizes jsdom has no layout to give: the frame's room and what the table needs. */
 interface Sizes {
+  offsetHeight?: number;
   clientWidth: number;
   scrollWidth: number;
   clientHeight: number;
@@ -123,6 +124,25 @@ describe('useScrollable', () => {
     sizes.scrollWidth = 400;
     act(() => observers[0]!.resize());
     expect(frame).toHaveAttribute('data-scrollable', 'false');
+  });
+
+  it('does not count the rows of a List in a cell that slide below the table', () => {
+    const observers = fakeResizeObservers();
+    const sizes = { ...fits };
+    const { getByTestId } = render(<Probe sizes={sizes} onRender={() => {}} />);
+    const frame = getByTestId('frame');
+    const table = { ...fits, offsetHeight: 200 };
+    sizeOf(frame.querySelector('table')!, table);
+    // A row was deleted: the table and its frame are lower at once, and the rows under it slide up.
+    frame.setAttribute('data-flg-sliding', 'fits');
+    sizes.clientHeight = table.offsetHeight = 150;
+    sizes.scrollHeight = 190;
+    act(() => observers[0]!.resize());
+    expect(frame).toHaveAttribute('data-scrollable', 'false');
+    // A table that is too tall by itself scrolls, also while rows slide.
+    table.offsetHeight = 300;
+    act(() => observers[0]!.resize());
+    expect(frame).toHaveAttribute('data-scrollable', 'true');
   });
 
   it('renders again only when the answer changes, so a resize does not loop', () => {

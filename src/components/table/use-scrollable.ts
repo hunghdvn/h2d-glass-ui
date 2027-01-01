@@ -20,10 +20,14 @@ export function useScrollable(
     if (!frame || typeof ResizeObserver === 'undefined') return undefined;
     let last = false;
     const look = () => {
+      // The rows of a List in a cell slide up from below the table when one goes, and nothing tells
+      // when they are in their places (internal/list-motion.tsx). Until then the table itself says how
+      // tall it is: its layout is the one at rest.
+      const slides = table !== null && frame.hasAttribute('data-flg-sliding');
+      const height = slides ? table.offsetHeight : frame.scrollHeight;
       // Overflow of 1px is rounding, not something to scroll: WebKit reports it at some fractional
       // widths while the table fits, and the frame would become a region with a tab stop for nothing.
-      const next =
-        frame.scrollWidth - frame.clientWidth > 1 || frame.scrollHeight - frame.clientHeight > 1;
+      const next = frame.scrollWidth - frame.clientWidth > 1 || height - frame.clientHeight > 1;
       if (next === last) return;
       last = next;
       setScrollable(next);

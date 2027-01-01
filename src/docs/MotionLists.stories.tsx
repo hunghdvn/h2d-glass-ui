@@ -33,6 +33,8 @@ import { Button } from '../components/button/Button';
 import { Dialog, DialogContent, DialogTitle } from '../components/dialog/Dialog';
 import { List, ListItem } from '../components/list/List';
 import type { ListProps } from '../components/list/List';
+import { Table } from '../components/table/Table';
+import { TableBody, TableCell, TableRow } from '../components/table/table-parts';
 
 // How the rows of a list make room for a new one, close the gap that one leaves, and change places
 // (spec phase 10 §3.6). No story here compares times: a motion is made ten seconds long, stopped, and
@@ -1293,6 +1295,47 @@ export const UnderADialog: Story = {
     await expect(list.nextElementSibling).toContainElement(ben!);
     await finish(frame);
     await expect(list.nextElementSibling).toBeNull();
+  },
+};
+
+/**
+ * A table that fits is no stop for the keyboard. It stays so when a row goes from a list in one of its
+ * cells: the rows under that one slide up from below the table.
+ */
+export const InATable: Story = {
+  tags: ['no-visual'],
+  render: () => (
+    <Changing
+      steps={[
+        ['Ada', 'Ben', 'Cam'],
+        ['Ben', 'Cam'],
+      ]}
+      style={{ width: 300 }}
+    >
+      {(rows) => (
+        <Table aria-label="Teams">
+          <TableBody>
+            <TableRow>
+              <TableCell>
+                <People aria-label="People" rows={rows} />
+              </TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
+      )}
+    </Changing>
+  ),
+  play: async ({ canvas }) => {
+    const frame = canvas.getByTestId('frame');
+    const around = frame.querySelector('.flg-table-frame')!;
+    change(frame);
+    await holdSlides(frame, 0);
+    await afterLayout();
+    await expect(around.scrollHeight).toBeGreaterThan(around.clientHeight + 1);
+    await expect(around).not.toHaveAttribute('tabindex');
+    await finish(frame);
+    await expect(around.scrollHeight).toBe(around.clientHeight);
+    await expect(around).not.toHaveAttribute('tabindex');
   },
 };
 

@@ -30,12 +30,18 @@ const numberIn = (panel: HTMLElement) => {
 const chosenIn = (panel: HTMLElement) =>
   within(panel).getByRole<HTMLInputElement>('radio', { checked: true }).value;
 
+/** What the docs page shows. Without a play function, which would leave it with empty lists. */
+export const BothLevels: Story = {
+  tags: ['no-visual'],
+  render: () => <MotionDemo />,
+};
+
 /**
  * One set of buttons changes both panels, and each panel moves at its own level: the rows that stay
  * are the same elements, so they slide. A period that is chosen in one panel, and an item of its
  * menu, change both as well.
  */
-export const BothLevels: Story = {
+export const ButtonsChangeBoth: Story = {
   tags: ['no-visual'],
   render: () => <MotionDemo />,
   play: async ({ canvas, canvasElement }) => {

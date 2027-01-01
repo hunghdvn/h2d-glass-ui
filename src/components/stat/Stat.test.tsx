@@ -476,6 +476,71 @@ describe('the number of a Stat that changes', () => {
     expect(all.filter((one) => !/^[012](\.\d)?$/.test(one))).toEqual([]);
   });
 
+  // With one less for a moment, the sign and the suffix after the number would move back and forth.
+  it.each([
+    ['a percent', 0.028, 0.5, PERCENT, /^\d+\.\d%$/],
+    ['two that have as many', 1.25, 9.75, undefined, /^\d\.\d\d$/],
+    ['a sum', 0.7 * 3, 5, undefined, /^\d\.\d$/],
+    ['all that there are', 0.1 + 0.2, 1, { maximumFractionDigits: 20 }, /^\d\.\d$/],
+    ['one that is rounded', 1.2004, 5, undefined, /^\d\.\d$/],
+    ['two that are rounded', 0.50012, 0.60034, PERCENT, /^\d\d%$/],
+    [
+      'a currency',
+      1200,
+      1350.5,
+      { style: 'currency', currency: 'USD', trailingZeroDisplay: 'stripIfInteger' },
+      /^\$1,\d{3}\.\d\d$/,
+    ],
+  ] as const)('keeps its decimals on the way, as many as an end shows: %s', (...row) => {
+    const [, from, to, format, looksRight] = row;
+    const at = (value: number) => ({ value, format });
+    for (const [start, end] of [
+      [from, to],
+      [to, from],
+    ] as const) {
+      const { rerender, unmount } = render(stat(at(start)));
+      rerender(stat(at(end)));
+      const all: string[] = [];
+      for (let progress = 0; progress < 1; progress += 0.02) {
+        draw(progress);
+        all.push(seen()!);
+      }
+      expect(all.filter((one) => !looksRight.test(one))).toEqual([]);
+      draw(1);
+      expectAtRest(at(end));
+      unmount();
+    }
+  });
+
+  it('keeps its decimals when it changes again, and has those of another format', () => {
+    const at = (value: number, format: StatProps['format'] = PERCENT) => stat({ value, format });
+    const { rerender } = render(at(0.028));
+    rerender(at(0.5));
+    draw(0.2);
+    for (const value of [0.6, 0.7, 0.8]) {
+      rerender(at(value));
+      expect(seen()).toMatch(/^\d\d\.\d%$/);
+      draw(0.999);
+      expect(seen()).toBe(`${value * 100}.0%`);
+    }
+    rerender(at(0.8, { style: 'percent' }));
+    expect(seen()).toBe('80%');
+    rerender(at(0.8, { minimumFractionDigits: 2 }));
+    // 2.8% is 0.028.
+    expect(seen()).toBe('0.800');
+  });
+
+  it('makes a format for a count, and none for a frame', () => {
+    const { rerender } = render(stat({ value: 1.5, locale: 'sv-SE' }));
+    const made = vi.spyOn(Intl, 'NumberFormat');
+    rerender(stat({ value: 20, locale: 'sv-SE' }));
+    expect(seen()).toBe('1,5');
+    expect(made).toHaveBeenCalledOnce();
+    for (let progress = 0; progress < 1; progress += 0.02) draw(progress);
+    expect(seen()).toBe('20,0');
+    expect(made).toHaveBeenCalledOnce();
+  });
+
   it.each([
     ['a very small number', 0, 9e-7, { maximumFractionDigits: 8 }, '0.0000008', '0.0000009'],
     ['a very large number', 1e21, 5e21, { notation: 'scientific' }, '4.75E21', '5E21'],
@@ -496,8 +561,11 @@ describe('the number of a Stat that changes', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it('warns once about a format that Intl refuses', () => {
-    const format = { style: 'currency' } as const;
+  it.each([
+    ['no currency', { style: 'currency' }],
+    // With the decimals of a count, Intl would take it, and only the count would be in dollars.
+    ['decimals', { style: 'currency', currency: 'USD', minimumFractionDigits: 101 }],
+  ] as const)('warns once about a format that Intl refuses: %s', (_, format) => {
     const { rerender } = render(stat({ value: 1, format }));
     rerender(stat({ value: 9, format: { ...format } }));
     for (const progress of [0, 0.1, 0.2, 0.5]) draw(progress);
@@ -520,7 +588,7 @@ describe('the number of a Stat that changes', () => {
       all.add(seen()!);
     }
     expect([...all].filter((one) => /^-0(\.0+)?%?$/.test(one))).toEqual([]);
-    expect([...all].some((one) => /^0%?$/.test(one))).toBe(true);
+    expect([...all].some((one) => /^0(\.0+)?%?$/.test(one))).toBe(true);
   });
 
   it('shows a number at once that is further away than a number can be', () => {
@@ -674,6 +742,10 @@ describe('the number of a Stat that changes', () => {
     expect([seen(), told()]).toEqual(['938,0', '1.000,0']);
     draw(0.6);
     expect(seen()).toBe('974,0');
+
+    // Two decimals of a percent are its whole numbers, also when it was none at first.
+    rerender(stat({ value: 1000, format: { style: 'percent' } }));
+    expect(seen()).toBe('97,440%');
     expect(web.animations).toHaveLength(1);
   });
 

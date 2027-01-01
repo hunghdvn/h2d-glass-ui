@@ -68,6 +68,57 @@ export function formatStatValue(
 }
 
 /**
+ * How many decimals a number is written with, but for the noise of floating point. Null when Intl
+ * refuses the format, which `write` says.
+ */
+function writtenDecimals(
+  value: number,
+  locale: string,
+  format: Intl.NumberFormatOptions | undefined,
+): number | null {
+  try {
+    const parts = numberFormat(locale, format).formatToParts(Number(value.toPrecision(15)));
+    return parts.find(({ type }) => type === 'fraction')?.value.length ?? 0;
+  } catch {
+    return null;
+  }
+}
+
+/** The one of two numbers that is written with more decimals. */
+export function longerOf(
+  [one, other]: readonly [number, number],
+  locale: string,
+  format: Intl.NumberFormatOptions | undefined,
+): number {
+  const [decimals, others] = [one, other].map((end) => writtenDecimals(end, locale, format) ?? 0);
+  return others! > decimals! ? other : one;
+}
+
+/**
+ * The format for the numbers between two: always with as many decimals as the one of the two that has
+ * more. With one less for a moment, as in 48%, the sign and the suffix would move to the left and
+ * back. Significant digits and other notations (999, 1.2K) have another number of decimals at each
+ * size, and stay as they are.
+ */
+export function formatOfCount(
+  ends: readonly [number, number],
+  locale: string,
+  format: Intl.NumberFormatOptions | undefined,
+): Intl.NumberFormatOptions | undefined {
+  const { notation, minimumSignificantDigits, maximumSignificantDigits } = format ?? {};
+  if (notation && notation !== 'standard') return format;
+  if (minimumSignificantDigits ?? maximumSignificantDigits) return format;
+  const decimals = writtenDecimals(longerOf(ends, locale, format), locale, format);
+  if (decimals === null) return format;
+  return {
+    ...format,
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+    trailingZeroDisplay: 'auto',
+  };
+}
+
+/**
  * A number on the way from one to another. One that is rounded to zero from below is zero: "-0" would
  * be seen for a moment between two numbers that both read well.
  */

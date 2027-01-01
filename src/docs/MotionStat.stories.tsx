@@ -20,11 +20,11 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** What changes, and what is read then: at first, half the way through, and at the end. */
+/** What changes, and what is read then: at first, half the way, in the last frame, and at rest. */
 interface Count {
   card: Omit<StatProps, 'value'>;
   values: readonly [from: number, to: number];
-  reads: readonly [from: string, half: string, to: string];
+  reads: readonly [first: string, half: string, last: string, rest: string];
 }
 
 const COUNTS: readonly Count[] = [
@@ -37,27 +37,27 @@ const COUNTS: readonly Count[] = [
       comparison: 'since October',
     },
     values: [0.028, 0.5],
-    reads: ['2,8%', '47,1%', '50%'],
+    reads: ['2,8%', '47,1%', '50,0%', '50%'],
   },
   {
     card: { label: 'As many digits', suffix: '/ 2,000 deals', href: '#motion-stat' },
     values: [1200, 1350],
-    reads: ['1,200', '1,341', '1,350'],
+    reads: ['1,200', '1,341', '1,350', '1,350'],
   },
   {
     card: { label: 'More digits', trend: [3, 1, 2], progress: { value: 60 } },
     values: [999, 1200],
-    reads: ['999', '1,187', '1,200'],
+    reads: ['999', '1,187', '1,200', '1,200'],
   },
   {
     card: { label: 'Money', format: { style: 'currency', currency: 'USD' }, size: 'sm' },
     values: [1200, 980.5],
-    reads: ['$1,200.00', '$994.20', '$980.50'],
+    reads: ['$1,200.00', '$994.20', '$980.50', '$980.50'],
   },
   {
     card: { label: 'From below', surface: false },
     values: [-50, 0],
-    reads: ['-50', '-3', '0'],
+    reads: ['-50', '-3', '0', '0'],
   },
 ];
 
@@ -125,7 +125,7 @@ export const NumbersCount: Story = {
         const what = `${level}, at ${time}`;
         await eventually(() =>
           expect(readIn(cards), what).toEqual(
-            COUNTS.map(({ reads }) => ({ seen: reads[moment], told: reads[2] })),
+            COUNTS.map(({ reads }) => ({ seen: reads[moment], told: reads[3] })),
           ),
         );
         for (const part of [...parts, ...sameDigits]) {

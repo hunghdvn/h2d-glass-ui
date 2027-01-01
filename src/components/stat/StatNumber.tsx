@@ -5,7 +5,7 @@ import { hasContent } from '../../internal/has-content';
 import { msOf } from '../../internal/motion';
 import { decimalsOf, isNumber } from '../../internal/number';
 import { useIsoLayoutEffect } from '../../internal/use-iso-layout-effect';
-import { formatCountedNumber, formatStatValue } from './stat-format';
+import { formatCountedNumber, formatOfCount, formatStatValue, longerOf } from './stat-format';
 
 /** All of them plain: a Server Component hands them over. */
 interface StatNumberProps {
@@ -20,8 +20,10 @@ interface StatNumberProps {
 interface Place {
   /** Not rounded: when it changes at every frame, steps too small to be seen add up. */
   number: number;
-  /** How many decimals of it are seen. */
+  /** How many decimals it is rounded to. */
   decimals: number;
+  /** What it goes between, or where it stays. */
+  ends: readonly [number, number];
   /** When it was there, on the timeline of the page. Null at rest, and before the first frame. */
   time: CSSNumberish | null;
 }
@@ -30,10 +32,13 @@ interface Place {
 const atRest = (number: number): Place => ({
   number,
   decimals: decimalsOf(Number(number.toPrecision(15))),
+  ends: [number, number],
   time: null,
 });
 
-const seenOf = ({ number, decimals }: Place) => Number(number.toFixed(decimals));
+/** Two decimals of a percent are its whole numbers: from 100% to 200% there would be none else. */
+const seenOf = ({ number, decimals }: Place, isPercent: boolean) =>
+  Number(number.toFixed(isPercent ? Math.max(decimals, 2) : decimals));
 
 /**
  * An animation that changes nothing: it says how far the count has come. What waits for the motion
@@ -65,7 +70,7 @@ export function StatNumber({ value, format, locale, noValue, suffix }: StatNumbe
     const from = place.current;
     const end = target === null ? null : atRest(target);
     place.current = end;
-    const distance = from && end ? end.number - seenOf(from) : 0;
+    const distance = from && end ? end.number - seenOf(from, isPercent) : 0;
     // The translation of a browser puts elements of its own in place of the text. For a count, React
     // takes the text out, and throws when it is not there: the whole app would go with it.
     const isTranslated = !running.current && root.current?.firstChild?.nodeType !== Node.TEXT_NODE;
@@ -80,9 +85,9 @@ export function StatNumber({ value, format, locale, noValue, suffix }: StatNumbe
     let isInTime = from.time !== null;
     const before = count.timeline?.currentTime;
     if (isInTime) count.startTime = from.time;
-    // Two decimals of a percent are its whole numbers: from 100% to 200% there would be none else.
-    const decimals = Math.max(from.decimals, end.decimals, isPercent ? 2 : 0);
-    place.current = { ...from, decimals };
+    const decimals = Math.max(from.decimals, end.decimals);
+    const ends = [longerOf(from.ends, locale, format), end.number] as const;
+    place.current = { ...from, decimals, ends };
     const move = () => {
       // In WebKit the time at a commit is the one from before React began with it, and the animation
       // begins there. Most of a count would be over unseen after a commit that took long: it begins
@@ -94,7 +99,7 @@ export function StatNumber({ value, format, locale, noValue, suffix }: StatNumbe
       const eased = 1 - (1 - progress) ** 4;
       const number = from.number + (end.number - from.number) * eased;
       const time = isInTime ? (count.timeline?.currentTime ?? null) : null;
-      place.current = progress === 1 ? end : { number, decimals, time };
+      place.current = progress === 1 ? end : { number, decimals, ends, time };
     };
     let frame = requestAnimationFrame(function step() {
       move();
@@ -112,16 +117,22 @@ export function StatNumber({ value, format, locale, noValue, suffix }: StatNumbe
       cancelAnimationFrame(frame);
       count.cancel();
     };
-  }, [target, isPercent]);
+    // Another format or locale alone begins no count, and the one on its way goes on in it.
+  }, [target]);
 
   // The frames are not drawn by React: it holds a state that they set for as long as it builds
   // something in the background, such as a deferred table beside the number, which would stand still.
   // It leaves alone what is written into an element that it gave no content. After each commit, the
   // count goes on in the format and the locale of that one.
   useIsoLayoutEffect(() => {
+    const element = running.current;
+    const ends = place.current?.ends;
+    if (!element || !ends) return;
+    const formatNow = formatOfCount(ends, locale, format);
     draw.current = () => {
-      if (!running.current || !place.current) return;
-      running.current.textContent = formatCountedNumber(seenOf(place.current), locale, format);
+      if (!place.current) return;
+      const number = seenOf(place.current, isPercent);
+      element.textContent = formatCountedNumber(number, locale, formatNow);
     };
     draw.current();
   });

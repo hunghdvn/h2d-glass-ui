@@ -14,13 +14,19 @@
   [data-flg-leaving] * {
     user-select: none;
   }
-  /* All that scrolls a list while its rows slide, the page as well. When rows above what is read come
-     or go, the browser scrolls to keep it where it is, and so do the slides: Firefox would make up for
-     the change twice. A row that slides starts outside its place, which would flash a scrollbar where
-     all of the list fits. `!important` for an app that writes its `overflow` in a style. */
-  [data-flg-sliding] {
-    overflow-anchor: none !important;
+  /* All that scrolls a list while its rows slide, the page as well. When something above what is read
+     changes, the browser scrolls to keep it where it is. Firefox takes a slide for such a change and
+     scrolls after it, too far by the height of a row. So it does not scroll by itself while they slide,
+     and loses the place of the reader when something else gets higher just then. No other browser
+     scrolls after a slide, and there this rule would only cost that place. So it is for Firefox alone,
+     which is the one that knows `-moz-appearance`. */
+  @supports (-moz-appearance: none) {
+    [data-flg-sliding] {
+      overflow-anchor: none !important;
+    }
   }
+  /* A row that slides starts outside its place, which would flash a scrollbar where all of the list
+     fits. `!important` for an app that writes its `overflow` in a style. */
   [data-flg-sliding='fits'] {
     overflow-y: hidden !important;
   }

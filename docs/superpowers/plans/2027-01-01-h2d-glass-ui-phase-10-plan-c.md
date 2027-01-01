@@ -18,14 +18,14 @@
 2. **Dòng bị xoá là chính phần tử React đã gỡ**, không phải bản chép: giữ nguyên giá trị ô nhập, vị trí cuộn và hình vẽ `canvas`, và không phải chép trước mỗi commit.
 3. **Vỏ của dòng bị xoá không được làm bố cục nhích.** `space-y` của Tailwind 4 thêm lề cho phần tử không còn đứng cuối. Đặt vỏ sau danh sách rồi đo; nhích thì thử đặt trước; vẫn nhích thì bỏ vỏ, các dòng khác vẫn dồn lại.
 4. **Chỉ chạy khi có dòng thay đổi trong phần đang thấy**, và chỉ dòng đang thấy mới chạy, tối đa 60. Thêm một dòng phía trên chỗ đang đọc thì không có gì rung.
-5. **Cuộn:** chênh lệch `scrollTop` của mọi khung bao được bù vào điểm đầu. Trong lúc trượt, khung cuộn gần nhất tắt neo cuộn (Firefox bù hai lần, lệch 52px), và nếu nội dung vừa khít thì ẩn thanh cuộn dọc (Chromium lóe thanh 15px).
+5. **Cuộn:** chênh lệch `scrollTop` của mọi khung bao được bù vào điểm đầu. Trong lúc trượt, mọi khung cuộn bao quanh danh sách và cả trang tắt neo cuộn, chỉ trên Firefox (nó bù hai lần, lệch 52px; Chromium và WebKit không bù cho chuyển động, tắt ở đó chỉ làm mất chỗ đang đọc). Riêng khung cuộn gần nhất ẩn thanh cuộn dọc nếu nội dung vừa khít (Chromium lóe thanh 15px).
 6. **Các dòng về chỗ nghỉ trước khi component tự cuộn.** Giữ Ctrl+Shift+↓ trên DataGrid mà không làm vậy thì hàng nằm lệch khỏi khung 13–26px.
 7. **Danh sách bị thay hết** (không dòng nào ở lại, có cả dòng vào và dòng ra) là danh sách khác, như sang trang: không chạy gì.
 8. **Số chạy** làm tròn theo số chữ số thập phân nhiều hơn của giá trị đầu và cuối; kiểu phần trăm ít nhất hai. Theo chữ cũ của spec, 2,8% → 50% tụt về 0% ở khung hình đầu.
 9. **Toast giữ `glide`** của Plan B: các toast phải chờ toast kia ra hẳn, khác nhịp của danh sách.
 10. **Phần client của List khoảng 2,8 kB**, không phải dưới 2 kB như §8 của spec: các điểm 1, 3, 4, 5 cần chừng đó. Claude đề nghị nâng mức của List lên 3 kB thay vì bắt bật bằng prop, vì mặc định của giai đoạn này là có chuyển động. DataGrid, Kanban, Timeline dùng chung phần đó. Stat 1,1 kB, giữ mức 2 kB. Chủ dự án đồng ý mức 3 kB ngày 2027-01-01.
 
-Giới hạn đã biết, ghi vào PR: List tự đổi nhờ component con (`children` của List không đổi) thì không trượt; khung kính của List `inset` đổi cỡ ngay, chỉ dòng trượt; trang vừa khít cửa sổ có thể lóe thanh cuộn của chính trang.
+Giới hạn đã biết, ghi vào PR: List tự đổi nhờ component con (`children` của List không đổi) thì không trượt; khung kính của List `inset` đổi cỡ ngay, chỉ dòng trượt; trang vừa khít cửa sổ có thể lóe thanh cuộn của chính trang; trên Firefox, thứ phía trên đổi chiều cao đúng lúc các dòng đang trượt (0,3 giây) thì chỗ đang đọc bị xê dịch.
 
 ## Global Constraints
 

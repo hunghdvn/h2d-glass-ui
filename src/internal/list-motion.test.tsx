@@ -1256,8 +1256,8 @@ describe('a list whose rows slide', () => {
 
   describe('places the row that leaves', () => {
     /** The box around the list is 260px high, and higher once `grows` says so. */
-    async function removed(grows: (list: Element, box: Element) => boolean) {
-      const { container, list, change } = show([1, 2, 3, 4, 5]);
+    async function removed(grows: (list: Element, box: Element) => boolean, theme?: CSSProperties) {
+      const { container, list, change } = show([1, 2, 3, 4, 5], { theme });
       const box = container.firstElementChild!;
       box.getBoundingClientRect = () => new DOMRect(0, 0, 340, grows(list, box) ? 276 : 260);
       await change([1, 2, 4, 5]);
@@ -1265,15 +1265,29 @@ describe('a list whose rows slide', () => {
       return { list, box };
     }
 
+    /** As `space-y` does: what is not the last in the box has a margin. */
+    const isPushed = (list: Element, box: Element) => box.lastElementChild !== list;
+
     it('after the list', async () => {
       const { list } = await removed(() => false);
       expect(list.nextElementSibling).toBe(shells()[0]);
     });
 
     it('before it, where the page gives what is not the last a margin', async () => {
-      const { list } = await removed((of, box) => box.lastElementChild !== of);
+      const { list } = await removed(isPushed);
       expect(list.previousElementSibling).toBe(shells()[0]);
       expect(list.nextElementSibling).toBeNull();
+    });
+
+    it.each([
+      ['after a list', () => false, {}, 'auto'],
+      ['after one with a `z-index`', () => false, { zIndex: 10 }, '10'],
+      ['after one that is under the page', () => false, { zIndex: -1 }, '-1'],
+      ['before a list, which would be drawn later', isPushed, {}, '1'],
+      ['before one with a `z-index`', isPushed, { zIndex: 10 }, '11'],
+    ])('over it: %s', async (_, grows, theme, zIndex) => {
+      await removed(grows, theme);
+      expect(shells()[0]!.style.zIndex).toBe(zIndex);
     });
 
     it('nowhere, when either would move what is around the list', async () => {

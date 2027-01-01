@@ -144,7 +144,7 @@ Một công cụ nội bộ `src/internal/list-motion.tsx`, dùng chung cho List
 
 **Không chạy khi:** lần hiện đầu tiên; hơn 8 dòng vào hoặc ra cùng lúc (lọc, chuyển trang, tải dữ liệu); danh sách có hơn 200 dòng; cả danh sách bị thay (không dòng nào ở lại); không dòng nào đổi trong phần đang thấy; thời lượng là 0. Chỉ dòng đang thấy mới chạy, tối đa 60.
 
-**Cuộn:** trong lúc trượt, khung cuộn gần nhất tắt neo cuộn, và ẩn thanh cuộn dọc khi nội dung vừa khít. Các dòng về chỗ nghỉ ngay sau commit, trước khi component tự cuộn hay đặt focus; chuyển động bắt đầu sau đó, trong cùng khung hình.
+**Cuộn:** trong lúc trượt, mọi khung cuộn bao quanh danh sách và cả trang tắt neo cuộn, chỉ trên Firefox; riêng khung cuộn gần nhất ẩn thanh cuộn dọc khi nội dung vừa khít, trên mọi trình duyệt. Các dòng về chỗ nghỉ ngay sau commit, trước khi component tự cuộn hay đặt focus; chuyển động bắt đầu sau đó, trong cùng khung hình.
 
 | Component | Riêng |
 |---|---|

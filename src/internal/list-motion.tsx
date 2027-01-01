@@ -245,10 +245,10 @@ function isSeen(place: DOMRect | undefined, { edges }: View): boolean {
 const holds = new WeakMap<HTMLElement, Promise<void>>();
 
 /**
- * Holds what scrolls the list while `running` is (leaving.css). When something above it changes, the
- * browser would scroll to keep what is read where it is, which the slides do themselves: any of the
- * scrollers may do so, and the page. And a row that starts below its place would show a scrollbar for
- * a moment where the whole list fits.
+ * Holds what scrolls the list while `running` is (leaving.css). Firefox takes a slide for a change of
+ * the layout, and would scroll after it to keep what is read where it is: any of the scrollers, and
+ * the page. And in every browser, a row that starts below its place would show a scrollbar for a
+ * moment where the whole list fits.
  */
 function hold({ scrollers, fits }: View, running: Animation[]): void {
   for (const [index, scroller] of scrollers.entries()) {
@@ -326,6 +326,10 @@ function putBack(
     shell.remove();
     return null;
   }
+  // Over the list, which lies where the row is by now, and may have a glass surface. Of two with the
+  // same `z-index`, the later one is on top.
+  const { zIndex } = getComputedStyle(list);
+  shell.style.zIndex = shell.nextSibling === list ? `${(+zIndex || 0) + 1}` : zIndex;
   // What the app brings a row in with starts again now that the row is back, and its last move goes
   // on: both end. Only what has no end is left alone, as a spinner that turns. (jsdom has no
   // animations.)

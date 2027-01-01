@@ -854,6 +854,95 @@ export const InAScrollerOnThePage: Story = {
   },
 };
 
+const THIRTY = FORTY.slice(0, 30);
+const ONE_FEWER = [THIRTY, THIRTY.filter((name) => name !== 'Row 8')] as const;
+
+/** What comes later than the list does, as a picture that has loaded: it is over all that is read. */
+const Late = () => <div data-testid="late" style={{ height: 100 }} />;
+
+/**
+ * While a row fades and others slide, something above what is seen of `scroller` gets higher. What is
+ * read stays where it is, as it does without motion: the browser scrolls by as much.
+ */
+const expectKeepsItsPlace = async (frame: HTMLElement, scroller: Element) => {
+  const late = within(frame).getByTestId('late');
+  const list = listIn(frame, 'long');
+  for (const level of LEVELS) {
+    frame.setAttribute('data-flg-motion', level);
+    late.style.height = '100px';
+    scroller.scrollTop = 300;
+    await afterLayout();
+    change(frame);
+    await holdSlides(frame, 1500);
+    await afterLayout();
+    // One over the row that goes, which stands still, and one under it, which is on its way up.
+    const read = ['Row 7', 'Row 10'].map((name) =>
+      rowsOf(list).find((row) => nameOf(row) === name)!,
+    );
+    const tops = read.map((row) => row.getBoundingClientRect().top);
+    await expect(late.getBoundingClientRect().bottom).toBeLessThan(tops[0]! - 50);
+    late.style.height = '180px';
+    await afterLayout();
+    // Firefox takes a slide for a change of the layout and scrolls after it, so it alone is told not
+    // to scroll by itself while rows slide (leaving.css). There the place is lost for that moment.
+    if (!CSS.supports('-moz-appearance', 'none')) {
+      for (const [index, row] of read.entries()) {
+        const off = Math.abs(row.getBoundingClientRect().top - tops[index]!);
+        await expect(off, `${level}: ${nameOf(row)}`).toBeLessThanOrEqual(0.5);
+      }
+    }
+    await finish(frame);
+    // Once nothing slides, that is so in all of them.
+    const [row] = read as [HTMLElement];
+    const { top } = row.getBoundingClientRect();
+    late.style.height = '260px';
+    await afterLayout();
+    await expect(Math.abs(row.getBoundingClientRect().top - top), level).toBeLessThanOrEqual(0.5);
+    change(frame);
+    await holdSlides(frame, 0);
+    await finish(frame);
+  }
+};
+
+/** Something above the list gets higher while its rows slide: nobody loses the line they are at. */
+export const KeepsThePlaceOnThePage: Story = {
+  tags: ['no-visual'],
+  parameters: { stage: 'page' },
+  render: () => (
+    <Changing steps={ONE_FEWER} style={{ width: 300 }}>
+      {(rows) => (
+        <>
+          <Late />
+          <LongList rows={rows} below={600} />
+        </>
+      )}
+    </Changing>
+  ),
+  play: async ({ canvas, canvasElement }) => {
+    await withThePage(canvasElement, (page) =>
+      expectKeepsItsPlace(canvas.getByTestId('frame'), page),
+    );
+  },
+};
+
+/** The same in a box that scrolls. */
+export const KeepsThePlaceInAScroller: Story = {
+  tags: ['no-visual'],
+  render: () => (
+    <Changing steps={ONE_FEWER} style={{ width: 300 }}>
+      {(rows) => (
+        <div data-testid="scroller" style={{ height: 260, overflow: 'auto' }}>
+          <Late />
+          <LongList rows={rows} below={600} />
+        </div>
+      )}
+    </Changing>
+  ),
+  play: async ({ canvas }) => {
+    await expectKeepsItsPlace(canvas.getByTestId('frame'), canvas.getByTestId('scroller'));
+  },
+};
+
 /** As the CSS of a Timeline: how a row is laid out goes by the width of its list. */
 const BY_WIDTH = `
 .by-its-width { container-type: inline-size }
@@ -966,6 +1055,68 @@ export const NothingAroundItMoves: Story = {
       await holdSlides(frame, 0);
       await finish(frame);
     }
+  },
+};
+
+/**
+ * A row that fades is seen over the list it was in, which lies there too by then: also over one with
+ * a glass surface or a `z-index` of its own, and wherever the copy of the list had to go.
+ */
+export const OverItsList: Story = {
+  tags: ['no-visual'],
+  render: () => (
+    <Changing
+      steps={[
+        ['Ada', 'Ben', 'Cam'],
+        ['Ada', 'Cam'],
+      ]}
+      style={{ width: 460, height: 600, alignContent: 'start' }}
+    >
+      {(rows) => (
+        <>
+          <style>{SPACED}</style>
+          {[undefined, 10].map((zIndex) => (
+            <div key={`${zIndex}`} style={{ display: 'flex', gap: 16 }}>
+              {(['cards', 'inset', 'spaced'] as const).map((name) => (
+                <div
+                  key={name}
+                  // The last in here has no margin until something comes after it, and margins do not
+                  // reach out of the box: the copy goes before it.
+                  className={name === 'spaced' ? 'spaced-out' : undefined}
+                  style={{ width: 130, display: 'flow-root' }}
+                >
+                  <People
+                    aria-label={`${name} ${zIndex}`}
+                    variant={name === 'cards' ? 'cards' : 'inset'}
+                    rows={rows}
+                    style={{ position: 'relative', zIndex }}
+                  />
+                </div>
+              ))}
+            </div>
+          ))}
+        </>
+      )}
+    </Changing>
+  ),
+  play: async ({ canvas }) => {
+    const frame = canvas.getByTestId('frame');
+    const lists = within(frame).getAllByRole('list');
+    await expect(lists).toHaveLength(6);
+    change(frame);
+    await holdSlides(frame, 0);
+    for (const list of lists) {
+      const [ben] = leavingOf(list) as [HTMLElement];
+      await expect(nameOf(ben)).toBe('Ben');
+      // A press goes past it, and so does this question: what is drawn on top at its words.
+      const shell = ben.closest<HTMLElement>('[data-flg-leaving]')!;
+      shell.inert = false;
+      shell.style.pointerEvents = 'auto';
+      const { x, y, width, height } = placesOf([ben]).get(ben)!.title;
+      const top = document.elementFromPoint(x + width / 2, y + height / 2);
+      await expect(ben.contains(top), `${list.ariaLabel}: under ${top?.className}`).toBe(true);
+    }
+    await finish(frame);
   },
 };
 

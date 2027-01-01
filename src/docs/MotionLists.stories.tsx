@@ -1299,43 +1299,69 @@ export const UnderADialog: Story = {
 };
 
 /**
- * A table that fits is no stop for the keyboard. It stays so when a row goes from a list in one of its
- * cells: the rows under that one slide up from below the table.
+ * The frame of a table is a stop for the keyboard when it has something to scroll, and only then. Rows
+ * that slide in a list in one of its cells reach below the table for a moment, which changes nothing:
+ * once they are in their places it is as it would be without motion. The table on top has all the
+ * room it wants. The one under it is 8px too low for three rows, less than the padding of its frame.
  */
 export const InATable: Story = {
   tags: ['no-visual'],
   render: () => (
     <Changing
       steps={[
-        ['Ada', 'Ben', 'Cam'],
-        ['Ben', 'Cam'],
+        ['Ada', 'Ben', 'Cam', 'Dee'],
+        ['Ben', 'Cam', 'Dee'],
+        ['Cam', 'Dee'],
+        ['Ben', 'Cam', 'Dee'],
       ]}
       style={{ width: 300 }}
     >
-      {(rows) => (
-        <Table aria-label="Teams">
-          <TableBody>
-            <TableRow>
-              <TableCell>
-                <People aria-label="People" rows={rows} />
-              </TableCell>
-            </TableRow>
-          </TableBody>
-        </Table>
-      )}
+      {(rows) =>
+        (['lined', 'striped'] as const).map((variant) => (
+          <Table key={variant} aria-label={variant} variant={variant}>
+            <TableBody>
+              <TableRow>
+                <TableCell>
+                  <People aria-label={`In ${variant}`} rows={rows} />
+                </TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
+        ))
+      }
     </Changing>
   ),
   play: async ({ canvas }) => {
     const frame = canvas.getByTestId('frame');
-    const around = frame.querySelector('.flg-table-frame')!;
-    change(frame);
-    await holdSlides(frame, 0);
-    await afterLayout();
-    await expect(around.scrollHeight).toBeGreaterThan(around.clientHeight + 1);
-    await expect(around).not.toHaveAttribute('tabindex');
-    await finish(frame);
-    await expect(around.scrollHeight).toBe(around.clientHeight);
-    await expect(around).not.toHaveAttribute('tabindex');
+    const [whole, limited] = [...frame.querySelectorAll<HTMLElement>('.flg-table-frame')];
+    const [first, second] = rowsOf(listIn(frame, 'In striped'));
+    const row = second!.getBoundingClientRect().top - first!.getBoundingClientRect().top;
+    const height = Number.parseFloat(getComputedStyle(limited!).height);
+    limited!.style.maxHeight = `${height - row - 8}px`;
+    const toScroll = (box: HTMLElement) => box.scrollHeight - box.clientHeight;
+    const expectStop = (is: boolean, when: string) =>
+      eventually(() => expect(limited!.hasAttribute('tabindex'), when).toBe(is));
+    await expectStop(true, 'four rows');
+    await expect(whole).not.toHaveAttribute('tabindex');
+
+    for (const { what, left, before, after } of [
+      { what: 'Ada goes', left: 8, before: true, after: true },
+      { what: 'Ben goes', left: 0, before: true, after: false },
+      { what: 'Ben comes', left: 8, before: false, after: true },
+    ]) {
+      change(frame);
+      await holdSlides(frame, 0);
+      await afterLayout();
+      if (what !== 'Ben comes') await expect(toScroll(whole!), what).toBeGreaterThan(1);
+      await expect(whole, what).not.toHaveAttribute('tabindex');
+      await expectStop(before, `${what}, on its way`);
+      await finish(frame);
+      await afterLayout();
+      await expect(toScroll(whole!), what).toBe(0);
+      await expect(whole, what).not.toHaveAttribute('tabindex');
+      await expect(Math.abs(toScroll(limited!) - left), what).toBeLessThanOrEqual(1);
+      await expectStop(after, `${what}, at rest`);
+    }
   },
 };
 

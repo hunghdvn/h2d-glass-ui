@@ -29,7 +29,6 @@ function fakeResizeObservers() {
 
 /** The sizes jsdom has no layout to give: the frame's room and what the table needs. */
 interface Sizes {
-  offsetHeight?: number;
   clientWidth: number;
   scrollWidth: number;
   clientHeight: number;
@@ -126,23 +125,64 @@ describe('useScrollable', () => {
     expect(frame).toHaveAttribute('data-scrollable', 'false');
   });
 
-  it('does not count the rows of a List in a cell that slide below the table', () => {
-    const observers = fakeResizeObservers();
-    const sizes = { ...fits };
-    const { getByTestId } = render(<Probe sizes={sizes} onRender={() => {}} />);
-    const frame = getByTestId('frame');
-    const table = { ...fits, offsetHeight: 200 };
-    sizeOf(frame.querySelector('table')!, table);
-    // A row was deleted: the table and its frame are lower at once, and the rows under it slide up.
-    frame.setAttribute('data-flg-sliding', 'fits');
-    sizes.clientHeight = table.offsetHeight = 150;
-    sizes.scrollHeight = 190;
-    act(() => observers[0]!.resize());
-    expect(frame).toHaveAttribute('data-scrollable', 'false');
-    // A table that is too tall by itself scrolls, also while rows slide.
-    table.offsetHeight = 300;
-    act(() => observers[0]!.resize());
-    expect(frame).toHaveAttribute('data-scrollable', 'true');
+  describe('while rows of a List in a cell slide', () => {
+    // A `striped` frame: 12px of its height are padding, which the height of the table leaves out.
+    const limited = { ...fits, clientHeight: 150, scrollHeight: 150 };
+    const start = (scrollHeight: number) => {
+      const observers = fakeResizeObservers();
+      const sizes = { ...limited, scrollHeight };
+      const { getByTestId, unmount } = render(<Probe sizes={sizes} onRender={() => {}} />);
+      const frame = getByTestId('frame');
+      const heightOfTable = (height: number) =>
+        Object.defineProperty(frame.querySelector('table'), 'offsetHeight', {
+          configurable: true,
+          value: height - 12,
+        });
+      heightOfTable(scrollHeight);
+      return {
+        frame,
+        unmount,
+        /** A row came or went: the table is `now` high at once, and rows that slide reach `drawn`. */
+        change(now: number, drawn: number) {
+          frame.setAttribute('data-flg-sliding', '');
+          heightOfTable(now);
+          sizes.scrollHeight = drawn;
+          act(() => observers[0]!.resize());
+        },
+        /** The last of them is in its place. */
+        rest: (now: number) =>
+          act(async () => {
+            sizes.scrollHeight = now;
+            frame.removeAttribute('data-flg-sliding');
+          }),
+      };
+    };
+
+    it.each([
+      ['a row goes and the last 8px do not fit', { from: 198, to: 158, before: true, after: true }],
+      [
+        'a row comes and the last 8px do not fit',
+        { from: 150, to: 158, before: false, after: true },
+      ],
+      ['a row goes and all fits', { from: 190, to: 150, before: true, after: false }],
+      ['a row goes from a table that fits', { from: 150, to: 150, before: false, after: false }],
+    ])('keeps the answer, and looks again at the end: %s', async (_name, step) => {
+      const { frame, change, rest } = start(step.from);
+      expect(frame).toHaveAttribute('data-scrollable', String(step.before));
+      change(step.to, 190);
+      expect(frame).toHaveAttribute('data-scrollable', String(step.before));
+      await rest(step.to);
+      expect(frame).toHaveAttribute('data-scrollable', String(step.after));
+    });
+
+    it('stops watching for the end when it unmounts', () => {
+      const disconnect = vi.spyOn(MutationObserver.prototype, 'disconnect');
+      const { unmount } = start(150);
+      disconnect.mockClear();
+      unmount();
+      expect(disconnect).toHaveBeenCalledTimes(1);
+      disconnect.mockRestore();
+    });
   });
 
   it('renders again only when the answer changes, so a resize does not loop', () => {

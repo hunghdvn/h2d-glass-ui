@@ -324,34 +324,13 @@ export class BoardMotion extends Component<BoardMotionProps> {
       this.rest();
       return;
     }
-    const { was, now, crossed } = changesBetween(noted.board, board);
-    // Everything of the flights is read before the first card moves.
+    const changes = changesBetween(noted.board, board);
+    const { was, now } = changes;
     const sections = columnSections(root);
     const bodies = sections.map((section) => bodyOf(section)?.getBoundingClientRect());
     const view = viewOf(root);
-    const covered = isCovered(root);
-    /** What starts to fly, or null for a flight that only ends. */
-    const due = new Map<KanbanKey, Launch | null>();
-    for (const key of new Set([...this.flights.keys(), ...crossed])) {
-      const flight = this.flights.get(key);
-      const at = now.get(key) ? placeOfCard(board, key) : null;
-      const item = at ? drawnItem(root, board, at) : undefined;
-      const from = flight ? endOf(flight.copy) : noted.from.get(key);
-      due.set(key, null);
-      if (!at || !item || !from) continue;
-      const box = item.getBoundingClientRect();
-      const to = endAt(box, bodies[at.column]!, view);
-      if (flight?.item === item && Math.hypot(flight.to.x - to.x, flight.to.y - to.y) < 0.5) {
-        due.delete(key);
-        dress(flight);
-      } else if (
-        !covered &&
-        (from.isSeen || to.isSeen) &&
-        this.flights.size + due.size <= MOST_MOVING
-      ) {
-        due.set(key, { item, from, to, width: box.width });
-      }
-    }
+    // Everything of the flights is read before the first card moves.
+    const due = this.aim(root, noted, changes, bodies, view);
 
     let room = MOST_MOVING - this.flights.size - due.size;
     for (const [index, column] of board.columns.entries()) {
@@ -400,6 +379,44 @@ export class BoardMotion extends Component<BoardMotionProps> {
     }
     // The cards under the copies are in their places: that is where the next change looks for them.
     restRows([...this.flights.values()].map(({ item }) => item));
+  }
+
+  /**
+   * What starts to fly, of the cards that fly already and those that are in another column now:
+   * from where to where, or null for a flight that only ends. One that goes to the right place
+   * flies on, and is left out.
+   */
+  private aim(
+    root: HTMLElement,
+    noted: Noted,
+    { now, crossed }: ReturnType<typeof changesBetween>,
+    bodies: readonly (DOMRect | undefined)[],
+    view: View,
+  ): Map<KanbanKey, Launch | null> {
+    const { board } = this.props;
+    const covered = isCovered(root);
+    const due = new Map<KanbanKey, Launch | null>();
+    for (const key of new Set([...this.flights.keys(), ...crossed])) {
+      const flight = this.flights.get(key);
+      const at = now.get(key) ? placeOfCard(board, key) : null;
+      const item = at ? drawnItem(root, board, at) : undefined;
+      const from = flight ? endOf(flight.copy) : noted.from.get(key);
+      due.set(key, null);
+      if (!at || !item || !from) continue;
+      const box = item.getBoundingClientRect();
+      const to = endAt(box, bodies[at.column]!, view);
+      if (flight?.item === item && Math.hypot(flight.to.x - to.x, flight.to.y - to.y) < 0.5) {
+        due.delete(key);
+        dress(flight);
+      } else if (
+        !covered &&
+        (from.isSeen || to.isSeen) &&
+        this.flights.size + due.size <= MOST_MOVING
+      ) {
+        due.set(key, { item, from, to, width: box.width });
+      }
+    }
+    return due;
   }
 
   /** Lets a copy of a card fly to it, in the top layer, where nothing of the board cuts it. */

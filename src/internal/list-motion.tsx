@@ -545,6 +545,7 @@ export function enterRows(list: HTMLElement, rows: readonly HTMLElement[]): void
 interface ListMotionProps {
   /** The rows can only have changed when this is another value. */
   when: unknown;
+  /** Asked for before each change. Null when nothing is to slide, whatever has changed so far. */
   list: () => HTMLElement | null;
   rowsOf: (list: HTMLElement) => HTMLElement[];
   options?: SlideOptions;
@@ -564,7 +565,8 @@ export class ListMotion extends Component<ListMotionProps> {
     const list = this.props.list();
     // A second change can come before the rows of the first one slide, as from the state that a
     // layout effect sets. They slide once, from where they were seen.
-    if (list && this.props.when !== when) this.noted ??= noteRows(list, this.props.rowsOf(list));
+    if (!list) this.noted = null;
+    else if (this.props.when !== when) this.noted ??= noteRows(list, this.props.rowsOf(list));
     return null;
   }
 

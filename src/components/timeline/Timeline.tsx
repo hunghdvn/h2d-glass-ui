@@ -13,6 +13,7 @@ import { ListMotion } from '../../internal/list-motion';
 import type { SlideOptions } from '../../internal/list-motion';
 import { mergeRefs } from '../../internal/merge-refs';
 import { useNow } from '../../internal/use-now';
+import { useIsoLayoutEffect } from '../../internal/use-iso-layout-effect';
 import { useMachineTimeZone } from '../../internal/use-time-zone';
 import { devWarn } from '../../internal/warn';
 import { withDefaults } from '../../internal/with-defaults';
@@ -365,6 +366,14 @@ export const Timeline = forwardRef<HTMLOListElement, TimelineProps>(function Tim
           dayOf: (entry) => (entry.time === null ? null : dayOf(entry.time, zone)),
         });
 
+  // What decides the groups, beside the items. The ref has that of the last commit: `ListMotion` asks
+  // for the list before this effect runs.
+  const grouping = `${groupBy} ${zone}`;
+  const shownGrouping = useRef(grouping);
+  useIsoLayoutEffect(() => {
+    shownGrouping.current = grouping;
+  });
+
   const list = (
     // Safari drops the list semantics of a list with `list-style: none`, so the role says it again.
     // eslint-disable-next-line jsx-a11y/no-redundant-roles
@@ -417,10 +426,16 @@ export const Timeline = forwardRef<HTMLOListElement, TimelineProps>(function Tim
       })}
     </ol>
   );
-  // The items slide when the app gives others. What the Timeline itself reads after mounting, the clock
-  // and the zone of the machine, can put an item in another group as well, and nothing slides then.
+  // The items slide when the app gives others, and not when they only get other groups: the app groups
+  // them by something else, or the zone of the machine is read after mounting. React can do that in one
+  // commit with a render of the app, and inline `children` are new in every render.
   return (
-    <ListMotion when={children} list={() => listRef.current} rowsOf={rowsOf} options={SLIDES}>
+    <ListMotion
+      when={children}
+      list={() => (shownGrouping.current === grouping ? listRef.current : null)}
+      rowsOf={rowsOf}
+      options={SLIDES}
+    >
       {list}
     </ListMotion>
   );

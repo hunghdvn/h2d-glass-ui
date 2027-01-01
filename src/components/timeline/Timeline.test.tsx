@@ -1,5 +1,5 @@
 import { act, render, screen, within } from '@testing-library/react';
-import { Fragment, Profiler, createRef } from 'react';
+import { Fragment, Profiler, createRef, useEffect, useLayoutEffect, useState } from 'react';
 import type { CSSProperties, ReactElement, ReactNode, Ref } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
@@ -116,15 +116,18 @@ const onServer = (element: ReactElement): string => {
   expect(others).toEqual([]);
   return html;
 };
-const hydrate = async (html: string, element: ReactElement) => {
+const hydrated = async (html: string, element: ReactElement) => {
   const host = document.createElement('div');
   host.innerHTML = html;
   document.body.append(host);
+  let app!: ReturnType<typeof hydrateRoot>;
   await act(async () => {
-    hydrateRoot(host, element);
+    app = hydrateRoot(host, element);
   });
-  return host;
+  const rerender = (next: ReactElement) => act(async () => app.render(next));
+  return { host, rerender };
 };
+const hydrate = async (html: string, element: ReactElement) => (await hydrated(html, element)).host;
 const fakeMachineZone = (zone: string) => {
   const resolved = Intl.DateTimeFormat.prototype.resolvedOptions;
   vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockImplementation(function (
@@ -968,6 +971,7 @@ describe('the items of a Timeline', () => {
   const CALL = <TimelineItem key="Call" title="Call" time="2026-11-14T10:00:00+07:00" />;
   const MAIL = <TimelineItem key="Mail" title="Mail" time="2026-11-14T09:00:00+07:00" />;
   const NOTE = <TimelineItem key="Note" title="Note" time="2026-11-13T11:00:00+07:00" />;
+  const IDEA = <TimelineItem key="Idea" title="Idea" />;
   const DEAL = <TimelineItem key="Deal" title="Deal" time="2026-11-05T08:00:00+07:00" />;
 
   const nameOf = (row: Element) =>
@@ -1124,5 +1128,82 @@ describe('the items of a Timeline', () => {
     expect(root().querySelectorAll('.flg-timeline-group')).toHaveLength(1);
     expect(moved()).toEqual([]);
     expect(shells()).toHaveLength(0);
+  });
+
+  it('do not move when that zone is read as the app renders them again, and do after it', async () => {
+    fakeMachineZone('America/New_York');
+    /** As a page that shows more once it is there. Its render and the zone are one change. */
+    const Page = ({ more = false }: { more?: boolean }) => {
+      const [isThere, setThere] = useState(false);
+      useEffect(() => setThere(true), []);
+      return (
+        <div data-there={isThere}>
+          <Timeline groupBy="day" now={NOW} style={THEME}>
+            {more && <TimelineItem key="Lead" title="Lead" time="2026-11-13T22:50:00-05:00" />}
+            <TimelineItem key="Call" title="Call" time="2026-11-14T03:42:00Z" />
+            <TimelineItem key="Mail" title="Mail" time="2026-11-13T22:30:00-05:00" />
+          </Timeline>
+        </div>
+      );
+    };
+    const html = onServer(<Page />);
+    const { host, rerender } = await hydrated(html, <Page />);
+    await Promise.resolve();
+    expect(host.firstElementChild).toHaveAttribute('data-there', 'true');
+    expect(root().querySelectorAll('.flg-timeline-group')).toHaveLength(1);
+    expect(moved()).toEqual([]);
+    expect(shells()).toHaveLength(0);
+    await rerender(<Page more />);
+    expect(moved()).toEqual(['Lead', 'Call', 'Mail']);
+  });
+
+  it.each([
+    ['day', 'month'],
+    ['none', 'day'],
+    ['month', 'none'],
+  ] as const)(
+    'do not move from groups by %s to groups by %s, and do after it',
+    async (was, now) => {
+      // What has no time is before all groups, and those to come keep theirs: these rows stay.
+      const items = (...more: ReactNode[]) => [
+        IDEA,
+        <TimelineItem key="Visit" title="Visit" time="2026-11-16T09:00:00+07:00" upcoming />,
+        ...more,
+        MAIL,
+        NOTE,
+        DEAL,
+      ];
+      const listOf = (groupBy: TimelineProps['groupBy'], children: ReactNode) => (
+        <Timeline groupBy={groupBy} now={NOW} timeZone={ZONE} style={THEME}>
+          {children}
+        </Timeline>
+      );
+      const { rerender } = render(listOf(was, items()));
+      rerender(listOf(now, items()));
+      await Promise.resolve();
+      expect(moved()).toEqual([]);
+      expect(shells()).toHaveLength(0);
+      rerender(listOf(now, items(CALL)));
+      await Promise.resolve();
+      expect(moved()).toEqual(expect.arrayContaining(['Call', 'Mail', 'Note', 'Deal']));
+    },
+  );
+
+  it('do not move when they are grouped in another way before they could', async () => {
+    /** Groups the items by day as soon as there are more of them. */
+    const Page = ({ children }: { children: ReactNode[] }) => {
+      const [groupBy, setGroupBy] = useState<'day' | 'none'>('none');
+      useLayoutEffect(() => setGroupBy(children.length > 3 ? 'day' : 'none'), [children.length]);
+      return (
+        <Timeline groupBy={groupBy} now={NOW} timeZone={ZONE} style={THEME}>
+          {children}
+        </Timeline>
+      );
+    };
+    const { rerender } = render(<Page>{[IDEA, CALL, NOTE]}</Page>);
+    rerender(<Page>{[IDEA, CALL, NOTE, DEAL]}</Page>);
+    await Promise.resolve();
+    expect(labels()).toEqual(['Today', 'Yesterday', '11/05/2026']);
+    expect(moved()).toEqual([]);
   });
 });

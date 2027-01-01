@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import * as ReactModule from 'react';
 import { Profiler, StrictMode, Suspense, createRef, useEffect } from 'react';
-import type { CSSProperties, ReactElement } from 'react';
+import type { CSSProperties, ReactElement, ReactNode } from 'react';
 import { renderToString } from 'react-dom/server';
 import { hydrateRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -815,6 +815,67 @@ describe('the number of a Stat that changes', () => {
     expect([isCounting(), seen()]).toEqual([true, '$1,341.10']);
     rerender(stat({ value: 8 }));
     expectAtRest({ value: 8 });
+  });
+
+  // 950 million to 1.2 billion would read "950 billion" at first. What counts is how the suffix reads.
+  const Unit = ({ name }: { name: string }) => <small>{name}</small>;
+  const OTHER_UNITS: [string, ReactNode, ReactNode][] = [
+    ['a string', 'triệu', 'tỷ'],
+    ['an element', <Unit key="x" name="triệu" />, <Unit key="x" name="tỷ" />],
+    ['one that comes', undefined, 'tỷ'],
+    ['one that goes', 'triệu', undefined],
+    ['an icon that comes', undefined, <svg key="x" />],
+  ];
+  it.each(OTHER_UNITS)('shows a number at once that comes with another suffix: %s', (...row) => {
+    const [, unit, other] = row;
+    const { rerender } = render(stat({ value: 950, suffix: unit }));
+    rerender(stat({ value: 1.2, suffix: other }));
+    expectAtRest({ value: 1.2, suffix: other });
+    expect(web.animate).not.toHaveBeenCalled();
+
+    // And in the middle of a count, too.
+    rerender(stat({ value: 9.5, suffix: other }));
+    draw(0.3);
+    expect(isCounting()).toBe(true);
+    rerender(stat({ value: 700, suffix: unit }));
+    expectAtRest({ value: 700, suffix: unit });
+    expect(web.animate).toHaveBeenCalledOnce();
+
+    // The next count begins there.
+    rerender(stat({ value: 800, suffix: unit }));
+    expect([isCounting(), number().firstChild!.textContent]).toEqual([true, '700']);
+  });
+
+  it.each(OTHER_UNITS)('ends a count when the suffix changes on its way: %s', (...row) => {
+    const [, unit, other] = row;
+    const { rerender } = render(stat({ value: 950, suffix: unit }));
+    // At rest, it is a new suffix, and no more.
+    rerender(stat({ value: 950, suffix: other }));
+    expectAtRest({ value: 950, suffix: other });
+    expect(web.animate).not.toHaveBeenCalled();
+
+    rerender(stat({ value: 1000, suffix: other }));
+    draw(0.3);
+    rerender(stat({ value: 1000, suffix: unit }));
+    expect(isCounting()).toBe(false);
+    expectAtRest({ value: 1000, suffix: unit });
+
+    // The next count begins where this one ended.
+    rerender(stat({ value: 2000, suffix: unit }));
+    expect([isCounting(), number().firstChild!.textContent]).toEqual([true, '1,000']);
+  });
+
+  it('counts before a suffix that is made anew and reads the same', () => {
+    const { rerender } = render(stat({ value: 950, suffix: <Unit name="triệu" /> }));
+    const at = (value: number, suffix: ReactNode) => stat({ value, suffix });
+    rerender(at(990, <Unit name="triệu" />));
+    draw(0.5);
+    expect(seen()).toBe('988 triệu');
+    rerender(at(990, <Unit name="triệu" />));
+    rerender(at(990, 'triệu'));
+    expect([isCounting(), seen()]).toEqual([true, '988 triệu']);
+    rerender(at(900, <b>triệu</b>));
+    expect([isCounting(), seen()]).toEqual([true, '988 triệu']);
   });
 
   it('goes on in the format and the locale that it gets on its way', () => {

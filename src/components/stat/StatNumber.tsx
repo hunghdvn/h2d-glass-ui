@@ -23,6 +23,11 @@ interface Place extends CountedNumber {
   time: CSSNumberish | null;
 }
 
+/** What is around a number that is seen: the suffix by how it reads, for it can be an element. */
+interface Look extends Pick<StatNumberProps, 'locale' | 'format'> {
+  suffix?: string | null | undefined;
+}
+
 /** Its decimals are those of 15 digits: `0.1 + 0.2` has one, and 16 more of noise. */
 const atRest = (number: number): Place => ({
   number,
@@ -51,11 +56,14 @@ export function StatNumber({ value, format, locale, noValue, suffix }: StatNumbe
   const target = isNumber(value) ? value : null;
   const root = useRef<HTMLSpanElement>(null);
   const running = useRef<HTMLSpanElement>(null);
+  const after = useRef<HTMLSpanElement>(null);
   /** Null for what is no number, and until this is on the page: nobody has seen a number before. */
   const place = useRef<Place | null>(null);
-  /** How the number on the page is written. */
-  const look = useRef({ locale, format });
+  /** How the number on the page is written, and what stands after it. */
+  const look = useRef<Look>({ locale, format });
   const draw = useRef(() => {});
+  /** Ends the count that is on its way, if there is one. */
+  const finish = useRef(() => {});
   const [isCounting, setIsCounting] = useState(false);
 
   useIsoLayoutEffect(() => {
@@ -63,11 +71,12 @@ export function StatNumber({ value, format, locale, noValue, suffix }: StatNumbe
     const end = target === null ? null : atRest(target);
     place.current = end;
     const distance = from && end ? end.number - roundedNumber(from, format) : 0;
-    // In another currency or style, the one on the page would be a number that nobody has seen: a
-    // billion dong as a billion dollars.
+    // In another unit or format, the one on the page would be a number that nobody has seen: a billion
+    // dong as a billion dollars, or 950 million as 950 billion, when the unit is in the suffix.
     const { current: last } = look;
     const readsAlike =
       from &&
+      after.current?.textContent === last.suffix &&
       formatCountedNumber(from, locale, format) ===
         formatCountedNumber(from, last.locale, last.format);
     // The translation of a browser puts elements of its own in place of the text. For a count, React
@@ -106,17 +115,22 @@ export function StatNumber({ value, format, locale, noValue, suffix }: StatNumbe
       move();
       isInTime = true;
       draw.current();
-      if (place.current === end) {
-        count.cancel();
-        setIsCounting(false);
-      } else {
-        frame = requestAnimationFrame(step);
-      }
+      if (place.current === end) finish.current();
+      else frame = requestAnimationFrame(step);
     });
-    return () => {
-      move();
+    const stop = () => {
       cancelAnimationFrame(frame);
       count.cancel();
+    };
+    finish.current = () => {
+      stop();
+      place.current = end;
+      setIsCounting(false);
+    };
+    return () => {
+      if (place.current !== end) move();
+      stop();
+      finish.current = () => {};
     };
     // Another format or locale alone begins no count, and the one on its way goes on in it.
   }, [target]);
@@ -124,9 +138,11 @@ export function StatNumber({ value, format, locale, noValue, suffix }: StatNumbe
   // The frames are not drawn by React: it holds a state that they set for as long as it builds
   // something in the background, such as a deferred table beside the number, which would stand still.
   // It leaves alone what is written into an element that it gave no content. After each commit, the
-  // count goes on in the format and the locale of that one.
+  // count goes on in the format and the locale of that one. Before another unit it cannot: it ends.
   useIsoLayoutEffect(() => {
-    look.current = { locale, format };
+    const suffixNow = after.current?.textContent;
+    if (suffixNow !== look.current.suffix) finish.current();
+    look.current = { locale, format, suffix: suffixNow };
     draw.current = () => {
       if (!running.current || !place.current) return;
       running.current.textContent = formatCountedNumber(place.current, locale, format);
@@ -150,7 +166,12 @@ export function StatNumber({ value, format, locale, noValue, suffix }: StatNumbe
       ) : (
         text
       )}
-      {hasContent(suffix) ? <span className="flg-stat-suffix"> {suffix}</span> : null}
+      {hasContent(suffix) ? (
+        <span ref={after} className="flg-stat-suffix">
+          {' '}
+          {suffix}
+        </span>
+      ) : null}
     </span>
   );
 }

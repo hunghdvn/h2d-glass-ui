@@ -52,8 +52,8 @@ export type StatProps = Omit<HTMLAttributes<HTMLDivElement>, 'children' | 'onSel
   label: ReactNode;
   /**
    * A number is written with `Intl.NumberFormat(locale, format)`, and counts to the new one when it
-   * changes; with another currency or style, the new one is there at once. A string or a node is shown
-   * as it is.
+   * changes; with another unit or format, also a unit in the `suffix`, the new one is there at once. A
+   * string or a node is shown as it is.
    */
   value: ReactNode;
   format?: Intl.NumberFormatOptions;

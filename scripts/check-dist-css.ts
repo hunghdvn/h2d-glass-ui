@@ -31,6 +31,8 @@ const separateOf = (name: string) =>
  */
 const SHIPPED_CLASSES = [
   'flg-surface',
+  // Of no component: an app puts it on its own content.
+  'flg-motion-enter',
   'flg-spinner',
   'flg-button',
   'flg-badge',

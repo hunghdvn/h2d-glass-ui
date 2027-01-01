@@ -120,14 +120,15 @@ function focusOn(element: HTMLElement, quiet = false): boolean {
   if (element.ownerDocument.activeElement !== element) return false;
   // jsdom has no scrollIntoView.
   if (!quiet && typeof element.scrollIntoView === 'function') {
+    // At once, also where the app asks for smooth scrolling: what is measured next, for the second
+    // scroll and for the cards that set off, has to be where it stays.
+    const how: ScrollIntoViewOptions = { block: 'nearest', inline: 'nearest', behavior: 'instant' };
     // The card around a button may be the card of another board, which this one is drawn in.
     const item = element.closest<HTMLElement>('li.flg-kanban-card');
-    if (item && item !== element && focusPointOf(item) === element) {
-      item.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    }
+    if (item && item !== element && focusPointOf(item) === element) item.scrollIntoView(how);
     // After its card: one that is taller than its column comes into view from below with its end,
     // and the title is at its start.
-    element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    element.scrollIntoView(how);
   }
   return true;
 }

@@ -651,7 +651,9 @@ describe('a choice in the move menu', () => {
     act(() => radio('Chốt thua').click());
     const strip = screen.getByRole('button', { name: 'Chốt thua, 3 cards' });
     expect(document.activeElement).toBe(strip);
-    expect(scrolled).toEqual([[strip, { block: 'nearest', inline: 'nearest' }]]);
+    expect(scrolled).toEqual([
+      [strip, { block: 'nearest', inline: 'nearest', behavior: 'instant' }],
+    ]);
   });
 
   it('follows a card that the app puts at another place of the chosen column', () => {
@@ -679,7 +681,10 @@ describe('a choice in the move menu', () => {
     expect(link('n2').closest('section')).toBe(region('Chốt thắng'));
     expect(document.activeElement).toBe(link('n2'));
     expect(scrolled).toEqual(
-      [item('n2'), link('n2')].map((one) => [one, { block: 'nearest', inline: 'nearest' }]),
+      [item('n2'), link('n2')].map((one) => [
+        one,
+        { block: 'nearest', inline: 'nearest', behavior: 'instant' },
+      ]),
     );
     expect(marked()).toEqual([item('n2')]);
   });

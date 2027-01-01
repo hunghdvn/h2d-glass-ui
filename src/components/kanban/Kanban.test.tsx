@@ -1366,7 +1366,11 @@ describe('focus', () => {
       // The title after its card, of which only one end may be in sight by then.
       const shown = around ? [around(), target()] : [target()];
       expect(calls).toEqual(
-        shown.map((one) => ['scroll', one, { block: 'nearest', inline: 'nearest' }]),
+        shown.map((one) => [
+          'scroll',
+          one,
+          { block: 'nearest', inline: 'nearest', behavior: 'instant' },
+        ]),
       );
     };
     const inner = (

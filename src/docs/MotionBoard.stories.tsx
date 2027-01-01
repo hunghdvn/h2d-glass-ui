@@ -858,6 +858,14 @@ async function expectInTheMiddle(root: HTMLElement, what: string) {
   await expect(Math.abs(own.x - row.x), `${what}: off the middle`).toBeLessThanOrEqual(1);
 }
 
+/** That the window shows all of `element`, as far as it goes up and down. */
+async function expectInTheWindow(element: HTMLElement, what: string) {
+  await expect(box(element).top, `${what}: above the window`).toBeGreaterThanOrEqual(-0.5);
+  await expect(box(element).bottom, `${what}: below the window`).toBeLessThanOrEqual(
+    window.innerHeight + 0.5,
+  );
+}
+
 /**
  * A card that is taller than what is seen of its column comes into sight by the end that is the
  * nearest, and that is not enough when the other end has the focus: its title is in sight as well.
@@ -901,10 +909,7 @@ export const FocusOnACardTallerThanItsColumn: Story = {
       const link = linkOf(card(root, to))!;
       await expect(link, name).toHaveFocus();
       await staysInside(link, bodyOf(link.closest('section')!), 0, `${name}: the title`);
-      await expect(box(link).top, `${name}: the title in the window`).toBeGreaterThanOrEqual(0);
-      await expect(box(link).bottom, `${name}: the title in the window`).toBeLessThanOrEqual(
-        window.innerHeight,
-      );
+      await expectInTheWindow(link, `${name}: the title`);
       if (name !== 'b') await expectInTheMiddle(root, name);
     }
   },
@@ -955,6 +960,51 @@ export const FocusedCardFliesOutOfSight: Story = {
       await expectInTheMiddle(root, name);
     }
     page.scrollTop = 0;
+  },
+};
+
+/**
+ * On a page that scrolls smoothly, as an app may ask for, the board still scrolls at once to what
+ * it gives the focus to: all of the card is in sight, and it flies to where it is then. The keys
+ * move the card to the top of another column, far above the window, and the app puts it back, far
+ * below.
+ */
+export const FocusOnAPageThatScrollsSmoothly: Story = {
+  tags: ['no-visual'],
+  beforeEach: () => {
+    const { style } = document.documentElement;
+    style.scrollBehavior = 'smooth';
+    return () => {
+      style.removeProperty('scroll-behavior');
+      document.scrollingElement!.scrollTop = 0;
+    };
+  },
+  render: () => <Board start={{ A: many('a', 30), B: many('b', 3) }} />,
+  play: async ({ canvas }) => {
+    const frame = canvas.getByTestId('frame');
+    const root = rootOf(frame);
+    const link = linkOf(card(root, 'a28'))!;
+    link.scrollIntoView({ block: 'center', behavior: 'instant' });
+    link.focus({ preventScroll: true });
+    await settle();
+    for (const [what, move] of [
+      ['by the keys', () => userEvent.keyboard(moveKeys('ArrowRight'))],
+      ['by the app', () => change(frame)],
+    ] as const) {
+      const from = document.scrollingElement!.scrollTop;
+      await move();
+      await holdSlides(root, 0);
+      await settle();
+      const item = card(root, 'a28');
+      await expect(linkOf(item), what).toHaveFocus();
+      await expectInTheWindow(item, `${what}: the card`);
+      const scrolled = Math.abs(document.scrollingElement!.scrollTop - from);
+      await expect(scrolled, `${what}: how far the page has scrolled`).toBeGreaterThan(100);
+      const [copy] = flying(root) as [HTMLElement];
+      stopAt(slidesIn(root), END);
+      await expectSamePlace(box(copy), box(item), `${what}: as it lands`, 0.5);
+      await finish(frame);
+    }
   },
 };
 

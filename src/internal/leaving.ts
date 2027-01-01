@@ -85,7 +85,7 @@ const STRIPPED = [
 const CONTROL = 'button, fieldset, input, output, select, textarea';
 
 /** Whether `element` is one of `UNFIT`, or a custom element. */
-function isUnfit(element: Element): boolean {
+export function isUnfit(element: Element): boolean {
   // SVG and MathML have names with a dash too, and theirs run no code.
   return (
     element.matches(UNFIT) || (element.localName.includes('-') && element instanceof HTMLElement)

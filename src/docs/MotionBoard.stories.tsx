@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { useState } from 'react';
-import type { CSSProperties } from 'react';
+import { createElement, useEffect, useRef, useState } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { expect, fn, userEvent, within } from 'storybook/test';
 import {
   centreOf,
@@ -92,6 +92,10 @@ interface BoardProps {
   isCollapsible?: boolean;
   /** How many px taller than the others some cards are. */
   tall?: Record<string, number>;
+  /** What the app puts into every card. */
+  content?: ReactNode;
+  /** Moves a card a moment after it is asked to, as an app does that has to ask its server. */
+  isSlow?: boolean;
   style?: CSSProperties;
 }
 
@@ -111,6 +115,8 @@ function Board({
   isPlain,
   isCollapsible,
   tall,
+  content,
+  isSlow,
   style,
 }: BoardProps) {
   const [lanes, setLanes] = useState(start);
@@ -134,6 +140,7 @@ function Board({
               : (move) => {
                   moves(move);
                   if (asks) setAsked(move);
+                  else if (isSlow) setTimeout(() => setLanes((now) => after(now, move)));
                   else setLanes((now) => after(now, move));
                 }
           }
@@ -162,6 +169,7 @@ function Board({
                 >
                   {tall?.[one] ? <div style={{ height: tall[one] }} /> : null}
                   {isPlain ? <button type="button">Call {one}</button> : null}
+                  {content}
                 </KanbanCard>
               ))}
             </KanbanColumn>
@@ -338,6 +346,153 @@ export const CardFlies: Story = {
       await expectFlight(root, 'e', () => done.click(), `${level}, by the menu`);
       linkOf(card(root, 'c'))!.focus();
       await expectFlight(root, 'c', () => change(frame), `${level}, by the app`);
+    }
+  },
+};
+
+const RED = 'rgb(200, 0, 0)';
+
+/**
+ * A small chart that the app draws: once the card is there, or in the frame after that, as some
+ * libraries do.
+ */
+function Chart({ isLate }: { isLate?: boolean }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const draw = () => {
+      const pen = ref.current!.getContext('2d')!;
+      pen.fillStyle = RED;
+      pen.fillRect(0, 0, 60, 12);
+    };
+    if (!isLate) {
+      draw();
+      return;
+    }
+    const frame = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(frame);
+  }, [isLate]);
+  return <canvas ref={ref} width={120} height={12} aria-hidden="true" />;
+}
+
+/** Whether each chart in a card is there, from a place in it that is red, and one that is empty. */
+const chartsOf = (item: Element) =>
+  [...item.querySelectorAll('canvas')].map((canvas) => {
+    const pen = canvas.getContext('2d')!;
+    const [red, , , seen] = pen.getImageData(30, 6, 1, 1).data;
+    return red === 200 && seen === 255 && pen.getImageData(90, 6, 1, 1).data[3] === 0;
+  });
+
+/**
+ * A browser does not copy what is drawn in a `<canvas>`: the copy of a card shows it all the same,
+ * on its way and in the hand. Also what the app draws only once the card has set off.
+ */
+export const CardWithACanvas: Story = {
+  tags: ['no-visual'],
+  parameters: TWO_BOARDS,
+  render: () => (
+    <div style={{ display: 'grid', gap: 16 }}>
+      {['quick', 'slow'].map((name) => (
+        <Board
+          key={name}
+          name={name}
+          start={TODO}
+          isSlow={name === 'slow'}
+          content={
+            <>
+              <Chart />
+              <Chart isLate />
+            </>
+          }
+        />
+      ))}
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    for (const name of ['quick', 'slow']) {
+      const root = rootOf(canvas.getByTestId(name));
+      await eventually(() => expect(chartsOf(card(root, 'b'))).toEqual([true, true]));
+      linkOf(card(root, 'b'))!.focus();
+      await userEvent.keyboard(moveKeys('ArrowRight'));
+      await eventually(() => expect(flying(root)).toHaveLength(1));
+      await holdSlides(root, 1500);
+      await eventually(() => expect(chartsOf(card(root, 'b')), name).toEqual([true, true]));
+      await afterLayout();
+      await expect(chartsOf(flying(root)[0]!), `${name}: on its way`).toEqual([true, true]);
+      await finish(root.parentElement!);
+    }
+    const root = rootOf(canvas.getByTestId('quick'));
+    const item = card(root, 'a');
+    const drag = pressHeld(item);
+    await drag.to({ x: centreOf(item).x + 40, y: centreOf(item).y });
+    await lifted(root);
+    await expect(chartsOf(floatingOf(root)!), 'in the hand').toEqual([true, true]);
+    await dropBack(root, drag);
+  },
+};
+
+/** Takes the pointer away from a card that is held, and waits until the card is home. */
+async function dropBack(root: HTMLElement, drag: ReturnType<typeof pressHeld>) {
+  drag.cancel();
+  await eventually(() => {
+    for (const animation of floatingOf(root)?.getAnimations() ?? []) animation.finish();
+    return expect(floatingOf(root)).toBeNull();
+  });
+  await landed(root);
+}
+
+/** How often an element of the app was put into the page. */
+let connected = 0;
+
+/**
+ * What would load a second time, or run the code of the app a second time, is not copied for a
+ * flight: such a card is gone from its column and opens in the other one, where it is the only one
+ * of its kind. In the hand it is a copy, as ever: there is no drag without one.
+ */
+export const CardWithAFrame: Story = {
+  tags: ['no-visual'],
+  parameters: TWO_BOARDS,
+  beforeEach: () => {
+    if (customElements.get('story-part')) return;
+    customElements.define(
+      'story-part',
+      class extends HTMLElement {
+        connectedCallback() {
+          connected += 1;
+        }
+      },
+    );
+  },
+  render: () => (
+    <div style={{ display: 'grid', gap: 16 }}>
+      <Board
+        name="frame"
+        start={TODO}
+        content={<iframe title="Map" srcDoc="<p>Map</p>" style={{ height: 30, border: 0 }} />}
+      />
+      <Board name="part" start={TODO} content={createElement('story-part', null, 'Part')} />
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    for (const name of ['frame', 'part']) {
+      const root = rootOf(canvas.getByTestId(name));
+      connected = 0;
+      linkOf(card(root, 'b'))!.focus();
+      await userEvent.keyboard(moveKeys('ArrowRight'));
+      await holdSlides(root, 0);
+      await expect(whereIs(root, 'b'), name).toEqual({ column: 'Doing', index: 1 });
+      await expect(flying(root), `${name}: nothing flies`).toHaveLength(0);
+      await expect(root.querySelectorAll('iframe, story-part'), name).toHaveLength(5);
+      await expect(connected, `${name}: made by React alone`).toBe(name === 'part' ? 1 : 0);
+      await expect(sliding(root), name).toEqual(['c', 'b', 'e']);
+      await expect(linkOf(card(root, 'b')), name).toHaveFocus();
+      await finish(root.parentElement!);
+
+      const item = card(root, 'a');
+      const drag = pressHeld(item);
+      await drag.to({ x: centreOf(item).x + 40, y: centreOf(item).y });
+      await lifted(root);
+      await expect(nameOf(floatingOf(root)!), `${name}: in the hand`).toBe('a');
+      await dropBack(root, drag);
     }
   },
 };

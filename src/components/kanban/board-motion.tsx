@@ -5,6 +5,7 @@
 import { Component } from 'react';
 import type { ReactNode } from 'react';
 import { zoomOf } from '../../internal/layout-scale';
+import { isUnfit } from '../../internal/leaving';
 import { enterRows, noteRows, restRows, rowsChanged, slideRows } from '../../internal/list-motion';
 import type { NotedRows } from '../../internal/list-motion';
 import { isCoveredByModal } from '../../internal/modal-stack';
@@ -18,7 +19,7 @@ import {
   listOf,
   scrollerOf,
 } from './kanban-dom';
-import { copyOf, drawnItem, pageOf, show } from './kanban-drag-dom';
+import { copyOf, drawCanvases, drawnItem, pageOf, show } from './kanban-drag-dom';
 import type { Box } from './kanban-drag-dom';
 import { placeOfCard } from './kanban-move';
 import type { Board, BoardColumn } from './kanban-structure';
@@ -421,6 +422,8 @@ export class BoardMotion extends Component<BoardMotionProps> {
       } else if (
         !covered &&
         (from.isSeen || to.isSeen) &&
+        // Its copy would load a page or a film again, or run code of the app a second time.
+        ![...item.querySelectorAll('*')].some(isUnfit) &&
         this.flights.size + due.size <= MOST_MOVING
       ) {
         due.set(key, { item, from, to, width: box.width });
@@ -459,6 +462,15 @@ export class BoardMotion extends Component<BoardMotionProps> {
     item.setAttribute('data-landing', '');
     dress(flight);
     this.flights.set(key, flight);
+    if (item.querySelector('canvas')) {
+      // The card is new in its column: the app may draw in it only after this, and go on for a while.
+      const draw = () => {
+        if (this.flights.get(key) !== flight) return;
+        drawCanvases(item, copy);
+        requestAnimationFrame(draw);
+      };
+      requestAnimationFrame(draw);
+    }
     animation.finished.then(
       () => {
         if (this.flights.get(key) === flight) this.land(key);

@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import * as ReactModule from 'react';
-import { StrictMode, createRef, useLayoutEffect, useState } from 'react';
+import { StrictMode, createElement, createRef, useLayoutEffect, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeAnimations } from '../../../tests/fake-animations';
@@ -233,6 +233,32 @@ const moveTo = (value: string, column: string, index?: number) => (app: MovingBo
   app.addCard(column, { value, title: value === 'n1' ? N1 : value }, index);
 };
 
+/** A card of an app with `children` in it, which goes from Prospect to Contact, above another one. */
+function OneMoves({ children }: { children: ReactNode }) {
+  const [hasMoved, setMoved] = useState(false);
+  const one = (
+    <KanbanCard key="p1" value="p1" title="p1">
+      {children}
+    </KanbanCard>
+  );
+  return (
+    <div style={THEME}>
+      <button type="button" onClick={() => setMoved(true)}>
+        Move
+      </button>
+      <Kanban aria-label="Board">
+        <KanbanColumn value="prospect" title="Prospect">
+          {hasMoved ? null : one}
+        </KanbanColumn>
+        <KanbanColumn value="contact" title="Contact">
+          {hasMoved ? one : null}
+          <KanbanCard value="c1" title="c1" />
+        </KanbanColumn>
+      </Kanban>
+    </div>
+  );
+}
+
 const P1 = '10px 100px';
 /** The place at `index` of Contact, the second column. */
 const contactAt = (index: number) => `294px ${LIST_TOP + index * CARD_STEP}px`;
@@ -433,6 +459,21 @@ describe('nothing flies', () => {
     expect(copies()).toHaveLength(1);
   });
 
+  it.each([
+    ['a page of its own', <iframe title="Map" />],
+    ['a film', <video muted />],
+    ['an element of the app, deep in it', <p>{createElement('x-part')}</p>],
+  ])('with %s in the card, which a copy would start again: it opens, too', async (_, content) => {
+    render(<OneMoves>{content}</OneMoves>);
+    before = web.animations.length;
+    fireEvent.click(screen.getByText('Move'));
+    await begun();
+    nothing();
+    expect(document.querySelectorAll('iframe, video, x-part')).toHaveLength(1);
+    expect(opened()).toEqual(['p1']);
+    expect(slid()).toEqual({ c1: '0px -96px' });
+  });
+
   it('but on a board inside the open dialog it does', async () => {
     const { change, container } = show();
     const dialog = document.createElement('dialog');
@@ -531,6 +572,45 @@ describe('what is seen of a flight', () => {
       { translate: P1, clipPath: 'inset(50px -24px -2px -10px)' },
       { translate: '294px 100px', clipPath: 'inset(50px 46px -2px -24px)' },
     ]);
+  });
+});
+
+describe('a canvas in a card that flies', () => {
+  it('is drawn in the copy, at first and in each frame, as the app draws in it only later', async () => {
+    const drawImage = vi.fn();
+    const pens = vi
+      .spyOn(HTMLCanvasElement.prototype, 'getContext')
+      .mockReturnValue({ drawImage } as never);
+    const nextFrame = () => act(async () => void (await new Promise(requestAnimationFrame)));
+    render(
+      <OneMoves>
+        <canvas width={60} height={12} />
+        {/* One with no size cannot be drawn: the browser throws. */}
+        <canvas width={0} />
+      </OneMoves>,
+    );
+    fireEvent.click(screen.getByText('Move'));
+    await begun();
+    const [real] = item('p1').querySelectorAll('canvas');
+    const [copied] = copies()[0]!.querySelectorAll('canvas');
+    expect(drawImage).toHaveBeenCalledWith(real, 0, 0);
+    expect(new Set(pens.mock.contexts)).toEqual(new Set([copied]));
+
+    drawImage.mockClear();
+    // The app gives it another size as it draws.
+    real!.width = 80;
+    await nextFrame();
+    await nextFrame();
+    expect(drawImage).toHaveBeenCalledWith(real, 0, 0);
+    expect(copied!.width).toBe(80);
+
+    for (const animation of web.animations) animation.finish();
+    await begun();
+    expect(copies()).toEqual([]);
+    drawImage.mockClear();
+    await nextFrame();
+    await nextFrame();
+    expect(drawImage).not.toHaveBeenCalled();
   });
 });
 

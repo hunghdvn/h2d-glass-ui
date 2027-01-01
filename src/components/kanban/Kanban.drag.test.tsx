@@ -994,6 +994,26 @@ describe('while a card is dragged', () => {
     release(AFTER_LAST, BETWEEN);
   });
 
+  it('draws in its floating card what a canvas in the card shows', () => {
+    const drawImage = vi.fn();
+    const pens = vi
+      .spyOn(HTMLCanvasElement.prototype, 'getContext')
+      .mockReturnValue({ drawImage } as never);
+    render(<MovingBoard />);
+    // One that fades with an overlay is not in the copy, and is not taken for the one that is.
+    item('n2').insertAdjacentHTML(
+      'beforeend',
+      '<div data-flg-leaving=""><canvas></canvas></div><canvas id="chart"></canvas>',
+    );
+    lift('n2');
+    const twins = popoverOf().querySelectorAll('canvas');
+    expect(twins).toHaveLength(1);
+    expect(drawImage.mock.calls).toEqual([[document.querySelector('#chart'), 0, 0]]);
+    expect(pens.mock.contexts).toEqual([twins[0]]);
+    release(AFTER_LAST, BETWEEN);
+    pens.mockRestore();
+  });
+
   it('leaves what fades in a card off its floating card', () => {
     render(<MovingBoard />);
     // A dialog in the card has just closed, and its copy (internal/leaving.ts) is still there.

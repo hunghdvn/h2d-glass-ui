@@ -295,13 +295,14 @@ export function holdsEnter(event: KeyboardEvent<HTMLElement>): boolean {
 }
 
 /**
- * Puts the rows around `element` in their places when they still slide there (`Body`). The browser
- * scrolls to where a row is drawn, and one that is on its way would be out of sight at the end of
- * it.
+ * Puts the rows around `element` in their places when they still slide there (`Body`), and those of
+ * every grid around that one. The browser scrolls to where a row is drawn, and one that is on its
+ * way would be out of sight at the end of it.
  */
 function endSlides(element: Element): void {
-  const table = element.closest('table');
-  if (table) restRows(Array.from(table.rows));
+  for (let at: Element | null = element; at; at = at.parentElement) {
+    if (at instanceof HTMLTableElement) restRows(Array.from(at.rows));
+  }
 }
 
 /**

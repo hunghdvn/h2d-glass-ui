@@ -423,6 +423,31 @@ describe('the rows of a DataGrid slide', () => {
     }
   });
 
+  it('only until a grid in a detail scrolls to one of its own, and with it all around it', async () => {
+    const atRest: number[] = [];
+    Element.prototype.scrollIntoView = () => {
+      atRest.push(web.animations.filter(({ cancel }) => cancel.mock.calls.length > 0).length);
+    };
+    try {
+      const change = show({
+        data: orders(1, 2),
+        expandedRows: ['O-1'],
+        renderDetail: () => gridOf({ data: orders(7, 8), caption: 'Lines' }),
+      });
+      act(() => screen.getByRole('rowheader', { name: 'O-7' }).focus());
+      await change({ data: orders(3, 1, 2) });
+      expect(slid()).toMatchObject({ 'O-1': '0px -40px', 'O-2': '0px -40px' });
+      atRest.length = 0;
+      fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
+      expect(document.activeElement).toHaveTextContent('O-8');
+      // All but what only fades, and is in its place.
+      expect(faded()).toEqual(['O-3']);
+      expect(atRest).toEqual([web.animations.length - 1]);
+    } finally {
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+    }
+  });
+
   it('down for two in the place of one: the first is there at once', async () => {
     const change = show({ data: orders(1, 2, 3) });
     await change({ data: orders(1, 7, 8, 3) });

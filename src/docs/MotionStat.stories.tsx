@@ -5,7 +5,7 @@ import { flushSync } from 'react-dom';
 import { expect } from 'storybook/test';
 import { END, eventually, expectSamePlace, holdSlides, LEVELS } from '../../.storybook/motion';
 import { change, Changing, finish } from '../../.storybook/motion-lists';
-import { realUserEventFor } from '../../.storybook/real-input';
+import { realUserEventFor, settled } from '../../.storybook/real-input';
 import { Button } from '../components/button/Button';
 import { Stat } from '../components/stat/Stat';
 import type { StatProps } from '../components/stat/Stat';
@@ -244,10 +244,14 @@ export const CountBeginsAfterASlowChange: Story = {
     );
   },
   play: async ({ canvas }) => {
-    // After a `click()` of the test, an animation is in time in WebKit, too.
+    // In WebKit an animation is mostly in time after a `click()` of the test, and while the page is
+    // still being drawn. It takes a real press, on a page at rest.
     const real = await realUserEventFor('a count after a slow change');
     if (!real) return;
     const cards = ['10s', '100ms'].map((time) => canvas.getByTestId(time));
+    const button = canvas.getByRole('button', { name: 'November' });
+    await real.hover(button);
+    await settled(button);
     const firstFrame = new Promise<ReturnType<typeof readIn>>((resolve) => {
       const observer = new MutationObserver(() => {
         observer.disconnect();
@@ -256,7 +260,7 @@ export const CountBeginsAfterASlowChange: Story = {
       });
       observer.observe(cards[0]!, { childList: true, subtree: true });
     });
-    await real.click(canvas.getByRole('button', { name: 'November' }));
+    await real.click(button);
     const first = { seen: '0', told: '1,000' };
     await expect(await firstFrame).toEqual([first, first]);
     await eventually(() => expect(readIn(cards[1]!)).toEqual([{ seen: '1,000', told: '1,000' }]));

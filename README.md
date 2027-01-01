@@ -35,6 +35,8 @@ themes, in plain CSS with no runtime styling, ready for React Server Components.
   `prefers-contrast: more`, follow forced colours, and stop moving under reduced motion.
 - **Light, dark and nested themes.** Set `data-flg-theme="light"` or `"dark"` on `<html>` or on any
   element, so a dark sidebar can sit beside a light page. Every colour is a CSS custom property.
+- **Motion at two levels.** A menu opens out of its button, the rows of a list slide and a number
+  counts to its new value, with no code of yours. `data-flg-motion="lively"` asks for more of it.
 - **Plain CSS, no runtime.** One stylesheet, in the `flg` cascade layer: your own CSS overrides it
   without `!important`. No CSS-in-JS and no provider to set up.
 - **Works in React Server Components.** Components that need the browser carry their own

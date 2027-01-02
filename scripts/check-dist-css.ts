@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { APP_SHELL_BREAKPOINTS } from './lib/app-shell-css';
 import {
   LAYER_ORDER,
@@ -31,6 +31,8 @@ const separateOf = (name: string) =>
  */
 const SHIPPED_CLASSES = [
   'flg-surface',
+  // Of no component: an app puts it on its own content.
+  'flg-motion-enter',
   'flg-spinner',
   'flg-button',
   'flg-badge',
@@ -531,10 +533,31 @@ const wholeRequirements = (css: string, classes: readonly string[]): Array<[stri
   ],
 ];
 
+// Lightning CSS joins a `transform` with the `translate`, `scale` and `rotate` of the same block into one
+// `transform`. The others are not set by that block then, and where all of them are `none` the element
+// has a transform all the same. Nothing in dist tells that from one that was written so, and a story
+// loads the sources: so the sources are looked at. Write the two in rules with different selectors.
+const joinedTransforms = readdirSync('src/styles', { encoding: 'utf8', recursive: true }).filter(
+  (file) => {
+    if (!file.endsWith('.css')) return false;
+    const css = readFileSync(`src/styles/${file}`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    return [...css.matchAll(/\{([^{}]*)\}/g)].some(
+      ([, block = '']) =>
+        /(?:^|[\s;])transform\s*:/.test(block) &&
+        /(?:^|[\s;])(?:translate|scale|rotate)\s*:/.test(block),
+    );
+  },
+);
+
 const read = (file: string) => readFileSync(`dist/${file}`, 'utf8');
 const core = read('core.css');
 
 const requirements: Array<[string, string, boolean]> = [
+  [
+    'styles.css',
+    `keeps each translate, scale and rotate beside a transform${joinedTransforms.map((file) => ` (${file})`).join('')}`,
+    joinedTransforms.length === 0,
+  ],
   ...wholeRequirements(read('styles.css'), SHIPPED_CLASSES).map(
     ([label, ok]): [string, string, boolean] => ['styles.css', label, ok],
   ),

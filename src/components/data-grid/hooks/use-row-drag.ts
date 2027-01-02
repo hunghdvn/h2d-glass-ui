@@ -2,13 +2,14 @@ import { useCallback, useEffect, useMemo, useRef } from 'react';
 import type { PointerEvent as ReactPointerEvent, RefObject } from 'react';
 import { createAutoScroll } from '../../../internal/auto-scroll';
 import type { AutoScroll } from '../../../internal/auto-scroll';
+import { useIsoLayoutEffect } from '../../../internal/use-iso-layout-effect';
 import { usePointerDrag } from '../../../internal/use-pointer-drag';
 import { useWriteOnCommit } from '../../../internal/use-write-on-commit';
 import { isSavedRow } from '../engine/flatten';
 import type { FlatRow } from '../engine/flatten';
 import { pagePlaces, rowDrop } from '../engine/row-reorder';
 import type { RowAsk, RowDrop } from '../engine/row-reorder';
-import { markDragCursor, rowBlocks } from '../grid-dom';
+import { endSlides, markDragCursor, rowBlocks } from '../grid-dom';
 import type { DataGridKey } from '../types';
 import type { DragViewStore } from './use-drag-view';
 
@@ -73,7 +74,8 @@ function visibleBand(frame: HTMLElement, table: HTMLTableElement): { top: number
  * at the boundary only where a drop would move the row: not beside the row, not outside the rows, not
  * under the heading or the footer. The place of the row counts, not whether it is drawn, so a drag may
  * scroll past it. A frame with a height scrolls under a pointer near its edge, and the boundaries are
- * measured again after each scroll.
+ * measured again after each scroll, and when the rows change. Rows that slide are in their places at once
+ * then: what is measured is where they stay.
  *
  * A release tells the app once, where the line was; Escape, `pointercancel`, a lost capture, the grid
  * going and the feature being turned off (`enabled`) end the drag and tell nobody. Each end takes off what
@@ -99,6 +101,8 @@ export function useRowDrag<TRow>(options: RowDragOptions<TRow>): RowDrag {
     const { rows } = latest.current;
     const from = latestPlaces.current.get(current.key);
     if (from === undefined) return null;
+    // Rows may still slide from the drop before, or from a change of the data.
+    endSlides(current.table);
     const box = current.frame.getBoundingClientRect();
     const left = box.left + current.frame.clientLeft;
     if (x < left || x > left + current.frame.clientWidth) return null;
@@ -134,6 +138,17 @@ export function useRowDrag<TRow>(options: RowDragOptions<TRow>): RowDrag {
     },
     [dropAt],
   );
+
+  // The rows changed under a pointer that may rest: the boundaries are somewhere else. The rows begin
+  // to slide in a microtask of this commit that comes before this one (`ListMotion` in the body).
+  const { rows } = options;
+  useIsoLayoutEffect(() => {
+    if (!session.current) return;
+    queueMicrotask(() => {
+      const current = session.current;
+      if (current) apply(current, current.x, current.y);
+    });
+  }, [rows, apply]);
 
   // Everything a drag set, taken off: the one place that does it, for each way a drag ends.
   const settle = useCallback((current: Session) => {

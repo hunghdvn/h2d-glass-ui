@@ -702,8 +702,39 @@ describe('focus after a move', () => {
     link(N1).focus();
     moveKey(link(N1), 'ArrowDown');
     expect(document.activeElement).toBe(link(N1));
-    expect(scrolled).toEqual([item(N1)]);
+    expect(scrolled).toEqual([item(N1), link(N1)]);
     expect(marked()).toEqual([item(N1)]);
+    // A plain card has the focus itself: there is nothing more to show.
+    scrolled.length = 0;
+    item('p1').focus();
+    moveKey(item('p1'), 'ArrowDown');
+    expect(scrolled).toEqual([item('p1')]);
+  });
+
+  it('scrolls a card to its new column in a shadow root, whose host the page says is focused', () => {
+    const scrolled: Element[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this);
+    };
+    const host = document.body.appendChild(document.createElement('div'));
+    onTestFinished(() => {
+      host.remove();
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    });
+    const shadow = host.attachShadow({ mode: 'open' });
+    const container = shadow.appendChild(document.createElement('div'));
+    render(<MovingBoard answer="now" />, { container });
+    const card = () =>
+      [...shadow.querySelectorAll<HTMLElement>('li.flg-kanban-card')].find((li) =>
+        li.textContent!.includes('p1'),
+      )!;
+    card().focus();
+    scrolled.length = 0;
+    moveKey(card(), 'ArrowRight');
+    expect(card().closest('section')!.textContent).toContain('Tiếp cận');
+    expect(shadow.activeElement).toBe(card());
+    expect(document.activeElement).toBe(host);
+    expect(scrolled).toEqual([card()]);
   });
 
   it('leaves the focus where it is when the app does not move the card', () => {
@@ -954,7 +985,7 @@ describe('focus after a move', () => {
       expect(link(N1)).toBe(before);
       expect(item('n2').nextElementSibling).toBe(item(N1));
       expect(document.activeElement).toBe(link(N1));
-      expect(scrolled).toEqual([item(N1)]);
+      expect(scrolled).toEqual([item(N1), link(N1)]);
       expect(marked()).toEqual([item(N1)]);
     });
   });

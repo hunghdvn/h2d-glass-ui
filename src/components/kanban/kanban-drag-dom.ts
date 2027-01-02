@@ -283,7 +283,24 @@ export function measure(
   };
 }
 
-/** The copy of a card that floats under the pointer (Claude chốt 10). */
+/** Draws in the copy of a card what its canvases show by now, which a browser does not copy. */
+export function drawCanvases(item: HTMLElement, copy: HTMLElement): void {
+  const twins = copy.querySelectorAll('canvas');
+  const canvases = [...item.querySelectorAll('canvas')].filter(
+    (one) => !one.closest('[data-flg-leaving]'),
+  );
+  for (const [at, canvas] of canvases.entries()) {
+    const twin = twins[at];
+    // The copy has none for one that came since, and nothing can be drawn from one with no size.
+    if (!twin || canvas.width === 0 || canvas.height === 0) continue;
+    // This empties it as well.
+    twin.width = canvas.width;
+    twin.height = canvas.height;
+    twin.getContext('2d')?.drawImage(canvas, 0, 0);
+  }
+}
+
+/** The copy of a card that floats under the pointer (Claude chốt 10), or flies to another column. */
 export function copyOf(item: HTMLElement, width: number): HTMLElement {
   const clone = item.cloneNode(true) as HTMLElement;
   // An overlay in the card that has just closed still fades (internal/leaving.ts). Here it would stay.
@@ -291,6 +308,7 @@ export function copyOf(item: HTMLElement, width: number): HTMLElement {
   for (const element of [clone, ...Array.from(clone.querySelectorAll('*'))]) {
     for (const name of STRIPPED) element.removeAttribute(name);
   }
+  drawCanvases(item, clone);
   clone.style.removeProperty(SHIFT);
   clone.setAttribute('data-floating', '');
   clone.style.width = `${width}px`;

@@ -3,8 +3,6 @@ import {
   baseTokens,
   contrastMore,
   derivedTokens,
-  motion,
-  reducedMotion,
   solidFallback,
   themes,
 } from '../styles/theme/values';
@@ -88,115 +86,10 @@ reduced transparency (`prefers-reduced-transparency: reduce`): surfaces become a
 
 ## Motion
 
-How long things move, how far, and along which curve are tokens too. There are two levels, `soft`
-(the default) and `lively`, and two attributes choose what a page gets:
-
-```html
-<html data-flg-motion="lively" data-flg-motion-always></html>
-```
-
-| Attribute                            | Where                   | Meaning                                       |
-| ------------------------------------ | ----------------------- | --------------------------------------------- |
-| `data-flg-motion="soft" \| "lively"` | `<html>` or any element | The level for that element and all inside it. |
-| `data-flg-motion-always`             | `<html>` only           | Ignore `prefers-reduced-motion`.              |
-
-<TokenTable columns={{ soft: motion.soft, lively: motion.lively, reduced: reducedMotion }} />
-
-An empty cell keeps the value it had: `lively` has the curves of `soft`, reduced motion has the curves
-of the level, and the two levels have the `--flg-spinner-duration` of the base tokens.
-
-The value `"false"` counts as no attribute, so `data-flg-motion-always={wanted}` works in React.
-
-Make `data-flg-motion-always` a choice of each user rather than a default of the application: motion
-makes some people dizzy or sick, and they ask their operating system to stop it.
-
-The default durations went from `120ms` to `160ms` (`--flg-duration-fast`) and from `200ms` to
-`300ms` (`--flg-duration-normal`). To keep those of `0.8.0`, declare them outside a cascade layer:
-
-```css
-@media (prefers-reduced-motion: no-preference) {
-  :root,
-  [data-flg-motion] {
-    --flg-duration-fast: 120ms;
-    --flg-duration-normal: 200ms;
-  }
-}
-```
-
-The `@media` matters: a declaration outside a layer also wins over the rules of reduced motion, which
-would leave that mode with motion. The snippet sets both levels, and a user of
-`data-flg-motion-always` whose system asks for reduced motion keeps the new durations.
-
-If your app turned motion off by setting those two durations to `0ms`, there is now a third:
-`--flg-duration-exit: 0ms`, or what closes still takes its time to leave. Also set
-`--flg-press-scale: 1`, or a pressed button still shrinks, at once. Like the durations, the override
-has to reach the `[data-flg-motion]` elements as well as `:root`, as the selector above does.
-
-### What closes leaves a copy
-
-A menu, a picker, a tooltip, a Dialog, a Drawer or a toast is closed at once: the focus goes back,
-and the page can be used. What you see fade or slide out is a copy of it, which stays for about 0.2
-seconds with the attribute `data-flg-leaving`. The copy is `inert` and hidden from screen readers.
-With reduced motion there is none.
-
-- **CSS that counts children.** The copy is put right after the element that closed, so for that
-  time the last child of a toolbar, say, can be the copy of its menu. Where that matters, count
-  without it: `:nth-last-child(1 of :not([data-flg-leaving]))` instead of `:last-child`.
-- **Panels without a copy.** One with more than 1500 elements in it, or with an `iframe`, `object`,
-  `embed`, `audio`, `video` or custom element, leaves no copy and is gone at once. So is one that
-  is still open when you hide the tab or the page it is on.
-- **Toasts.** When a toast closes, the others close the gap once it is out, or at once if another
-  toast comes in at that moment.
-- **Tests that run in a browser.** A query by role does not find the copy, but one by text does.
-  Testing Library can leave it out of those:
-
-  ```js
-  configure({ defaultIgnore: 'script, style, [data-flg-leaving], [data-flg-leaving] *' });
-  ```
-
-  Its other queries, by label or by test id, have no such setting: wait until the copy is gone, or
-  look for a role instead. Do not wait for a time: it differs between a tooltip and a menu, and
-  between the two levels.
-
-### What folds or slides away itself
-
-The sheet of an AppShell on a narrow screen, a NavGroup and an Accordion item leave no copy. They
-are closed at once, too, and can still be seen for a moment while they go:
-
-- **The sheet**, with its close button and the scrim behind it, stays in the DOM for about 0.2
-  seconds.
-- **The links of a NavGroup and the content of an Accordion item** fold up for about 0.3 seconds, or
-  0.5 at the `lively` level.
-
-Meanwhile they are `inert`, except for an Accordion item in Chromium. A test that runs in a browser
-and asks for `not.toBeVisible()`, or looks for the close button by its role, right after the close
-still finds them. Let it wait until they are gone.
-
-### While a tab or a segment changes
-
-The mark of the selected item of Tabs and SegmentedControl slides to the new one, and the panel of a
-new tab comes in from the side, or from above or below in vertical Tabs. That takes 0.3 seconds, or
-0.5 at the `lively` level. For that time:
-
-- The new panel fades in from `opacity: 0`. A test that runs in a browser and asks for
-  `toBeVisible()` right after it changed the tab has to wait for it.
-- In a SegmentedControl, and in Tabs that are `segmented` or `pill`, the background that slides is
-  an element of its own, the first one in the row. CSS that counts with `:first-child` or
-  `:nth-child` is off by one. In Tabs, match the role or `aria-selected` instead. An item of a
-  SegmentedControl has neither, as it is a label around a radio: match a class of yours, or
-  `:has(:checked)` for the selected one.
-- An element with `position: fixed` inside a tab panel is placed against that panel and not against
-  the window. Put it outside the Tabs if it must not move.
-- The background that slides looks like the new item, and changes with the theme. When the item gets
-  another colour in any other way meanwhile, such as from a class of yours, that colour shows at the
-  end of the slide.
-
-## Reduced motion
-
-Applied under `prefers-reduced-motion: reduce`, unless `<html>` has `data-flg-motion-always`.
-Transitions stop; spinners keep turning, more slowly. An InlineEdit shows "Saved" for a second
-without its success band, and the word goes at once. The values are in the `reduced` column of the
-table above.
+How long things move, how far, and along which curve are tokens too. They have two levels, `soft`
+(the default) and `lively`, and values of their own for a device that asks for less motion. The
+[Motion](?path=/docs/docs-motion--docs) page has the values, how to choose a level or change a
+token, and what to know about a list that slides or a panel that closes.
 
 ## Performance
 

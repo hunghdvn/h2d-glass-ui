@@ -3,10 +3,18 @@ import { useEffect, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { flushSync } from 'react-dom';
 import { expect, userEvent, within } from 'storybook/test';
-import { eventually, expectSamePlace } from '../../.storybook/motion';
+import {
+  END,
+  eventually,
+  expectSamePlace,
+  holdSlides,
+  LEVELS,
+  PEAK,
+  slidesIn,
+} from '../../.storybook/motion';
 import { paintedPixels } from '../../.storybook/painted-pixel';
 import type { Rgb } from '../../.storybook/painted-pixel';
-import { realUserEventFor, settled } from '../../.storybook/real-input';
+import { pointerAway, realUserEventFor, settled } from '../../.storybook/real-input';
 import { afterLayout } from '../../.storybook/viewport';
 import {
   Accordion,
@@ -31,6 +39,7 @@ import type { TabsProps } from '../components/tabs/Tabs';
 const meta = {
   title: 'Foundation/Motion selection',
   tags: ['no-visual'],
+  beforeEach: pointerAway,
 } satisfies Meta;
 
 export default meta;
@@ -41,11 +50,6 @@ type Story = StoryObj<typeof meta>;
  * level of motion, which sets the duration too.
  */
 const slowly = { '--flg-duration-normal': '10s' } as CSSProperties;
-/** The last moment of a slide: held at 10 s it is over, and no longer among the animations. */
-const END = 9999.9;
-/** The spring of `lively` is furthest past its place here. */
-const PEAK = 3125;
-const LEVELS = ['soft', 'lively'] as const;
 const NAMES = ['Overview', 'Members', 'Activity', 'Settings'];
 
 const column = { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16, width: 380 };
@@ -89,23 +93,6 @@ function ControlledViews(props: SegmentedControlProps) {
   const [value, setValue] = useState('Overview');
   return <Views {...props} value={value} onValueChange={setValue} />;
 }
-
-/** What slides in an element, without the colours of the text, which are transitions. */
-const slidesIn = (element: Element) =>
-  element.getAnimations({ subtree: true }).filter((one) => !(one instanceof CSSTransition));
-
-/** Waits for what slides in an element, and stops it at `time` ms. */
-const holdSlides = async (element: Element, time: number) => {
-  const animations = await eventually(() => {
-    const found = slidesIn(element);
-    expect(found, 'something slides').not.toHaveLength(0);
-    return found;
-  });
-  for (const animation of animations) {
-    animation.pause();
-    animation.currentTime = time;
-  }
-};
 
 /** Brings what slides in an element to its end, and waits until nothing is left of it. */
 const finishSlides = async (element: Element) => {

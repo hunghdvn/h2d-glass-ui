@@ -1,0 +1,549 @@
+import { Canvas, Meta, Source } from '@storybook/addon-docs/blocks';
+import { motion, reducedMotion } from '../styles/theme/values';
+import { TokenTable } from './TokenTable';
+import * as DemoStories from './MotionDemo.stories';
+import demoCss from './motion-demo.css?raw';
+import demoCode from './MotionDemo.tsx?raw';
+
+<Meta title="Docs/Motion" />
+
+# Motion
+
+The components move when something changes. A button gets a little smaller when it is pressed, a
+menu opens out of its button, the rows of a list make room for a new one, and the number of a Stat
+counts to its new value. You write no code for it. On a device that asks for less motion, every
+change shows at once.
+
+This page shows the two levels of motion, how to choose one of them or let each person choose, how
+your own content can come in the same way, and what to know about a list that did not slide or a
+test that finds something twice.
+
+## The two levels
+
+The same content twice. The buttons change both sides. When your device asks for less motion,
+nothing moves here until you turn on the switch, which is there only then. To see all pages of this
+site with motion, change "As the device asks" in the toolbar above. If an example is gone after
+that, reload the page: it comes back, and keeps what you chose.
+
+<Canvas of={DemoStories.BothLevels} sourceState="none" />
+
+`soft` is what you get when you choose nothing. It is short and calm: things hardly go past their
+place. `lively` takes longer, comes from further away, and goes past its place before it comes to
+rest. The code of the demo is at the end of this page.
+
+## Choose a level
+
+Two attributes say how a page moves. This is an app at the lively level:
+
+```html
+<html data-flg-motion="lively"></html>
+```
+
+| Attribute                            | Where                   | Meaning                                                 |
+| ------------------------------------ | ----------------------- | ------------------------------------------------------- |
+| `data-flg-motion="soft" \| "lively"` | `<html>` or any element | The level for that element and all inside it.           |
+| `data-flg-motion-always`             | `<html>` only           | Move things also on a device that asks for less motion. |
+
+The nearest `data-flg-motion` counts, so one part of a page can be livelier than the rest, or
+quieter. A menu or a Dialog has the level of the place where you write it.
+
+A device asks for less motion with `prefers-reduced-motion: reduce`, a setting of the operating
+system. Then the library does not move anything from one place to another at either level; what it
+does instead is on the [Accessibility](?path=/docs/docs-accessibility--docs#other-preferences) page.
+Over Remote Desktop, Windows often asks for it too: that depends on the settings of the connection.
+
+`data-flg-motion-always` goes against that setting. Motion makes some people dizzy or sick, and the
+setting is how they stop it. So the attribute is for a screen that nobody works at, such as a demo
+or a board on the wall, and for a person who chooses motion in your app. Do not make it the default
+of an app. The value `"false"` counts as no attribute, so `data-flg-motion-always={wanted}` works in
+React.
+
+## The tokens
+
+How long things move, how far, and along which curve are tokens, as the colours are:
+
+<TokenTable columns={{ soft: motion.soft, lively: motion.lively, reduced: reducedMotion }} />
+
+`reduced` is for a device that asks for less motion. A dash means that the value stays what it was:
+`lively` has two curves of `soft`, `reduced` has the curves of the level, and both levels have the
+`--flg-spinner-duration` of the [base tokens](?path=/docs/docs-theming--docs#base-tokens).
+
+| Token                                      | For                                                         |
+| ------------------------------------------ | ----------------------------------------------------------- |
+| `--flg-duration-fast`                      | Small changes: a colour, a shadow, a press                  |
+| `--flg-duration-normal`                    | What opens, comes, or goes to another place                 |
+| `--flg-duration-exit`                      | What closes or is removed                                   |
+| `--flg-duration-count`                     | The number of a Stat                                        |
+| `--flg-stagger`                            | The time between two rows that come one after the other     |
+| `--flg-ease`                               | A colour, a height that folds, a Drawer, a card of a Kanban |
+| `--flg-ease-spring`                        | A place or a size. It goes past its end and comes back      |
+| `--flg-ease-spring-fade`                   | The same curve for an `opacity`. It stops at 1              |
+| `--flg-ease-exit`                          | What closes or is removed                                   |
+| `--flg-motion-shift`, `--flg-motion-scale` | From how far away, and from which size, something comes in  |
+| `--flg-press-scale`                        | The size of a button that is pressed                        |
+
+To change one, write it for `:root` and for `[data-flg-motion]`, outside a cascade layer. An element
+with that attribute has all of these tokens again, so a value on `:root` alone does not reach it:
+
+```css
+@media (prefers-reduced-motion: no-preference) {
+  :root,
+  [data-flg-motion] {
+    --flg-motion-shift: 8px;
+  }
+}
+```
+
+- **Keep the `@media`.** What is outside a layer also wins over the `reduced` values, and without it
+  things would move for people who asked for less. Someone with `data-flg-motion-always` on such a
+  device has the values of the library.
+- **Both levels get the value.** To change one of them, write `[data-flg-motion='soft']` or
+  `[data-flg-motion='lively']` alone, and have that attribute on `<html>` as well.
+- **Write times in `ms` and lengths in `px`**, also for none at all: `0ms` and `0px`. Scripts read
+  the durations, and a `calc()` is 0 to them.
+- **Two curves go together.** What comes in uses `--flg-ease-spring` for its place and
+  `--flg-ease-spring-fade` for its opacity. Set both when you choose another curve. The second one
+  must not go above 1: Firefox can draw an opacity above 1 in wrong colours.
+
+## Let each person choose
+
+Some people like more motion, and some work over Remote Desktop, which often turns it off for them.
+So the level is a good setting for the page where a person sets up their account. This one has three
+answers. The first does what the device asks. The other two are a choice for motion, so they set
+`data-flg-motion-always`:
+
+```tsx
+// motion-setting.tsx
+'use client';
+
+import { useEffect, useState } from 'react';
+import { Field, Radio, RadioGroup } from 'h2d-glass-ui';
+
+type Motion = 'device' | 'soft' | 'lively';
+
+const toMotion = (value: string | null | undefined): Motion =>
+  value === 'soft' || value === 'lively' ? value : 'device';
+
+export function readMotion(): Motion {
+  try {
+    return toMotion(localStorage.getItem('motion'));
+  } catch {
+    return 'device'; // The browser blocks the storage of this site.
+  }
+}
+
+/** Every component reads its level from the page, so this is all there is to do. */
+export function applyMotion(motion: Motion) {
+  const page = document.documentElement;
+  page.setAttribute('data-flg-motion', motion === 'lively' ? 'lively' : 'soft');
+  page.setAttribute('data-flg-motion-always', String(motion !== 'device'));
+}
+
+export function MotionSetting() {
+  const [motion, setMotion] = useState<Motion>('device');
+  // In an effect, because a server cannot read what the browser keeps.
+  useEffect(() => setMotion(readMotion()), []);
+
+  const choose = (value: string) => {
+    const next = toMotion(value);
+    setMotion(next);
+    applyMotion(next);
+    try {
+      localStorage.setItem('motion', next);
+    } catch {
+      // The choice lasts until the page is closed.
+    }
+  };
+
+  return (
+    <Field label="Motion">
+      <RadioGroup value={motion} onValueChange={choose}>
+        <Radio value="device">As my device asks</Radio>
+        <Radio value="soft">Always, soft</Radio>
+        <Radio value="lively">Always, lively</Radio>
+      </RadioGroup>
+    </Field>
+  );
+}
+```
+
+Apply the choice when the app starts, before React draws the page:
+
+```tsx
+// main.tsx
+import { createRoot } from 'react-dom/client';
+import { App } from './App';
+import { applyMotion, readMotion } from './motion-setting';
+
+applyMotion(readMotion());
+createRoot(document.getElementById('root')!).render(<App />);
+```
+
+An app with a server can keep the choice in a cookie instead. Then the HTML already has the
+attributes, and no script has to run first. In Next.js, the layout reads the cookie:
+
+```tsx
+// app/layout.tsx
+import { cookies } from 'next/headers';
+
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const motion = (await cookies()).get('motion')?.value;
+  return (
+    <html
+      lang="en"
+      data-flg-motion={motion === 'lively' ? 'lively' : 'soft'}
+      data-flg-motion-always={motion === 'soft' || motion === 'lively'}
+    >
+      <body>{children}</body>
+    </html>
+  );
+}
+```
+
+A root layout that reads a cookie makes Next.js render every page on each request, and none ahead of
+time. This setting takes the place of the one above:
+
+```tsx
+// app/motion-setting.tsx
+'use client';
+
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { Field, Radio, RadioGroup } from 'h2d-glass-ui';
+
+export function MotionSetting({ saved }: { saved: string }) {
+  const router = useRouter();
+  const [motion, setMotion] = useState(saved);
+
+  const choose = (next: string) => {
+    setMotion(next);
+    document.cookie = `motion=${next}; path=/; max-age=31536000; samesite=lax`;
+    const page = document.documentElement;
+    page.setAttribute('data-flg-motion', next === 'lively' ? 'lively' : 'soft');
+    page.setAttribute('data-flg-motion-always', String(next !== 'device'));
+    // Without this, Back and Forward show the setting as it was before.
+    router.refresh();
+  };
+
+  return (
+    <Field label="Motion">
+      <RadioGroup value={motion} onValueChange={choose}>
+        <Radio value="device">As my device asks</Radio>
+        <Radio value="soft">Always, soft</Radio>
+        <Radio value="lively">Always, lively</Radio>
+      </RadioGroup>
+    </Field>
+  );
+}
+```
+
+The page that shows it reads the cookie as well, and gives it what was saved:
+
+```tsx
+// app/account/page.tsx
+import { cookies } from 'next/headers';
+import { MotionSetting } from '../motion-setting';
+
+export default async function AccountPage() {
+  const saved = (await cookies()).get('motion')?.value;
+  return <MotionSetting saved={saved ?? 'device'} />;
+}
+```
+
+For a setting that chooses the level alone, leave out `data-flg-motion-always`: the device still
+decides whether anything moves.
+
+## Your own content
+
+The class `flg-motion-enter` lets content of yours come in as a panel of the library does: it fades
+in on its way up to its place. It is plain CSS, so it works in a Server Component too. Put it on
+what takes the place of a [Skeleton](?path=/docs/components-skeleton--docs):
+
+```tsx
+<section aria-busy={!deal}>
+  {deal ? (
+    <Card className="flg-motion-enter">
+      <CardHeader>
+        <CardTitle>{deal.customer}</CardTitle>
+      </CardHeader>
+      <CardContent>{deal.note}</CardContent>
+    </Card>
+  ) : (
+    <Skeleton height={112} />
+  )}
+</section>
+```
+
+Or on the blocks of a page, one after another. `--flg-motion-index` says how many steps a block
+waits:
+
+```tsx
+import type { CSSProperties } from 'react';
+
+// TypeScript does not know the variable, so the style needs a cast.
+const after = (index: number) => ({ '--flg-motion-index': index }) as CSSProperties;
+
+<Stat className="flg-motion-enter" label="Open deals" value={24} />
+<Stat className="flg-motion-enter" style={after(1)} label="New leads" value={9} />
+<Card className="flg-motion-enter" style={after(2)}>…</Card>
+```
+
+- **Put it on the glass itself**, on the Card or the Surface, and not on a box around it. While a
+  box fades, the browser gives the glass in it nothing to blur, and the blur shows all at once at
+  the end.
+- **Not on the rows of a list.** The rows of a List, a Timeline, a DataGrid and a Kanban move by
+  themselves. With the class, rows vanish and come in again when their order changes. A DataGrid and
+  a column of a Kanban also bring in the rows that take the place of their skeletons.
+- **It plays again** each time the element is put on the page, and when it was hidden with
+  `display: none` and shows again.
+- **From index 8 on, blocks come together**, so that the end of a long page does not wait too long.
+  What is inside an element with an index has that index too.
+- **Leave 30px under the last block** of a page that fits its window exactly. A block comes from
+  below, and could make a scrollbar show for a moment.
+- On a device that asks for less motion, or with `--flg-duration-normal: 0ms`, the content is there
+  at once.
+
+## Lists
+
+The rows of a [List](?path=/docs/components-list--docs), a
+[Timeline](?path=/docs/components-timeline--docs) and a
+[DataGrid](?path=/docs/components-datagrid--docs), and the cards of a
+[Kanban](?path=/docs/components-kanban--docs), slide when you change your data. A new row opens and
+pushes the ones below it down. The rows close the gap of one that is removed. A row that changes its
+place goes there. All it needs is a `key` that stays with its row:
+
+```tsx
+<List aria-label="Open deals">
+  {deals.map((deal) => (
+    <ListItem key={deal.id} title={deal.customer} />
+  ))}
+</List>
+```
+
+With the index as the `key`, React keeps the rows where they are and writes other words into them:
+delete the second of four, and you see the last one go. In a DataGrid the key is `rowKey`, and in a
+Kanban the `value` of a card.
+
+### When a list shows the change at once
+
+- **Another view of the data.** More than 8 rows come or more than 8 go in one change, or every row
+  is replaced by another, as with a filter or the next page.
+- **A long list.** One with more than 200 rows never slides.
+- **Out of sight.** Only rows that are seen move. When all that changed is above or below what is
+  seen, nothing moves.
+- **The first time.** A list does not move as it comes onto the page.
+- **Rows with `position: absolute`**, as many virtual lists have them. Your app places each one.
+- **The List does not see the change.** A List looks at its rows when it gets other `children`. In
+  `<List><Rows /></List>`, where `Rows` keeps the deals in a state of its own, the `children` stay
+  the same as the deals change. Write the rows, or keep the state, where you write the `<List>`.
+
+Any other List that you virtualize slides like one that you do not. When you render only a row or
+two beyond what is seen, rows fade in at the edge while someone scrolls. When you move the List
+itself as well, with a `transform`, a `top` or an empty box before it, all its rows slide at each
+step. `--flg-duration-normal: 0ms` in the `style` of that List stops both. The List itself has no
+other use for it, but a control in its rows has: a Switch there changes at once, too.
+
+### What is different in each
+
+- **List** slides in a Server Component too, when the page is refreshed with other rows.
+- **Timeline** moves an item to another day as one that goes and one that comes. Another `groupBy`
+  shows at once.
+- **DataGrid** slides when its rows change: some come or go, or one changes its place. When more
+  than one changes its place, all rows show at once. A row that is removed is gone at once, and the
+  others close the gap. Another sort, filter, search, page, page size or grouping is another view,
+  and shows at once. A grid with `scrolling="virtual"` never slides. A row that is dragged opens
+  where it was dropped.
+- **Kanban** lets a card fly to its new column when it is moved with the keys, with its menu or by
+  your app. A card that is dragged goes with the pointer. When the board is under an open Dialog, no
+  card flies. Nor does one with an `iframe`, a `video` or a custom element in it, which a copy would
+  load or start again: it opens in its new column. The limit of 8 counts all cards of the board that
+  change their column, come or go.
+
+### Give the focus to a row that has just changed
+
+Do it in a layout effect, and in two steps. Set `moved` together with the new order of the deals,
+and give the button in that row `ref={deal.id === moved?.id ? row : null}`:
+
+```tsx
+import { useLayoutEffect, useRef, useState } from 'react';
+
+const row = useRef<HTMLButtonElement>(null);
+// An object, so that the effect runs again when the same deal moves twice.
+const [moved, setMoved] = useState<{ id: number }>();
+
+useLayoutEffect(() => {
+  row.current?.focus({ preventScroll: true });
+  row.current?.scrollIntoView({ block: 'nearest' });
+}, [moved]);
+```
+
+The rows are in their places then, and start to move right after. After a plain `focus()`, Safari
+scrolls a moment later, when the rows are on their way, and can stop in the wrong place.
+
+## The number of a Stat
+
+When `value` is a number and it changes, a [Stat](?path=/docs/components-stat--docs) counts from the
+number that is seen to the new one. While it counts, it always shows as many decimals as the one of
+the two that has more, unless the `format` has significant digits, an increment or a `notation` such
+as `compact`. The Stat shows the new number at once:
+
+- the first time, and after `loading` or a `value` of `null`;
+- when `value` is a string, which is shown as you wrote it;
+- with another `format`, `locale` or `suffix`. To count from 950 million to 1.2 billion would show
+  "950 billion" on the way. A `suffix` that changes by itself, such as a clock, lets only the first
+  change count.
+
+A Stat that shows another record counts from the number of the record before, which means nothing.
+Give it the `key` of the record:
+
+```tsx
+<Stat key={customer.id} label="Open deals" value={customer.openDeals} />
+```
+
+## What goes can still be seen
+
+What closes or is removed is gone at once for your app: the focus goes where it belongs, and the
+page can be used. What is seen on its way out is only a picture. It has the attribute
+`data-flg-leaving`, on itself or on an element around it. A panel stays for about 0.2 seconds, and a
+row or a card for about 0.3, or 0.5 at the `lively` level. The picture is `inert` and hidden from
+screen readers. On a device that asks for less motion there is none.
+
+- **Panels.** A menu, a picker, a tooltip, a Dialog, a Drawer or a toast leaves a copy of itself
+  right after the element that closed. So for that time the last child of a toolbar, say, can be the
+  copy of its menu. In CSS that counts children, count without it:
+  `:nth-last-child(1 of :not([data-flg-leaving]))` instead of `:last-child`.
+- **Panels without a copy.** One with more than 1500 elements in it, or with an `iframe`, `object`,
+  `embed`, `audio`, `video` or custom element, leaves no copy and is gone at once. So is one that is
+  still open when you hide the tab or the page it is on. A row or a card with such content is gone
+  at once too.
+- **Toasts.** When a toast closes, the others close the gap once it is out, or at once if another
+  toast comes in at that moment.
+- **Rows and cards.** A row of a List or a Timeline, or a card of a Kanban, that is removed fades
+  beside its list and not in it, so CSS that counts the rows of the list is right. A card that flies
+  to another column is a copy too, for as long as it flies. A script that looks for rows by a class
+  of its own can find one of these pictures, which cannot get the focus. Leave them out:
+
+  ```js
+  board.querySelectorAll('.deal:not([data-flg-leaving] *)');
+  ```
+
+- **What scrolls.** While rows slide, every element that scrolls around them has the attribute
+  `data-flg-sliding`, and so has `<html>`, except for a list in a Dialog, a Drawer or another box
+  with `position: fixed`. It is the library's own; a script that watches the attributes of the page
+  sees it come and go.
+
+### What folds or slides away itself
+
+The sheet of an AppShell on a narrow screen, a NavGroup and an Accordion item leave no copy. They
+are closed at once, too, and can still be seen for a moment while they go:
+
+- **The sheet**, with its close button and the scrim behind it, stays in the DOM for about 0.2
+  seconds.
+- **The links of a NavGroup and the content of an Accordion item** fold up for about 0.3 seconds, or
+  0.5 at the `lively` level.
+
+Meanwhile they are `inert`, except for an Accordion item in Chromium.
+
+### While a tab or a segment changes
+
+The mark of the selected item of Tabs and SegmentedControl slides to the new one, and the panel of a
+new tab comes in from the side, or from above or below in vertical Tabs. That takes 0.3 seconds, or
+0.5 at the `lively` level. For that time:
+
+- In a SegmentedControl, and in Tabs that are `segmented` or `pill`, the background that slides is
+  an element of its own, the first one in the row. CSS that counts with `:first-child` or
+  `:nth-child` is off by one. In Tabs, match the role or `aria-selected` instead. An item of a
+  SegmentedControl has neither, as it is a label around a radio: match a class of yours, or
+  `:has(:checked)` for the selected one.
+- An element with `position: fixed` inside a tab panel is placed against that panel and not against
+  the window. Put it outside the Tabs if it must not move.
+- The background that slides looks like the new item, and changes with the theme. When the item gets
+  another colour in any other way meanwhile, such as from a class of yours, that colour shows at the
+  end of the slide.
+
+## Tests
+
+In jsdom nothing moves, and there is nothing to do. In a browser, the simplest way is to ask for
+less motion, as a person can. In the configuration of Playwright:
+
+```ts
+// playwright.config.ts
+import { defineConfig } from '@playwright/test';
+
+export default defineConfig({
+  use: { contextOptions: { reducedMotion: 'reduce' } },
+});
+```
+
+Then every change shows at once, and nothing leaves a copy. A test that runs with motion needs care
+in these places:
+
+- **Wait for a state, never for a time.** The times differ between a tooltip and a menu, and between
+  the two levels.
+- **A query by text can find a copy.** One by role does not. Testing Library can leave copies out of
+  the queries by text:
+
+  ```js
+  configure({ defaultIgnore: 'script, style, [data-flg-leaving], [data-flg-leaving] *' });
+  ```
+
+  Its other queries, by label or by test id, have no such setting: wait until the copy is gone, or
+  look for a role instead. In Playwright, `getByText` finds two while a card flies to another
+  column or a tooltip closes, and the test fails with "strict mode violation". Look for a role, or
+  leave out the copies:
+
+  ```ts
+  const real = page.locator(':not([data-flg-leaving], [data-flg-leaving] *)');
+  await expect(page.getByText('An Phat').and(real)).toBeVisible();
+  ```
+
+- **What folds is still visible** right after a NavGroup or the sheet of an AppShell has closed, and
+  the close button of the sheet is still found by its role. With Testing Library, put the `expect`
+  in a `waitFor`. In Playwright, `await expect(locator).not.toBeVisible()` waits by itself, and
+  `isVisible()` does not. For Playwright an Accordion item that closes is still visible too, except
+  in WebKit; for jest-dom it is not.
+- **What comes in starts at `opacity: 0`**, such as the panel of a new tab. `toBeVisible()` of
+  jest-dom can fail at that moment: put it in a `waitFor` too. For Playwright such a panel is
+  visible from the start.
+- **A Stat that counts has two numbers in it**, the one that is seen and the new one for screen
+  readers. Wait until its text is the new number alone.
+
+## Keep the times of 0.8.0
+
+Up to `0.8.0` the two durations were shorter: `--flg-duration-fast` was `120ms`, and is `160ms` now;
+`--flg-duration-normal` was `200ms`, and is `300ms` now. To keep the old ones:
+
+```css
+@media (prefers-reduced-motion: no-preference) {
+  :root,
+  [data-flg-motion] {
+    --flg-duration-fast: 120ms;
+    --flg-duration-normal: 200ms;
+  }
+}
+```
+
+An app that turned motion off with these two at `0ms` has three more to set now. What closes takes
+its time to leave without the first, the number of a Stat counts without the second, and a pressed
+button still gets smaller without the third:
+
+```css
+:root,
+[data-flg-motion] {
+  --flg-duration-fast: 0ms;
+  --flg-duration-normal: 0ms;
+  --flg-duration-exit: 0ms;
+  --flg-duration-count: 0ms;
+  --flg-press-scale: 1;
+}
+```
+
+## The code of the demo
+
+It uses only what the package exports. The level is the one attribute on each Card.
+
+<Source code={demoCode.replaceAll("'../index'", "'h2d-glass-ui'")} language="tsx" />
+
+Its stylesheet lays it out, and moves nothing:
+
+<Source code={demoCss} language="css" />

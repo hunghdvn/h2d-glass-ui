@@ -2,6 +2,7 @@ import type { FocusEvent, KeyboardEvent, MouseEvent } from 'react';
 import { POPUP_SELECTOR } from '../../internal/controls';
 import { getFocusables } from '../../internal/focus';
 import { layoutScale } from '../../internal/layout-scale';
+import { restRows } from '../../internal/list-motion';
 import { isApplePlatform } from '../../internal/platform';
 import type { ActivePlace } from './hooks/grid-place';
 
@@ -118,7 +119,10 @@ export function rowAt(table: HTMLTableElement, index: number): HTMLTableRowEleme
 export function scrollRowIntoView(table: HTMLTableElement | null, index: number): void {
   const row = table ? rowAt(table, index) : undefined;
   // The row's scroll margin keeps it clear of the sticky heading. Not every DOM has the method.
-  if (row && typeof row.scrollIntoView === 'function') row.scrollIntoView({ block: 'nearest' });
+  if (row && typeof row.scrollIntoView === 'function') {
+    endSlides(row);
+    row.scrollIntoView({ block: 'nearest' });
+  }
 }
 
 /**
@@ -291,6 +295,17 @@ export function holdsEnter(event: KeyboardEvent<HTMLElement>): boolean {
 }
 
 /**
+ * Puts the rows around `element` in their places when they still slide there (`Body`), and those of
+ * every grid around that one. The browser scrolls to where a row is drawn, and one that is on its
+ * way would be out of sight at the end of it. A row in the hand is dropped between rows that stand.
+ */
+export function endSlides(element: Element): void {
+  for (let at: Element | null = element; at; at = at.parentElement) {
+    if (at instanceof HTMLTableElement) restRows(Array.from(at.rows));
+  }
+}
+
+/**
  * Focuses `element` without the browser scrolling, then scrolls `seen` into view the least it takes:
  * the cell, which is `element` itself unless its box or another control of it has the focus (the row
  * must be in sight, not a box of 16px). The browser's own scroll would leave it under the sticky
@@ -308,6 +323,7 @@ export function focusInto(element: HTMLElement, seen: HTMLElement): void {
       ? seen.closest('.flg-data-grid-frame')
       : null;
   const left = frame?.scrollLeft;
+  endSlides(seen);
   seen.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   if (frame && left !== undefined && frame.scrollLeft !== left) frame.scrollLeft = left;
 }

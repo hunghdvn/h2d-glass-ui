@@ -48,7 +48,11 @@ application's responsibility.
 
 A menu, a picker, a Dialog or a Drawer gives the focus back as soon as it closes, and the copy of it
 that is seen on its way out is not in the accessibility tree (see
-[What closes leaves a copy](?path=/docs/docs-theming--docs#what-closes-leaves-a-copy)).
+[What goes can still be seen](?path=/docs/docs-motion--docs#what-goes-can-still-be-seen)).
+
+A row or a card that is removed is out of that tree at once too, and its picture can be neither
+focused nor pressed. Motion changes nothing about the focus: it goes where it would go without
+motion.
 
 ## Advanced inputs
 
@@ -223,7 +227,8 @@ when a change is announced.
 
 - **Stat reads the label, the number, then the change in words.** The change is told as text
   ("Up 12.5%"), not by the arrow or the colour; the sparkline is hidden from screen readers. A Stat
-  that can be pressed is one link (or button) named by its label.
+  that can be pressed is one link (or button) named by its label. While a number counts, a screen
+  reader has the new number alone, and a live region around the Stat hears it once, at the end.
 - **EmptyState has a real heading.** The title is a heading of the level you give (`headingLevel`),
   so it is found by the heading keys. It is not a live region: nothing is announced when it appears.
 - **Rating is a native radio group.** The arrow keys move and choose; Space on the chosen star
@@ -456,4 +461,4 @@ reader says them is not known yet.
   pulse, shimmer or breathe. A repeating animation cannot be stopped by a zero duration, so the
   library has a rule of its own for them. Spinners keep turning, more slowly, because a still one
   would no longer say "busy". `data-flg-motion-always` on `<html>` turns this mode off; offer it as
-  a choice of each user (see [Theming](?path=/docs/docs-theming--docs)).
+  a choice of each user (see [Motion](?path=/docs/docs-motion--docs#let-each-person-choose)).

@@ -1,0 +1,34 @@
+/* How an app lets its own content come in (spec phase 10 §3.7): what takes the place of a Skeleton,
+   or the blocks of a page. `--flg-motion-index` on the element, or on what is around it, lets it
+   come later. This class and that variable are public.
+   It is for a pane of glass itself, not for a box around one: while that box fades, the browser
+   gives the glass nothing of the page to blur. And it plays each time the element is put on the
+   page or is shown again, as React does with rows when their order changes: it is not for the rows
+   of a list. */
+@layer flg.components {
+  .flg-motion-enter {
+    animation:
+      flg-motion-enter-rise var(--flg-duration-normal) var(--flg-ease-spring) backwards,
+      flg-motion-enter-fade var(--flg-duration-normal) var(--flg-ease-spring-fade) backwards;
+    /* No more than 8 follow one another, as in a menu (src/internal/motion.ts): the end of a long
+       list, each row with its index, would not be seen for seconds. And no step is longer than the
+       motion: where an app has turned motion off with a duration of 0ms, what comes later would be
+       hidden for its time, and then there at once. */
+    animation-delay: calc(
+      min(var(--flg-motion-index, 0), 8) * min(var(--flg-stagger), var(--flg-duration-normal))
+    );
+  }
+  /* Two of them, as in floating.css: the spring passes 1, and an `opacity` may not. Neither has an
+     end of its own: that is what the app says of `translate` and `opacity`, and at rest nothing is
+     left of them. */
+  @keyframes flg-motion-enter-rise {
+    from {
+      translate: 0 var(--flg-motion-shift);
+    }
+  }
+  @keyframes flg-motion-enter-fade {
+    from {
+      opacity: 0;
+    }
+  }
+}

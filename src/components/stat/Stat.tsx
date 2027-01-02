@@ -14,8 +14,9 @@ import { devWarn } from '../../internal/warn';
 import { withDefaults } from '../../internal/with-defaults';
 import { Progress } from '../progress/Progress';
 import { Skeleton } from '../skeleton/Skeleton';
-import { formatDelta, formatStatValue, trendPoints } from './stat-format';
+import { formatDelta, trendPoints } from './stat-format';
 import type { StatDeltaFormat } from './stat-format';
+import { StatNumber } from './StatNumber';
 
 /** The words a Stat says; translate them here. */
 export interface StatLabels {
@@ -49,7 +50,11 @@ export type StatLinkProps = AnchorHTMLAttributes<HTMLAnchorElement> & {
 export type StatProps = Omit<HTMLAttributes<HTMLDivElement>, 'children' | 'onSelect'> & {
   /** The name of the number, and the link or button that a pressable Stat stretches over the card. */
   label: ReactNode;
-  /** A number is written with `Intl.NumberFormat(locale, format)`; a string or a node is shown as it is. */
+  /**
+   * A number is written with `Intl.NumberFormat(locale, format)`, and counts to the new one when it
+   * changes; with another unit or format, also a unit in the `suffix`, the new one is there at once. A
+   * string or a node is shown as it is.
+   */
   value: ReactNode;
   format?: Intl.NumberFormatOptions;
   /** The language of the numbers. Default `'en-US'`. */
@@ -96,8 +101,8 @@ const DEFAULT_LABELS: StatLabels = {
 
 /**
  * A card with one number that matters: its name, the change since before, a line of how it got here
- * and a bar of how far it is. No hook, so a Server Component writes it; the bar is a client
- * component that gets only plain props.
+ * and a bar of how far it is. No hook, so a Server Component writes it; the number, which counts when
+ * it changes, and the bar are client components that get only plain props.
  */
 export const Stat = forwardRef<HTMLDivElement, StatProps>(function Stat(
   {
@@ -240,10 +245,13 @@ export const Stat = forwardRef<HTMLDivElement, StatProps>(function Stat(
         {loading ? (
           <Skeleton shape="rect" width="58%" height={32} />
         ) : (
-          <span className="flg-stat-value">
-            {formatStatValue(value, locale, format, words.noValue)}
-            {hasContent(suffix) ? <span className="flg-stat-suffix"> {suffix}</span> : null}
-          </span>
+          <StatNumber
+            value={value}
+            format={format}
+            locale={locale}
+            noValue={words.noValue}
+            suffix={suffix}
+          />
         )}
         {points === null ? null : (
           <svg

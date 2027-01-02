@@ -152,7 +152,7 @@
     }
     /* The strip of a card that has just moved is an accent at 16%, which a Badge on it would not
        read on (spec phase 9 §4.4): the card has none in this mode. */
-    .flg-kanban-card[data-moved]::before {
+    .flg-kanban-card:is([data-moved], [data-marked])::before {
       background: none;
     }
     /* The current card of a Kanban has no background: it would be the solid accent of this mode,

@@ -44,6 +44,12 @@ const MOST = 1500;
 const UNFIT = 'iframe, video, audio, object, embed, [is]';
 
 /**
+ * What `pictureOf` empties: each `SHELL`, and a `<dialog>` in any state. The dialog has to be the last
+ * one here, for `SHELL` adds `:modal` to it.
+ */
+const EMPTIED = '[popover], .flg-toast-host, .flg-select-native, dialog';
+
+/**
  * What is copied without anything in it. A closed menu or tooltip stays in the DOM, and may hold a
  * thousand options. An open one, and a modal `<dialog>` such as a confirmation, is in the top
  * layer, where its copy would not be: that of the dialog would be drawn inside this panel. The tag
@@ -51,7 +57,7 @@ const UNFIT = 'iframe, video, audio, object, embed, [is]';
  * is not modal is part of the panel, and is copied with it. The hidden `<select>` behind a Select
  * has an option for each of its items as well, and is never drawn.
  */
-const SHELL = '[popover], .flg-toast-host, dialog:modal, .flg-select-native';
+const SHELL = `${EMPTIED}:modal`;
 
 /**
  * What no element of a copy keeps, beside its `id`: what the page knows it by, and what it points
@@ -78,6 +84,42 @@ const STRIPPED = [
 /** What joins the `<form>` around it, unless its `form` attribute says otherwise. */
 const CONTROL = 'button, fieldset, input, output, select, textarea';
 
+/** Whether `element` is one of `UNFIT`, or a custom element. */
+export function isUnfit(element: Element): boolean {
+  // SVG and MathML have names with a dash too, and theirs run no code.
+  return (
+    element.matches(UNFIT) || (element.localName.includes('-') && element instanceof HTMLElement)
+  );
+}
+
+/** Takes off `element` what the page knows it by, and what it points to there. */
+export function strip(element: Element): void {
+  for (const name of STRIPPED) element.removeAttribute(name);
+  // In a form of the page, a required field of the copy that is empty would hold back the submit
+  // until the fade ends. An empty `form` keeps it out.
+  if (element.matches(CONTROL)) element.setAttribute('form', '');
+  // The shapes inside an <svg> point to its gradients and clips by their ids.
+  if (element.id && !element.parentElement?.closest('svg')) element.removeAttribute('id');
+}
+
+/**
+ * Makes `el`, which React has taken out of the page for good, a picture of itself that can be put
+ * back for as long as it fades: no copy, so what was typed or drawn in it is still there. False when
+ * it is in the page again, is too large, or must not come back.
+ */
+export function pictureOf(el: HTMLElement): boolean {
+  if (el.isConnected) return false;
+  // A dialog that was open in it is not modal any more, and would show inside of it.
+  for (const shell of el.querySelectorAll(EMPTIED)) {
+    shell.removeAttribute('open');
+    shell.replaceChildren();
+  }
+  const elements = [el, ...el.querySelectorAll('*')];
+  if (elements.length > MOST || elements.some(isUnfit)) return false;
+  elements.forEach(strip);
+  return true;
+}
+
 interface Content {
   /** Every element in the panel, without what is inside a shell. */
   elements: Element[];
@@ -93,9 +135,7 @@ function contentOf(real: HTMLElement): Content | null {
   for (let at = 0; at < all.length; at += 1) {
     const element = all[at]!;
     content.elements.push(element);
-    if (content.elements.length > MOST || element.matches(UNFIT)) return null;
-    // A custom element. SVG and MathML have names with a dash too, and theirs run no code.
-    if (element.localName.includes('-') && element instanceof HTMLElement) return null;
+    if (content.elements.length > MOST || isUnfit(element)) return null;
     if (!element.matches(SHELL)) continue;
     content.shells.add(element);
     for (let node: Node = element; node !== real; node = node.parentNode!) {
@@ -202,11 +242,12 @@ function holdMoving(real: HTMLElement, copy: HTMLElement): Moving[] {
 
 /**
  * Gives the copy the size of `real` from its style. The rectangle is smaller while a panel opens,
- * and `offsetWidth` is rounded, which can break the text in another place.
+ * and `offsetWidth` is rounded, which can break the text in another place. Its margin too: the page may
+ * give another one to what is where the copy will be, which would push it out of its place.
  */
 function pin(copy: HTMLElement, real: HTMLElement): void {
-  const { width, height } = getComputedStyle(real);
-  Object.assign(copy.style, { width, height });
+  const { width, height, margin } = getComputedStyle(real);
+  Object.assign(copy.style, { width, height, margin });
 }
 
 /** A copy of `frame` with nothing in it but `copy`, at the place of `real`. */
@@ -325,14 +366,7 @@ export function takeCopy(real: HTMLElement, frame?: HTMLElement): boolean {
   const source = frame ?? real;
   const root = frame ? inFrame(copy, real, frame) : copy;
   pin(root, source);
-  for (const element of [root, ...root.querySelectorAll('*')]) {
-    for (const name of STRIPPED) element.removeAttribute(name);
-    // In a form of the page, a required field of the copy that is empty would hold back the submit
-    // until the fade ends. An empty `form` keeps it out.
-    if (element.matches(CONTROL)) element.setAttribute('form', '');
-    // The shapes inside an <svg> point to its gradients and clips by their ids.
-    if (element.id && !element.parentElement?.closest('svg')) element.removeAttribute('id');
-  }
+  for (const element of [root, ...root.querySelectorAll('*')]) strip(element);
   // It was seen until now, also when the app hides what is around it with `visibility`.
   root.style.visibility = 'visible';
   root.setAttribute('popover', 'manual');
@@ -361,17 +395,51 @@ export function takeCopy(real: HTMLElement, frame?: HTMLElement): boolean {
 }
 
 /**
+ * Puts a copy right after `element`, or before it where the page gives a margin to all but the last
+ * in a box, as `space-y` of Tailwind does. Neither may move `element` or what it is in, nor give it
+ * another margin: one that goes out of the box moves only what is around that. False when both do.
+ */
+export function putBeside(copy: Element, element: Element): boolean {
+  const layout = () =>
+    JSON.stringify([
+      element.getBoundingClientRect(),
+      element.parentElement?.getBoundingClientRect(),
+      getComputedStyle(element).margin,
+    ]);
+  const before = layout();
+  element.after(copy);
+  if (layout() === before) return true;
+  element.before(copy);
+  return layout() === before;
+}
+
+/** Lists, and what of a table holds other parts of it. */
+const COUNTED = 'ol, ul, dl, table, thead, tbody, tfoot, tr';
+
+/**
  * Puts the copy right after what it is a copy of, where the theme, the level of motion and the
- * tokens of the app still reach it; else at the end of the innermost element around it that is
- * still drawn.
+ * tokens of the app still reach it; else beside what is last in the innermost element around it that
+ * is still drawn and is not `COUNTED`. An item that is deleted from its own menu leaves the list as
+ * the only thing that is left around the menu. The copy would be the last child there, and the item
+ * that is the last one by now would look like it only when the copy has gone.
  */
 function insert({ root, source, around }: Copy): void {
   const gone = around.findIndex(
     (node) =>
       !node.isConnected || (node instanceof Element && getComputedStyle(node).display === 'none'),
   );
-  if (gone === -1 && source.isConnected) source.after(root);
-  else (gone === -1 ? around : around.slice(0, gone)).at(-1)?.append(root);
+  if (gone === -1 && source.isConnected) {
+    source.after(root);
+    return;
+  }
+  const box = (gone === -1 ? around : around.slice(0, gone))
+    .filter((node) => !(node instanceof Element && node.matches(COUNTED)))
+    .at(-1);
+  const last = box?.lastElementChild;
+  if (!last) box?.append(root);
+  // Where both places move something there is none for it, and it cannot be shown: the menu is gone at
+  // once, as a row is there (list-motion.tsx). No fade is worth a page that jumps.
+  else if (!putBeside(root, last)) root.remove();
 }
 
 /**
@@ -389,7 +457,7 @@ export function showCopy(real: HTMLElement): void {
   // React is in a commit now, and an error would take the whole app off the page. No fade is worth
   // that: without one the panel is gone at once.
   try {
-    // Throws when nothing around it is left on the page, or while the browser hides another popover.
+    // Throws when there is no place for it on the page, or while the browser hides another popover.
     insert(copy);
     root.showPopover();
     // Only what is drawn scrolls. At once, also where the app asks the page to scroll smoothly.

@@ -10,6 +10,7 @@ import type {
 } from 'react';
 import { dataAttr } from '../../internal/data-attr';
 import { hasContent } from '../../internal/has-content';
+import { MovingList } from '../../internal/moving-list';
 import { devWarn } from '../../internal/warn';
 
 export type ListVariant = 'inset' | 'cards' | 'plain';
@@ -64,7 +65,8 @@ export type ListItemProps = Omit<
 /**
  * A list of rows to read, in one of three looks, with the rows that lead somewhere pressable
  * anywhere on them. It is a list of things to show, not a listbox that chooses a value. It has no
- * state and no hook, so it renders in a Server Component.
+ * state and no hook, so it renders in a Server Component, and so do its rows. Only the `<ul>` around
+ * them is a client component, which slides the rows when they change.
  */
 export const List = forwardRef<HTMLUListElement, ListProps>(function List(
   { variant = 'inset', size = 'md', surface = true, className, ...props },
@@ -78,12 +80,11 @@ export const List = forwardRef<HTMLUListElement, ListProps>(function List(
   }
   const flat = !surface && variant === 'inset';
   return (
-    // Safari drops the list semantics of a list with `list-style: none`, so the role says it again.
-    // eslint-disable-next-line jsx-a11y/no-redundant-roles
-    <ul
+    <MovingList
       ref={ref}
+      // Safari drops the list semantics of a list with `list-style: none`, so the role says it again.
       role="list"
-      className={clsx('flg-list', variant === 'inset' && !flat && 'flg-surface', className)}
+      className={clsx('flg-list', surface && variant === 'inset' && 'flg-surface', className)}
       data-variant={variant}
       data-size={size}
       data-surface={flat ? 'false' : undefined}
@@ -177,7 +178,7 @@ export const ListItem = forwardRef<HTMLLIElement, ListItemProps>(function ListIt
       data-disabled={dataAttr(interactive && disabled)}
       // A screen reader reads `aria-current` from the element that has the focus, so a row with a
       // link or button has it there, and the rest of the rows on the <li>.
-      {...(interactive ? undefined : currentMark)}
+      {...(!interactive && currentMark)}
       {...props}
     >
       {hasContent(start) ? <span className="flg-list-item-start">{start}</span> : null}

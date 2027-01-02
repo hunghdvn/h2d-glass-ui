@@ -42,7 +42,7 @@
     overflow: auto;
     outline: none;
     transition:
-      opacity var(--flg-duration-normal) var(--flg-ease-spring),
+      opacity var(--flg-duration-normal) var(--flg-ease-spring-fade),
       transform var(--flg-duration-normal) var(--flg-ease-spring);
   }
   /* The panel is a flex column with a capped height, which would shrink its children to fit (a
@@ -106,7 +106,7 @@
       --flg-dialog-y: 0px;
       translate: var(--flg-dialog-x) var(--flg-dialog-y);
       transition:
-        opacity var(--flg-duration-normal) var(--flg-ease-spring),
+        opacity var(--flg-duration-normal) var(--flg-ease-spring-fade),
         transform var(--flg-duration-normal) var(--flg-ease-spring),
         scale var(--flg-duration-fast) var(--flg-ease),
         box-shadow var(--flg-duration-fast) var(--flg-ease);

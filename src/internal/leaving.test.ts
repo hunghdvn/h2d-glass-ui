@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { dropCopy, keepCopy, showCopy, takeCopy } from './leaving';
+import { dropCopy, keepCopy, pictureOf, showCopy, takeCopy } from './leaving';
 
 /** What the tests need of an animation: its name, its target, its time, and when it ends. */
 interface FakeAnimation {
@@ -61,12 +61,13 @@ let animate: ReturnType<typeof vi.fn>;
 let sheet: HTMLStyleElement;
 
 // jsdom has no popover, no Web Animations, no layout and no `scrollTo`, so they are put on for each
-// test and taken off again. A box that the browser has just made is not scrolled: `showPopover` says
-// so.
+// test and taken off again. A box that the browser has just made is not scrolled, and it makes none
+// for what is not on the page: `showPopover` says so.
 beforeEach(() => {
   opening = [];
   leaving = [animation('flg-leave-fade')];
   showPopover = vi.fn(function (this: HTMLElement) {
+    if (!this.isConnected) throw new DOMException('', 'InvalidStateError');
     for (const element of [this, ...this.querySelectorAll('*')]) {
       element.scrollTop = 0;
       element.scrollLeft = 0;
@@ -194,6 +195,19 @@ describe('the copy', () => {
     const copy = copyOf(real);
     expect(copy.style.width).toBe('232.77px');
     expect(copy.style.height).toBe('40.5px');
+  });
+
+  it('keeps the margin of the panel, whatever the page gives to what is in its new place', () => {
+    // A rule of the app always wins: the styles of the library are in a layer.
+    sheet.textContent = '.panel { margin: 0; } #box > * ~ * { margin-top: 16px; }';
+    document.body.innerHTML = '<section id="box"><p></p><ul><li></li></ul></section>';
+    const real = popover('', document.querySelector('li')!);
+    real.className = 'panel';
+    expect(takeCopy(real)).toBe(true);
+    real.parentElement!.remove();
+    showCopy(real);
+    expect(copies()[0]!.parentElement!.localName).toBe('section');
+    expect(getComputedStyle(copies()[0]!).marginTop).toBe('0px');
   });
 
   it('names nothing on the page, and is named by nothing', () => {
@@ -785,6 +799,90 @@ describe('where the copy goes', () => {
     expect(wrapper!.lastChild).toBe(copies()[0]);
   });
 
+  it.each([
+    ['a list', '<ul><li data-row></li><li></li></ul>', 'section'],
+    ['a list in a list', '<ol><li id="day"><ol><li data-row></li></ol></li></ol>', '#day'],
+    ['a list of terms', '<dl><div data-row></div><div></div></dl>', 'section'],
+    ['a table', '<table><tbody><tr data-row><td></td></tr></tbody></table>', 'section'],
+    ['a row', '<table><tbody><tr><td data-row></td><td></td></tr></tbody></table>', 'section'],
+    ['a list in a cell', '<table><tr><td><ul><li data-row></li></ul></td></tr></table>', 'td'],
+  ])('around %s that the panel was in a part of, not in it', (_, html, parent) => {
+    document.body.innerHTML = `<section>${html}</section>`;
+    const row = document.querySelector<HTMLElement>('[data-row]')!;
+    const real = popover('', row.querySelector('td') ?? row);
+    expect(takeCopy(real)).toBe(true);
+    row.remove();
+    showCopy(real);
+    expect(copies()[0]!.parentElement).toBe(document.querySelector(parent));
+  });
+
+  it.each([
+    ['before', 'what is not the last', ':not(:last-child) { margin-bottom: 16px }', ['copy', 'UL']],
+    ['after', 'what has another before it', '* ~ * { margin-top: 16px }', ['UL', 'copy']],
+    [
+      'before',
+      'all but the outer sides of the first and the last',
+      `* { margin: 16px 0 }
+       section > :first-child { margin-top: 0 }
+       section > :last-child { margin-bottom: 0 }`,
+      ['copy', 'UL'],
+    ],
+  ])('%s what is the last there by now, where %s has a margin', (_, __, rule, end) => {
+    sheet.textContent = `section > ${rule}`;
+    document.body.innerHTML = '<section><h2></h2><ul><li></li><li></li></ul></section>';
+    const row = document.querySelector('li')!;
+    const real = popover('', row);
+    expect(takeCopy(real)).toBe(true);
+    row.remove();
+    showCopy(real);
+    const inBox = [...document.querySelector('section')!.children].map((one) =>
+      one === copies()[0] ? 'copy' : one.tagName,
+    );
+    expect(inBox).toEqual(['H2', ...end]);
+  });
+
+  it('before what would be drawn elsewhere with the copy after it', () => {
+    document.body.innerHTML = '<section><h2></h2><ul><li></li></ul></section>';
+    const [section, list, row] = ['section', 'ul', 'li'].map((name) =>
+      document.querySelector<HTMLElement>(name)!,
+    );
+    list!.getBoundingClientRect = () =>
+      new DOMRect(0, section!.lastElementChild === list ? 20 : 36, 340, 52);
+    const real = popover('', row);
+    expect(takeCopy(real)).toBe(true);
+    row!.remove();
+    showCopy(real);
+    expect(list!.previousElementSibling).toBe(copies()[0]);
+  });
+
+  it('nowhere, where either place would move what is there', () => {
+    // The list is the first in its box and the last, and has no margin on either side for that.
+    sheet.textContent = `section > * { margin: 16px 0 }
+      section > :first-child { margin-top: 0 }
+      section > :last-child { margin-bottom: 0 }`;
+    document.body.innerHTML = '<section><ul><li></li><li></li></ul></section>';
+    const row = document.querySelector('li')!;
+    const real = popover('', row);
+    expect(takeCopy(real)).toBe(true);
+    row.remove();
+    expect(() => showCopy(real)).not.toThrow();
+    expect(document.body.innerHTML).toBe('<section><ul><li></li></ul></section>');
+    // It is forgotten as well, or the panel would never have another one.
+    document.querySelector('li')!.append(real);
+    expect(takeCopy(real)).toBe(true);
+  });
+
+  it('asks for no margin when the panel is still there', () => {
+    const real = popover();
+    expect(takeCopy(real)).toBe(true);
+    const asked = vi.spyOn(window, 'getComputedStyle');
+    const measured = vi.spyOn(Element.prototype, 'getBoundingClientRect');
+    showCopy(real);
+    expect(real.nextSibling).toBe(copies()[0]);
+    expect(measured).not.toHaveBeenCalled();
+    expect(asked.mock.calls.map(([element]) => element)).not.toContain(real);
+  });
+
   it('in the shadow root the panel was in', () => {
     const host = document.body.appendChild(document.createElement('div'));
     const root = host.attachShadow({ mode: 'open' });
@@ -1028,5 +1126,85 @@ describe('a copy that is on the page when its panel is unmounted', () => {
     expect(keepCopy(real)).toBe(false);
     expect(takeCopy(real)).toBe(true);
     expect(keepCopy(real)).toBe(false);
+  });
+});
+
+describe('pictureOf', () => {
+  /** A row that was on the page, and that React has taken out. */
+  function removed(html: string): HTMLElement {
+    const row = document.createElement('li');
+    row.innerHTML = html;
+    return row;
+  }
+
+  it('leaves what the page knows a row by, and what it points to, out of it', () => {
+    const row = removed(
+      '<b id="title">Row</b><label for="note">Note</label>' +
+        '<input id="note" name="note" list="notes" aria-describedby="title" autofocus tabindex="0">' +
+        '<svg id="chart"><linearGradient id="fill"></linearGradient></svg>',
+    );
+    row.id = 'row-3';
+    row.setAttribute('aria-labelledby', 'title');
+    row.setAttribute('data-current', '');
+    expect(pictureOf(row)).toBe(true);
+    const left = [row, ...row.querySelectorAll('*')].map((one) => one.getAttributeNames());
+    // What is inside an <svg> points to its gradients by their ids.
+    expect(left).toEqual([['data-current'], [], [], ['form'], [], ['id']]);
+  });
+
+  it('is the row itself: what was typed or chosen in it is still there', () => {
+    const row = removed('<input value="as it came"><input type="radio" name="size" checked>');
+    const [text, radio] = row.querySelectorAll('input');
+    text!.value = 'as it was left';
+    expect(pictureOf(row)).toBe(true);
+    expect(row.querySelector('input')).toBe(text);
+    expect(text).toHaveValue('as it was left');
+    // With its name, it would take the mark away from another radio of the page.
+    expect(radio).toBeChecked();
+    expect(radio).not.toHaveAttribute('name');
+  });
+
+  it('joins no form of the page', () => {
+    const row = removed('<button>Remove</button><input required>');
+    expect(pictureOf(row)).toBe(true);
+    expect(row.querySelector('button')).toHaveAttribute('form', '');
+    const form = document.body.appendChild(document.createElement('form'));
+    form.append(row);
+    expect(form.checkValidity()).toBe(true);
+    expect(form.elements).toHaveLength(0);
+  });
+
+  it('empties what is in the top layer or never drawn, and a dialog that was open', () => {
+    const row = removed(
+      '<div popover="auto"><iframe></iframe></div><dialog open><p>Remove it?</p></dialog>' +
+        `<select class="flg-select-native">${'<option></option>'.repeat(2000)}</select><i>kept</i>`,
+    );
+    expect(pictureOf(row)).toBe(true);
+    // Back on the page, a dialog that is still `open` would show inside the row.
+    expect(row.querySelector('dialog')).not.toHaveAttribute('open');
+    expect([...row.children].map((child) => child.innerHTML)).toEqual(['', '', '', 'kept']);
+  });
+
+  it('is not made of what would load or run again', () => {
+    for (const html of ['<iframe></iframe>', '<video></video>', '<app-chart></app-chart>']) {
+      expect(pictureOf(removed(`<p>${html}</p>`))).toBe(false);
+    }
+    expect(pictureOf(document.createElement('app-row'))).toBe(false);
+    // Names of SVG and MathML have a dash too, and they run nothing.
+    expect(pictureOf(removed('<svg><font-face></font-face></svg>'))).toBe(true);
+  });
+
+  it('is not made of more than 1500 elements', () => {
+    expect(pictureOf(removed('<i></i>'.repeat(1499)))).toBe(true);
+    expect(pictureOf(removed('<i></i>'.repeat(1500)))).toBe(false);
+  });
+
+  it('leaves a row alone that is in the page again', () => {
+    const row = removed('<input name="note">');
+    row.id = 'row-3';
+    document.body.append(row);
+    expect(pictureOf(row)).toBe(false);
+    expect(row).toHaveAttribute('id', 'row-3');
+    expect(row.firstElementChild).toHaveAttribute('name', 'note');
   });
 });

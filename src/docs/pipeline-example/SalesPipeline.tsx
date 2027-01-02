@@ -68,8 +68,9 @@ export function SalesPipeline(): ReactElement {
   // The Dialog and the Drawer give the focus back to what had it, the title of the deal's card.
   // That title is gone when the card was drawn again in another column meanwhile (its save failed),
   // or left the board (its new name is not the one searched for), and the focus is on nothing. It
-  // then goes to the card where it is now, or to the search when the board does not draw it. This
-  // waits a frame: the board may still be giving the focus to a card that has just moved.
+  // then goes to the card where it is now, or to the search when the board does not draw it. A card
+  // that has just left the board still fades there, and is `inert`. This waits a frame: the board
+  // may still be giving the focus to a card that has just moved.
   const boardRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const inModal = asking === null ? openId : String(asking.card);
@@ -80,7 +81,8 @@ export function SalesPipeline(): ReactElement {
     if (closed === null || inModal !== null) return;
     const frame = requestAnimationFrame(() => {
       if (document.activeElement !== document.body) return;
-      const card = boardRef.current?.getElementsByClassName(dealCardClass(closed))[0];
+      const cards = boardRef.current?.getElementsByClassName(dealCardClass(closed)) ?? [];
+      const card = Array.from(cards).find((one) => !one.closest('[inert]'));
       (card?.querySelector('button') ?? searchRef.current)?.focus();
     });
     return () => cancelAnimationFrame(frame);

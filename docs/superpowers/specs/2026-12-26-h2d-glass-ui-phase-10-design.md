@@ -62,14 +62,16 @@ Khai trong `src/styles/theme/values.ts`, sinh ra `theme.css`. Giá trị lấy t
 | `--flg-duration-count` | 550ms | 1100ms | 0ms | Số chạy |
 | `--flg-stagger` | 26ms | 65ms | 0ms | Độ lệch giữa hai dòng vào liền nhau |
 | `--flg-ease` | `cubic-bezier(.2, 0, 0, 1)` (giữ) | như Mềm | giữ | Màu, bóng, chiều cao mở gập, Drawer |
-| `--flg-ease-spring` | lò xo, độ tắt .76 | lò xo, độ tắt .48 | giữ | Vị trí, tỉ lệ, và độ mờ của khung đang mở |
+| `--flg-ease-spring` | lò xo, độ tắt .76 | lò xo, độ tắt .48 | giữ | Vị trí và tỉ lệ |
+| `--flg-ease-spring-fade` | lò xo đó, mỗi điểm cắt ở 1 | lò xo đó, mỗi điểm cắt ở 1 | giữ | Độ mờ của thứ đang vào: khung đang mở, dòng mới, nội dung mới |
 | `--flg-ease-exit` | `cubic-bezier(.4, 0, 1, 1)` | như Mềm | giữ | Vật biến mất |
 | `--flg-motion-shift` | 14px | 30px | 0px | Quãng dịch khi vào và ra |
 | `--flg-motion-scale` | .92 | .8 | 1 | Tỉ lệ lúc bắt đầu của overlay |
 | `--flg-press-scale` | .965 | .92 | 1 | Nút khi nhấn |
 
 - `--flg-ease-spring` là một hàm `linear(…)` 33 điểm. `src/styles/theme/spring.ts` tính nó từ độ tắt bằng công thức `spring()` của mockup, có test ghim điểm đầu, điểm cuối và độ vượt. Mọi engine của mốc Safari 17.4 đều có `linear()`.
-- **Nơi không nảy:** Drawer (nảy sẽ hở khe ở mép màn hình), chiều cao mở gập, màu, nền mờ của Dialog và Tooltip. Độ mờ của một khung đang mở (menu, ô nổi, Dialog, Toast) đi cùng lò xo với vị trí, như trang mẫu: khung đục hẳn khi chạm đỉnh nảy.
+- **`--flg-ease-spring-fade` chỉ dành cho `opacity`.** Lò xo vượt quá 1. Trình duyệt nào cũng báo `opacity` trên 1 là 1, và Chromium vẽ đúng như vậy, nhưng Firefox (thấy ở bản 155 chạy không cửa sổ) vẽ ra màu không có thật: trắng, vàng hay hồng trên trang sáng, loé sáng hay xanh lá trên trang tối, trong khoảng 0,1 giây ở mức Mềm. Nên mọi thứ mờ dần vào theo lò xo đều dùng đúng các điểm đó, cắt ở 1. Hình của Chromium như cũ, trừ lúc lò xo vừa đi qua 1: vì cắt từng điểm chứ không cắt đường nối giữa hai điểm, độ mờ thấp hơn tối đa 0,003 (Mềm) hay 0,03 (Sống động), trong một hai khung hình. Trong CSS đó là một animation riêng, vì không engine nào đọc biến trong `animation-timing-function` của một keyframe; trong JavaScript là hai keyframe ở cùng một thời điểm, mỗi cái một đường cong. Hai chỗ chặn `opacity` chạy trên lò xo: `src/styles/spring.test.ts` cho CSS, `tests/fake-animations.ts` cho mọi lệnh `animate` trong unit test. Ứng dụng chỉ đổi `--flg-ease-spring` thì độ mờ vẫn theo đường cong của thư viện.
+- **Nơi không nảy:** Drawer (nảy sẽ hở khe ở mép màn hình), chiều cao mở gập, màu, nền mờ của Dialog và Tooltip. Độ mờ của một khung đang mở (menu, ô nổi, Dialog, Toast) đi cùng lò xo với vị trí, cắt ở 1, như trang mẫu: khung đục hẳn khi chạm đỉnh nảy.
 - `spinner-duration` không đổi.
 
 ### 3.2 Hai thuộc tính
@@ -134,22 +136,24 @@ Chiều cao không nảy, đúng như trang mẫu (đã đo: mức Sống độn
 
 ### 3.6 Danh sách
 
-Một công cụ nội bộ `src/internal/list-motion.tsx`, dùng chung cho List, Timeline, DataGrid, Toaster và Kanban. Trước mỗi commit nó ghi chỗ của từng dòng (so với khung danh sách, nên cuộn trang không tính); sau commit nó so lại:
+Một công cụ nội bộ `src/internal/list-motion.tsx`, dùng chung cho List, Timeline, DataGrid, Toaster và Kanban. Trước mỗi commit nó ghi chỗ của từng dòng (so với khung gần nhất đã cuộn trong commit đó, kể cả chính danh sách, tính từ mép trên hay dưới của nó, mép nào xê dịch ít hơn; là trang thì so với cửa sổ; không khung nào cuộn thì so với khung danh sách); sau commit nó so lại:
 
-- **Dòng mới:** các dòng khác trượt dạt ra, dòng mới hiện dần tại chỗ, nhiều dòng thì lệch nhau `--flg-stagger`.
+- **Dòng mới:** các dòng khác trượt dạt ra, dòng mới hiện dần tại chỗ và lộ ra từ trên xuống (`clip-path`), nhiều dòng thì lệch nhau `--flg-stagger`.
 - **Dòng đổi chỗ:** trượt từ chỗ cũ (`translate`).
-- **Dòng bị xoá:** bản sao trượt ngang 2 × `motion-shift` và mờ, trong 1.3 × `--flg-duration-exit`; các dòng dưới dồn lên.
+- **Dòng bị xoá:** chính phần tử React vừa gỡ (không phải bản chép) trượt ngang 2 × `motion-shift` và mờ, trong 1.3 × `--flg-duration-exit`, và bị cắt dần theo mép của dòng dồn lên. Không cắt thì chữ của hai dòng chồng nhau khoảng 150 ms (đã thử).
 
-**Bản sao của một dòng** không lên lớp trên cùng: nó nằm trong một bản sao nông của danh sách (để CSS dạng `.flg-list > .flg-list-item` vẫn đúng), đặt tuyệt đối ngay sau danh sách thật. Nhờ vậy nó bị cắt theo vùng cuộn, nằm dưới một Dialog đang mở, và không làm lệch `:last-child` hay phép đếm dòng của danh sách thật.
+**Dòng đang mờ đi** không lên lớp trên cùng: nó nằm trong một bản sao nông của danh sách (để CSS dạng `.flg-list > .flg-list-item` vẫn đúng), đặt tuyệt đối ngay sau danh sách thật. Nếu CSS của ứng dụng (như `space-y` của Tailwind) làm bố cục nhích vì phần tử thêm vào thì nó được đặt ngay trước danh sách; vẫn nhích thì bỏ nó. Nhờ vậy nó bị cắt theo vùng cuộn, nằm dưới một Dialog đang mở, và không làm lệch `:last-child` hay phép đếm dòng của danh sách thật.
 
-**Không chạy khi:** lần hiện đầu tiên; hơn 8 dòng vào hoặc ra cùng lúc (lọc, chuyển trang, tải dữ liệu); danh sách có hơn 200 dòng; thời lượng là 0.
+**Không chạy khi:** lần hiện đầu tiên; hơn 8 dòng vào hoặc ra cùng lúc (lọc, chuyển trang, tải dữ liệu); danh sách có hơn 200 dòng; cả danh sách bị thay (không dòng nào ở lại); không dòng nào đổi trong phần đang thấy; dòng do ứng dụng tự đặt chỗ (`position: absolute` hay `fixed`, như danh sách ảo hoá); thời lượng là 0. Chỉ dòng đang thấy mới chạy, tối đa 60.
+
+**Cuộn:** trong lúc trượt, mọi khung cuộn bao quanh danh sách và cả trang tắt neo cuộn, chỉ trên Firefox; riêng khung cuộn gần nhất ẩn thanh cuộn dọc khi nội dung vừa khít, trên mọi trình duyệt. Các dòng về chỗ nghỉ ngay sau commit, trước khi component tự cuộn hay đặt focus; chuyển động bắt đầu sau đó, trong cùng khung hình.
 
 | Component | Riêng |
 |---|---|
 | List | `List` vẫn viết được trong Server Component; thẻ `<ul>` do một component client nội bộ vẽ, nên List của trang server cũng trượt khi dữ liệu được làm mới. HTML không đổi |
 | Timeline | Từng nhóm ngày là một danh sách; mục chuyển nhóm coi như xoá rồi thêm |
-| DataGrid | Dòng thêm, xoá, và **một** dòng đổi chỗ. Thứ tự của nhiều hơn một dòng đổi (sắp xếp) thì không. Bảng ảo hoá không bao giờ. Dòng bị xoá biến mất ngay, không có bản sao |
-| Kanban | Thẻ dời bằng phím, bằng menu hay do ứng dụng bay từ chỗ cũ sang chỗ mới, tìm theo khoá. Sang cột khác thì bay bằng bản sao ở lớp trên cùng như `launch()`, vì thân cột cắt phần tràn; không bay khi bảng nằm dưới một Dialog. Kéo bằng con trỏ giữ nguyên bộ máy giai đoạn 9. Chỉ thẻ đang thấy, tối đa 60 |
+| DataGrid | Dòng thêm, xoá, và **một** dòng đổi chỗ. Thứ tự của nhiều hơn một dòng đổi thì không. Đổi sắp xếp, bộ lọc, tìm kiếm, nhóm hay trang thì hiện ngay, không trượt. Bảng ảo hoá không bao giờ. Dòng bị xoá biến mất ngay, không có bản sao |
+| Kanban | Thẻ dời bằng phím, bằng menu hay do ứng dụng bay từ chỗ cũ sang chỗ mới, tìm theo khoá. Sang cột khác thì bay bằng bản sao ở lớp trên cùng như `launch()`, vì thân cột cắt phần tràn; bản sao bị cắt đúng theo phần đang thấy của cột. Không bay khi bảng nằm dưới một Dialog đang mở hay còn đang mờ đi, hoặc khi trong thẻ có thứ mà bản sao sẽ tải hay chạy lại (`iframe`, `video`, custom element…): thẻ lộ ra ở cột mới. `<canvas>` trong thẻ được vẽ lại vào bản sao ở mỗi khung hình. Hơn 8 thẻ sang cột khác, vào hoặc ra cùng lúc thì cả bảng hiện ngay. Cú bấm chỉ kết thúc thẻ đang bay, thẻ đang trượt thì trượt tiếp. Kéo bằng con trỏ giữ nguyên bộ máy giai đoạn 9. Chỉ thẻ đang thấy, tối đa 60 |
 
 ### 3.7 Phần còn lại
 
@@ -158,12 +162,12 @@ Một công cụ nội bộ `src/internal/list-motion.tsx`, dùng chung cho List
 - **Checkbox:** dấu ✓ vẽ ra bằng `stroke-dashoffset` trong `duration-normal`, `ease-out`; vạch của trạng thái lưng chừng dài ra từ giữa. **Radio:** chấm lớn dần. Đều bằng transition, nên không chạy lại khi trang tải hay khi khung chứa hiện lại.
 - **Nhịp nảy khi người dùng vừa chọn** (Web Animations, không phải keyframe CSS: Checkbox và Rating gọi từ sự kiện, Nav khi `aria-current` đổi sau lần hiện đầu): ô Checkbox và ngôi sao Rating phóng tới `1 + 5 × (1 − press-scale)` rồi về; mục Nav vừa thành trang hiện tại nở từ `press-scale` và đổi màu trong `duration-fast`.
 - **Switch, Progress:** dùng lò xo. Phần đầy của Progress có `max-width: 100%`, vì kiểu `glow` không cắt phần tràn.
-- **Số chạy trong `Stat`:** khi `value` là số và nó đổi, số chạy từ giá trị đang hiện, chậm dần (`1 − (1 − p)⁴`), trong `--flg-duration-count`, viết bằng chính `format` và `locale` của Stat; mỗi khung hình làm tròn tới số chữ số thập phân của giá trị cuối. HTML từ server và lần hiện đầu là số cuối cùng, không chạy từ 0. Trình đọc màn hình chỉ thấy số cuối: phần chạy là `aria-hidden`, số thật ở chữ ẩn. `value` là chữ hay ReactNode thì hiện như hôm nay. `Stat` vẫn viết được trong Server Component; con số do một component client nội bộ vẽ.
-- **`flg-motion-enter`** (lớp CSS công khai): phần tử vừa vào trang mờ dần và đi lên `motion-shift`; `style={{ '--flg-motion-index': 2 }}` làm nó vào sau. Dùng cho nội dung thay Skeleton và cho các khối của một trang. DataGrid và cột Kanban tự làm vậy khi `loading` tắt.
+- **Số chạy trong `Stat`:** khi `value` là số và nó đổi, số chạy từ giá trị đang hiện, chậm dần (`1 − (1 − p)⁴`), trong `--flg-duration-count`, viết bằng chính `format` và `locale` của Stat. Mỗi khung hình làm tròn tới số chữ số thập phân nhiều hơn của giá trị đầu và cuối, tính ở 15 chữ số có nghĩa để bỏ sai số dấu phẩy động (kiểu phần trăm ít nhất hai: theo riêng giá trị cuối thì 2,8% → 50% tụt về 0% ở khung đầu). Trong lúc chạy, số chữ số thập phân được viết ra không đổi, bằng của đầu nào hiện nhiều hơn: 2,8% → 50% đi qua 48,0% rồi dừng ở 50%, nếu không thì dấu % và `suffix` nhích qua nhích lại; riêng `notation` khác `standard` và chữ số có nghĩa thì để nguyên, vì ở đó mỗi độ lớn có số chữ số riêng; `roundingIncrement` cũng để nguyên, vì bước làm tròn tính theo chữ số thập phân cuối (bỏ phần thập phân thì 50 xu thành 50 đô la). Giá trị mới đi cùng một đơn vị hay định dạng khác thì hiện ngay, không chạy, vì chạy thì sẽ đi qua một số chưa từng có (₫ sang $, số thường sang phần trăm, 950 triệu → 1,2 tỷ thành "950 tỷ"): chỉ chạy khi số đang hiện, viết theo `format` và `locale` mới, vẫn đọc y như cũ, và chữ của `suffix` trên trang không đổi (so chữ, không so object; `suffix` xuất hiện hay mất đi cũng là đổi). `suffix` đổi một mình thì lúc đứng yên không có gì chạy, còn đang chạy thì dừng ngay ở số cuối. HTML từ server và lần hiện đầu là số cuối cùng, không chạy từ 0. Trình đọc màn hình chỉ thấy số cuối: phần chạy là `aria-hidden`, số thật ở chữ ẩn. `value` là chữ hay ReactNode thì hiện như hôm nay. `Stat` vẫn viết được trong Server Component; con số do một component client nội bộ vẽ.
+- **`flg-motion-enter`** (lớp CSS công khai): phần tử vừa vào trang mờ dần và đi lên `motion-shift`; `style={{ '--flg-motion-index': 2 }}` làm nó vào sau; từ số 8 trở đi thì vào cùng lúc. Đi lên theo lò xo, và mờ dần theo lò xo cắt ở 1 (§3.1), như một khung đang mở. Dùng cho nội dung thay Skeleton và cho các khối của một trang; đặt lên chính mặt kính, không đặt lên phần tử bao nó (kính không có gì để làm mờ trong lúc phần tử bao đang mờ dần), và không đặt lên các dòng của danh sách. DataGrid và cột Kanban tự làm vậy khi `loading` tắt.
 
 ### 3.8 Hiệu năng
 
-- Chỉ chạy `translate`, `scale`, `transform` và `opacity`, trừ chiều cao mở gập, bề rộng của dấu chọn và nét của dấu ✓ (`stroke-dashoffset`, §3.7). Không bao giờ chạy `backdrop-filter`.
+- Chỉ chạy `translate`, `scale`, `transform` và `opacity`, trừ chiều cao mở gập, bề rộng của dấu chọn, nét của dấu ✓ (`stroke-dashoffset`, §3.7) và phần cắt của dòng vào, ra và của thẻ Kanban đang bay (`clip-path`, §3.6). Không bao giờ chạy `backdrop-filter`.
 - Chụp bản sao một Dialog 300 phần tử: ≤ 4 ms trong Chromium, đo và ghi vào PR của Plan B.
 - `KanbanPerf500` và phép đo 10.000 hàng của DataGrid giữ nguyên ngân sách; chạy lại ở Plan C.
 - Remote Desktop không đo tự động được. Chủ dự án xem bản dựng của mỗi plan trên trang docs trước khi merge.
@@ -222,5 +226,5 @@ Ngày 2026-12-26, trên Chromium 153, Firefox 155, WebKit 26.6; mã ở `.superp
 | Bấm ra ngoài: có một khung hình không có gì giữa lúc trình duyệt ẩn popover và lúc bản sao hiện | Hiện trong `requestAnimationFrame` (đã thử, §3.3); một story đọc trạng thái ngay trước mỗi lần vẽ ở ba engine và đỏ khi có khung trống |
 | Bản sao nằm cạnh phần tử thật làm lệch `:last-child` hay phép đếm con của ứng dụng trong khoảng 0,2 giây | Bản sao không chiếm chỗ trong bố cục. Docs ghi `[data-flg-leaving]` |
 | Thời lượng dài hơn làm test phụ thuộc thời gian chập chờn trên máy CI chậm | Chờ theo trạng thái, không theo mili giây; story mới không so sánh mốc giờ |
-| `List` và `Stat` thêm một phần client vào trang server | Mỗi phần dưới 2 kB; đo bằng `size-limit` ở Plan C. Vượt thì đổi thành prop bật |
+| `List` và `Stat` thêm một phần client vào trang server | Đo bằng `size-limit` ở Plan C: Stat dưới 2 kB, List dưới 3 kB. Bản thử của Plan C: 1,1 kB và 2,8 kB; mức cũ của List là 2 kB, chủ dự án đồng ý nâng ngày 2027-01-01. Vượt mức thì đổi thành prop bật |
 | Mềm vẫn chậm với người nhập liệu nhanh | Đóng luôn có hiệu lực ngay, bản sao không chặn con trỏ, nên thao tác kế tiếp không bao giờ phải chờ |

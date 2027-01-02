@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import { onPlatform } from '../../../.storybook/platform';
 import { noTitleIsCut, SALE_COLUMNS, SalesGrid } from '../../../.storybook/data-grid-orders';
-import { realFinger, realUserEvent } from '../../../.storybook/real-input';
+import { realFinger, realUserEvent, settled } from '../../../.storybook/real-input';
 import { Card } from '../card/Card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../table';
 import { DataGrid } from './DataGrid';
@@ -2401,6 +2401,8 @@ export const RowReorderMouse: Story = {
     );
     await expect(calls).toHaveBeenLastCalledWith('DH-1034', 'DH-1027', 'after');
     await dragIsOver(root, 'the first drop');
+    // The rows slide to their places, and the next drop is where one of them is.
+    await settled(root);
 
     // And the fifth row before the upper half of the first.
     const first = rows()[0]!.getBoundingClientRect();
@@ -2454,6 +2456,8 @@ export const RowReorderTouch: Story = {
     );
     await expect(calls).toHaveBeenLastCalledWith('DH-1031', 'DH-1027', 'before');
     await dragIsOver(root, 'the finger');
+    // The rows slide to their places, and the next drop is where one of them is.
+    await settled(root);
 
     // A real finger (Chromium), on the handle's icon: the browser captures it on the icon, and the
     // drag takes that capture to the handle. The icon's loss is not the drag's: the row goes on to

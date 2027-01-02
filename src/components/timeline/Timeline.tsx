@@ -1,7 +1,7 @@
 'use client';
 
 import { clsx } from 'clsx';
-import { forwardRef, useId } from 'react';
+import { forwardRef, useId, useMemo, useRef } from 'react';
 import type { CSSProperties, HTMLAttributes, ReactNode } from 'react';
 import { childKeys } from '../../internal/child-keys';
 import { collectChildren, markPart } from '../../internal/collect-children';
@@ -9,7 +9,11 @@ import { dataAttr } from '../../internal/data-attr';
 import { checkedInstant } from '../../internal/date-props';
 import { formatDate } from '../../internal/date';
 import { hasContent } from '../../internal/has-content';
+import { ListMotion } from '../../internal/list-motion';
+import type { SlideOptions } from '../../internal/list-motion';
+import { mergeRefs } from '../../internal/merge-refs';
 import { useNow } from '../../internal/use-now';
+import { useIsoLayoutEffect } from '../../internal/use-iso-layout-effect';
 import { useMachineTimeZone } from '../../internal/use-time-zone';
 import { devWarn } from '../../internal/warn';
 import { withDefaults } from '../../internal/with-defaults';
@@ -113,6 +117,34 @@ interface Entry {
 }
 
 /**
+ * What slides when the items change: each item, and the label of each group, from the top down. Found
+ * from the list inwards, child by child: the body of an item can hold another Timeline. A group is its
+ * label and the list of its items; the menu that an item was deleted from may still fade on either
+ * side of that list (leaving.ts).
+ */
+function rowsOf(list: HTMLElement): HTMLElement[] {
+  const rows = [...list.children].flatMap((child) => {
+    if (!child.matches('.flg-timeline-group')) return child;
+    const items = child.querySelector(':scope > .flg-timeline-items')!;
+    return [child.firstElementChild!, ...items.children];
+  });
+  return rows as HTMLElement[];
+}
+
+const SLIDES: SlideOptions = {
+  /**
+   * The label of a group keeps to the items under it. Only the first one has no room over its words
+   * (timeline.css), so they would jump by that much when another group comes before it, or goes.
+   */
+  starts: (was, now) => {
+    for (const [row, place] of was) {
+      const at = now.get(row);
+      if (at && !row.matches('.flg-timeline-item')) place.y += place.height - at.height;
+    }
+  },
+};
+
+/**
  * The events of a record, newest first or oldest first, in one of three looks, with the time of each
  * and optional groups by day or month. The items are read from `children` without rendering them, so
  * write them in the component that renders the Timeline.
@@ -135,6 +167,8 @@ export const Timeline = forwardRef<HTMLOListElement, TimelineProps>(function Tim
 ) {
   const words = withDefaults(DEFAULT_LABELS, labels);
   const idBase = useId();
+  const listRef = useRef<HTMLOListElement>(null);
+  const mergedRef = useMemo(() => mergeRefs(ref, listRef), [ref]);
 
   const variant = VARIANTS.includes(variantProp) ? variantProp : 'rail';
   if (variant !== variantProp) {
@@ -333,11 +367,19 @@ export const Timeline = forwardRef<HTMLOListElement, TimelineProps>(function Tim
           dayOf: (entry) => (entry.time === null ? null : dayOf(entry.time, zone)),
         });
 
-  return (
+  // What decides the groups, beside the items. The ref has that of the last commit: `ListMotion` asks
+  // for the list before this effect runs.
+  const grouping = `${groupBy} ${zone}`;
+  const shownGrouping = useRef(grouping);
+  useIsoLayoutEffect(() => {
+    shownGrouping.current = grouping;
+  });
+
+  const list = (
     // Safari drops the list semantics of a list with `list-style: none`, so the role says it again.
     // eslint-disable-next-line jsx-a11y/no-redundant-roles
     <ol
-      ref={ref}
+      ref={mergedRef}
       role="list"
       className={clsx('flg-timeline', className)}
       data-variant={variant}
@@ -384,6 +426,19 @@ export const Timeline = forwardRef<HTMLOListElement, TimelineProps>(function Tim
         );
       })}
     </ol>
+  );
+  // The items slide when the app gives others, and not when they only get other groups: the app groups
+  // them by something else, or the zone of the machine is read after mounting. React can do that in one
+  // commit with a render of the app, and inline `children` are new in every render.
+  return (
+    <ListMotion
+      when={children}
+      list={() => (shownGrouping.current === grouping ? listRef.current : null)}
+      rowsOf={rowsOf}
+      options={SLIDES}
+    >
+      {list}
+    </ListMotion>
   );
 });
 

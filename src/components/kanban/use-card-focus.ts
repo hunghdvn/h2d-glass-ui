@@ -107,12 +107,31 @@ function heldAt(
 }
 
 /**
- * Focuses `element`: with no scroll after a drop, which leaves the page where the user put it
- * (`quiet`); else as `focus()` does, which scrolls it into view.
+ * Focuses `element` and scrolls it into view the least it takes, with its whole card, or as much of
+ * that as there is room for, when it is the focus point of one. `focus()` itself does not do it:
+ * WebKit would scroll some milliseconds later, when the cards of this commit are on their way
+ * already. It would measure them where they slide past, and a card would fly to where its place was
+ * before the scroll. And no browser scrolls for an element that has the focus already. `quiet`: a
+ * drop leaves the page where the user put it, so nothing scrolls. Returns whether `element` has the
+ * focus.
  */
-function focusOn(element: HTMLElement, quiet: boolean): void {
-  if (quiet) element.focus({ preventScroll: true });
-  else element.focus();
+function focusOn(element: HTMLElement, quiet = false): boolean {
+  element.focus({ preventScroll: true });
+  // In a shadow root, the page says that its host has the focus.
+  if ((element.getRootNode() as Document | ShadowRoot).activeElement !== element) return false;
+  // jsdom has no scrollIntoView.
+  if (!quiet && typeof element.scrollIntoView === 'function') {
+    // At once, also where the app asks for smooth scrolling: what is measured next, for the second
+    // scroll and for the cards that set off, has to be where it stays.
+    const how: ScrollIntoViewOptions = { block: 'nearest', inline: 'nearest', behavior: 'instant' };
+    // The card around a button may be the card of another board, which this one is drawn in.
+    const item = element.closest<HTMLElement>('li.flg-kanban-card');
+    if (item && item !== element && focusPointOf(item) === element) item.scrollIntoView(how);
+    // After its card: one that is taller than its column comes into view from below with its end,
+    // and the title is at its start.
+    element.scrollIntoView(how);
+  }
+  return true;
 }
 
 /**
@@ -127,8 +146,7 @@ function focusSection(section: HTMLElement, quiet = false): void {
   };
   section.setAttribute('tabindex', '-1');
   section.addEventListener('focusout', release);
-  focusOn(section, quiet);
-  if (section.ownerDocument.activeElement !== section) release();
+  if (!focusOn(section, quiet)) release();
 }
 
 /**
@@ -137,10 +155,9 @@ function focusSection(section: HTMLElement, quiet = false): void {
  * open) its section.
  */
 function focusToggle(section: HTMLElement, collapsed: boolean): void {
-  const collapse = collapsed ? null : collapseButtonOf(section);
-  if (collapsed) stripButtonOf(section)?.focus();
-  else if (collapse) collapse.focus();
-  else focusSection(section);
+  const button = collapsed ? stripButtonOf(section) : collapseButtonOf(section);
+  if (button) focusOn(button);
+  else if (!collapsed) focusSection(section);
 }
 
 /**
@@ -325,48 +342,32 @@ function follow(
     (item !== undefined && item.contains(active));
   if (!onCard) return null;
   if (column.collapsed) {
-    if (strip) followTo(strip, strip, request.kind, active);
+    if (strip) followTo(strip, request.kind);
     return null;
   }
   const point = focusPointOf(item);
   if (point) {
     const followed = request.kind === 'keys' ? () => onFollowed?.(request.card) : undefined;
-    followTo(point, item ?? point, request.kind, active, followed);
+    followTo(point, request.kind, followed);
   }
   return null;
 }
 
 /**
  * Gives the focus to `point`, the focus point of a moved card or the strip it went into, and shows
- * `box`, the card or the strip (spec §3.7). A drop leaves the page where the user put it; a key or
- * the menu scrolls `box` into view. When `point` has the focus already, `focus()` would scroll
- * nothing: React gives the focus back to an element it moved within its parent and puts back the
- * scroll of every ancestor, and the menu gives it back without scrolling. So `box` is scrolled into
- * view itself (jsdom has no scrollIntoView). `followed` runs once `point` has the focus.
+ * the card or the strip (spec §3.7), unless a drop moved it. It is shown when `point` has the focus
+ * already, too: React gives the focus back to an element it moved within its parent and puts back
+ * the scroll of every ancestor, and the menu gives it back without scrolling. `followed` runs once
+ * `point` has the focus.
  *
  * A page that is inert at this commit takes no focus: a modal `Dialog` that the same update closes,
  * drawn after the board, closes in a layout effect of its own, which runs after this one. Then it
  * tries once more when the commit is over, if the focus is still nowhere, or on `point`: the
  * `Dialog` gives the focus back, without scrolling, to a card that stayed in its column.
  */
-function followTo(
-  point: HTMLElement,
-  box: HTMLElement,
-  kind: 'keys' | 'drop',
-  active: Element | null,
-  followed?: () => void,
-): void {
-  const give = (from: Element | null) => {
-    if (kind === 'drop') {
-      point.focus({ preventScroll: true });
-    } else if (from !== point) {
-      point.focus();
-    } else if (typeof box.scrollIntoView === 'function') {
-      box.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    }
-    return point.ownerDocument.activeElement === point;
-  };
-  if (give(active)) {
+function followTo(point: HTMLElement, kind: 'keys' | 'drop', followed?: () => void): void {
+  const isQuiet = kind === 'drop';
+  if (focusOn(point, isQuiet)) {
     followed?.();
     return;
   }
@@ -374,7 +375,7 @@ function followTo(
     const doc = point.ownerDocument;
     const now = doc.activeElement;
     if (!point.isConnected || (now !== null && now !== doc.body && now !== point)) return;
-    if (give(now)) followed?.();
+    if (focusOn(point, isQuiet)) followed?.();
   });
 }
 

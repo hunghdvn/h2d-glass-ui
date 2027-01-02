@@ -1,0 +1,48 @@
+/* The demo of the docs page Motion. Nothing here is in the library, and nothing here moves: all of
+   the motion is the library's own. */
+
+.motion-demo {
+  box-sizing: border-box;
+  display: grid;
+  gap: 16px;
+  width: 100%;
+  max-width: 760px;
+}
+.motion-demo-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Side by side, or one under the other on a phone. */
+.motion-demo-panels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 16px;
+}
+.motion-demo-head {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* Room for the most deals there can be, so that what is under the demo stays where it is. */
+.motion-demo-deals {
+  min-height: 220px;
+}
+
+/* Only a device that asks for less motion has something to explain. */
+.motion-demo-note {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .motion-demo-note {
+    display: grid;
+    gap: 8px;
+  }
+}
+.motion-demo-note p {
+  margin: 0;
+  font-size: var(--flg-text-sm);
+  line-height: 1.5;
+}

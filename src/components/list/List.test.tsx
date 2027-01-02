@@ -1,8 +1,11 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Fragment, createRef } from 'react';
-import type { AnchorHTMLAttributes } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { Fragment, createRef, useLayoutEffect, useRef } from 'react';
+import type { AnchorHTMLAttributes, CSSProperties, Ref } from 'react';
+import { renderToString } from 'react-dom/server';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fakeAnimations, put } from '../../../tests/fake-animations';
+import { IS_REACT_19 } from '../../internal/react-version';
 import { resetDevWarnings } from '../../internal/warn';
 import { List, ListItem } from './List';
 import type { ListItemLinkProps } from './List';
@@ -69,6 +72,183 @@ describe('List', () => {
     expect(ref.current).toHaveClass('flg-list', 'mine');
     expect(ref.current).toHaveStyle({ margin: '3px' });
     expect(screen.getByRole('list', { name: 'Members' })).toBe(ref.current);
+  });
+
+  it('is on the server the HTML it was before its rows could slide', () => {
+    expect(
+      renderToString(
+        <List aria-label="Settings">
+          <ListItem title="Profile" href="/p" current />
+          <ListItem title="Ada" description="a@b.c" end="Admin" />
+        </List>,
+      ),
+    ).toBe(
+      '<ul role="list" class="flg-list flg-surface" data-variant="inset" data-size="md" aria-label="Settings">' +
+        '<li class="flg-list-item" data-interactive="" data-current=""><span class="flg-list-item-main">' +
+        '<a href="/p" class="flg-list-item-title" aria-current="page">Profile</a></span></li>' +
+        '<li class="flg-list-item"><span class="flg-list-item-main"><span class="flg-list-item-title">Ada</span>' +
+        '<span class="flg-list-item-description">a@b.c</span></span><span class="flg-list-item-end">Admin</span></li></ul>',
+    );
+    expect(
+      renderToString(
+        <List variant="cards" size="sm" className="mine" id="l" style={{ margin: 3 }} role="group">
+          <ListItem title="Open" onSelect={() => {}} start="x" />
+        </List>,
+      ),
+    ).toBe(
+      '<ul role="group" class="flg-list mine" data-variant="cards" data-size="sm" id="l" style="margin:3px">' +
+        '<li class="flg-list-item" data-interactive=""><span class="flg-list-item-start">x</span>' +
+        '<span class="flg-list-item-main"><button type="button" class="flg-list-item-title">Open</button></span></li></ul>',
+    );
+    expect(renderToString(<List surface={false} />)).toBe(
+      '<ul role="list" class="flg-list" data-variant="inset" data-size="md" data-surface="false"></ul>',
+    );
+  });
+});
+
+describe('the ref of a List', () => {
+  const OneRow = ({ of, title = 'A' }: { of: Ref<HTMLUListElement>; title?: string }) => (
+    <List ref={of}>
+      <ListItem title={title} />
+    </List>
+  );
+
+  /** A callback ref, and what it was called with. */
+  const recorder = () => {
+    const calls: (HTMLUListElement | null)[] = [];
+    const ref = (list: HTMLUListElement | null) => {
+      calls.push(list);
+    };
+    return { calls, ref };
+  };
+
+  it('is called with the <ul> once, however often the list renders, and with null when it goes', () => {
+    const { calls, ref } = recorder();
+    const { container, rerender, unmount } = render(<OneRow of={ref} />);
+    const list = container.querySelector('ul');
+    expect(list).not.toBeNull();
+    expect(calls).toEqual([list]);
+    rerender(<OneRow of={ref} title="B" />);
+    rerender(<OneRow of={ref} title="C" />);
+    expect(calls).toEqual([list]);
+    unmount();
+    expect(calls).toEqual([list, null]);
+  });
+
+  it('passes from one ref to the next', () => {
+    const { calls, ref } = recorder();
+    const next = createRef<HTMLUListElement>();
+    const { container, rerender } = render(<OneRow of={ref} />);
+    const list = container.querySelector('ul');
+    rerender(<OneRow of={next} />);
+    expect(calls).toEqual([list, null]);
+    expect(next.current).toBe(list);
+  });
+
+  it('is there for the layout effects of the component around it, and gone after it', () => {
+    const seen: (HTMLUListElement | null)[] = [];
+    const refs: { current: HTMLUListElement | null }[] = [];
+    function Around() {
+      const ref = useRef<HTMLUListElement>(null);
+      useLayoutEffect(() => {
+        seen.push(ref.current);
+        refs.push(ref);
+      }, []);
+      return <OneRow of={ref} />;
+    }
+    const { container, unmount } = render(<Around />);
+    expect(seen).toEqual([container.querySelector('ul')]);
+    expect(seen[0]).not.toBeNull();
+    unmount();
+    expect(refs[0]!.current).toBeNull();
+  });
+
+  it.runIf(IS_REACT_19)('runs the cleanup that it returns, in place of a call with null', () => {
+    const cleanup = vi.fn();
+    const ref = vi.fn(() => cleanup);
+    const { rerender, unmount } = render(<OneRow of={ref} />);
+    rerender(<OneRow of={ref} title="B" />);
+    expect(cleanup).not.toHaveBeenCalled();
+    unmount();
+    expect(cleanup).toHaveBeenCalledOnce();
+    expect(ref).toHaveBeenCalledOnce();
+  });
+});
+
+// How far each row slides is in `list-motion.test.tsx`, and what is seen of it in
+// `MotionLists.stories.tsx`.
+describe('the rows of a List', () => {
+  let fake: ReturnType<typeof fakeAnimations>;
+  beforeEach(() => {
+    fake = fakeAnimations();
+  });
+  afterEach(() => fake.remove());
+
+  const THEME = {
+    '--flg-duration-normal': '300ms',
+    '--flg-duration-exit': '180ms',
+    '--flg-stagger': '26ms',
+  } as CSSProperties;
+
+  /** Renders these rows, and says that they lie under one another. */
+  function show(titles: string[]) {
+    const listOf = (names: string[]) => (
+      <List style={THEME}>
+        {names.map((name) => (
+          <ListItem key={name} title={name} />
+        ))}
+      </List>
+    );
+    const { container, rerender } = render(listOf(titles));
+    const list = container.querySelector('ul')!;
+    const layOut = () => {
+      put(list, 0, 0, 300, list.childElementCount * 50);
+      for (const [index, row] of [...list.children].entries()) {
+        put(row as HTMLElement, 0, index * 50, 300, 50);
+      }
+    };
+    layOut();
+    return {
+      list,
+      change: async (next: string[]) => {
+        rerender(listOf(next));
+        layOut();
+        await Promise.resolve();
+      },
+    };
+  }
+
+  /** The rows that began to move, by their titles. */
+  const moved = () =>
+    new Set(fake.animate.mock.contexts.map((row) => (row as HTMLElement).textContent));
+
+  it('do not move as they first show, or when they stay the same', async () => {
+    const { change } = show(['Ada', 'Ben', 'Cam']);
+    await change(['Ada', 'Ben', 'Cam']);
+    expect(fake.animate).not.toHaveBeenCalled();
+  });
+
+  it('close the gap that one leaves, which fades beside the list', async () => {
+    const { list, change } = show(['Ada', 'Ben', 'Cam']);
+    const ben = list.children[1];
+    await change(['Ada', 'Cam']);
+    expect(moved()).toEqual(new Set(['Ben', 'Cam']));
+    // The list has only the rows it was given: what counts them, or asks for the last, is right.
+    expect([...list.children].map((row) => row.textContent)).toEqual(['Ada', 'Cam']);
+    const shell = list.nextElementSibling!;
+    expect(shell).toHaveAttribute('data-flg-leaving');
+    const copy = shell.querySelector('ul')!;
+    expect(copy).toHaveClass('flg-list', 'flg-surface');
+    expect(copy).toHaveAttribute('data-variant', 'inset');
+    expect([...copy.querySelectorAll('li')]).toEqual([ben]);
+    // Only the list itself is read, and found.
+    expect(screen.getAllByRole('list')).toEqual([list]);
+  });
+
+  it('make room for a new one', async () => {
+    const { change } = show(['Ada', 'Cam']);
+    await change(['Ada', 'Ben', 'Cam']);
+    expect(moved()).toEqual(new Set(['Ben', 'Cam']));
   });
 });
 

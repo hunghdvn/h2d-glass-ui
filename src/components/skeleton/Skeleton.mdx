@@ -122,6 +122,11 @@ function Profile({ loading, user }: { loading: boolean; user?: User }) {
 A Suspense `fallback` is inserted already filled, so the announcement of a `Spinner` or hidden
 text inside it is best effort; `aria-busy` on a container that stays mounted is the reliable part.
 
+## The content that takes its place
+
+Put the class `flg-motion-enter` on the Card that takes the place of a Skeleton, and it fades in on
+its way up to its place: see [Motion](?path=/docs/docs-motion--docs#your-own-content).
+
 ## Reduced motion
 
 With `prefers-reduced-motion: reduce` nothing moves. `pulse` stays at full opacity, `glass` stays on

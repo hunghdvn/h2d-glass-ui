@@ -62,6 +62,8 @@ const APPS = {
     // The route of the pipeline: a read-only board in a Server Component, one that moves cards in a
     // Client Component.
     pipelinePath: '/pipeline',
+    // The route of the list that slides: a Server Component whose data Server Actions change.
+    motionPath: '/motion',
     servers: [
       {
         mode: 'production',
@@ -625,6 +627,18 @@ const waitUntil = (page, what, predicate, arg) =>
     .catch(() => Promise.reject(new Error(`timed out waiting for ${what}`)));
 
 /**
+ * Waits until no row or card is on its way: where one is can be read after that. It does not see the
+ * slides of a list in a `position: fixed` box in which nothing scrolls, as a Popover is: they mark no
+ * element.
+ */
+const waitUntilAtRest = (page) =>
+  waitUntil(
+    page,
+    'the rows to be at rest',
+    () => document.querySelector('[data-flg-leaving], [data-flg-sliding]') === null,
+  );
+
+/**
  * Phase 6: the data grid in a real browser. It sorts, filters, groups, edits a row and exports the
  * rows, and the console says nothing from the load to the end (the hydration warnings included).
  */
@@ -1142,6 +1156,8 @@ async function checkPipeline(browser, url, app) {
     await holds('Đàm phán', ['Phần mềm kế toán', 'Gia hạn hợp đồng 2027']);
 
     await column('Đàm phán').scrollIntoViewIfNeeded();
+    // The cards still make room for the one that the key moved.
+    await waitUntilAtRest(page);
     const card = await board.locator('li', { hasText: 'Thiết bị văn phòng' }).boundingBox();
     const target = await column('Đàm phán').boundingBox();
     const last = await column('Đàm phán').locator('li.flg-kanban-card').last().boundingBox();
@@ -1165,6 +1181,130 @@ async function checkPipeline(browser, url, app) {
     } else {
       await waitUntil(page, 'the hash to be #deal-p1', () => location.hash === '#deal-p1');
     }
+  } catch (error) {
+    problems.push(error instanceof Error ? error.message.split('\n')[0] : String(error));
+  }
+  await context.close();
+  return problems;
+}
+
+/**
+ * Phase 10: what the server sends for the page that moves, read with scripts off: the plain list,
+ * and the number the Stat ends at, alone and not on its way.
+ */
+async function checkMotionHtml(browser, origin, path) {
+  const problems = [];
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  try {
+    const page = await context.newPage();
+    await page.goto(origin + path);
+    const list = page.locator('ul[class="flg-list flg-surface"]');
+    if ((await list.count()) !== 1)
+      problems.push('the server HTML has no <ul class="flg-list flg-surface">');
+    const rows = await list.locator('> li').count();
+    if (rows !== 4) problems.push(`the list of the server HTML has ${rows} rows, expected 4`);
+    const number = page.locator('.flg-stat-value');
+    const text = (await number.count()) === 0 ? undefined : await number.first().textContent();
+    if (text !== '4') problems.push(`the Stat of the server HTML reads ${text}, expected 4`);
+  } catch (error) {
+    problems.push(error instanceof Error ? error.message.split('\n')[0] : String(error));
+  } finally {
+    await context.close();
+  }
+  return problems;
+}
+
+/**
+ * Phase 10: a list of a Server Component slides when a Server Action has the page rendered again.
+ * React keeps the elements of the rows that stay, they slide from where they were, the row that
+ * goes fades beside the list and is then gone, and the Stat counts to the new number.
+ */
+async function checkMotion(browser, url) {
+  const problems = [];
+  const context = await browser.newContext({ reducedMotion: 'no-preference' });
+  const page = await context.newPage();
+  page.setDefaultTimeout(15_000);
+  listenForProblems(page, problems);
+  // Notes which rows are told to move and what is put beside the list: both are over in less than
+  // half a second, so a check that only looks could come too late on a slow machine.
+  await page.addInitScript(() => {
+    const seen = { slides: [], shells: [], counts: 0 };
+    window.seenMotion = seen;
+    const { animate } = Element.prototype;
+    Element.prototype.animate = function (keyframes, options) {
+      const moved = JSON.stringify(keyframes);
+      // A row that comes opens by a clip, from where the row above it is, and does not slide.
+      const slides = moved.includes('"translate"') && !moved.includes('"clipPath"');
+      if (slides && this.matches('.flg-list > li') && !this.closest('[data-flg-leaving]')) {
+        seen.slides.push(this.querySelector('.flg-list-item-title')?.textContent);
+      }
+      return animate.call(this, keyframes, options);
+    };
+    new MutationObserver((records) => {
+      for (const node of records.flatMap((record) => [...record.addedNodes])) {
+        if (!(node instanceof Element)) continue;
+        if (node.matches('[data-flg-leaving]')) {
+          seen.shells.push(node.querySelector('.flg-list-item-title')?.textContent);
+        }
+        if (node.matches('.flg-stat-value [aria-hidden="true"]')) seen.counts += 1;
+      }
+    }).observe(document, { childList: true, subtree: true });
+  });
+  /** Presses `name`, and compares what the page does until it is at rest with what it should do. */
+  const change = async (name, { titles, come = [], slid, left = [] }) => {
+    await page.evaluate(() => {
+      Object.assign(window.seenMotion, { slides: [], shells: [], counts: 0 });
+      window.rowsBefore = [...document.querySelectorAll('.flg-list > li')];
+    });
+    await page.getByRole('button', { name, exact: true }).click();
+    // The text is waited for: while the Stat counts it has two numbers in it.
+    await waitUntil(
+      page,
+      `the Stat to read ${titles.length} after "${name}"`,
+      (wanted) => document.querySelector('.flg-stat-value')?.textContent === wanted,
+      String(titles.length),
+    );
+    await waitUntilAtRest(page);
+    const now = await page.evaluate(() => {
+      const rows = [...document.querySelectorAll('.flg-list > li')];
+      const title = (row) => row.querySelector('.flg-list-item-title')?.textContent;
+      return {
+        titles: rows.map(title),
+        // Those of the rows that the page had before which it still has, the same elements.
+        kept: rows.filter((row) => window.rowsBefore.includes(row)).map(title),
+        ...window.seenMotion,
+      };
+    });
+    const wanted = {
+      titles,
+      kept: titles.filter((title) => !come.includes(title)),
+      slides: slid,
+      shells: left,
+    };
+    for (const [what, expected] of Object.entries(wanted)) {
+      const got = JSON.stringify(now[what]);
+      if (got !== JSON.stringify(expected)) {
+        problems.push(
+          `after "${name}" the ${what} are ${got}, expected ${JSON.stringify(expected)}`,
+        );
+      }
+    }
+    if (now.counts === 0) problems.push(`the Stat did not count after "${name}"`);
+  };
+  try {
+    await page.goto(url);
+    await page.locator('[data-hydrated]').waitFor({ state: 'attached', timeout: 60_000 });
+    await page.waitForLoadState('networkidle');
+    await change('Xoá Gửi báo giá', {
+      titles: ['Gọi cho An Phát', 'Hẹn khảo sát', 'Soạn hợp đồng'],
+      slid: ['Hẹn khảo sát', 'Soạn hợp đồng'],
+      left: ['Gửi báo giá'],
+    });
+    await change('Thêm việc', {
+      titles: ['Việc mới 5', 'Gọi cho An Phát', 'Hẹn khảo sát', 'Soạn hợp đồng'],
+      come: ['Việc mới 5'],
+      slid: ['Gọi cho An Phát', 'Hẹn khảo sát', 'Soạn hợp đồng'],
+    });
   } catch (error) {
     problems.push(error instanceof Error ? error.message.split('\n')[0] : String(error));
   }
@@ -1462,6 +1602,14 @@ async function testApp(name, browser) {
         ...(await checkPipeline(browser, origin + app.pipelinePath, app)),
       ];
       for (const problem of pipelineProblems) problems.push(`${label} pipeline: ${problem}`);
+      // Phase 10: a list that slides, in the HTML of the server and in the browser.
+      if (app.motionPath) {
+        const motionProblems = [
+          ...(await checkMotionHtml(browser, origin, app.motionPath)),
+          ...(await checkMotion(browser, origin + app.motionPath)),
+        ];
+        for (const problem of motionProblems) problems.push(`${label} motion: ${problem}`);
+      }
       if (server.mode === 'production') {
         for (const problem of await checkTreeShaking(browser, origin, app)) {
           problems.push(`${label} tree-shaking: ${problem}`);

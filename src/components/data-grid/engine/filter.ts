@@ -567,10 +567,14 @@ function sameValue(a: unknown, b: unknown): boolean {
 }
 
 // Two lists of values as sets, both ways: `['a', 'a']` is not `['a', 'b']`. No list is not an empty
-// one, and a value that is no array is no list.
+// one, and a value that is no array is no list. A list can have thousands of values, and is
+// compared in every render of a grid whose app writes its filter in the JSX.
 function sameSet(a: unknown, b: unknown): boolean {
   if (!Array.isArray(a) || !Array.isArray(b)) return Array.isArray(a) === Array.isArray(b);
-  return a.every((item) => b.includes(item)) && b.every((item) => a.includes(item));
+  if (a === b) return true;
+  const left = new Set<unknown>(a);
+  const right = new Set<unknown>(b);
+  return left.size === right.size && a.every((item) => right.has(item));
 }
 
 // A condition that is no record holds nothing, as `{}` does.

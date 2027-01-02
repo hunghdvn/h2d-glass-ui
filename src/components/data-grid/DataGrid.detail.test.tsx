@@ -823,7 +823,8 @@ describe('a detail that has just been opened slides into its place', () => {
 
   const THEME = {
     '--flg-duration-normal': '300ms',
-    '--flg-ease-spring': 'linear(0, 1)',
+    '--flg-ease-spring': 'linear(0, 1.1, 1)',
+    '--flg-ease-spring-fade': 'linear(0, 1, 1)',
   } as CSSProperties;
   type OrdersProps = Partial<DataGridProps<Order>>;
   const themed = (props: OrdersProps, style = THEME) => (
@@ -846,8 +847,15 @@ describe('a detail that has just been opened slides into its place', () => {
     expect(slid()).toEqual([]);
     click(toggle('DH-3'));
     expect(web.animate).toHaveBeenCalledExactlyOnceWith(
-      [{ opacity: 0, translate: '0 calc(-1 * var(--flg-motion-shift))' }, { translate: '0 0' }],
-      expect.objectContaining({ duration: 300, easing: 'linear(0, 1)' }),
+      [
+        { offset: 0, opacity: 0, easing: 'linear(0, 1, 1)' },
+        {
+          offset: 0,
+          translate: '0 calc(-1 * var(--flg-motion-shift))',
+          easing: 'linear(0, 1.1, 1)',
+        },
+      ],
+      expect.objectContaining({ duration: 300, easing: 'linear' }),
     );
     expect(web.animate.mock.contexts[0]).toHaveClass('flg-data-grid-detail-content');
     expect(slid()).toEqual(['Lines of DH-3']);

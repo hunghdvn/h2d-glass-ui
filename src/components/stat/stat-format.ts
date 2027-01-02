@@ -35,6 +35,20 @@ function write(
   }
 }
 
+/** A finite number, written as a Stat does. */
+function formatStatNumber(
+  value: number,
+  locale: string,
+  format: Intl.NumberFormatOptions | undefined,
+): string {
+  return write(
+    value,
+    locale,
+    format,
+    '<Stat> format is not a set of options Intl.NumberFormat takes; the number is written with none.',
+  );
+}
+
 /** A finite number written with Intl; null and undefined as `noValue`; anything else as it is. */
 export function formatStatValue(
   value: ReactNode,
@@ -48,14 +62,95 @@ export function formatStatValue(
       devWarn('<Stat> value is not a finite number; labels.noValue is shown.');
       return noValue;
     }
-    return write(
-      value,
-      locale,
-      format,
-      '<Stat> format is not a set of options Intl.NumberFormat takes; the number is written with none.',
-    );
+    return formatStatNumber(value, locale, format);
   }
   return value;
+}
+
+/**
+ * How many decimals a number is written with, but for the noise of floating point. Null when Intl
+ * refuses the format, which `write` says.
+ */
+function writtenDecimals(
+  value: number,
+  locale: string,
+  format: Intl.NumberFormatOptions | undefined,
+): number | null {
+  try {
+    const parts = numberFormat(locale, format).formatToParts(Number(value.toPrecision(15)));
+    // Spread, it is counted in characters: some digits are two units of a string.
+    return [...(parts.find(({ type }) => type === 'fraction')?.value ?? '')].length;
+  } catch {
+    return null;
+  }
+}
+
+/** The one of two numbers that is written with more decimals. */
+export function longerOf(
+  [one, other]: readonly [number, number],
+  locale: string,
+  format: Intl.NumberFormatOptions | undefined,
+): number {
+  const [decimals, others] = [one, other].map((end) => writtenDecimals(end, locale, format) ?? 0);
+  return others! > decimals! ? other : one;
+}
+
+/**
+ * The format for the numbers between two: always with as many decimals as the one of the two that has
+ * more. With one less for a moment, as in 48%, the sign and the suffix would move to the left and
+ * back. Significant digits and other notations (999, 1.2K) have another number of decimals at each
+ * size, and stay as they are. So does an increment, which is one of the last decimal: 50 cents would
+ * be 50 dollars without decimals.
+ */
+export function formatBetween(
+  ends: readonly [number, number],
+  locale: string,
+  format: Intl.NumberFormatOptions | undefined,
+): Intl.NumberFormatOptions | undefined {
+  const { notation, minimumSignificantDigits, maximumSignificantDigits, roundingIncrement } =
+    format ?? {};
+  if (notation && notation !== 'standard') return format;
+  if (minimumSignificantDigits ?? maximumSignificantDigits) return format;
+  if (roundingIncrement && roundingIncrement !== 1) return format;
+  const decimals = writtenDecimals(longerOf(ends, locale, format), locale, format);
+  if (decimals === null) return format;
+  return {
+    ...format,
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+    trailingZeroDisplay: 'auto',
+  };
+}
+
+/** A number on the way from one to another. */
+export interface CountedNumber {
+  /** Not rounded: when it changes at every frame, steps too small to be seen add up. */
+  number: number;
+  /** How many decimals it is rounded to. */
+  decimals: number;
+  /** What it goes between, or where it stays. */
+  ends: readonly [number, number];
+}
+
+/** It as it is seen. Two decimals of a percent are its whole numbers: 100% to 200% have none else. */
+export function roundedNumber(
+  { number, decimals }: CountedNumber,
+  format: Intl.NumberFormatOptions | undefined,
+): number {
+  return Number(number.toFixed(format?.style === 'percent' ? Math.max(decimals, 2) : decimals));
+}
+
+/**
+ * It as it is written, in the format between its ends. One that is rounded to zero from below is zero:
+ * "-0" would be seen for a moment between two numbers that both read well.
+ */
+export function formatCountedNumber(
+  counted: CountedNumber,
+  locale: string,
+  format: Intl.NumberFormatOptions | undefined,
+): string {
+  const text = formatStatNumber(roundedNumber(counted, format), locale, format);
+  return text === formatStatNumber(-0, locale, format) ? formatStatNumber(0, locale, format) : text;
 }
 
 export function formatDelta(

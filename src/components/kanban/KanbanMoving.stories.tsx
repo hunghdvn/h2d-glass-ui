@@ -48,7 +48,7 @@ import {
   whereIs,
 } from '../../../.storybook/kanban-queries';
 import { onPlatform } from '../../../.storybook/platform';
-import { realUserEventFor } from '../../../.storybook/real-input';
+import { realUserEventFor, settled } from '../../../.storybook/real-input';
 import type { RealUserEvent } from '../../../.storybook/real-input';
 import { afterLayout, withViewport } from '../../../.storybook/viewport';
 import { Button } from '../button/Button';
@@ -502,6 +502,9 @@ export const KanbanKeyMoves: Story = {
 
       // Delete, with which the app removes the card that has the focus.
       await lateFont();
+      // The copy of the card that the move before this one flew goes from the board as it lands:
+      // that is no change of the removal.
+      await settled(transitions);
       const moves = started.length;
       vtLink('Nâng cấp máy chủ').focus();
       let seen = false;

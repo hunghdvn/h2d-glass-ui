@@ -16,12 +16,20 @@ import {
   foldedSearch,
   headerConditionFilters,
   rowConditionFilters,
+  sameFilter,
   searchRows,
 } from './filter';
 import type { TextReader } from './filter';
 import { flattenRows, flattenTree } from './flatten';
 import type { FlatDataRow, FlatRow } from './flatten';
-import { effectiveGrouping, groupRows, groupedRows, rowPlaces, written } from './group';
+import {
+  effectiveGrouping,
+  groupRows,
+  groupedRows,
+  rowPlaces,
+  sameGrouping,
+  written,
+} from './group';
 import type { GroupNode, RowPlace } from './group';
 import { clampPageIndex, countRows, pageCount, pageRows } from './page';
 import { sortRows } from './sort';
@@ -82,6 +90,37 @@ export interface PipelineInput<TRow> {
   form: { key: DataGridKey; added: boolean } | null;
 }
 
+/**
+ * Which rows are asked for, and in which order: all that says so but the data, and what is open in
+ * it. With another view the rows are others at once, and do not slide (spec phase 10 §3.6).
+ */
+export interface RowsView {
+  filter: DataGridFilter;
+  sort: readonly DataGridSortItem[];
+  grouping: readonly DataGridGroupItem[];
+  /** The shown columns that the sort and the search read, by their ids: a server reads its own. */
+  columns: string;
+  /** The page that is shown, and its size. */
+  page: string;
+  locale: string;
+  /** Whether a server answers: the rows of a new view come later than the view then. */
+  remote: boolean;
+}
+
+// By what they say, since an app may write a sort or a filter anew in every render. No value is
+// written as text for that: one that JSON cannot write may be in a filter.
+function sameView(a: RowsView, b: RowsView): boolean {
+  return (
+    a.page === b.page &&
+    a.columns === b.columns &&
+    a.locale === b.locale &&
+    a.remote === b.remote &&
+    sameGrouping(a.sort, b.sort) &&
+    sameGrouping(a.grouping, b.grouping) &&
+    sameFilter(a.filter, b.filter)
+  );
+}
+
 export interface PipelineResult<TRow> {
   /** The rows the search keeps, before the conditions of the columns: the header filter's list narrows from them. */
   searched: readonly TRow[];
@@ -114,6 +153,8 @@ export interface PipelineResult<TRow> {
   pageIndex: number;
   /** The page: the flat rows to draw. */
   visible: readonly FlatRow<TRow>[];
+  /** What `visible` is asked for with: the same object for as long as it says the same. */
+  view: RowsView;
 }
 
 // The conditions of the filter that filter, written as one text, and the columns they name. A
@@ -228,6 +269,7 @@ export function createPipeline<TRow>() {
   const pinnedRows = stableSet<TRow>();
   const overlaid = memo<readonly FlatDataRow<TRow>[]>();
   const addedList = memo<readonly FlatDataRow<TRow>[]>();
+  let heldView: RowsView | undefined;
   let keyedState:
     | {
         rows: readonly TRow[];
@@ -269,8 +311,9 @@ export function createPipeline<TRow>() {
       // their ids so that a reorder is the same set.
       const query = remote ? '' : foldedSearch(filter.search);
       let afterSearch = data;
+      let searchable: ResolvedColumn<TRow>[] = [];
       if (query !== '') {
-        const searchable = columns
+        searchable = columns
           .filter((column) => isDataColumn(column) && column.allowSearch)
           .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
         afterSearch = searched([data, read, query, pinned, ...searchable], () =>
@@ -411,6 +454,20 @@ export function createPipeline<TRow>() {
         size === undefined ? flat : pageRows(flat, { index: pageIndex, size }),
       );
 
+      const asked: RowsView = {
+        filter,
+        sort,
+        grouping: levels,
+        columns: remote
+          ? ''
+          : written([sortNamed, searchable].map((list) => list.map((c) => c.id))),
+        page: page ? `${pageIndex}/${page.size}` : '',
+        locale,
+        remote,
+      };
+      if (!heldView || !sameView(heldView, asked)) heldView = asked;
+      const view = heldView;
+
       return whole(
         [
           afterSearch,
@@ -424,6 +481,7 @@ export function createPipeline<TRow>() {
           total,
           pages,
           pageIndex,
+          view,
         ],
         () => ({
           searched: afterSearch,
@@ -437,6 +495,7 @@ export function createPipeline<TRow>() {
           pageCount: pages,
           pageIndex,
           visible,
+          view,
         }),
       );
     },

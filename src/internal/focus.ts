@@ -232,11 +232,11 @@ function focusOrHandOn(target: HTMLElement): void {
 }
 
 /**
- * Returns focus to `target`, or to `fallback` when `target` is missing or has left the document, but
- * only while focus is on `<body>`, nowhere, or inside `container`. Focus that the user moved
- * elsewhere, for example by clicking another control, stays where it is. Either one, when hidden
- * inside a closed popover, such as the menu item that opened a dialog, hands focus on to where that
- * popover returns it.
+ * Returns focus to `target`, or to `fallback` when `target` is missing or has left the document (a
+ * row that was deleted is there again for a moment, but only to fade), and only while focus is on
+ * `<body>`, nowhere, or inside `container`. Focus that the user moved elsewhere, for example by
+ * clicking another control, stays where it is. Either one, when hidden inside a closed popover,
+ * such as the menu item that opened a dialog, hands focus on to where that popover returns it.
  */
 export function returnFocus(
   target: HTMLElement | null | undefined,
@@ -247,6 +247,7 @@ export function returnFocus(
   if (active !== null && active !== document.body && !(container?.contains(active) ?? false)) {
     return;
   }
-  const to = target?.isConnected ? target : fallback;
+  const isThere = target?.isConnected && !target.closest('[data-flg-leaving]');
+  const to = isThere ? target : fallback;
   if (to?.isConnected) focusOrHandOn(to);
 }

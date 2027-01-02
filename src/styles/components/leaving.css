@@ -2,7 +2,8 @@
    spec phase 10 §3.3). It is a picture: a press goes to what is under it, and a selection that runs
    over the page, or "select all", passes it by. How each overlay leaves is in its own stylesheet.
    Every one of those keyframes has a name that starts with `flg-leave-`: the copy is taken off the
-   page when the animations of that name have ended.
+   page when the animations of that name have ended. A row that has left its list, which fades beside
+   it for a moment, has the same attribute around it (src/internal/list-motion.tsx, §3.6).
    It comes before the stylesheet of the DataGrid, which is loaded after the core where the two are
    separate files (scripts/lib/css-split.ts): these rules match every element of a grid in a copy. */
 @layer flg.components {
@@ -12,6 +13,85 @@
   [data-flg-leaving],
   [data-flg-leaving] * {
     user-select: none;
+  }
+  /* All that scrolls a list while its rows slide, the page as well. When something above what is read
+     changes, the browser scrolls to keep it where it is. Firefox takes a slide for such a change and
+     scrolls after it, too far by the height of a row. So it does not scroll by itself while they slide,
+     and loses the place of the reader when something else gets higher just then. No other browser
+     scrolls after a slide, and there this rule would only cost that place. So it is for Firefox alone,
+     which is the one that knows `-moz-appearance`. */
+  @supports (-moz-appearance: none) {
+    [data-flg-sliding] {
+      overflow-anchor: none !important;
+    }
+  }
+  /* A row that slides starts outside its place, which would flash a scrollbar where all of the list
+     fits. `!important` for an app that writes its `overflow` in a style. */
+  [data-flg-sliding='fits'] {
+    overflow-y: hidden !important;
+  }
+  /* A row that has left its list, in empty copies of the list and of the group it was in: there the
+     CSS of the list still reaches it. The copies draw nothing and take no room, nor do the two boxes
+     around them, and the row lies where it was drawn, by its own `style`. What the app has shifted or
+     scaled the list, a group or the row by is in that place already. `!important` for what an app says
+     of its list. */
+  [data-flg-shell] {
+    position: static !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    margin: 0 !important;
+    border: 0 !important;
+    outline: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    background: none !important;
+    box-shadow: none !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    translate: none !important;
+    scale: none !important;
+  }
+  /* The same boxes. In the rule above, the build would join the three into one `transform`: it would
+     leave their `scale` on, and the row would lie by its group and not by the list. */
+  [data-flg-shell]:is([data-flg-leaving], [data-flg-leaving] *) {
+    transform: none !important;
+  }
+  [data-flg-shell]::before,
+  [data-flg-shell]::after {
+    content: none !important;
+  }
+  /* The box around all, the one in it that cuts off what slides out of sight, the copy of the list,
+     and a row. */
+  [data-flg-shell]:is([data-flg-leaving], [data-flg-leaving] > *, [data-flg-leaving] > * > *),
+  [data-flg-shell] > :not([data-flg-shell]) {
+    position: absolute !important;
+    right: auto !important;
+    bottom: auto !important;
+  }
+  /* The box around all has no size, and with `contain` there is nothing in it to scroll to, however
+     far a row slides. Firefox forgets that for what moves, so the one that cuts is there for it as
+     well: that one stands still. `contain` also keeps the `z-index` of a row in here. */
+  [data-flg-shell][data-flg-leaving] {
+    top: 0 !important;
+    left: 0 !important;
+    width: 0 !important;
+    height: 0 !important;
+    contain: layout !important;
+  }
+  [data-flg-leaving] > [data-flg-shell] {
+    overflow: clip !important;
+  }
+  /* It is as large as it was drawn: one that was scaled down is less high than a row may be. */
+  [data-flg-shell] > :not([data-flg-shell]) {
+    box-sizing: border-box !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    margin: 0 !important;
+    scale: none !important;
   }
   @keyframes flg-leave-fade {
     to {

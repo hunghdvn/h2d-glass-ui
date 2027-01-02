@@ -5,6 +5,7 @@ import type { PinPlace } from './engine/layout';
 import type { FlatRow } from './engine/flatten';
 import type { TextReader } from './engine/filter';
 import type { ScopeState } from './engine/selection';
+import type { RowsView } from './engine/pipeline';
 import type { ResolvedSummaryItem } from './engine/summary';
 import type { ControlLabels } from './labels';
 import type { ColumnMenuControl } from './hooks/use-column-menu';
@@ -206,6 +207,8 @@ export interface RowsContextValue<TRow = unknown> {
    * window (`VirtualContext`) is drawn.
    */
   rows: readonly FlatRow<TRow>[];
+  /** What they are asked for with: the rows of another view come at once, and none slides. */
+  view: RowsView | null;
   /** A unique React key for each of `rows`, in the same order. */
   rowReactKeys: readonly string[];
   /** The keys whose detail is open, on every page: it tells a detail that has just been opened. */
@@ -224,6 +227,7 @@ export interface RowsContextValue<TRow = unknown> {
 
 export const RowsContext = createContext<RowsContextValue>({
   rows: [],
+  view: null,
   rowReactKeys: [],
   expandedRows: [],
   placeholder: 'empty',

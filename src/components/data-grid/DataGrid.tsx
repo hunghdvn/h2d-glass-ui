@@ -1041,8 +1041,15 @@ function DataGridImpl<TRow>(
   // A list written inline that names the same keys draws no body.
   const expandedKept = useKept(state.expandedRows, sameKeySet);
   const rowsShown = useMemo<RowsContextValue<TRow>>(
-    () => ({ rows, rowReactKeys, expandedRows: expandedKept, placeholder, emptyContent }),
-    [rows, rowReactKeys, expandedKept, placeholder, emptyContent],
+    () => ({
+      rows,
+      view: result.view,
+      rowReactKeys,
+      expandedRows: expandedKept,
+      placeholder,
+      emptyContent,
+    }),
+    [rows, result.view, rowReactKeys, expandedKept, placeholder, emptyContent],
   );
   const context = useGridContextValue({
     columns: columnsShown,

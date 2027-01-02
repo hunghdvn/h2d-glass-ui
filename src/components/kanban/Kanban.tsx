@@ -2,7 +2,7 @@
 
 import { clsx } from 'clsx';
 import { forwardRef, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { CSSProperties, KeyboardEvent, MouseEvent } from 'react';
+import type { CSSProperties, KeyboardEvent, MouseEvent, PointerEvent } from 'react';
 import { markPart } from '../../internal/collect-children';
 import { composeEventHandlers } from '../../internal/compose-event-handlers';
 import { mergeRefs } from '../../internal/merge-refs';
@@ -11,6 +11,7 @@ import { useAnnounce } from '../../internal/use-announce';
 import { useIsoLayoutEffect } from '../../internal/use-iso-layout-effect';
 import { devWarn } from '../../internal/warn';
 import { withDefaults } from '../../internal/with-defaults';
+import { BoardMotion } from './board-motion';
 import {
   appControlAt,
   cardItems,
@@ -26,7 +27,7 @@ import { askOf, moveSideways, moveToColumn, moveWithin, sentenceOf } from './kan
 import type { CardAt, MoveResult } from './kanban-move';
 import { cardAbove, cardBelow, edgeCard, sideTarget } from './kanban-nav';
 import type { NavPoint } from './kanban-nav';
-import { readBoard } from './kanban-structure';
+import { layoutSignature, readBoard } from './kanban-structure';
 import type { BoardColumn } from './kanban-structure';
 import { defaultKanbanLabels } from './labels';
 import { ColumnView } from './parts/Column';
@@ -54,6 +55,7 @@ export type { KanbanLabels } from './labels';
 
 const LEVELS: readonly unknown[] = [2, 3, 4, 5, 6];
 const ARROWS: readonly string[] = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+const NAV_KEYS: readonly string[] = [...ARROWS, 'Home', 'End'];
 
 /** How long a card that the keys or the menu moved stays marked as just moved (spec §3.7). */
 export const MOVED_MS = 1000;
@@ -151,6 +153,7 @@ export const Kanban = forwardRef<HTMLDivElement, KanbanProps>(function Kanban(
   const rootRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
+  const motionRef = useRef<BoardMotion>(null);
   const mergedRef = useMemo(() => mergeRefs(ref, rootRef), [ref]);
   // The card that the keys or the menu just moved, marked through every render of the app until
   // its time is up; a later move takes the mark over (spec §3.7). The timer belongs to the mark: an
@@ -171,6 +174,7 @@ export const Kanban = forwardRef<HTMLDivElement, KanbanProps>(function Kanban(
     board,
     canMove,
     labels: words,
+    onLift: () => motionRef.current?.rest(),
     onDrop: (move, at) => perform({ kind: 'move', move }, at, false, 'drop'),
   });
   // The floating card is never a place for the focus or a screen reader. Set as a property: React
@@ -293,6 +297,10 @@ export const Kanban = forwardRef<HTMLDivElement, KanbanProps>(function Kanban(
       }
       spaceInDrag.current = false;
     }
+    // From wherever it is on the board, the browser takes the focus on with it, and scrolls to
+    // where it finds that drawn: the cards that are still on their way are put in their places
+    // first.
+    if (event.key === 'Tab') motionRef.current?.rest();
     if (menu.onKeyDown(event)) return;
     if (event.defaultPrevented || event.nativeEvent.isComposing) return;
     // The move keys: the modifier of the platform (⌘ on Apple systems, else Control) and Shift
@@ -319,6 +327,9 @@ export const Kanban = forwardRef<HTMLDivElement, KanbanProps>(function Kanban(
     if (!root) return;
     const at = pointOf(root, event.target);
     if (at === null) return;
+    // What is beside a card, and where the browser scrolls to for the focus, goes by where the
+    // cards are drawn, as for Tab.
+    if (NAV_KEYS.includes(event.key)) motionRef.current?.rest();
     let target: NavPoint | null;
     if (at.card !== null) {
       const here = { column: at.column, card: at.card };
@@ -371,6 +382,11 @@ export const Kanban = forwardRef<HTMLDivElement, KanbanProps>(function Kanban(
     focusPointOf(item)?.focus({ preventScroll: true });
   };
 
+  const press = composeEventHandlers<PointerEvent<HTMLDivElement>>(onPointerDown, (event) => {
+    menu.onPointerDown();
+    drag.onPointerDown(event);
+  });
+
   const named = props['aria-label'] !== undefined || props['aria-labelledby'] !== undefined;
   const rootStyle: CSSProperties | undefined =
     width === null ? style : ({ '--flg-kanban-column-width': width, ...style } as CSSProperties);
@@ -391,41 +407,51 @@ export const Kanban = forwardRef<HTMLDivElement, KanbanProps>(function Kanban(
         event.preventDefault();
       })}
       onMouseDown={composeEventHandlers(onMouseDown, handleMouseDown)}
-      onPointerDown={composeEventHandlers(onPointerDown, (event) => {
-        menu.onPointerDown();
-        drag.onPointerDown(event);
-      })}
+      onPointerDown={(event) => {
+        // Before anything else, what the app does with the press included: none of it finds a card
+        // in the air.
+        motionRef.current?.end();
+        press(event);
+      }}
       onClick={composeEventHandlers(onClick, menu.onClick)}
       onContextMenu={composeEventHandlers(onContextMenu, menu.onContextMenu)}
     >
-      <div ref={scrollerRef} className="flg-kanban-scroller">
-        {board.columns.map((column) =>
-          column.collapsed ? (
-            <StripView
-              key={column.reactKey}
-              column={column}
-              headingLevel={headingLevel}
-              labels={words}
-              locale={locale}
-              movable={movable}
-              onToggle={toggle}
-            />
-          ) : (
-            <ColumnView
-              key={column.reactKey}
-              column={column}
-              headingLevel={headingLevel}
-              labels={words}
-              locale={locale}
-              renderLink={renderLink}
-              helpId={movable ? helpId : undefined}
-              moved={moved}
-              menu={menu.shown}
-              onToggle={toggle}
-            />
-          ),
-        )}
-      </div>
+      <BoardMotion
+        ref={motionRef}
+        board={board}
+        when={layoutSignature(board)}
+        root={() => rootRef.current}
+        busy={drag.busy}
+      >
+        <div ref={scrollerRef} className="flg-kanban-scroller">
+          {board.columns.map((column) =>
+            column.collapsed ? (
+              <StripView
+                key={column.reactKey}
+                column={column}
+                headingLevel={headingLevel}
+                labels={words}
+                locale={locale}
+                movable={movable}
+                onToggle={toggle}
+              />
+            ) : (
+              <ColumnView
+                key={column.reactKey}
+                column={column}
+                headingLevel={headingLevel}
+                labels={words}
+                locale={locale}
+                renderLink={renderLink}
+                helpId={movable ? helpId : undefined}
+                moved={moved}
+                menu={menu.shown}
+                onToggle={toggle}
+              />
+            ),
+          )}
+        </div>
+      </BoardMotion>
       {movable ? (
         <>
           <p className="flg-visually-hidden" id={helpId}>

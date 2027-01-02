@@ -536,8 +536,10 @@ const CASES = [
     },
     expect: { type: 'ol', className: 'flg-stepper' },
   })),
-  // A List with a link row and a static row. The rows are rendered by the probe as React would, so a
-  // hook or a context in either part fails here; `renderLink` runs on the server too.
+  // A List with a link row and a static row. Its `<ul>` is drawn by the client component `MovingList`,
+  // which slides the rows when they change: the probe checks that the reference is there, with the
+  // props. The rows inside it are rendered as React would, so a hook or a context in one fails here;
+  // `renderLink` runs on the server too.
   {
     label: 'List with a link row and a static row',
     file: '../dist/components/list/List.js',
@@ -553,7 +555,19 @@ const CASES = [
         createElement(ListItem, { title: 'Ada', description: 'ada@example.com', end: 'Admin' }),
       );
     },
-    expect: { type: 'ul', className: 'flg-list flg-surface' },
+    clients: [{ file: '../dist/internal/moving-list.js', exportName: 'MovingList' }],
+    expect: { type: { client: 'MovingList' }, className: 'flg-list flg-surface' },
+    check: (tree) => {
+      if (tree.props.role !== 'list') throw new Error(`role: ${tree.props.role}`);
+      if (tree.props['data-variant'] !== 'inset')
+        throw new Error('data-variant did not pass through');
+      const rows = renderTree(tree.props.children);
+      const types = rows.map((row) => `${row.type}.${row.props.className}`).join(' ');
+      if (types !== 'li.flg-list-item li.flg-list-item') throw new Error(`the rows are ${types}`);
+      const link = findNode(rows[0], (n) => n.type === 'a');
+      if (link?.props.href !== '/profile')
+        throw new Error('the link of the first row is not there');
+    },
   },
   {
     label: 'List cards with renderLink',
@@ -573,22 +587,35 @@ const CASES = [
         }),
       );
     },
-    expect: { type: 'ul', className: 'flg-list' },
+    clients: [{ file: '../dist/internal/moving-list.js', exportName: 'MovingList' }],
+    expect: { type: { client: 'MovingList' }, className: 'flg-list' },
+    check: (tree) => {
+      const row = renderTree(tree.props.children);
+      if (row.type !== 'li') throw new Error(`the row is ${String(row.type)}`);
+      const link = findNode(row, (n) => n.type === 'a');
+      if (link?.props['data-router'] !== '')
+        throw new Error('renderLink did not run on the server');
+    },
   },
-  // Stat has no hook and no 'use client'. It hands the client Progress plain props: valueText is a
-  // string, getValueText never appears. renderLink and a function deltaFormat run here, on the server.
+  // Stat has no hook and no 'use client'. It hands the client StatNumber and Progress plain props:
+  // valueText is a string, getValueText never appears. renderLink and a function deltaFormat run here,
+  // on the server.
   {
     label:
-      'Stat with format, delta, trend, href with renderLink and a progress with valueText hands Progress plain props',
+      'Stat with format, suffix, delta, trend, href with renderLink and a progress with valueText hands StatNumber and Progress plain props',
     file: '../dist/components/stat/Stat.js',
     exportName: 'Stat',
-    clients: [{ file: '../dist/components/progress/Progress.js', exportName: 'Progress' }],
+    clients: [
+      { file: '../dist/components/stat/StatNumber.js', exportName: 'StatNumber' },
+      { file: '../dist/components/progress/Progress.js', exportName: 'Progress' },
+    ],
     element: (C) =>
       createElement(C, {
         label: 'Revenue',
         value: 1280000000,
         locale: 'vi-VN',
         format: { style: 'currency', currency: 'VND', notation: 'compact' },
+        suffix: '/ 2 tỷ ₫',
         delta: 0.125,
         trend: [1, 3, 2],
         href: '/revenue',
@@ -597,7 +624,18 @@ const CASES = [
       }),
     expect: { type: 'div', className: 'flg-stat flg-surface' },
     check: (tree) => {
-      const bar = findNode(tree, (n) => typeof n.type !== 'string');
+      const number = findNode(tree, (n) => n.type?.name === 'StatNumber');
+      const wanted = {
+        value: 1280000000,
+        format: { style: 'currency', currency: 'VND', notation: 'compact' },
+        locale: 'vi-VN',
+        noValue: '\u2014',
+        suffix: '/ 2 tỷ ₫',
+      };
+      if (JSON.stringify(number?.props) !== JSON.stringify(wanted)) {
+        throw new Error(`StatNumber was handed ${JSON.stringify(number?.props)}`);
+      }
+      const bar = findNode(tree, (n) => n.type?.name === 'Progress');
       if (!bar) throw new Error('the client reference of Progress was not returned');
       const p = bar.props;
       if (p.valueText !== 'còn 75%') throw new Error('valueText did not pass through');
@@ -615,7 +653,10 @@ const CASES = [
     label: 'Stat loading keeps the link and shows skeletons',
     file: '../dist/components/stat/Stat.js',
     exportName: 'Stat',
-    clients: [{ file: '../dist/components/progress/Progress.js', exportName: 'Progress' }],
+    clients: [
+      { file: '../dist/components/stat/StatNumber.js', exportName: 'StatNumber' },
+      { file: '../dist/components/progress/Progress.js', exportName: 'Progress' },
+    ],
     element: (C) =>
       createElement(C, { label: 'Revenue', value: 1, href: '/revenue', loading: true }),
     expect: { type: 'div', className: 'flg-stat flg-surface' },

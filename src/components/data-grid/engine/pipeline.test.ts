@@ -566,6 +566,39 @@ describe('createPipeline', () => {
   });
 });
 
+describe('createPipeline view', () => {
+  // What an app writes in its JSX is another object in every render.
+  const patch = (): Partial<PipelineInput<Order>> => ({
+    sort: [{ field: 'qty', direction: 'asc' }],
+    filter: { search: 'DH', columns: { qty: { operator: '<', value: 9 } } },
+    grouping: [{ field: 'qty', direction: 'asc' }],
+    page: { index: 0, size: 5 },
+  });
+
+  it('is the same object while it says the same, whatever the data and what is open do', () => {
+    const pipeline = createPipeline<Order>();
+    const { view } = pipeline.run(input(patch()));
+    const others: Partial<PipelineInput<Order>>[] = [
+      {},
+      { data: DATA.slice(1) },
+      { expanded: { allExpanded: false, except: [] } },
+      { expandedRows: ['DH-1'], hasDetail: () => true },
+      { form: { key: 'DH-1', added: false } },
+      { columns: [...resolved] },
+    ];
+    for (const other of others) {
+      expect(pipeline.run(input({ ...patch(), ...other })).view).toBe(view);
+    }
+  });
+
+  it('is of the page that is shown, which may not be the one asked for', () => {
+    const pipeline = createPipeline<Order>();
+    const last = pipeline.run(input({ page: { index: 2, size: 10 } })).view;
+    expect(pipeline.run(input({ page: { index: 9, size: 10 } })).view).toBe(last);
+    expect(pipeline.run(input({ page: { index: 1, size: 10 } })).view).not.toBe(last);
+  });
+});
+
 describe('createPipeline with groups, totals and details', () => {
   beforeEach(() => {
     sorts.mockClear();

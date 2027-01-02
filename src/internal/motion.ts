@@ -7,7 +7,8 @@ import { isOverRestingBox } from './layout-scale';
 export function msOf(value: string): number {
   const text = value.trim();
   const amount = Number.parseFloat(text);
-  if (!Number.isFinite(amount) || amount <= 0) return 0;
+  // `NaN` is not more than 0 either.
+  if (!(amount > 0)) return 0;
   if (text.endsWith('ms')) return amount;
   return text.endsWith('s') ? amount * 1000 : 0;
 }
@@ -20,19 +21,22 @@ export function msOf(value: string): number {
 export function play(
   el: Element,
   frames: Keyframe[],
-  options: { easing: 'spring' | 'ease' | 'ease-out'; delay?: number; pseudoElement?: string },
+  options: {
+    easing: 'spring' | 'ease' | 'ease-out' | 'linear';
+    delay?: number;
+    pseudoElement?: string;
+  },
 ): Animation | null {
   if (typeof el.animate !== 'function') return null;
   const theme = getComputedStyle(el);
   const duration = msOf(theme.getPropertyValue('--flg-duration-normal'));
   if (duration === 0) return null;
   // Two of them are the theme's: the spring, and the curve of what must not go past its place.
+  const curve = options.easing;
   const easing =
-    options.easing === 'ease-out'
-      ? 'ease-out'
-      : theme
-          .getPropertyValue(options.easing === 'spring' ? '--flg-ease-spring' : '--flg-ease')
-          .trim();
+    curve === 'spring' || curve === 'ease'
+      ? theme.getPropertyValue(curve === 'spring' ? '--flg-ease-spring' : '--flg-ease').trim()
+      : curve;
   try {
     return el.animate(frames, {
       duration,
@@ -45,6 +49,24 @@ export function play(
     // An engine that does not read `linear()` throws here: the change shows without moving.
     return null;
   }
+}
+
+/**
+ * The frames of what fades in as it slides from `from`, a `translate`: the `spring` passes its end,
+ * and an `opacity` may not (spec phase 10 §3.1), so that has the curve `fade`. Two frames may lie
+ * at one moment, each with its own curve, and what plays them is `linear`. They have no end: that
+ * is the element's own place and opacity, as a disabled item is dimmed.
+ */
+export const enterFrames = (from: string, spring: string, fade: string): Keyframe[] => [
+  { offset: 0, opacity: 0, easing: fade },
+  { offset: 0, translate: from, easing: spring },
+];
+
+/** Fades `el` in as it slides from `from`, a `translate`, to its place. Null as for `play`. */
+export function enterFrom(el: Element, from: string, delay = 0): Animation | null {
+  const read = (name: string) => getComputedStyle(el).getPropertyValue(name);
+  const frames = enterFrames(from, read('--flg-ease-spring'), read('--flg-ease-spring-fade'));
+  return play(el, frames, { easing: 'linear', delay });
 }
 
 /** A mark the user has just made (a check, a star) swells once, or a pseudo-element of it does. */
@@ -71,7 +93,7 @@ const staggered = new WeakMap<Element, Animation[]>();
 
 /** Once each of them has ended. A cancelled one counts as ended. */
 export const ended = (animations: Animation[]) =>
-  Promise.all(animations.map((one) => one.finished.catch(() => undefined)));
+  Promise.allSettled(animations.map((one) => one.finished));
 
 /** Where an item is in its panel, past any positioned wrapper between them. Layout, not paint. */
 function topWithin(item: HTMLElement, panel: HTMLElement): number {
@@ -116,12 +138,7 @@ export function staggerIn(panel: HTMLElement | null): void {
   }
   const running: Animation[] = [];
   for (const item of items) {
-    const animation = play(
-      item,
-      // No opacity at the end, so that it is the item's own: a disabled one is dimmed.
-      [{ opacity: 0, translate: '0 var(--flg-motion-shift)' }, { translate: '0 0' }],
-      { easing: 'spring', delay: running.length * 0.7 * stagger },
-    );
+    const animation = enterFrom(item, '0 var(--flg-motion-shift)', running.length * 0.7 * stagger);
     if (!animation) break;
     running.push(animation);
   }

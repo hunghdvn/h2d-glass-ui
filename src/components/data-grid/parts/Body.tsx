@@ -1,6 +1,7 @@
 import { useCallback, useContext, useMemo, useRef } from 'react';
 import type { ReactElement, RefObject } from 'react';
-import { play } from '../../../internal/motion';
+import { ListMotion } from '../../../internal/list-motion';
+import { enterFrom } from '../../../internal/motion';
 import { useIsoLayoutEffect } from '../../../internal/use-iso-layout-effect';
 import { useWriteOnCommit } from '../../../internal/use-write-on-commit';
 import { EditContext, EditMarksContext, EditViewContext } from '../edit-context';
@@ -15,6 +16,7 @@ import {
 import { firstRowIndex, headRowCount } from '../grid-dom';
 import { useDetailIds } from '../hooks/use-detail-ids';
 import { useDraggedRow } from '../hooks/use-drag-view';
+import { useRowMotion } from '../hooks/use-row-motion';
 import { useVirtualRows } from '../hooks/use-virtual-rows';
 import type { DataGridKey } from '../types';
 import { DataRow } from './DataRow';
@@ -54,13 +56,8 @@ function useDetailMotion(
         `[id="${detailId(flat.key)}"] .flg-data-grid-detail-content`,
       );
       if (!content) continue;
-      const motion = play(
-        content,
-        [{ opacity: 0, translate: '0 calc(-1 * var(--flg-motion-shift))' }, { translate: '0 0' }],
-        { easing: 'spring' },
-      );
       // Reduced motion, or an engine that cannot: the same for every one of them.
-      if (!motion) return;
+      if (!enterFrom(content, '0 calc(-1 * var(--flg-motion-shift))')) return;
     }
   }, [bodyRef, rows, expandedRows, detailId]);
   // An `<Activity>` that shows the grid again opens nothing.
@@ -87,11 +84,15 @@ function useDetailMotion(
  *
  * With no row there is no data to draw: the skeleton rows of a grid that loads, or the one row of
  * an empty grid, which say so in the place of the rows, or hold what `empty` draws.
+ *
+ * One `ListMotion` is around the body whatever stands in it, so that a grid that loads keeps its
+ * body.
  */
 export function Body() {
   const { variant, layoutColumns, filler, virtual, filterRow, rowReorder } = useGridContext();
   const draggedRow = useDraggedRow(rowReorder?.view);
-  const { rows, rowReactKeys, expandedRows, placeholder, emptyContent } = useContext(RowsContext);
+  const { rows, view, rowReactKeys, expandedRows, placeholder, emptyContent } =
+    useContext(RowsContext);
   const { chosen } = useContext(SelectionViewContext);
   const active = useContext(ActiveContext);
   const edited = useContext(EditViewContext);
@@ -143,6 +144,13 @@ export function Body() {
     link?.current.drawn();
   }, [windowRows.parts, link]);
   const parts = windowOf ? windowRows.parts : null;
+
+  const motion = useRowMotion({
+    bodyRef,
+    rows,
+    view: parts === null && placeholder === null ? view : null,
+    isLoading: placeholder === 'skeleton',
+  });
 
   // The stripe of `striped` is on every other data row: a group row never shifts it, so each data row
   // knows its place among the data rows of the list. Without a group row this is its index.
@@ -209,16 +217,16 @@ export function Body() {
     );
   };
 
-  if (placeholder !== null) {
-    return (
-      <tbody ref={bodyRef} className="flg-table-body">
-        {placeholder === 'skeleton' ? <SkeletonRows /> : <EmptyRow content={emptyContent} />}
-      </tbody>
-    );
-  }
-
   const children: (ReactElement | null)[] = [];
-  if (parts === null) {
+  if (placeholder !== null) {
+    children.push(
+      placeholder === 'skeleton' ? (
+        <SkeletonRows key={placeholder} />
+      ) : (
+        <EmptyRow key={placeholder} content={emptyContent} />
+      ),
+    );
+  } else if (parts === null) {
     for (let index = 0; index < rows.length; index++) children.push(row(index));
   } else {
     parts.forEach((part, at) => {
@@ -234,8 +242,10 @@ export function Body() {
     });
   }
   return (
-    <tbody ref={bodyRef} className="flg-table-body">
-      {children}
-    </tbody>
+    <ListMotion {...motion}>
+      <tbody ref={bodyRef} className="flg-table-body">
+        {children}
+      </tbody>
+    </ListMotion>
   );
 }

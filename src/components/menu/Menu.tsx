@@ -581,7 +581,7 @@ export const MenuSubTrigger = forwardRef<HTMLDivElement, MenuSubTriggerProps>(
           // Firefox starts the way in again. One that had begun before the press goes on.
           for (const one of content.getAnimations?.() ?? []) {
             const { animationName } = one as Partial<CSSAnimation>;
-            if (animationName === 'flg-float-in' && !one.currentTime) one.finish();
+            if (animationName?.startsWith('flg-float-') && !one.currentTime) one.finish();
           }
         } catch {
           // Shown again by usePopover once the `toggle` arrives.

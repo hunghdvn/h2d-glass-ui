@@ -165,6 +165,8 @@ export const RecordPageCrmFlows: Story = {
     await userEvent.click(within(filter).getByText('Tất cả'));
     await waitFor(() => expect(titles()).toHaveLength(6), WAIT);
 
+    // The activities that came back are still opening, each in the place of the one before it.
+    await settled(canvasElement);
     // The "…" of every activity that is over is under its own centre: the CSS of the page covers none.
     const more = page.getAllByRole('button', { name: 'Thao tác khác' });
     await expect(more.length).toBeGreaterThan(0);
@@ -258,7 +260,11 @@ export const RecordPageDeleteAll: Story = {
   ),
   play: async ({ canvasElement }) => {
     const page = within(canvasElement);
-    const menus = () => Array.from(canvasElement.querySelectorAll<HTMLElement>('[data-activity]'));
+    // Without those of an activity that still fades: the next one is deleted before it is gone.
+    const menus = () =>
+      Array.from(
+        canvasElement.querySelectorAll<HTMLElement>('[data-activity]:not([data-flg-leaving] *)'),
+      );
     const deleteAt = async (at: number) => {
       menus()[at]!.focus();
       await userEvent.keyboard('{Enter}');
@@ -286,7 +292,11 @@ export const RecordPageDeleteAll: Story = {
       () => expect(document.activeElement).toBe(page.getByRole('textbox', { name: 'Ghi chú mới' })),
       WAIT,
     );
-    await expect(canvasElement.querySelectorAll('.flg-timeline-item')).toHaveLength(1);
+    // And once nothing fades any more, it is the only one.
+    await waitFor(
+      () => expect(canvasElement.querySelectorAll('.flg-timeline-item')).toHaveLength(1),
+      WAIT,
+    );
   },
 };
 

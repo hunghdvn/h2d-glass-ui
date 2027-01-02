@@ -479,9 +479,11 @@
   }
   /* The ring of a card whose title has the keyboard focus (KC1 (c) `.is-focus`), raised over the
      next card's shadow. After the outline of the current card, which it takes the place of: the
-     background and the colour of the title stay. */
+     background and the colour of the title stay. The last selector is for the copy of a card that
+     flies (board-motion.tsx), which never has the focus itself. The handle below has one like it. */
   .flg-kanban-card:has(> .flg-kanban-card-head > .flg-kanban-card-title:focus-visible),
-  li.flg-kanban-card:focus-visible {
+  li.flg-kanban-card:focus-visible,
+  .flg-kanban-card[data-focus='visible'] {
     z-index: 1;
     outline: 2px solid var(--flg-focus-outline-color);
     outline-offset: 2px;
@@ -489,8 +491,8 @@
   }
   /* The card that has just moved (KD1 (e) `.mk-flash`): the accent at 16% over the card's own
      background, for as long as the flag stays (1000ms). It comes at once; when the flag goes it
-     fades through the transition of the layer. */
-  .flg-kanban-card[data-moved]::before {
+     fades through the transition of the layer. The copy of a card that flies has `data-marked`. */
+  .flg-kanban-card:is([data-moved], [data-marked])::before {
     background: color-mix(in srgb, var(--flg-accent-solid) 16%, transparent);
     transition: none;
   }
@@ -530,7 +532,7 @@
       opacity: 1;
     }
   }
-  .flg-kanban-card:focus-within .flg-kanban-handle,
+  .flg-kanban-card:is(:focus-within, [data-focus]) .flg-kanban-handle,
   .flg-kanban-handle[aria-expanded='true'] {
     opacity: 1;
   }
@@ -676,9 +678,11 @@
   /* The card that is dragged keeps its place, and the real card under the floating one until it
      lands (KD1 (a) "chỗ cũ đã khép": the cards after it close over the place). Hidden by `opacity`,
      never `visibility`: a focused element that turns `visibility: hidden` gives the focus up to the
-     page, in every engine, and the press put the focus in this card. */
+     page, in every engine, and the press put the focus in this card. `!important`, since a card
+     that is new, or whose column has just loaded, may still fade in, and an animation outdoes any
+     rule but one of these. */
   .flg-kanban-card:is([data-dragging-source], [data-landing]) {
-    opacity: 0;
+    opacity: 0 !important;
   }
 
   /* The slot (KD1 `.mk-slot`): where the card would land, the size of the dragged card, placed by
@@ -814,13 +818,15 @@
     content: attr(data-reason);
   }
 
-  /* The floating card (KD1 `.mk-fly`, `.mk-d1 .mk-fly`): a copy of the card in a popover, in the top
-     layer. The popover stands still at the corner of the viewport, with none of the box, margin,
-     colours or list marker the browser gives it; the copy in it moves by its `translate`. The copy
-     keeps the solid tint of the card, once, as KD1 fills it; it is tilted round its middle, lifted
-     by a deeper shadow, with its handle in the accent. It has none of the transitions of a card:
-     the drag writes its `translate` on every frame, which the one of the lift would make trail
-     behind the pointer. */
+  /* The floating card (KD1 `.mk-fly`, `.mk-d1 .mk-fly`): a copy of the card in a popover, in the
+     top layer. The popover stands still at the corner of the viewport, with none of the box,
+     margin, colours or list marker the browser gives it; the copy in it moves by its `translate`.
+     The copy keeps the solid tint of the card, once, as KD1 fills it; it is tilted round its
+     middle, lifted by a deeper shadow, with its handle in the accent. It has none of the
+     transitions of a card: the drag writes its `translate` on every frame, which the one of the
+     lift would make trail behind the pointer. A card that flies to another column after a move by
+     the keys, the menu or the app has a popover of its own like this one, in which its copy looks
+     as it does where it lies (board-motion.tsx). */
   .flg-kanban-drag {
     position: fixed;
     inset: auto;
@@ -865,6 +871,16 @@
     }
     .flg-kanban-column {
       scroll-snap-align: center;
+    }
+    /* Once a button of a column is scrolled into view, the row snaps to the column that is the
+       nearest to its middle by then, which is to be the one of the button: so most of that column
+       comes into view with its collapse button, which is at its far end, and a strip comes near the
+       middle. */
+    .flg-kanban-column-actions > [data-collapse] {
+      scroll-margin-left: 60cqi;
+    }
+    .flg-kanban-strip-button {
+      scroll-margin-inline: 35cqi;
     }
   }
   /* While a card is dragged the row does not snap: snapping would pull back each step that the

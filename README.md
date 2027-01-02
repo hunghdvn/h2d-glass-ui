@@ -21,6 +21,8 @@ themes, in plain CSS with no runtime styling, ready for React Server Components.
   ·
   <a href="https://hunghdvn.github.io/h2d-glass-ui/?path=/docs/docs-theming--docs">Theming</a>
   ·
+  <a href="https://hunghdvn.github.io/h2d-glass-ui/?path=/docs/docs-motion--docs">Motion</a>
+  ·
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
@@ -33,6 +35,8 @@ themes, in plain CSS with no runtime styling, ready for React Server Components.
   `prefers-contrast: more`, follow forced colours, and stop moving under reduced motion.
 - **Light, dark and nested themes.** Set `data-flg-theme="light"` or `"dark"` on `<html>` or on any
   element, so a dark sidebar can sit beside a light page. Every colour is a CSS custom property.
+- **Motion at two levels.** A menu opens out of its button, the rows of a list slide and a number
+  counts to its new value, with no code of yours. `data-flg-motion="lively"` asks for more of it.
 - **Plain CSS, no runtime.** One stylesheet, in the `flg` cascade layer: your own CSS overrides it
   without `!important`. No CSS-in-JS and no provider to set up.
 - **Works in React Server Components.** Components that need the browser carry their own
@@ -43,7 +47,7 @@ themes, in plain CSS with no runtime styling, ready for React Server Components.
 - **Accessible.** Keyboard and screen-reader behaviour target WCAG 2.2 AA (see
   [Accessibility](#accessibility)).
 - **Small.** Two runtime dependencies (`@floating-ui/dom` and `clsx`). Every export together is about
-  152 kB of JavaScript (107 kB of it the data grid) and 27 kB of CSS, minified and compressed with
+  165 kB of JavaScript (114 kB of it the data grid) and 29 kB of CSS, minified and compressed with
   Brotli, and the JavaScript tree-shakes to what you import: an app that does not import the data
   grid does not load it. Size limits are checked in CI.
 
@@ -126,7 +130,8 @@ attribute declares the theme again:
 ```
 
 The [Theming](https://hunghdvn.github.io/h2d-glass-ui/?path=/docs/docs-theming--docs) page lists
-every token, with its values in the light, dark, higher-contrast and solid modes.
+the tokens, with their values in the light, dark, higher-contrast and solid modes. Those for motion
+are on the [Motion](https://hunghdvn.github.io/h2d-glass-ui/?path=/docs/docs-motion--docs) page.
 
 ## Accessibility
 

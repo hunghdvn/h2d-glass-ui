@@ -208,6 +208,7 @@ describe('motion', () => {
       stagger: '26ms',
       ease: 'cubic-bezier(0.2, 0, 0, 1)',
       'ease-spring': spring(0.76),
+      'ease-spring-fade': spring(0.76, 1),
       'ease-exit': 'cubic-bezier(0.4, 0, 1, 1)',
       'motion-shift': '14px',
       'motion-scale': '0.92',
@@ -221,6 +222,7 @@ describe('motion', () => {
       'duration-count': '1100ms',
       stagger: '65ms',
       'ease-spring': spring(0.48),
+      'ease-spring-fade': spring(0.48, 1),
       'motion-shift': '30px',
       'motion-scale': '0.8',
       'press-scale': '0.92',
@@ -271,6 +273,13 @@ describe('spring', () => {
     expect(list[0]).toBe(0);
     expect(list[32]).toBe(1);
     expect(Math.max(...list)).toBeCloseTo(peak, 3);
+  });
+
+  // An `opacity` above 1 is drawn in colours that are not there in Firefox.
+  it.each([0.76, 0.48])('damping %s has the same points for a fade, each cut at 1', (damping) => {
+    expect(points(spring(damping, 1))).toEqual(
+      points(spring(damping)).map((point) => Math.min(point, 1)),
+    );
   });
 });
 

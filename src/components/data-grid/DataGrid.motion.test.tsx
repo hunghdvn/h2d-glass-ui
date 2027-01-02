@@ -402,6 +402,66 @@ describe('the rows of a DataGrid slide', () => {
       expect(slid()).toEqual({ 'O-3': '0px 40px', 'O-4': '0px 40px', 'O-2': '0px -80px' });
       expect(opened()).toEqual({});
     });
+
+    describe('only until one is in the hand, whose line is', () => {
+      /** Where the line was asked to be, each time, and how many rows still slid then. */
+      const lines: string[] = [];
+      const moving = () =>
+        web.animations.filter(
+          ({ cancel }, at) =>
+            cancel.mock.calls.length === 0 &&
+            (web.animate.mock.contexts[at] as unknown as Element).localName === 'tr',
+        ).length;
+      beforeEach(() => {
+        lines.length = 0;
+        // As a browser does, it says where a row is drawn: 15px off for as long as it slides.
+        const atRest = vi.mocked(Element.prototype.getBoundingClientRect).getMockImplementation()!;
+        vi.mocked(Element.prototype.getBoundingClientRect).mockImplementation(function (
+          this: Element,
+        ) {
+          const box = atRest.call(this);
+          const isSliding = this.localName === 'tr' && moving() > 0;
+          return isSliding ? new DOMRect(box.x, box.y + 15, box.width, box.height) : box;
+        });
+      });
+      const line = () =>
+        document.querySelector<HTMLElement>('.flg-data-grid-drop-line')?.style.top ?? 'none';
+
+      it('between rows that are in their places, right after another drop', async () => {
+        await drop('O-2', 155);
+        expect(moving()).toBe(3);
+        send(screen.getByRole('button', { name: 'Reorder O-1' }), 'Down', 20);
+        await act(async () => send(document, 'Move', 75));
+        expect(moving()).toBe(0);
+        // Under O-3, the second one by now.
+        const settled = line();
+        expect(settled).not.toBe('none');
+        await act(async () => send(document, 'Move', 76));
+        expect(line()).toBe(settled);
+        send(document, 'Up', 76);
+        await begun();
+        expect(ids()).toEqual(['O-3', 'O-1', 'O-4', 'O-2', 'O-5']);
+      });
+
+      it('moved with them when they change under a pointer that rests', async () => {
+        const change = show({ data: upTo(5), rowReorder: true, onRowReorder: () => {} });
+        send(screen.getByRole('button', { name: 'Reorder O-5' }), 'Down', 180);
+        await act(async () => send(document, 'Move', 45));
+        // Over O-2.
+        const before = line();
+        expect(before).not.toBe('none');
+        await change({ data: orders(1, 3, 4, 5) });
+        expect(ran().length).toBeGreaterThan(0);
+        expect(moving()).toBe(0);
+        // Over O-3, which has the place of O-2.
+        expect(line()).toBe(before);
+        // The one over the pointer goes under it: there is nothing to move there.
+        await change({ data: orders(1, 5, 3, 4) });
+        expect(moving()).toBe(0);
+        expect(line()).toBe('none');
+        send(document, 'Up', 45);
+      });
+    });
   });
 
   it('only until the grid scrolls to one of them, which it finds in its place', async () => {

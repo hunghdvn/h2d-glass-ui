@@ -297,9 +297,9 @@ export function holdsEnter(event: KeyboardEvent<HTMLElement>): boolean {
 /**
  * Puts the rows around `element` in their places when they still slide there (`Body`), and those of
  * every grid around that one. The browser scrolls to where a row is drawn, and one that is on its
- * way would be out of sight at the end of it.
+ * way would be out of sight at the end of it. A row in the hand is dropped between rows that stand.
  */
-function endSlides(element: Element): void {
+export function endSlides(element: Element): void {
   for (let at: Element | null = element; at; at = at.parentElement) {
     if (at instanceof HTMLTableElement) restRows(Array.from(at.rows));
   }

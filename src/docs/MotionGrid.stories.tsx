@@ -591,6 +591,77 @@ export const DroppedRowOpensAtTheLine: Story = {
   },
 };
 
+/**
+ * A row that is taken while others still slide from the drop before: they are in their places at
+ * once, and the line is where the drop goes, also while the pointer rests.
+ */
+export const TakenWhileRowsSlide: Story = {
+  tags: ['no-visual'],
+  render: () => (
+    <div style={{ ...column, width: 520 }}>
+      {LEVELS.map((level) => (
+        <div key={level} data-flg-motion={level}>
+          <div data-testid={level} style={slowly}>
+            <MovableOrders ids={upTo(6)} />
+          </div>
+        </div>
+      ))}
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    for (const level of LEVELS) {
+      const frame = frameOf(canvas, level);
+      const order = () => rowsOf(frame).map(nameOf);
+      const middleOf = (element: Element) => {
+        const { left, top, width, height } = element.getBoundingClientRect();
+        return { x: left + width / 2, y: top + height / 2 };
+      };
+      const handleOf = (id: string) => within(frame).getByRole('button', { name: `Reorder ${id}` });
+      frame.scrollIntoView({ block: 'nearest' });
+      // O-01 goes to under O-05: four rows slide up by one.
+      const places = rowsOf(frame).map((row) => row.getBoundingClientRect().top);
+      const first = middleOf(handleOf('O-01'));
+      const under = rowOf(frame, 'O-05').getBoundingClientRect();
+      mouse(handleOf('O-01'), 'pointerdown', first.x, first.y);
+      mouse(document, 'pointermove', first.x, under.top + under.height * 0.75);
+      mouse(document, 'pointerup', first.x, under.top + under.height * 0.75);
+      await holdSlides(frame, 0);
+      await expect(order(), level).toEqual(['O-02', 'O-03', 'O-04', 'O-05', 'O-01', 'O-06']);
+      await expect(
+        Math.abs(rowOf(frame, 'O-04').getBoundingClientRect().top - places[2]!),
+        level,
+      ).toBeGreaterThan(20);
+
+      // O-06 is taken, to where O-04 stands by now, and the pointer rests there.
+      const last = middleOf(handleOf('O-06'));
+      const to = places[2]! + (places[3]! - places[2]!) * 0.25;
+      mouse(handleOf('O-06'), 'pointerdown', last.x, last.y);
+      mouse(document, 'pointermove', last.x, to);
+      const line = await eventually(() => {
+        const found = frame.querySelector('.flg-data-grid-drop-line');
+        expect(found).not.toBeNull();
+        return found!;
+      });
+      await settled(boxOf(frame));
+      for (const [at, row] of rowsOf(frame).entries()) {
+        const off = Math.abs(row.getBoundingClientRect().top - places[at]!);
+        await expect(off, `${level}, ${nameOf(row)}`).toBeLessThanOrEqual(0.5);
+      }
+      const drawn = line.getBoundingClientRect();
+      await expect(
+        Math.abs(drawn.top + drawn.height / 2 - places[2]!),
+        `${level}: the line`,
+      ).toBeLessThanOrEqual(1.5);
+      mouse(document, 'pointerup', last.x, to);
+      endStopped();
+      await eventually(() =>
+        expect(order()).toEqual(['O-02', 'O-03', 'O-06', 'O-04', 'O-05', 'O-01']),
+      );
+      await finish(frame);
+    }
+  },
+};
+
 /** Two that differ only in the time that things take: that of the theme, and none. */
 const TIMED = {
   moving: {},

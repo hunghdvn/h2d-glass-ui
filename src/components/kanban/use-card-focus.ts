@@ -117,7 +117,8 @@ function heldAt(
  */
 function focusOn(element: HTMLElement, quiet = false): boolean {
   element.focus({ preventScroll: true });
-  if (element.ownerDocument.activeElement !== element) return false;
+  // In a shadow root, the page says that its host has the focus.
+  if ((element.getRootNode() as Document | ShadowRoot).activeElement !== element) return false;
   // jsdom has no scrollIntoView.
   if (!quiet && typeof element.scrollIntoView === 'function') {
     // At once, also where the app asks for smooth scrolling: what is measured next, for the second

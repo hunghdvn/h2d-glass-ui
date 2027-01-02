@@ -711,6 +711,32 @@ describe('focus after a move', () => {
     expect(scrolled).toEqual([item('p1')]);
   });
 
+  it('scrolls a card to its new column in a shadow root, whose host the page says is focused', () => {
+    const scrolled: Element[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this);
+    };
+    const host = document.body.appendChild(document.createElement('div'));
+    onTestFinished(() => {
+      host.remove();
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    });
+    const shadow = host.attachShadow({ mode: 'open' });
+    const container = shadow.appendChild(document.createElement('div'));
+    render(<MovingBoard answer="now" />, { container });
+    const card = () =>
+      [...shadow.querySelectorAll<HTMLElement>('li.flg-kanban-card')].find((li) =>
+        li.textContent!.includes('p1'),
+      )!;
+    card().focus();
+    scrolled.length = 0;
+    moveKey(card(), 'ArrowRight');
+    expect(card().closest('section')!.textContent).toContain('Tiếp cận');
+    expect(shadow.activeElement).toBe(card());
+    expect(document.activeElement).toBe(host);
+    expect(scrolled).toEqual([card()]);
+  });
+
   it('leaves the focus where it is when the app does not move the card', () => {
     const controls = createRef<MovingBoardControls>();
     render(<MovingBoard answer="never" controls={controls} />);
